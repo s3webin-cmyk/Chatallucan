@@ -1,0 +1,1543 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. See https://docs.gradle.org/7.6.4/userguide/gradle_daemon.html#sec:disabling_the_daemon.
+Daemon will be stopped at the end of the build 
+
+> Configure project :flutter_branch_sdk
+7.0.2
+WARNING:We recommend using a newer Android Gradle plugin to use compileSdk = 34
+
+This Android Gradle plugin (7.2.2) was tested up to compileSdk = 33
+
+This warning can be suppressed by adding
+    android.suppressUnsupportedCompileSdk=34
+to this project's gradle.properties
+
+The build will continue, but you are strongly encouraged to update your project to
+use a newer Android Gradle Plugin that has been tested with compileSdk = 34
+
+> Task :agora_rtc_engine:preBuild UP-TO-DATE
+> Task :agora_rtc_engine:preReleaseBuild UP-TO-DATE
+> Task :agora_rtc_engine:compileReleaseAidl NO-SOURCE
+> Task :agora_rtc_engine:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :agora_rtc_engine:mergeReleaseNativeLibs NO-SOURCE
+> Task :agora_rtc_engine:stripReleaseDebugSymbols NO-SOURCE
+> Task :agora_rtc_engine:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :agora_rtc_engine:compileReleaseRenderscript NO-SOURCE
+> Task :agora_rtc_engine:generateReleaseBuildConfig UP-TO-DATE
+> Task :agora_rtc_engine:generateReleaseResValues UP-TO-DATE
+> Task :agora_rtc_engine:generateReleaseResources UP-TO-DATE
+> Task :agora_rtc_engine:packageReleaseResources UP-TO-DATE
+> Task :agora_rtc_engine:parseReleaseLocalResources UP-TO-DATE
+> Task :agora_rtc_engine:processReleaseManifest UP-TO-DATE
+> Task :agora_rtc_engine:generateReleaseRFile UP-TO-DATE
+> Task :agora_rtc_engine:compileReleaseKotlin UP-TO-DATE
+> Task :agora_rtc_engine:extractReleaseAnnotations UP-TO-DATE
+> Task :agora_rtc_engine:javaPreCompileRelease UP-TO-DATE
+> Task :agora_rtc_engine:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :agora_rtc_engine:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :agora_rtc_engine:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :agora_rtc_engine:mergeReleaseShaders UP-TO-DATE
+> Task :agora_rtc_engine:compileReleaseShaders NO-SOURCE
+> Task :agora_rtc_engine:generateReleaseAssets UP-TO-DATE
+> Task :agora_rtc_engine:packageReleaseAssets UP-TO-DATE
+> Task :agora_rtc_engine:packageReleaseRenderscript NO-SOURCE
+> Task :agora_rtc_engine:prepareLintJarForPublish UP-TO-DATE
+> Task :agora_rtc_engine:prepareReleaseArtProfile UP-TO-DATE
+> Task :agora_rtc_engine:processReleaseJavaRes NO-SOURCE
+> Task :agora_rtc_engine:mergeReleaseJavaResource UP-TO-DATE
+> Task :agora_rtc_engine:syncReleaseLibJars UP-TO-DATE
+> Task :agora_rtc_engine:writeReleaseAarMetadata UP-TO-DATE
+> Task :agora_rtc_engine:bundleReleaseAar UP-TO-DATE
+> Task :agora_rtc_engine:mergeReleaseResources UP-TO-DATE
+> Task :agora_rtc_engine:mapReleaseSourceSetPaths UP-TO-DATE
+> Task :agora_rtc_engine:verifyReleaseResources UP-TO-DATE
+> Task :agora_rtc_engine:assembleRelease UP-TO-DATE
+> Task :firebase_core:preBuild UP-TO-DATE
+> Task :firebase_core:preReleaseBuild UP-TO-DATE
+> Task :firebase_core:compileReleaseAidl NO-SOURCE
+> Task :firebase_messaging:preBuild UP-TO-DATE
+> Task :firebase_messaging:preReleaseBuild UP-TO-DATE
+> Task :firebase_messaging:compileReleaseAidl NO-SOURCE
+> Task :firebase_messaging:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :firebase_messaging:mergeReleaseNativeLibs NO-SOURCE
+> Task :firebase_messaging:stripReleaseDebugSymbols NO-SOURCE
+> Task :firebase_messaging:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :firebase_core:compileReleaseRenderscript NO-SOURCE
+> Task :firebase_core:generateReleaseBuildConfig UP-TO-DATE
+> Task :firebase_core:generateReleaseResValues UP-TO-DATE
+> Task :firebase_core:generateReleaseResources UP-TO-DATE
+> Task :firebase_core:packageReleaseResources UP-TO-DATE
+> Task :firebase_core:parseReleaseLocalResources UP-TO-DATE
+> Task :firebase_core:processReleaseManifest UP-TO-DATE
+> Task :firebase_core:generateReleaseRFile UP-TO-DATE
+> Task :firebase_core:javaPreCompileRelease UP-TO-DATE
+> Task :firebase_core:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :firebase_core:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :firebase_core:packageReleaseRenderscript NO-SOURCE
+> Task :firebase_messaging:compileReleaseRenderscript NO-SOURCE
+> Task :firebase_messaging:generateReleaseBuildConfig UP-TO-DATE
+> Task :firebase_messaging:generateReleaseResValues UP-TO-DATE
+> Task :firebase_messaging:generateReleaseResources UP-TO-DATE
+> Task :firebase_messaging:packageReleaseResources UP-TO-DATE
+> Task :firebase_messaging:parseReleaseLocalResources UP-TO-DATE
+> Task :firebase_messaging:processReleaseManifest UP-TO-DATE
+> Task :firebase_messaging:generateReleaseRFile UP-TO-DATE
+> Task :firebase_messaging:extractReleaseAnnotations UP-TO-DATE
+> Task :firebase_messaging:javaPreCompileRelease UP-TO-DATE
+> Task :firebase_messaging:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :firebase_messaging:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :firebase_messaging:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :firebase_messaging:mergeReleaseShaders UP-TO-DATE
+> Task :firebase_messaging:compileReleaseShaders NO-SOURCE
+> Task :firebase_messaging:generateReleaseAssets UP-TO-DATE
+> Task :firebase_messaging:packageReleaseAssets UP-TO-DATE
+> Task :firebase_messaging:packageReleaseRenderscript NO-SOURCE
+> Task :firebase_messaging:prepareLintJarForPublish UP-TO-DATE
+> Task :firebase_messaging:prepareReleaseArtProfile UP-TO-DATE
+> Task :firebase_messaging:processReleaseJavaRes NO-SOURCE
+> Task :firebase_messaging:mergeReleaseJavaResource UP-TO-DATE
+> Task :firebase_messaging:syncReleaseLibJars UP-TO-DATE
+> Task :firebase_messaging:writeReleaseAarMetadata UP-TO-DATE
+> Task :firebase_messaging:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :firebase_crashlytics:preBuild UP-TO-DATE
+> Task :firebase_crashlytics:preReleaseBuild UP-TO-DATE
+> Task :firebase_crashlytics:compileReleaseAidl NO-SOURCE
+> Task :firebase_crashlytics:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :firebase_crashlytics:mergeReleaseNativeLibs NO-SOURCE
+> Task :firebase_crashlytics:stripReleaseDebugSymbols NO-SOURCE
+> Task :firebase_crashlytics:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :firebase_crashlytics:compileReleaseRenderscript NO-SOURCE
+> Task :firebase_crashlytics:generateReleaseBuildConfig UP-TO-DATE
+> Task :firebase_crashlytics:generateReleaseResValues UP-TO-DATE
+> Task :firebase_crashlytics:generateReleaseResources UP-TO-DATE
+> Task :firebase_crashlytics:packageReleaseResources UP-TO-DATE
+> Task :firebase_crashlytics:parseReleaseLocalResources UP-TO-DATE
+> Task :firebase_crashlytics:processReleaseManifest UP-TO-DATE
+> Task :firebase_crashlytics:generateReleaseRFile UP-TO-DATE
+> Task :firebase_crashlytics:extractReleaseAnnotations UP-TO-DATE
+> Task :firebase_crashlytics:javaPreCompileRelease UP-TO-DATE
+> Task :firebase_crashlytics:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :firebase_crashlytics:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :firebase_crashlytics:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :firebase_crashlytics:mergeReleaseShaders UP-TO-DATE
+> Task :firebase_crashlytics:compileReleaseShaders NO-SOURCE
+> Task :firebase_crashlytics:generateReleaseAssets UP-TO-DATE
+> Task :firebase_crashlytics:packageReleaseAssets UP-TO-DATE
+> Task :firebase_crashlytics:packageReleaseRenderscript NO-SOURCE
+> Task :firebase_crashlytics:prepareLintJarForPublish UP-TO-DATE
+> Task :firebase_crashlytics:prepareReleaseArtProfile UP-TO-DATE
+> Task :firebase_crashlytics:processReleaseJavaRes NO-SOURCE
+> Task :firebase_crashlytics:mergeReleaseJavaResource UP-TO-DATE
+> Task :firebase_crashlytics:syncReleaseLibJars UP-TO-DATE
+> Task :firebase_crashlytics:writeReleaseAarMetadata UP-TO-DATE
+> Task :firebase_crashlytics:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :firebase_auth:preBuild UP-TO-DATE
+> Task :firebase_auth:preReleaseBuild UP-TO-DATE
+> Task :firebase_auth:compileReleaseAidl NO-SOURCE
+> Task :firebase_auth:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :firebase_auth:mergeReleaseNativeLibs NO-SOURCE
+> Task :firebase_auth:stripReleaseDebugSymbols NO-SOURCE
+> Task :firebase_auth:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :firebase_auth:compileReleaseRenderscript NO-SOURCE
+> Task :firebase_auth:generateReleaseBuildConfig UP-TO-DATE
+> Task :firebase_auth:generateReleaseResValues UP-TO-DATE
+> Task :firebase_auth:generateReleaseResources UP-TO-DATE
+> Task :firebase_auth:packageReleaseResources UP-TO-DATE
+> Task :firebase_auth:parseReleaseLocalResources UP-TO-DATE
+> Task :firebase_auth:processReleaseManifest UP-TO-DATE
+> Task :firebase_auth:generateReleaseRFile UP-TO-DATE
+> Task :firebase_auth:extractReleaseAnnotations UP-TO-DATE
+> Task :firebase_auth:javaPreCompileRelease UP-TO-DATE
+> Task :firebase_auth:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :firebase_auth:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :firebase_auth:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :firebase_auth:mergeReleaseShaders UP-TO-DATE
+> Task :firebase_auth:compileReleaseShaders NO-SOURCE
+> Task :firebase_auth:generateReleaseAssets UP-TO-DATE
+> Task :firebase_auth:packageReleaseAssets UP-TO-DATE
+> Task :firebase_auth:packageReleaseRenderscript NO-SOURCE
+> Task :firebase_auth:prepareLintJarForPublish UP-TO-DATE
+> Task :firebase_auth:prepareReleaseArtProfile UP-TO-DATE
+> Task :firebase_auth:processReleaseJavaRes NO-SOURCE
+> Task :firebase_auth:mergeReleaseJavaResource UP-TO-DATE
+> Task :firebase_auth:syncReleaseLibJars UP-TO-DATE
+> Task :firebase_auth:writeReleaseAarMetadata UP-TO-DATE
+> Task :firebase_auth:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :firebase_core:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :firebase_core:mergeReleaseNativeLibs NO-SOURCE
+> Task :firebase_core:stripReleaseDebugSymbols NO-SOURCE
+> Task :firebase_core:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :firebase_core:extractReleaseAnnotations UP-TO-DATE
+> Task :firebase_core:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :firebase_core:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :firebase_core:mergeReleaseShaders UP-TO-DATE
+> Task :firebase_core:compileReleaseShaders NO-SOURCE
+> Task :firebase_core:generateReleaseAssets UP-TO-DATE
+> Task :firebase_core:packageReleaseAssets UP-TO-DATE
+> Task :firebase_core:prepareLintJarForPublish UP-TO-DATE
+> Task :firebase_core:prepareReleaseArtProfile UP-TO-DATE
+> Task :firebase_core:processReleaseJavaRes NO-SOURCE
+> Task :firebase_core:mergeReleaseJavaResource UP-TO-DATE
+> Task :firebase_core:syncReleaseLibJars UP-TO-DATE
+> Task :firebase_core:writeReleaseAarMetadata UP-TO-DATE
+> Task :firebase_core:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :flutter_local_notifications:preBuild UP-TO-DATE
+> Task :flutter_local_notifications:preReleaseBuild UP-TO-DATE
+> Task :flutter_local_notifications:compileReleaseAidl NO-SOURCE
+> Task :flutter_local_notifications:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :flutter_local_notifications:mergeReleaseNativeLibs NO-SOURCE
+> Task :flutter_local_notifications:stripReleaseDebugSymbols NO-SOURCE
+> Task :flutter_local_notifications:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :flutter_local_notifications:compileReleaseRenderscript NO-SOURCE
+> Task :flutter_local_notifications:generateReleaseBuildConfig UP-TO-DATE
+> Task :flutter_local_notifications:generateReleaseResValues UP-TO-DATE
+> Task :flutter_local_notifications:generateReleaseResources UP-TO-DATE
+> Task :flutter_local_notifications:packageReleaseResources UP-TO-DATE
+> Task :flutter_local_notifications:parseReleaseLocalResources UP-TO-DATE
+> Task :flutter_local_notifications:processReleaseManifest UP-TO-DATE
+> Task :flutter_local_notifications:generateReleaseRFile UP-TO-DATE
+> Task :flutter_local_notifications:extractReleaseAnnotations UP-TO-DATE
+> Task :flutter_local_notifications:javaPreCompileRelease UP-TO-DATE
+> Task :flutter_local_notifications:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :flutter_local_notifications:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :flutter_local_notifications:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :flutter_local_notifications:mergeReleaseShaders UP-TO-DATE
+> Task :flutter_local_notifications:compileReleaseShaders NO-SOURCE
+> Task :flutter_local_notifications:generateReleaseAssets UP-TO-DATE
+> Task :flutter_local_notifications:packageReleaseAssets UP-TO-DATE
+> Task :flutter_local_notifications:packageReleaseRenderscript NO-SOURCE
+> Task :flutter_local_notifications:prepareLintJarForPublish UP-TO-DATE
+> Task :flutter_local_notifications:prepareReleaseArtProfile UP-TO-DATE
+> Task :flutter_local_notifications:processReleaseJavaRes NO-SOURCE
+> Task :flutter_local_notifications:mergeReleaseJavaResource UP-TO-DATE
+> Task :flutter_local_notifications:syncReleaseLibJars UP-TO-DATE
+> Task :flutter_local_notifications:writeReleaseAarMetadata UP-TO-DATE
+> Task :flutter_local_notifications:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :path_provider_android:preBuild UP-TO-DATE
+> Task :path_provider_android:preReleaseBuild UP-TO-DATE
+> Task :path_provider_android:compileReleaseAidl NO-SOURCE
+> Task :path_provider_android:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :path_provider_android:mergeReleaseNativeLibs NO-SOURCE
+> Task :path_provider_android:stripReleaseDebugSymbols NO-SOURCE
+> Task :path_provider_android:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :path_provider_android:compileReleaseRenderscript NO-SOURCE
+> Task :path_provider_android:generateReleaseBuildConfig UP-TO-DATE
+> Task :path_provider_android:generateReleaseResValues UP-TO-DATE
+> Task :path_provider_android:generateReleaseResources UP-TO-DATE
+> Task :path_provider_android:packageReleaseResources UP-TO-DATE
+> Task :path_provider_android:parseReleaseLocalResources UP-TO-DATE
+> Task :path_provider_android:processReleaseManifest UP-TO-DATE
+> Task :path_provider_android:generateReleaseRFile UP-TO-DATE
+> Task :path_provider_android:extractReleaseAnnotations UP-TO-DATE
+> Task :path_provider_android:javaPreCompileRelease UP-TO-DATE
+> Task :path_provider_android:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :path_provider_android:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :path_provider_android:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :path_provider_android:mergeReleaseShaders UP-TO-DATE
+> Task :path_provider_android:compileReleaseShaders NO-SOURCE
+> Task :path_provider_android:generateReleaseAssets UP-TO-DATE
+> Task :path_provider_android:packageReleaseAssets UP-TO-DATE
+> Task :path_provider_android:packageReleaseRenderscript NO-SOURCE
+> Task :path_provider_android:prepareLintJarForPublish UP-TO-DATE
+> Task :path_provider_android:prepareReleaseArtProfile UP-TO-DATE
+> Task :path_provider_android:processReleaseJavaRes NO-SOURCE
+> Task :path_provider_android:mergeReleaseJavaResource UP-TO-DATE
+> Task :path_provider_android:syncReleaseLibJars UP-TO-DATE
+> Task :path_provider_android:writeReleaseAarMetadata UP-TO-DATE
+> Task :path_provider_android:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :flutter_inapp_purchase:preBuild UP-TO-DATE
+> Task :flutter_inapp_purchase:preReleaseBuild UP-TO-DATE
+> Task :flutter_inapp_purchase:compileReleaseAidl NO-SOURCE
+> Task :flutter_inapp_purchase:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :flutter_inapp_purchase:mergeReleaseNativeLibs NO-SOURCE
+> Task :flutter_inapp_purchase:stripReleaseDebugSymbols NO-SOURCE
+> Task :flutter_inapp_purchase:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :flutter_inapp_purchase:compileReleaseRenderscript NO-SOURCE
+> Task :flutter_inapp_purchase:generateReleaseBuildConfig UP-TO-DATE
+> Task :flutter_inapp_purchase:generateReleaseResValues UP-TO-DATE
+> Task :flutter_inapp_purchase:generateReleaseResources UP-TO-DATE
+> Task :flutter_inapp_purchase:packageReleaseResources UP-TO-DATE
+> Task :flutter_inapp_purchase:parseReleaseLocalResources UP-TO-DATE
+> Task :flutter_inapp_purchase:processReleaseManifest UP-TO-DATE
+> Task :flutter_inapp_purchase:generateReleaseRFile UP-TO-DATE
+> Task :flutter_inapp_purchase:compileReleaseKotlin UP-TO-DATE
+> Task :flutter_inapp_purchase:extractReleaseAnnotations UP-TO-DATE
+> Task :flutter_inapp_purchase:javaPreCompileRelease UP-TO-DATE
+> Task :flutter_inapp_purchase:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :flutter_inapp_purchase:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :flutter_inapp_purchase:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :flutter_inapp_purchase:mergeReleaseShaders UP-TO-DATE
+> Task :flutter_inapp_purchase:compileReleaseShaders NO-SOURCE
+> Task :flutter_inapp_purchase:generateReleaseAssets UP-TO-DATE
+> Task :flutter_inapp_purchase:packageReleaseAssets UP-TO-DATE
+> Task :flutter_inapp_purchase:packageReleaseRenderscript NO-SOURCE
+> Task :flutter_inapp_purchase:prepareLintJarForPublish UP-TO-DATE
+> Task :flutter_inapp_purchase:prepareReleaseArtProfile UP-TO-DATE
+> Task :flutter_inapp_purchase:processReleaseJavaRes NO-SOURCE
+> Task :flutter_inapp_purchase:mergeReleaseJavaResource UP-TO-DATE
+> Task :flutter_inapp_purchase:syncReleaseLibJars UP-TO-DATE
+> Task :flutter_inapp_purchase:writeReleaseAarMetadata UP-TO-DATE
+> Task :flutter_inapp_purchase:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :audio_session:preBuild UP-TO-DATE
+> Task :audio_session:preReleaseBuild UP-TO-DATE
+> Task :audio_session:compileReleaseAidl NO-SOURCE
+> Task :just_audio:preBuild UP-TO-DATE
+> Task :just_audio:preReleaseBuild UP-TO-DATE
+> Task :just_audio:compileReleaseAidl NO-SOURCE
+> Task :just_audio:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :just_audio:mergeReleaseNativeLibs NO-SOURCE
+> Task :just_audio:stripReleaseDebugSymbols NO-SOURCE
+> Task :just_audio:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :audio_session:compileReleaseRenderscript NO-SOURCE
+> Task :audio_session:generateReleaseBuildConfig UP-TO-DATE
+> Task :audio_session:generateReleaseResValues UP-TO-DATE
+> Task :audio_session:generateReleaseResources UP-TO-DATE
+> Task :audio_session:packageReleaseResources UP-TO-DATE
+> Task :audio_session:parseReleaseLocalResources UP-TO-DATE
+> Task :audio_session:processReleaseManifest UP-TO-DATE
+> Task :audio_session:generateReleaseRFile UP-TO-DATE
+> Task :audio_session:javaPreCompileRelease UP-TO-DATE
+> Task :audio_session:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :audio_session:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :audio_session:packageReleaseRenderscript NO-SOURCE
+> Task :just_audio:compileReleaseRenderscript NO-SOURCE
+> Task :just_audio:generateReleaseBuildConfig UP-TO-DATE
+> Task :just_audio:generateReleaseResValues UP-TO-DATE
+> Task :just_audio:generateReleaseResources UP-TO-DATE
+> Task :just_audio:packageReleaseResources UP-TO-DATE
+> Task :just_audio:parseReleaseLocalResources UP-TO-DATE
+> Task :just_audio:processReleaseManifest UP-TO-DATE
+> Task :just_audio:generateReleaseRFile UP-TO-DATE
+> Task :just_audio:extractReleaseAnnotations UP-TO-DATE
+> Task :just_audio:javaPreCompileRelease UP-TO-DATE
+> Task :just_audio:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :just_audio:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :just_audio:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :just_audio:mergeReleaseShaders UP-TO-DATE
+> Task :just_audio:compileReleaseShaders NO-SOURCE
+> Task :just_audio:generateReleaseAssets UP-TO-DATE
+> Task :just_audio:packageReleaseAssets UP-TO-DATE
+> Task :just_audio:packageReleaseRenderscript NO-SOURCE
+> Task :just_audio:prepareLintJarForPublish UP-TO-DATE
+> Task :just_audio:prepareReleaseArtProfile UP-TO-DATE
+> Task :just_audio:processReleaseJavaRes NO-SOURCE
+> Task :just_audio:mergeReleaseJavaResource UP-TO-DATE
+> Task :just_audio:syncReleaseLibJars UP-TO-DATE
+> Task :just_audio:writeReleaseAarMetadata UP-TO-DATE
+> Task :just_audio:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :shared_preferences_android:preBuild UP-TO-DATE
+> Task :shared_preferences_android:preReleaseBuild UP-TO-DATE
+> Task :shared_preferences_android:compileReleaseAidl NO-SOURCE
+> Task :shared_preferences_android:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :shared_preferences_android:mergeReleaseNativeLibs NO-SOURCE
+> Task :shared_preferences_android:stripReleaseDebugSymbols NO-SOURCE
+> Task :shared_preferences_android:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :shared_preferences_android:compileReleaseRenderscript NO-SOURCE
+> Task :shared_preferences_android:generateReleaseBuildConfig UP-TO-DATE
+> Task :shared_preferences_android:generateReleaseResValues UP-TO-DATE
+> Task :shared_preferences_android:generateReleaseResources UP-TO-DATE
+> Task :shared_preferences_android:packageReleaseResources UP-TO-DATE
+> Task :shared_preferences_android:parseReleaseLocalResources UP-TO-DATE
+> Task :shared_preferences_android:processReleaseManifest UP-TO-DATE
+> Task :shared_preferences_android:generateReleaseRFile UP-TO-DATE
+> Task :shared_preferences_android:extractReleaseAnnotations UP-TO-DATE
+> Task :shared_preferences_android:javaPreCompileRelease UP-TO-DATE
+> Task :shared_preferences_android:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :shared_preferences_android:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :shared_preferences_android:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :shared_preferences_android:mergeReleaseShaders UP-TO-DATE
+> Task :shared_preferences_android:compileReleaseShaders NO-SOURCE
+> Task :shared_preferences_android:generateReleaseAssets UP-TO-DATE
+> Task :shared_preferences_android:packageReleaseAssets UP-TO-DATE
+> Task :shared_preferences_android:packageReleaseRenderscript NO-SOURCE
+> Task :shared_preferences_android:prepareLintJarForPublish UP-TO-DATE
+> Task :shared_preferences_android:prepareReleaseArtProfile UP-TO-DATE
+> Task :shared_preferences_android:processReleaseJavaRes NO-SOURCE
+> Task :shared_preferences_android:mergeReleaseJavaResource UP-TO-DATE
+> Task :shared_preferences_android:syncReleaseLibJars UP-TO-DATE
+> Task :shared_preferences_android:writeReleaseAarMetadata UP-TO-DATE
+> Task :shared_preferences_android:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :flutter_inappwebview:preBuild UP-TO-DATE
+> Task :flutter_inappwebview:preReleaseBuild UP-TO-DATE
+> Task :flutter_inappwebview:compileReleaseAidl NO-SOURCE
+> Task :flutter_inappwebview:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :flutter_inappwebview:mergeReleaseNativeLibs NO-SOURCE
+> Task :flutter_inappwebview:stripReleaseDebugSymbols NO-SOURCE
+> Task :flutter_inappwebview:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :flutter_inappwebview:compileReleaseRenderscript NO-SOURCE
+> Task :flutter_inappwebview:generateReleaseBuildConfig UP-TO-DATE
+> Task :flutter_inappwebview:generateReleaseResValues UP-TO-DATE
+> Task :flutter_inappwebview:generateReleaseResources UP-TO-DATE
+> Task :flutter_inappwebview:packageReleaseResources UP-TO-DATE
+> Task :flutter_inappwebview:parseReleaseLocalResources UP-TO-DATE
+> Task :flutter_inappwebview:processReleaseManifest UP-TO-DATE
+> Task :flutter_inappwebview:generateReleaseRFile UP-TO-DATE
+> Task :flutter_inappwebview:extractReleaseAnnotations UP-TO-DATE
+> Task :flutter_inappwebview:javaPreCompileRelease UP-TO-DATE
+> Task :flutter_inappwebview:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :flutter_inappwebview:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :flutter_inappwebview:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :flutter_inappwebview:mergeReleaseShaders UP-TO-DATE
+> Task :flutter_inappwebview:compileReleaseShaders NO-SOURCE
+> Task :flutter_inappwebview:generateReleaseAssets UP-TO-DATE
+> Task :flutter_inappwebview:packageReleaseAssets UP-TO-DATE
+> Task :flutter_inappwebview:packageReleaseRenderscript NO-SOURCE
+> Task :flutter_inappwebview:prepareLintJarForPublish UP-TO-DATE
+> Task :flutter_inappwebview:prepareReleaseArtProfile UP-TO-DATE
+> Task :flutter_inappwebview:extractProguardFiles UP-TO-DATE
+> Task :flutter_inappwebview:generateReleaseLibraryProguardRules UP-TO-DATE
+> Task :flutter_inappwebview:processReleaseJavaRes NO-SOURCE
+> Task :flutter_inappwebview:mergeReleaseJavaResource UP-TO-DATE
+> Task :flutter_inappwebview:minifyReleaseWithR8 UP-TO-DATE
+> Task :flutter_inappwebview:syncReleaseLibJars UP-TO-DATE
+> Task :flutter_inappwebview:writeReleaseAarMetadata UP-TO-DATE
+> Task :flutter_inappwebview:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :google_mobile_ads:preBuild UP-TO-DATE
+> Task :google_mobile_ads:preReleaseBuild UP-TO-DATE
+> Task :webview_flutter_android:preBuild UP-TO-DATE
+> Task :webview_flutter_android:preReleaseBuild UP-TO-DATE
+> Task :webview_flutter_android:compileReleaseAidl NO-SOURCE
+> Task :google_mobile_ads:compileReleaseAidl NO-SOURCE
+> Task :google_mobile_ads:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :google_mobile_ads:mergeReleaseNativeLibs NO-SOURCE
+> Task :google_mobile_ads:stripReleaseDebugSymbols NO-SOURCE
+> Task :google_mobile_ads:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :webview_flutter_android:packageReleaseRenderscript NO-SOURCE
+> Task :google_mobile_ads:compileReleaseRenderscript NO-SOURCE
+> Task :google_mobile_ads:generateReleaseBuildConfig UP-TO-DATE
+> Task :google_mobile_ads:generateReleaseResValues UP-TO-DATE
+> Task :google_mobile_ads:generateReleaseResources UP-TO-DATE
+> Task :google_mobile_ads:packageReleaseResources UP-TO-DATE
+> Task :google_mobile_ads:parseReleaseLocalResources UP-TO-DATE
+> Task :google_mobile_ads:processReleaseManifest UP-TO-DATE
+> Task :webview_flutter_android:compileReleaseRenderscript NO-SOURCE
+> Task :webview_flutter_android:generateReleaseResValues UP-TO-DATE
+> Task :webview_flutter_android:generateReleaseResources UP-TO-DATE
+> Task :webview_flutter_android:packageReleaseResources UP-TO-DATE
+> Task :webview_flutter_android:parseReleaseLocalResources UP-TO-DATE
+> Task :webview_flutter_android:processReleaseManifest UP-TO-DATE
+> Task :webview_flutter_android:generateReleaseRFile UP-TO-DATE
+> Task :google_mobile_ads:generateReleaseRFile UP-TO-DATE
+> Task :webview_flutter_android:generateReleaseBuildConfig UP-TO-DATE
+> Task :webview_flutter_android:javaPreCompileRelease UP-TO-DATE
+> Task :webview_flutter_android:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :webview_flutter_android:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :google_mobile_ads:extractReleaseAnnotations UP-TO-DATE
+> Task :google_mobile_ads:javaPreCompileRelease UP-TO-DATE
+> Task :google_mobile_ads:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :google_mobile_ads:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :google_mobile_ads:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :google_mobile_ads:mergeReleaseShaders UP-TO-DATE
+> Task :google_mobile_ads:compileReleaseShaders NO-SOURCE
+> Task :google_mobile_ads:generateReleaseAssets UP-TO-DATE
+> Task :google_mobile_ads:packageReleaseAssets UP-TO-DATE
+> Task :google_mobile_ads:packageReleaseRenderscript NO-SOURCE
+> Task :google_mobile_ads:prepareLintJarForPublish UP-TO-DATE
+> Task :google_mobile_ads:prepareReleaseArtProfile UP-TO-DATE
+> Task :google_mobile_ads:processReleaseJavaRes NO-SOURCE
+> Task :google_mobile_ads:mergeReleaseJavaResource UP-TO-DATE
+> Task :google_mobile_ads:syncReleaseLibJars UP-TO-DATE
+> Task :google_mobile_ads:writeReleaseAarMetadata UP-TO-DATE
+> Task :google_mobile_ads:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :agora_rtc_engine:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :share_plus:preBuild UP-TO-DATE
+> Task :share_plus:preReleaseBuild UP-TO-DATE
+> Task :share_plus:compileReleaseAidl NO-SOURCE
+> Task :share_plus:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :share_plus:mergeReleaseNativeLibs NO-SOURCE
+> Task :share_plus:stripReleaseDebugSymbols NO-SOURCE
+> Task :share_plus:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :share_plus:compileReleaseRenderscript NO-SOURCE
+> Task :share_plus:generateReleaseBuildConfig UP-TO-DATE
+> Task :share_plus:generateReleaseResValues UP-TO-DATE
+> Task :share_plus:generateReleaseResources UP-TO-DATE
+> Task :share_plus:packageReleaseResources UP-TO-DATE
+> Task :share_plus:parseReleaseLocalResources UP-TO-DATE
+> Task :share_plus:processReleaseManifest UP-TO-DATE
+> Task :share_plus:generateReleaseRFile UP-TO-DATE
+> Task :share_plus:compileReleaseKotlin UP-TO-DATE
+> Task :share_plus:extractReleaseAnnotations UP-TO-DATE
+> Task :share_plus:javaPreCompileRelease UP-TO-DATE
+> Task :share_plus:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :share_plus:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :share_plus:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :share_plus:mergeReleaseShaders UP-TO-DATE
+> Task :share_plus:compileReleaseShaders NO-SOURCE
+> Task :share_plus:generateReleaseAssets UP-TO-DATE
+> Task :share_plus:packageReleaseAssets UP-TO-DATE
+> Task :share_plus:packageReleaseRenderscript NO-SOURCE
+> Task :share_plus:prepareLintJarForPublish UP-TO-DATE
+> Task :share_plus:prepareReleaseArtProfile UP-TO-DATE
+> Task :share_plus:processReleaseJavaRes NO-SOURCE
+> Task :share_plus:mergeReleaseJavaResource UP-TO-DATE
+> Task :share_plus:syncReleaseLibJars UP-TO-DATE
+> Task :share_plus:writeReleaseAarMetadata UP-TO-DATE
+> Task :share_plus:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :flutter_branch_sdk:preBuild UP-TO-DATE
+> Task :flutter_branch_sdk:preReleaseBuild UP-TO-DATE
+> Task :flutter_branch_sdk:compileReleaseAidl NO-SOURCE
+> Task :flutter_branch_sdk:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :flutter_branch_sdk:mergeReleaseNativeLibs NO-SOURCE
+> Task :flutter_branch_sdk:stripReleaseDebugSymbols NO-SOURCE
+> Task :flutter_branch_sdk:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :flutter_branch_sdk:compileReleaseRenderscript NO-SOURCE
+> Task :flutter_branch_sdk:generateReleaseBuildConfig UP-TO-DATE
+> Task :flutter_branch_sdk:generateReleaseResValues UP-TO-DATE
+> Task :flutter_branch_sdk:generateReleaseResources UP-TO-DATE
+> Task :flutter_branch_sdk:packageReleaseResources UP-TO-DATE
+> Task :flutter_branch_sdk:parseReleaseLocalResources UP-TO-DATE
+> Task :flutter_branch_sdk:processReleaseManifest UP-TO-DATE
+> Task :flutter_branch_sdk:generateReleaseRFile UP-TO-DATE
+> Task :flutter_branch_sdk:extractReleaseAnnotations UP-TO-DATE
+> Task :flutter_branch_sdk:javaPreCompileRelease UP-TO-DATE
+> Task :flutter_branch_sdk:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :flutter_branch_sdk:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :flutter_branch_sdk:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :flutter_branch_sdk:mergeReleaseShaders UP-TO-DATE
+> Task :flutter_branch_sdk:compileReleaseShaders NO-SOURCE
+> Task :flutter_branch_sdk:generateReleaseAssets UP-TO-DATE
+> Task :flutter_branch_sdk:packageReleaseAssets UP-TO-DATE
+> Task :flutter_branch_sdk:packageReleaseRenderscript NO-SOURCE
+> Task :flutter_branch_sdk:prepareLintJarForPublish UP-TO-DATE
+> Task :flutter_branch_sdk:prepareReleaseArtProfile UP-TO-DATE
+> Task :flutter_branch_sdk:processReleaseJavaRes NO-SOURCE
+> Task :flutter_branch_sdk:mergeReleaseJavaResource UP-TO-DATE
+> Task :flutter_branch_sdk:syncReleaseLibJars UP-TO-DATE
+> Task :flutter_branch_sdk:writeReleaseAarMetadata UP-TO-DATE
+> Task :flutter_branch_sdk:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :fluttertoast:preBuild UP-TO-DATE
+> Task :fluttertoast:preReleaseBuild UP-TO-DATE
+> Task :fluttertoast:compileReleaseAidl NO-SOURCE
+> Task :package_info_plus:preBuild UP-TO-DATE
+> Task :package_info_plus:preReleaseBuild UP-TO-DATE
+> Task :package_info_plus:compileReleaseAidl NO-SOURCE
+> Task :razorpay_flutter:preBuild UP-TO-DATE
+> Task :razorpay_flutter:preReleaseBuild UP-TO-DATE
+> Task :razorpay_flutter:compileReleaseAidl NO-SOURCE
+> Task :razorpay_flutter:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :razorpay_flutter:mergeReleaseNativeLibs NO-SOURCE
+> Task :razorpay_flutter:stripReleaseDebugSymbols NO-SOURCE
+> Task :razorpay_flutter:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :fluttertoast:compileReleaseRenderscript NO-SOURCE
+> Task :fluttertoast:generateReleaseBuildConfig UP-TO-DATE
+> Task :fluttertoast:generateReleaseResValues UP-TO-DATE
+> Task :fluttertoast:generateReleaseResources UP-TO-DATE
+> Task :fluttertoast:packageReleaseResources UP-TO-DATE
+> Task :fluttertoast:parseReleaseLocalResources UP-TO-DATE
+> Task :fluttertoast:processReleaseManifest UP-TO-DATE
+> Task :fluttertoast:generateReleaseRFile UP-TO-DATE
+> Task :fluttertoast:compileReleaseKotlin UP-TO-DATE
+> Task :fluttertoast:javaPreCompileRelease UP-TO-DATE
+> Task :fluttertoast:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :fluttertoast:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :package_info_plus:compileReleaseRenderscript NO-SOURCE
+> Task :package_info_plus:generateReleaseBuildConfig UP-TO-DATE
+> Task :package_info_plus:generateReleaseResValues UP-TO-DATE
+> Task :package_info_plus:generateReleaseResources UP-TO-DATE
+> Task :package_info_plus:packageReleaseResources UP-TO-DATE
+> Task :package_info_plus:parseReleaseLocalResources UP-TO-DATE
+> Task :package_info_plus:processReleaseManifest UP-TO-DATE
+> Task :package_info_plus:generateReleaseRFile UP-TO-DATE
+> Task :package_info_plus:compileReleaseKotlin UP-TO-DATE
+> Task :package_info_plus:javaPreCompileRelease UP-TO-DATE
+> Task :package_info_plus:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :package_info_plus:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :fluttertoast:packageReleaseRenderscript NO-SOURCE
+> Task :package_info_plus:packageReleaseRenderscript NO-SOURCE
+> Task :razorpay_flutter:compileReleaseRenderscript NO-SOURCE
+> Task :razorpay_flutter:generateReleaseBuildConfig UP-TO-DATE
+> Task :razorpay_flutter:generateReleaseResValues UP-TO-DATE
+> Task :razorpay_flutter:generateReleaseResources UP-TO-DATE
+> Task :razorpay_flutter:packageReleaseResources UP-TO-DATE
+> Task :razorpay_flutter:parseReleaseLocalResources UP-TO-DATE
+> Task :razorpay_flutter:processReleaseManifest UP-TO-DATE
+> Task :razorpay_flutter:generateReleaseRFile UP-TO-DATE
+> Task :razorpay_flutter:extractReleaseAnnotations UP-TO-DATE
+> Task :razorpay_flutter:javaPreCompileRelease UP-TO-DATE
+> Task :razorpay_flutter:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :razorpay_flutter:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :razorpay_flutter:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :razorpay_flutter:mergeReleaseShaders UP-TO-DATE
+> Task :razorpay_flutter:compileReleaseShaders NO-SOURCE
+> Task :razorpay_flutter:generateReleaseAssets UP-TO-DATE
+> Task :razorpay_flutter:packageReleaseAssets UP-TO-DATE
+> Task :razorpay_flutter:packageReleaseRenderscript NO-SOURCE
+> Task :razorpay_flutter:prepareLintJarForPublish UP-TO-DATE
+> Task :razorpay_flutter:prepareReleaseArtProfile UP-TO-DATE
+> Task :razorpay_flutter:processReleaseJavaRes NO-SOURCE
+> Task :razorpay_flutter:mergeReleaseJavaResource UP-TO-DATE
+> Task :razorpay_flutter:syncReleaseLibJars UP-TO-DATE
+> Task :razorpay_flutter:writeReleaseAarMetadata UP-TO-DATE
+> Task :razorpay_flutter:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :fluttertoast:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :fluttertoast:mergeReleaseNativeLibs NO-SOURCE
+> Task :fluttertoast:stripReleaseDebugSymbols NO-SOURCE
+> Task :fluttertoast:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :fluttertoast:extractReleaseAnnotations UP-TO-DATE
+> Task :fluttertoast:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :fluttertoast:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :fluttertoast:mergeReleaseShaders UP-TO-DATE
+> Task :fluttertoast:compileReleaseShaders NO-SOURCE
+> Task :fluttertoast:generateReleaseAssets UP-TO-DATE
+> Task :fluttertoast:packageReleaseAssets UP-TO-DATE
+> Task :fluttertoast:prepareLintJarForPublish UP-TO-DATE
+> Task :fluttertoast:prepareReleaseArtProfile UP-TO-DATE
+> Task :fluttertoast:processReleaseJavaRes NO-SOURCE
+> Task :fluttertoast:mergeReleaseJavaResource UP-TO-DATE
+> Task :fluttertoast:syncReleaseLibJars UP-TO-DATE
+> Task :fluttertoast:writeReleaseAarMetadata UP-TO-DATE
+> Task :fluttertoast:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:preBuild UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:preReleaseBuild UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:compileReleaseAidl NO-SOURCE
+> Task :image_picker_android:preBuild UP-TO-DATE
+> Task :image_picker_android:preReleaseBuild UP-TO-DATE
+> Task :image_picker_android:compileReleaseAidl NO-SOURCE
+> Task :image_picker_android:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :image_picker_android:mergeReleaseNativeLibs NO-SOURCE
+> Task :image_picker_android:stripReleaseDebugSymbols NO-SOURCE
+> Task :image_picker_android:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:compileReleaseRenderscript NO-SOURCE
+> Task :flutter_plugin_android_lifecycle:generateReleaseBuildConfig UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:generateReleaseResValues UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:generateReleaseResources UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:packageReleaseResources UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:parseReleaseLocalResources UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:processReleaseManifest UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:generateReleaseRFile UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:javaPreCompileRelease UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:packageReleaseRenderscript NO-SOURCE
+> Task :image_picker_android:compileReleaseRenderscript NO-SOURCE
+> Task :image_picker_android:generateReleaseBuildConfig UP-TO-DATE
+> Task :image_picker_android:generateReleaseResValues UP-TO-DATE
+> Task :image_picker_android:generateReleaseResources UP-TO-DATE
+> Task :image_picker_android:packageReleaseResources UP-TO-DATE
+> Task :image_picker_android:parseReleaseLocalResources UP-TO-DATE
+> Task :image_picker_android:processReleaseManifest UP-TO-DATE
+> Task :image_picker_android:generateReleaseRFile UP-TO-DATE
+> Task :image_picker_android:extractReleaseAnnotations UP-TO-DATE
+> Task :image_picker_android:javaPreCompileRelease UP-TO-DATE
+> Task :image_picker_android:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :image_picker_android:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :image_picker_android:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :image_picker_android:mergeReleaseShaders UP-TO-DATE
+> Task :image_picker_android:compileReleaseShaders NO-SOURCE
+> Task :image_picker_android:generateReleaseAssets UP-TO-DATE
+> Task :image_picker_android:packageReleaseAssets UP-TO-DATE
+> Task :image_picker_android:packageReleaseRenderscript NO-SOURCE
+> Task :image_picker_android:prepareLintJarForPublish UP-TO-DATE
+> Task :image_picker_android:prepareReleaseArtProfile UP-TO-DATE
+> Task :image_picker_android:processReleaseJavaRes NO-SOURCE
+> Task :image_picker_android:mergeReleaseJavaResource UP-TO-DATE
+> Task :image_picker_android:syncReleaseLibJars UP-TO-DATE
+> Task :image_picker_android:writeReleaseAarMetadata UP-TO-DATE
+> Task :image_picker_android:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :video_player_android:preBuild UP-TO-DATE
+> Task :video_player_android:preReleaseBuild UP-TO-DATE
+> Task :video_player_android:compileReleaseAidl NO-SOURCE
+> Task :video_player_android:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :video_player_android:mergeReleaseNativeLibs NO-SOURCE
+> Task :video_player_android:stripReleaseDebugSymbols NO-SOURCE
+> Task :video_player_android:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :video_player_android:compileReleaseRenderscript NO-SOURCE
+> Task :video_player_android:generateReleaseBuildConfig UP-TO-DATE
+> Task :video_player_android:generateReleaseResValues UP-TO-DATE
+> Task :video_player_android:generateReleaseResources UP-TO-DATE
+> Task :video_player_android:packageReleaseResources UP-TO-DATE
+> Task :video_player_android:parseReleaseLocalResources UP-TO-DATE
+> Task :video_player_android:processReleaseManifest UP-TO-DATE
+> Task :video_player_android:generateReleaseRFile UP-TO-DATE
+> Task :video_player_android:extractReleaseAnnotations UP-TO-DATE
+> Task :video_player_android:javaPreCompileRelease UP-TO-DATE
+> Task :video_player_android:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :video_player_android:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :video_player_android:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :video_player_android:mergeReleaseShaders UP-TO-DATE
+> Task :video_player_android:compileReleaseShaders NO-SOURCE
+> Task :video_player_android:generateReleaseAssets UP-TO-DATE
+> Task :video_player_android:packageReleaseAssets UP-TO-DATE
+> Task :video_player_android:packageReleaseRenderscript NO-SOURCE
+> Task :video_player_android:prepareLintJarForPublish UP-TO-DATE
+> Task :video_player_android:prepareReleaseArtProfile UP-TO-DATE
+> Task :video_player_android:processReleaseJavaRes NO-SOURCE
+> Task :video_player_android:mergeReleaseJavaResource UP-TO-DATE
+> Task :video_player_android:syncReleaseLibJars UP-TO-DATE
+> Task :video_player_android:writeReleaseAarMetadata UP-TO-DATE
+> Task :video_player_android:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :camera_android:preBuild UP-TO-DATE
+> Task :camera_android:preReleaseBuild UP-TO-DATE
+> Task :camera_android:compileReleaseAidl NO-SOURCE
+> Task :camera_android:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :camera_android:mergeReleaseNativeLibs NO-SOURCE
+> Task :camera_android:stripReleaseDebugSymbols NO-SOURCE
+> Task :camera_android:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :camera_android:compileReleaseRenderscript NO-SOURCE
+> Task :camera_android:generateReleaseBuildConfig UP-TO-DATE
+> Task :camera_android:generateReleaseResValues UP-TO-DATE
+> Task :camera_android:generateReleaseResources UP-TO-DATE
+> Task :camera_android:packageReleaseResources UP-TO-DATE
+> Task :camera_android:parseReleaseLocalResources UP-TO-DATE
+> Task :camera_android:processReleaseManifest UP-TO-DATE
+> Task :camera_android:generateReleaseRFile UP-TO-DATE
+> Task :camera_android:extractReleaseAnnotations UP-TO-DATE
+> Task :camera_android:javaPreCompileRelease UP-TO-DATE
+> Task :camera_android:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :camera_android:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :camera_android:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :camera_android:mergeReleaseShaders UP-TO-DATE
+> Task :camera_android:compileReleaseShaders NO-SOURCE
+> Task :camera_android:generateReleaseAssets UP-TO-DATE
+> Task :camera_android:packageReleaseAssets UP-TO-DATE
+> Task :camera_android:packageReleaseRenderscript NO-SOURCE
+> Task :camera_android:prepareLintJarForPublish UP-TO-DATE
+> Task :camera_android:prepareReleaseArtProfile UP-TO-DATE
+> Task :camera_android:processReleaseJavaRes NO-SOURCE
+> Task :camera_android:mergeReleaseJavaResource UP-TO-DATE
+> Task :camera_android:syncReleaseLibJars UP-TO-DATE
+> Task :camera_android:writeReleaseAarMetadata UP-TO-DATE
+> Task :camera_android:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:mergeReleaseNativeLibs NO-SOURCE
+> Task :flutter_plugin_android_lifecycle:stripReleaseDebugSymbols NO-SOURCE
+> Task :flutter_plugin_android_lifecycle:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:extractReleaseAnnotations UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:mergeReleaseShaders UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:compileReleaseShaders NO-SOURCE
+> Task :flutter_plugin_android_lifecycle:generateReleaseAssets UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:packageReleaseAssets UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:prepareLintJarForPublish UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:prepareReleaseArtProfile UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:processReleaseJavaRes NO-SOURCE
+> Task :flutter_plugin_android_lifecycle:mergeReleaseJavaResource UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:syncReleaseLibJars UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:writeReleaseAarMetadata UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :flutter_vibrate:preBuild UP-TO-DATE
+> Task :flutter_vibrate:preReleaseBuild UP-TO-DATE
+> Task :flutter_vibrate:compileReleaseAidl NO-SOURCE
+> Task :flutter_vibrate:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :flutter_vibrate:mergeReleaseNativeLibs NO-SOURCE
+> Task :flutter_vibrate:stripReleaseDebugSymbols NO-SOURCE
+> Task :flutter_vibrate:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :flutter_vibrate:compileReleaseRenderscript NO-SOURCE
+> Task :flutter_vibrate:generateReleaseBuildConfig UP-TO-DATE
+> Task :flutter_vibrate:generateReleaseResValues UP-TO-DATE
+> Task :flutter_vibrate:generateReleaseResources UP-TO-DATE
+> Task :flutter_vibrate:packageReleaseResources UP-TO-DATE
+> Task :flutter_vibrate:parseReleaseLocalResources UP-TO-DATE
+> Task :flutter_vibrate:processReleaseManifest UP-TO-DATE
+> Task :flutter_vibrate:generateReleaseRFile UP-TO-DATE
+> Task :flutter_vibrate:extractReleaseAnnotations UP-TO-DATE
+> Task :flutter_vibrate:javaPreCompileRelease UP-TO-DATE
+> Task :flutter_vibrate:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :flutter_vibrate:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :flutter_vibrate:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :flutter_vibrate:mergeReleaseShaders UP-TO-DATE
+> Task :flutter_vibrate:compileReleaseShaders NO-SOURCE
+> Task :flutter_vibrate:generateReleaseAssets UP-TO-DATE
+> Task :flutter_vibrate:packageReleaseAssets UP-TO-DATE
+> Task :flutter_vibrate:packageReleaseRenderscript NO-SOURCE
+> Task :flutter_vibrate:prepareLintJarForPublish UP-TO-DATE
+> Task :flutter_vibrate:prepareReleaseArtProfile UP-TO-DATE
+> Task :flutter_vibrate:processReleaseJavaRes NO-SOURCE
+> Task :flutter_vibrate:mergeReleaseJavaResource UP-TO-DATE
+> Task :flutter_vibrate:syncReleaseLibJars UP-TO-DATE
+> Task :flutter_vibrate:writeReleaseAarMetadata UP-TO-DATE
+> Task :flutter_vibrate:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :sqflite:preBuild UP-TO-DATE
+> Task :sqflite:preReleaseBuild UP-TO-DATE
+> Task :sqflite:compileReleaseAidl NO-SOURCE
+> Task :sqflite:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :sqflite:mergeReleaseNativeLibs NO-SOURCE
+> Task :sqflite:stripReleaseDebugSymbols NO-SOURCE
+> Task :sqflite:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :sqflite:compileReleaseRenderscript NO-SOURCE
+> Task :sqflite:generateReleaseBuildConfig UP-TO-DATE
+> Task :sqflite:generateReleaseResValues UP-TO-DATE
+> Task :sqflite:generateReleaseResources UP-TO-DATE
+> Task :sqflite:packageReleaseResources UP-TO-DATE
+> Task :sqflite:parseReleaseLocalResources UP-TO-DATE
+> Task :sqflite:processReleaseManifest UP-TO-DATE
+> Task :sqflite:generateReleaseRFile UP-TO-DATE
+> Task :sqflite:extractReleaseAnnotations UP-TO-DATE
+> Task :sqflite:javaPreCompileRelease UP-TO-DATE
+> Task :sqflite:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :sqflite:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :sqflite:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :sqflite:mergeReleaseShaders UP-TO-DATE
+> Task :sqflite:compileReleaseShaders NO-SOURCE
+> Task :sqflite:generateReleaseAssets UP-TO-DATE
+> Task :sqflite:packageReleaseAssets UP-TO-DATE
+> Task :sqflite:packageReleaseRenderscript NO-SOURCE
+> Task :sqflite:prepareLintJarForPublish UP-TO-DATE
+> Task :sqflite:prepareReleaseArtProfile UP-TO-DATE
+> Task :sqflite:processReleaseJavaRes NO-SOURCE
+> Task :sqflite:mergeReleaseJavaResource UP-TO-DATE
+> Task :sqflite:syncReleaseLibJars UP-TO-DATE
+> Task :sqflite:writeReleaseAarMetadata UP-TO-DATE
+> Task :sqflite:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :google_sign_in_android:preBuild UP-TO-DATE
+> Task :google_sign_in_android:preReleaseBuild UP-TO-DATE
+> Task :google_sign_in_android:compileReleaseAidl NO-SOURCE
+> Task :google_sign_in_android:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :google_sign_in_android:mergeReleaseNativeLibs NO-SOURCE
+> Task :google_sign_in_android:stripReleaseDebugSymbols NO-SOURCE
+> Task :google_sign_in_android:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :google_sign_in_android:compileReleaseRenderscript NO-SOURCE
+> Task :google_sign_in_android:generateReleaseBuildConfig UP-TO-DATE
+> Task :google_sign_in_android:generateReleaseResValues UP-TO-DATE
+> Task :google_sign_in_android:generateReleaseResources UP-TO-DATE
+> Task :google_sign_in_android:packageReleaseResources UP-TO-DATE
+> Task :google_sign_in_android:parseReleaseLocalResources UP-TO-DATE
+> Task :google_sign_in_android:processReleaseManifest UP-TO-DATE
+> Task :google_sign_in_android:generateReleaseRFile UP-TO-DATE
+> Task :google_sign_in_android:extractReleaseAnnotations UP-TO-DATE
+> Task :google_sign_in_android:javaPreCompileRelease UP-TO-DATE
+> Task :google_sign_in_android:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :google_sign_in_android:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :google_sign_in_android:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :google_sign_in_android:mergeReleaseShaders UP-TO-DATE
+> Task :google_sign_in_android:compileReleaseShaders NO-SOURCE
+> Task :google_sign_in_android:generateReleaseAssets UP-TO-DATE
+> Task :google_sign_in_android:packageReleaseAssets UP-TO-DATE
+> Task :google_sign_in_android:packageReleaseRenderscript NO-SOURCE
+> Task :google_sign_in_android:prepareLintJarForPublish UP-TO-DATE
+> Task :google_sign_in_android:prepareReleaseArtProfile UP-TO-DATE
+> Task :google_sign_in_android:processReleaseJavaRes NO-SOURCE
+> Task :google_sign_in_android:mergeReleaseJavaResource UP-TO-DATE
+> Task :google_sign_in_android:syncReleaseLibJars UP-TO-DATE
+> Task :google_sign_in_android:writeReleaseAarMetadata UP-TO-DATE
+> Task :google_sign_in_android:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :webview_flutter_android:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :webview_flutter_android:mergeReleaseNativeLibs NO-SOURCE
+> Task :webview_flutter_android:stripReleaseDebugSymbols NO-SOURCE
+> Task :webview_flutter_android:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :webview_flutter_android:extractReleaseAnnotations UP-TO-DATE
+> Task :webview_flutter_android:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :webview_flutter_android:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :webview_flutter_android:mergeReleaseShaders UP-TO-DATE
+> Task :webview_flutter_android:compileReleaseShaders NO-SOURCE
+> Task :webview_flutter_android:generateReleaseAssets UP-TO-DATE
+> Task :webview_flutter_android:packageReleaseAssets UP-TO-DATE
+> Task :webview_flutter_android:prepareLintJarForPublish UP-TO-DATE
+> Task :webview_flutter_android:prepareReleaseArtProfile UP-TO-DATE
+> Task :webview_flutter_android:processReleaseJavaRes NO-SOURCE
+> Task :webview_flutter_android:mergeReleaseJavaResource UP-TO-DATE
+> Task :webview_flutter_android:syncReleaseLibJars UP-TO-DATE
+> Task :webview_flutter_android:writeReleaseAarMetadata UP-TO-DATE
+> Task :webview_flutter_android:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :permission_handler_android:preBuild UP-TO-DATE
+> Task :permission_handler_android:preReleaseBuild UP-TO-DATE
+> Task :permission_handler_android:compileReleaseAidl NO-SOURCE
+> Task :permission_handler_android:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :permission_handler_android:mergeReleaseNativeLibs NO-SOURCE
+> Task :permission_handler_android:stripReleaseDebugSymbols NO-SOURCE
+> Task :permission_handler_android:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :permission_handler_android:compileReleaseRenderscript NO-SOURCE
+> Task :permission_handler_android:generateReleaseBuildConfig UP-TO-DATE
+> Task :permission_handler_android:generateReleaseResValues UP-TO-DATE
+> Task :permission_handler_android:generateReleaseResources UP-TO-DATE
+> Task :permission_handler_android:packageReleaseResources UP-TO-DATE
+> Task :permission_handler_android:parseReleaseLocalResources UP-TO-DATE
+> Task :permission_handler_android:processReleaseManifest UP-TO-DATE
+> Task :permission_handler_android:generateReleaseRFile UP-TO-DATE
+> Task :permission_handler_android:extractReleaseAnnotations UP-TO-DATE
+> Task :permission_handler_android:javaPreCompileRelease UP-TO-DATE
+> Task :permission_handler_android:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :permission_handler_android:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :permission_handler_android:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :permission_handler_android:mergeReleaseShaders UP-TO-DATE
+> Task :permission_handler_android:compileReleaseShaders NO-SOURCE
+> Task :permission_handler_android:generateReleaseAssets UP-TO-DATE
+> Task :permission_handler_android:packageReleaseAssets UP-TO-DATE
+> Task :permission_handler_android:packageReleaseRenderscript NO-SOURCE
+> Task :permission_handler_android:prepareLintJarForPublish UP-TO-DATE
+> Task :permission_handler_android:prepareReleaseArtProfile UP-TO-DATE
+> Task :permission_handler_android:processReleaseJavaRes NO-SOURCE
+> Task :permission_handler_android:mergeReleaseJavaResource UP-TO-DATE
+> Task :permission_handler_android:syncReleaseLibJars UP-TO-DATE
+> Task :permission_handler_android:writeReleaseAarMetadata UP-TO-DATE
+> Task :permission_handler_android:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :in_app_purchase_android:preBuild UP-TO-DATE
+> Task :in_app_purchase_android:preReleaseBuild UP-TO-DATE
+> Task :in_app_purchase_android:compileReleaseAidl NO-SOURCE
+> Task :in_app_purchase_android:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :in_app_purchase_android:mergeReleaseNativeLibs NO-SOURCE
+> Task :in_app_purchase_android:stripReleaseDebugSymbols NO-SOURCE
+> Task :in_app_purchase_android:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :in_app_purchase_android:compileReleaseRenderscript NO-SOURCE
+> Task :in_app_purchase_android:generateReleaseBuildConfig UP-TO-DATE
+> Task :in_app_purchase_android:generateReleaseResValues UP-TO-DATE
+> Task :in_app_purchase_android:generateReleaseResources UP-TO-DATE
+> Task :in_app_purchase_android:packageReleaseResources UP-TO-DATE
+> Task :in_app_purchase_android:parseReleaseLocalResources UP-TO-DATE
+> Task :in_app_purchase_android:processReleaseManifest UP-TO-DATE
+> Task :in_app_purchase_android:generateReleaseRFile UP-TO-DATE
+> Task :in_app_purchase_android:extractReleaseAnnotations UP-TO-DATE
+> Task :in_app_purchase_android:javaPreCompileRelease UP-TO-DATE
+> Task :in_app_purchase_android:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :in_app_purchase_android:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :in_app_purchase_android:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :in_app_purchase_android:mergeReleaseShaders UP-TO-DATE
+> Task :in_app_purchase_android:compileReleaseShaders NO-SOURCE
+> Task :in_app_purchase_android:generateReleaseAssets UP-TO-DATE
+> Task :in_app_purchase_android:packageReleaseAssets UP-TO-DATE
+> Task :in_app_purchase_android:packageReleaseRenderscript NO-SOURCE
+> Task :in_app_purchase_android:prepareLintJarForPublish UP-TO-DATE
+> Task :in_app_purchase_android:prepareReleaseArtProfile UP-TO-DATE
+> Task :in_app_purchase_android:processReleaseJavaRes NO-SOURCE
+> Task :in_app_purchase_android:mergeReleaseJavaResource UP-TO-DATE
+> Task :in_app_purchase_android:syncReleaseLibJars UP-TO-DATE
+> Task :in_app_purchase_android:writeReleaseAarMetadata UP-TO-DATE
+> Task :in_app_purchase_android:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :package_info_plus:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :package_info_plus:mergeReleaseNativeLibs NO-SOURCE
+> Task :package_info_plus:stripReleaseDebugSymbols NO-SOURCE
+> Task :package_info_plus:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :package_info_plus:extractReleaseAnnotations UP-TO-DATE
+> Task :package_info_plus:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :package_info_plus:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :package_info_plus:mergeReleaseShaders UP-TO-DATE
+> Task :package_info_plus:compileReleaseShaders NO-SOURCE
+> Task :package_info_plus:generateReleaseAssets UP-TO-DATE
+> Task :package_info_plus:packageReleaseAssets UP-TO-DATE
+> Task :package_info_plus:prepareLintJarForPublish UP-TO-DATE
+> Task :package_info_plus:prepareReleaseArtProfile UP-TO-DATE
+> Task :package_info_plus:processReleaseJavaRes NO-SOURCE
+> Task :package_info_plus:mergeReleaseJavaResource UP-TO-DATE
+> Task :package_info_plus:syncReleaseLibJars UP-TO-DATE
+> Task :package_info_plus:writeReleaseAarMetadata UP-TO-DATE
+> Task :package_info_plus:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :device_info_plus:preBuild UP-TO-DATE
+> Task :device_info_plus:preReleaseBuild UP-TO-DATE
+> Task :device_info_plus:compileReleaseAidl NO-SOURCE
+> Task :device_info_plus:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :device_info_plus:mergeReleaseNativeLibs NO-SOURCE
+> Task :device_info_plus:stripReleaseDebugSymbols NO-SOURCE
+> Task :device_info_plus:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :device_info_plus:compileReleaseRenderscript NO-SOURCE
+> Task :device_info_plus:generateReleaseBuildConfig UP-TO-DATE
+> Task :device_info_plus:generateReleaseResValues UP-TO-DATE
+> Task :device_info_plus:generateReleaseResources UP-TO-DATE
+> Task :device_info_plus:packageReleaseResources UP-TO-DATE
+> Task :device_info_plus:parseReleaseLocalResources UP-TO-DATE
+> Task :device_info_plus:processReleaseManifest UP-TO-DATE
+> Task :device_info_plus:generateReleaseRFile UP-TO-DATE
+> Task :device_info_plus:compileReleaseKotlin UP-TO-DATE
+> Task :device_info_plus:extractReleaseAnnotations UP-TO-DATE
+> Task :device_info_plus:javaPreCompileRelease UP-TO-DATE
+> Task :device_info_plus:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :device_info_plus:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :device_info_plus:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :device_info_plus:mergeReleaseShaders UP-TO-DATE
+> Task :device_info_plus:compileReleaseShaders NO-SOURCE
+> Task :device_info_plus:generateReleaseAssets UP-TO-DATE
+> Task :device_info_plus:packageReleaseAssets UP-TO-DATE
+> Task :device_info_plus:packageReleaseRenderscript NO-SOURCE
+> Task :device_info_plus:prepareLintJarForPublish UP-TO-DATE
+> Task :device_info_plus:prepareReleaseArtProfile UP-TO-DATE
+> Task :device_info_plus:processReleaseJavaRes NO-SOURCE
+> Task :device_info_plus:mergeReleaseJavaResource UP-TO-DATE
+> Task :device_info_plus:syncReleaseLibJars UP-TO-DATE
+> Task :device_info_plus:writeReleaseAarMetadata UP-TO-DATE
+> Task :device_info_plus:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :record_android:preBuild UP-TO-DATE
+> Task :record_android:preReleaseBuild UP-TO-DATE
+> Task :record_android:compileReleaseAidl NO-SOURCE
+> Task :record_android:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :record_android:mergeReleaseNativeLibs NO-SOURCE
+> Task :record_android:stripReleaseDebugSymbols NO-SOURCE
+> Task :record_android:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :record_android:compileReleaseRenderscript NO-SOURCE
+> Task :record_android:generateReleaseBuildConfig UP-TO-DATE
+> Task :record_android:generateReleaseResValues UP-TO-DATE
+> Task :record_android:generateReleaseResources UP-TO-DATE
+> Task :record_android:packageReleaseResources UP-TO-DATE
+> Task :record_android:parseReleaseLocalResources UP-TO-DATE
+> Task :record_android:processReleaseManifest UP-TO-DATE
+> Task :record_android:generateReleaseRFile UP-TO-DATE
+> Task :record_android:compileReleaseKotlin UP-TO-DATE
+> Task :record_android:extractReleaseAnnotations UP-TO-DATE
+> Task :record_android:javaPreCompileRelease UP-TO-DATE
+> Task :record_android:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :record_android:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :record_android:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :record_android:mergeReleaseShaders UP-TO-DATE
+> Task :record_android:compileReleaseShaders NO-SOURCE
+> Task :record_android:generateReleaseAssets UP-TO-DATE
+> Task :record_android:packageReleaseAssets UP-TO-DATE
+> Task :record_android:packageReleaseRenderscript NO-SOURCE
+> Task :record_android:prepareLintJarForPublish UP-TO-DATE
+> Task :record_android:prepareReleaseArtProfile UP-TO-DATE
+> Task :record_android:processReleaseJavaRes NO-SOURCE
+> Task :record_android:mergeReleaseJavaResource UP-TO-DATE
+> Task :record_android:syncReleaseLibJars UP-TO-DATE
+> Task :record_android:writeReleaseAarMetadata UP-TO-DATE
+> Task :record_android:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :audio_session:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :audio_session:mergeReleaseNativeLibs NO-SOURCE
+> Task :audio_session:stripReleaseDebugSymbols NO-SOURCE
+> Task :audio_session:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :audio_session:extractReleaseAnnotations UP-TO-DATE
+> Task :audio_session:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :audio_session:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :audio_session:mergeReleaseShaders UP-TO-DATE
+> Task :audio_session:compileReleaseShaders NO-SOURCE
+> Task :audio_session:generateReleaseAssets UP-TO-DATE
+> Task :audio_session:packageReleaseAssets UP-TO-DATE
+> Task :audio_session:prepareLintJarForPublish UP-TO-DATE
+> Task :audio_session:prepareReleaseArtProfile UP-TO-DATE
+> Task :audio_session:processReleaseJavaRes NO-SOURCE
+> Task :audio_session:mergeReleaseJavaResource UP-TO-DATE
+> Task :audio_session:syncReleaseLibJars UP-TO-DATE
+> Task :audio_session:writeReleaseAarMetadata UP-TO-DATE
+> Task :audio_session:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :stripe_android:preBuild UP-TO-DATE
+> Task :stripe_android:preReleaseBuild UP-TO-DATE
+> Task :stripe_android:compileReleaseAidl NO-SOURCE
+> Task :stripe_android:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :stripe_android:mergeReleaseNativeLibs NO-SOURCE
+> Task :stripe_android:stripReleaseDebugSymbols NO-SOURCE
+> Task :stripe_android:copyReleaseJniLibsProjectAndLocalJars UP-TO-DATE
+> Task :stripe_android:compileReleaseRenderscript NO-SOURCE
+> Task :stripe_android:generateReleaseBuildConfig UP-TO-DATE
+> Task :stripe_android:generateReleaseResValues UP-TO-DATE
+> Task :stripe_android:generateReleaseResources UP-TO-DATE
+> Task :stripe_android:packageReleaseResources UP-TO-DATE
+> Task :stripe_android:parseReleaseLocalResources UP-TO-DATE
+> Task :stripe_android:processReleaseManifest UP-TO-DATE
+> Task :stripe_android:generateReleaseRFile UP-TO-DATE
+> Task :stripe_android:compileReleaseKotlin UP-TO-DATE
+> Task :stripe_android:extractReleaseAnnotations UP-TO-DATE
+> Task :stripe_android:javaPreCompileRelease UP-TO-DATE
+> Task :stripe_android:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :stripe_android:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :stripe_android:mergeReleaseConsumerProguardFiles UP-TO-DATE
+> Task :stripe_android:mergeReleaseShaders UP-TO-DATE
+> Task :stripe_android:compileReleaseShaders NO-SOURCE
+> Task :stripe_android:generateReleaseAssets UP-TO-DATE
+> Task :stripe_android:packageReleaseAssets UP-TO-DATE
+> Task :stripe_android:packageReleaseRenderscript NO-SOURCE
+> Task :stripe_android:prepareLintJarForPublish UP-TO-DATE
+> Task :stripe_android:prepareReleaseArtProfile UP-TO-DATE
+> Task :stripe_android:processReleaseJavaRes NO-SOURCE
+> Task :stripe_android:mergeReleaseJavaResource UP-TO-DATE
+> Task :stripe_android:syncReleaseLibJars UP-TO-DATE
+> Task :stripe_android:writeReleaseAarMetadata UP-TO-DATE
+> Task :stripe_android:bundleReleaseLocalLintAar UP-TO-DATE
+> Task :agora_rtc_engine:bundleLibResRelease UP-TO-DATE
+> Task :agora_rtc_engine:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :agora_rtc_engine:createFullJarRelease UP-TO-DATE
+> Task :agora_rtc_engine:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :app:buildKotlinToolingMetadata UP-TO-DATE
+> Task :agora_rtc_engine:bundleLibCompileToJarRelease UP-TO-DATE
+
+> Task :app:compileFlutterBuildRelease
+   Woah! You appear to be trying to run flutter as root.
+   We strongly recommend running the flutter tool without superuser privileges.
+  /
+📎
+
+> Task :app:packLibsflutterBuildRelease UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:compileReleaseAidl NO-SOURCE
+> Task :app:compileReleaseRenderscript NO-SOURCE
+> Task :app:generateReleaseBuildConfig UP-TO-DATE
+> Task :app:checkReleaseAarMetadata UP-TO-DATE
+> Task :app:cleanMergeReleaseAssets
+> Task :app:mergeReleaseShaders UP-TO-DATE
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:copyFlutterAssetsRelease
+> Task :app:generateReleaseResValues UP-TO-DATE
+> Task :app:generateReleaseResources UP-TO-DATE
+> Task :app:injectCrashlyticsMappingFileIdRelease
+> Task :app:processReleaseGoogleServices UP-TO-DATE
+> Task :app:createReleaseCompatibleScreenManifests UP-TO-DATE
+> Task :agora_rtc_engine:extractDeepLinksRelease UP-TO-DATE
+> Task :app:extractDeepLinksRelease UP-TO-DATE
+> Task :audio_session:extractDeepLinksRelease UP-TO-DATE
+> Task :camera_android:extractDeepLinksRelease UP-TO-DATE
+> Task :device_info_plus:extractDeepLinksRelease UP-TO-DATE
+> Task :firebase_auth:extractDeepLinksRelease UP-TO-DATE
+> Task :firebase_core:extractDeepLinksRelease UP-TO-DATE
+> Task :firebase_crashlytics:extractDeepLinksRelease UP-TO-DATE
+> Task :firebase_messaging:extractDeepLinksRelease UP-TO-DATE
+> Task :flutter_branch_sdk:extractDeepLinksRelease UP-TO-DATE
+> Task :flutter_inapp_purchase:extractDeepLinksRelease UP-TO-DATE
+> Task :flutter_inappwebview:extractDeepLinksRelease UP-TO-DATE
+> Task :flutter_local_notifications:extractDeepLinksRelease UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:extractDeepLinksRelease UP-TO-DATE
+> Task :flutter_vibrate:extractDeepLinksRelease UP-TO-DATE
+> Task :fluttertoast:extractDeepLinksRelease UP-TO-DATE
+> Task :google_mobile_ads:extractDeepLinksRelease UP-TO-DATE
+> Task :google_sign_in_android:extractDeepLinksRelease UP-TO-DATE
+> Task :image_picker_android:extractDeepLinksRelease UP-TO-DATE
+> Task :in_app_purchase_android:extractDeepLinksRelease UP-TO-DATE
+> Task :just_audio:extractDeepLinksRelease UP-TO-DATE
+> Task :package_info_plus:extractDeepLinksRelease UP-TO-DATE
+> Task :path_provider_android:extractDeepLinksRelease UP-TO-DATE
+> Task :permission_handler_android:extractDeepLinksRelease UP-TO-DATE
+> Task :razorpay_flutter:extractDeepLinksRelease UP-TO-DATE
+> Task :record_android:extractDeepLinksRelease UP-TO-DATE
+> Task :share_plus:extractDeepLinksRelease UP-TO-DATE
+> Task :shared_preferences_android:extractDeepLinksRelease UP-TO-DATE
+> Task :sqflite:extractDeepLinksRelease UP-TO-DATE
+> Task :stripe_android:extractDeepLinksRelease UP-TO-DATE
+> Task :video_player_android:extractDeepLinksRelease UP-TO-DATE
+> Task :webview_flutter_android:extractDeepLinksRelease UP-TO-DATE
+> Task :app:processReleaseMainManifest UP-TO-DATE
+> Task :app:processReleaseManifest UP-TO-DATE
+> Task :app:processReleaseManifestForPackage UP-TO-DATE
+> Task :camera_android:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :device_info_plus:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :firebase_auth:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :firebase_crashlytics:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :firebase_messaging:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :flutter_branch_sdk:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :flutter_inapp_purchase:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :flutter_inappwebview:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :flutter_local_notifications:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :flutter_vibrate:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :google_mobile_ads:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :google_sign_in_android:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :image_picker_android:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :in_app_purchase_android:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :just_audio:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :path_provider_android:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :permission_handler_android:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :razorpay_flutter:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :record_android:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :share_plus:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :shared_preferences_android:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :sqflite:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :stripe_android:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :video_player_android:bundleLibCompileToJarRelease UP-TO-DATE
+> Task :app:javaPreCompileRelease UP-TO-DATE
+> Task :app:extractProguardFiles UP-TO-DATE
+> Task :audio_session:bundleLibResRelease NO-SOURCE
+> Task :audio_session:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :audio_session:createFullJarRelease UP-TO-DATE
+> Task :audio_session:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :camera_android:bundleLibResRelease NO-SOURCE
+> Task :camera_android:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :camera_android:createFullJarRelease UP-TO-DATE
+> Task :camera_android:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :device_info_plus:bundleLibResRelease UP-TO-DATE
+> Task :device_info_plus:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :device_info_plus:createFullJarRelease UP-TO-DATE
+> Task :device_info_plus:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :firebase_auth:bundleLibResRelease NO-SOURCE
+> Task :firebase_auth:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :firebase_auth:createFullJarRelease UP-TO-DATE
+> Task :firebase_auth:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :firebase_core:bundleLibResRelease NO-SOURCE
+> Task :firebase_core:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :firebase_core:createFullJarRelease UP-TO-DATE
+> Task :firebase_core:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :firebase_crashlytics:bundleLibResRelease NO-SOURCE
+> Task :firebase_crashlytics:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :firebase_crashlytics:createFullJarRelease UP-TO-DATE
+> Task :firebase_crashlytics:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :firebase_messaging:bundleLibResRelease NO-SOURCE
+> Task :firebase_messaging:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :firebase_messaging:createFullJarRelease UP-TO-DATE
+> Task :firebase_messaging:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :flutter_branch_sdk:bundleLibResRelease NO-SOURCE
+> Task :flutter_branch_sdk:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :flutter_branch_sdk:createFullJarRelease UP-TO-DATE
+> Task :flutter_branch_sdk:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :flutter_inapp_purchase:bundleLibResRelease UP-TO-DATE
+> Task :flutter_inapp_purchase:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :flutter_inapp_purchase:createFullJarRelease UP-TO-DATE
+> Task :flutter_inapp_purchase:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :flutter_inappwebview:bundleLibResRelease NO-SOURCE
+> Task :flutter_inappwebview:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :flutter_inappwebview:createFullJarRelease UP-TO-DATE
+> Task :flutter_inappwebview:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :flutter_local_notifications:bundleLibResRelease NO-SOURCE
+> Task :flutter_local_notifications:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :flutter_local_notifications:createFullJarRelease UP-TO-DATE
+> Task :flutter_local_notifications:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:bundleLibResRelease NO-SOURCE
+> Task :flutter_plugin_android_lifecycle:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:createFullJarRelease UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :flutter_vibrate:bundleLibResRelease NO-SOURCE
+> Task :flutter_vibrate:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :flutter_vibrate:createFullJarRelease UP-TO-DATE
+> Task :flutter_vibrate:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :fluttertoast:bundleLibResRelease UP-TO-DATE
+> Task :fluttertoast:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :fluttertoast:createFullJarRelease UP-TO-DATE
+> Task :fluttertoast:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :google_mobile_ads:bundleLibResRelease NO-SOURCE
+> Task :google_mobile_ads:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :google_mobile_ads:createFullJarRelease UP-TO-DATE
+> Task :google_mobile_ads:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :google_sign_in_android:bundleLibResRelease NO-SOURCE
+> Task :google_sign_in_android:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :google_sign_in_android:createFullJarRelease UP-TO-DATE
+> Task :google_sign_in_android:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :image_picker_android:bundleLibResRelease NO-SOURCE
+> Task :image_picker_android:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :image_picker_android:createFullJarRelease UP-TO-DATE
+> Task :image_picker_android:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :in_app_purchase_android:bundleLibResRelease NO-SOURCE
+> Task :in_app_purchase_android:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :in_app_purchase_android:createFullJarRelease UP-TO-DATE
+> Task :in_app_purchase_android:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :just_audio:bundleLibResRelease NO-SOURCE
+> Task :just_audio:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :just_audio:createFullJarRelease UP-TO-DATE
+> Task :just_audio:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :package_info_plus:bundleLibResRelease UP-TO-DATE
+> Task :package_info_plus:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :package_info_plus:createFullJarRelease UP-TO-DATE
+> Task :package_info_plus:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :path_provider_android:bundleLibResRelease NO-SOURCE
+> Task :path_provider_android:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :path_provider_android:createFullJarRelease UP-TO-DATE
+> Task :path_provider_android:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :permission_handler_android:bundleLibResRelease NO-SOURCE
+> Task :permission_handler_android:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :permission_handler_android:createFullJarRelease UP-TO-DATE
+> Task :permission_handler_android:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :razorpay_flutter:bundleLibResRelease NO-SOURCE
+> Task :razorpay_flutter:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :razorpay_flutter:createFullJarRelease UP-TO-DATE
+> Task :razorpay_flutter:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :record_android:bundleLibResRelease UP-TO-DATE
+> Task :record_android:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :record_android:createFullJarRelease UP-TO-DATE
+> Task :record_android:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :share_plus:bundleLibResRelease UP-TO-DATE
+> Task :share_plus:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :share_plus:createFullJarRelease UP-TO-DATE
+> Task :share_plus:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :shared_preferences_android:bundleLibResRelease NO-SOURCE
+> Task :shared_preferences_android:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :shared_preferences_android:createFullJarRelease UP-TO-DATE
+> Task :shared_preferences_android:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :sqflite:bundleLibResRelease NO-SOURCE
+> Task :sqflite:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :sqflite:createFullJarRelease UP-TO-DATE
+> Task :sqflite:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :stripe_android:bundleLibResRelease UP-TO-DATE
+> Task :stripe_android:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :stripe_android:createFullJarRelease UP-TO-DATE
+> Task :stripe_android:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :video_player_android:bundleLibResRelease NO-SOURCE
+> Task :video_player_android:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :video_player_android:createFullJarRelease UP-TO-DATE
+> Task :video_player_android:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :webview_flutter_android:bundleLibResRelease NO-SOURCE
+> Task :webview_flutter_android:bundleLibRuntimeToJarRelease UP-TO-DATE
+> Task :webview_flutter_android:createFullJarRelease UP-TO-DATE
+> Task :webview_flutter_android:writeReleaseLintModelMetadata UP-TO-DATE
+> Task :agora_rtc_engine:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :app:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :audio_session:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :camera_android:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :device_info_plus:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :firebase_auth:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :firebase_core:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :firebase_crashlytics:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :firebase_messaging:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :flutter_branch_sdk:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :flutter_inapp_purchase:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :flutter_inappwebview:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :flutter_local_notifications:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :flutter_vibrate:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :fluttertoast:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :google_mobile_ads:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :google_sign_in_android:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :image_picker_android:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :in_app_purchase_android:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :just_audio:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :package_info_plus:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :path_provider_android:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :permission_handler_android:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :razorpay_flutter:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :record_android:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :share_plus:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :shared_preferences_android:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :sqflite:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :stripe_android:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :video_player_android:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :webview_flutter_android:copyReleaseJniLibsProjectOnly UP-TO-DATE
+> Task :app:mergeReleaseNativeLibs UP-TO-DATE
+> Task :app:stripReleaseDebugSymbols UP-TO-DATE
+> Task :app:extractReleaseNativeSymbolTables UP-TO-DATE
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:mergeReleaseArtProfile UP-TO-DATE
+> Task :firebase_messaging:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :firebase_crashlytics:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :firebase_auth:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :firebase_core:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :flutter_local_notifications:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :path_provider_android:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :flutter_inapp_purchase:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :just_audio:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :shared_preferences_android:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :flutter_inappwebview:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :google_mobile_ads:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :agora_rtc_engine:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :share_plus:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :flutter_branch_sdk:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :razorpay_flutter:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :fluttertoast:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :image_picker_android:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :video_player_android:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :camera_android:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :flutter_vibrate:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :sqflite:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :google_sign_in_android:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :webview_flutter_android:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :permission_handler_android:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :in_app_purchase_android:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :package_info_plus:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :device_info_plus:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :record_android:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :audio_session:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :stripe_android:exportReleaseConsumerProguardFiles UP-TO-DATE
+> Task :app:checkReleaseDuplicateClasses UP-TO-DATE
+> Task :app:processReleaseJavaRes NO-SOURCE
+> Task :app:processApplicationManifestReleaseForBundle UP-TO-DATE
+> Task :app:collectReleaseDependencies UP-TO-DATE
+> Task :app:sdkReleaseDependencyData UP-TO-DATE
+> Task :app:validateSigningRelease UP-TO-DATE
+> Task :app:writeReleaseAppMetadata UP-TO-DATE
+> Task :app:writeReleaseSigningConfigVersions UP-TO-DATE
+> Task :audio_session:bundleReleaseAar UP-TO-DATE
+> Task :app:compressReleaseAssets
+> Task :audio_session:mergeReleaseResources UP-TO-DATE
+> Task :audio_session:mapReleaseSourceSetPaths UP-TO-DATE
+> Task :audio_session:verifyReleaseResources UP-TO-DATE
+> Task :audio_session:assembleRelease UP-TO-DATE
+> Task :camera_android:bundleReleaseAar UP-TO-DATE
+> Task :camera_android:mergeReleaseResources UP-TO-DATE
+> Task :camera_android:mapReleaseSourceSetPaths UP-TO-DATE
+> Task :flutter_plugin_android_lifecycle:compileReleaseLibraryResources UP-TO-DATE
+> Task :camera_android:verifyReleaseResources UP-TO-DATE
+> Task :camera_android:assembleRelease UP-TO-DATE
+> Task :device_info_plus:bundleReleaseAar UP-TO-DATE
+> Task :device_info_plus:mergeReleaseResources UP-TO-DATE
+> Task :device_info_plus:mapReleaseSourceSetPaths UP-TO-DATE
+> Task :device_info_plus:verifyReleaseResources UP-TO-DATE
+> Task :device_info_plus:assembleRelease UP-TO-DATE
+> Task :firebase_auth:bundleReleaseAar UP-TO-DATE
+> Task :firebase_auth:mergeReleaseResources UP-TO-DATE
+> Task :firebase_auth:mapReleaseSourceSetPaths UP-TO-DATE
+> Task :firebase_core:compileReleaseLibraryResources UP-TO-DATE
+> Task :firebase_auth:verifyReleaseResources UP-TO-DATE
+> Task :firebase_auth:assembleRelease UP-TO-DATE
+> Task :firebase_core:bundleReleaseAar UP-TO-DATE
+> Task :firebase_core:mergeReleaseResources UP-TO-DATE
+> Task :firebase_core:mapReleaseSourceSetPaths
+> Task :firebase_crashlytics:bundleReleaseAar
+> Task :firebase_crashlytics:mergeReleaseResources
+> Task :firebase_crashlytics:mapReleaseSourceSetPaths
+> Task :firebase_core:verifyReleaseResources
+> Task :firebase_core:assembleRelease
+> Task :firebase_messaging:bundleReleaseAar
+> Task :firebase_messaging:mergeReleaseResources
+> Task :firebase_messaging:mapReleaseSourceSetPaths
+> Task :firebase_crashlytics:verifyReleaseResources
+> Task :firebase_crashlytics:assembleRelease
+> Task :flutter_branch_sdk:bundleReleaseAar
+> Task :flutter_branch_sdk:mergeReleaseResources
+> Task :flutter_branch_sdk:mapReleaseSourceSetPaths
+> Task :flutter_inapp_purchase:bundleReleaseAar
+> Task :firebase_messaging:verifyReleaseResources
+> Task :flutter_inapp_purchase:mergeReleaseResources
+> Task :firebase_messaging:assembleRelease
+> Task :flutter_inapp_purchase:mapReleaseSourceSetPaths
+> Task :flutter_inappwebview:bundleReleaseAar
+> Task :app:mergeReleaseResources
+> Task :flutter_branch_sdk:verifyReleaseResources
+> Task :flutter_inapp_purchase:verifyReleaseResources
+> Task :flutter_inappwebview:mergeReleaseResources
+> Task :app:mapReleaseSourceSetPaths UP-TO-DATE
+> Task :flutter_branch_sdk:assembleRelease
+> Task :flutter_inapp_purchase:assembleRelease
+> Task :flutter_inappwebview:mapReleaseSourceSetPaths
+> Task :flutter_local_notifications:bundleReleaseAar
+> Task :flutter_local_notifications:mergeReleaseResources
+> Task :flutter_local_notifications:mapReleaseSourceSetPaths
+> Task :flutter_plugin_android_lifecycle:bundleReleaseAar
+> Task :flutter_plugin_android_lifecycle:mergeReleaseResources
+> Task :flutter_plugin_android_lifecycle:mapReleaseSourceSetPaths
+> Task :flutter_vibrate:bundleReleaseAar
+> Task :flutter_inappwebview:verifyReleaseResources
+> Task :flutter_local_notifications:verifyReleaseResources
+> Task :flutter_vibrate:mergeReleaseResources
+> Task :flutter_inappwebview:assembleRelease
+> Task :flutter_local_notifications:assembleRelease
+> Task :flutter_vibrate:mapReleaseSourceSetPaths
+> Task :fluttertoast:bundleReleaseAar
+> Task :flutter_plugin_android_lifecycle:verifyReleaseResources
+> Task :fluttertoast:mergeReleaseResources
+> Task :flutter_plugin_android_lifecycle:assembleRelease
+> Task :fluttertoast:mapReleaseSourceSetPaths
+> Task :app:bundleReleaseResources
+> Task :google_mobile_ads:bundleReleaseAar
+> Task :flutter_vibrate:verifyReleaseResources
+> Task :fluttertoast:verifyReleaseResources
+> Task :app:processReleaseResources
+> Task :google_mobile_ads:mergeReleaseResources
+> Task :app:compileReleaseKotlin NO-SOURCE
+> Task :app:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :app:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :app:mergeReleaseJavaResource UP-TO-DATE
+
+> Task :app:lintVitalAnalyzeRelease
+e: /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/flutter_inapp_purchase/.transforms/826b735bcd9dfbc98e72f75642043542/transformed/out/jars/classes.jar!/META-INF/flutter_inapp_purchase_release.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/agora_rtc_engine/.transforms/6822679d471c77c634c1539dbd9249fe/transformed/out/jars/classes.jar!/META-INF/agora_rtc_engine_release.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/record_android/.transforms/87e389b052e93e06be2272b0b0fa977a/transformed/out/jars/classes.jar!/META-INF/record_android_release.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/.transforms/b8b91876cca65d9632e262515a6200de/transformed/out/jars/classes.jar!/META-INF/stripe_android_release.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/transforms-3/ad884645feea220d4c38063d883791fb/transformed/jetified-activity-1.7.2/jars/classes.jar!/META-INF/activity_release.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/transforms-3/bab4d5a42cdc806bf75e98ea2c54e2e5/transformed/lifecycle-livedata-2.6.1/jars/classes.jar!/META-INF/lifecycle-livedata_release.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/transforms-3/49835a79e9c6645f427cf61670f5f241/transformed/lifecycle-viewmodel-2.6.1/jars/classes.jar!/META-INF/lifecycle-viewmodel_release.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/transforms-3/2e908dcef8aff00386b9a1c42d7d2e41/transformed/lifecycle-livedata-core-2.6.1/jars/classes.jar!/META-INF/lifecycle-livedata-core_release.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/transforms-3/86774e891accaa18decd1e90217b324d/transformed/jetified-lifecycle-viewmodel-savedstate-2.6.1/jars/classes.jar!/META-INF/lifecycle-viewmodel-savedstate_release.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/transforms-3/4493f07847cbdac6b03818883e770d85/transformed/jetified-core-ktx-1.10.1/jars/classes.jar!/META-INF/core-ktx_release.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/transforms-3/4adbb0768f4616ab80338634bc71bfac/transformed/core-1.10.1/jars/classes.jar!/META-INF/core_release.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/transforms-3/cc1bc4d5f4f136b8f59f3babc304a0cb/transformed/lifecycle-runtime-2.6.1/jars/classes.jar!/META-INF/lifecycle-runtime_release.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-common/2.6.1/10f354fdb64868baecd67128560c5a0d6312c495/lifecycle-common-2.6.1.jar!/META-INF/lifecycle-common.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/transforms-3/6ef8e2c41355a1b3667ee2149e005434/transformed/jetified-savedstate-1.2.1/jars/classes.jar!/META-INF/savedstate_release.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/1.8.22/636bf8b320e7627482771bbac9ed7246773c02bd/kotlin-stdlib-1.8.22.jar!/META-INF/kotlin-stdlib-jdk7.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/1.8.22/636bf8b320e7627482771bbac9ed7246773c02bd/kotlin-stdlib-1.8.22.jar!/META-INF/kotlin-stdlib.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/1.8.22/636bf8b320e7627482771bbac9ed7246773c02bd/kotlin-stdlib-1.8.22.jar!/META-INF/kotlin-stdlib-jdk8.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+e: /root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib-common/1.8.22/1a8e3601703ae14bb58757ea6b2d8e8e5935a586/kotlin-stdlib-common-1.8.22.jar!/META-INF/kotlin-stdlib-common.kotlin_module: Module was compiled with an incompatible version of Kotlin. The binary version of its metadata is 1.8.0, expected version is 1.6.0.
+
+> Task :app:minifyReleaseWithR8
+WARNING:/home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/intermediates/runtime_library_classes_jar/release/classes.jar: R8: One or more classes has class file version >= 56 which is not officially supported.
+WARNING:Missing classes detected while running R8. Please add the missing classes or apply additional keep rules that are generated in /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/app/outputs/mapping/release/missing_rules.txt.
+
+WARNING:R8: Missing class com.amazon.android.Kiwi (referenced from: void com.amazon.device.iap.internal.b.i.a_())
+Missing class com.amazon.android.framework.task.command.AbstractCommandTask (referenced from: void com.amazon.device.iap.internal.b.i.<init>(com.amazon.device.iap.internal.b.e, java.lang.String, java.lang.String) and 2 other contexts)
+Missing class com.amazon.android.framework.util.KiwiLogger (referenced from: com.amazon.android.framework.util.KiwiLogger com.amazon.device.iap.internal.b.f.a and 5 other contexts)
+Missing class com.amazon.android.licensing.LicenseFailurePromptContentMapper (referenced from: com.amazon.android.licensing.LicenseFailurePromptContentMapper com.amazon.device.iap.internal.b.i.g and 1 other context)
+Missing class com.stripe.android.pushProvisioning.PushProvisioningActivity$g (referenced from: void com.reactnativestripesdk.pushprovisioning.PushProvisioningProxy$createActivityEventListener$listener$1.onActivityResult(android.app.Activity, int, int, android.content.Intent))
+Missing class com.stripe.android.pushProvisioning.PushProvisioningActivityStarter$Args (referenced from: void com.reactnativestripesdk.pushprovisioning.DefaultPushProvisioningProxy.beginPushProvisioning(android.app.Activity, java.lang.String, com.reactnativestripesdk.pushprovisioning.EphemeralKeyProvider))
+Missing class com.stripe.android.pushProvisioning.PushProvisioningActivityStarter$Error (referenced from: void com.reactnativestripesdk.pushprovisioning.PushProvisioningProxy$createActivityEventListener$listener$1.onActivityResult(android.app.Activity, int, int, android.content.Intent))
+Missing class com.stripe.android.pushProvisioning.PushProvisioningActivityStarter (referenced from: void com.reactnativestripesdk.pushprovisioning.DefaultPushProvisioningProxy.beginPushProvisioning(android.app.Activity, java.lang.String, com.reactnativestripesdk.pushprovisioning.EphemeralKeyProvider))
+Missing class com.stripe.android.pushProvisioning.PushProvisioningEphemeralKeyProvider (referenced from: void com.reactnativestripesdk.pushprovisioning.DefaultPushProvisioningProxy.beginPushProvisioning(android.app.Activity, java.lang.String, com.reactnativestripesdk.pushprovisioning.EphemeralKeyProvider) and 1 other context)
+
+Expiring Daemon because JVM heap space is exhausted
+Expiring Daemon because JVM heap space is exhausted
+Expiring Daemon because JVM heap space is exhausted
+Expiring Daemon because JVM heap space is exhausted
+Expiring Daemon because JVM heap space is exhausted
+
+> Task :app:lintVitalReportRelease
+> Task :app:compileReleaseArtProfile
+Expiring Daemon because JVM heap space is exhausted
+> Task :app:uploadCrashlyticsMappingFileRelease
+> Task :app:lintVitalRelease
+> Task :flutter_vibrate:assembleRelease
+> Task :fluttertoast:assembleRelease
+> Task :google_mobile_ads:mapReleaseSourceSetPaths
+> Task :webview_flutter_android:compileReleaseLibraryResources
+> Task :google_sign_in_android:bundleReleaseAar
+> Task :google_sign_in_android:mergeReleaseResources
+> Task :google_sign_in_android:mapReleaseSourceSetPaths
+> Task :image_picker_android:bundleReleaseAar
+> Task :image_picker_android:mergeReleaseResources
+> Task :image_picker_android:mapReleaseSourceSetPaths
+> Task :in_app_purchase_android:bundleReleaseAar
+> Task :in_app_purchase_android:mergeReleaseResources
+> Task :in_app_purchase_android:mapReleaseSourceSetPaths
+> Task :google_sign_in_android:verifyReleaseResources
+> Task :just_audio:bundleReleaseAar
+> Task :google_sign_in_android:assembleRelease
+> Task :audio_session:compileReleaseLibraryResources
+> Task :google_mobile_ads:verifyReleaseResources
+> Task :image_picker_android:verifyReleaseResources
+> Task :just_audio:mergeReleaseResources
+> Task :google_mobile_ads:assembleRelease
+> Task :image_picker_android:assembleRelease
+> Task :just_audio:mapReleaseSourceSetPaths
+> Task :package_info_plus:bundleReleaseAar
+> Task :in_app_purchase_android:verifyReleaseResources
+> Task :package_info_plus:mergeReleaseResources
+> Task :in_app_purchase_android:assembleRelease
+> Task :package_info_plus:mapReleaseSourceSetPaths
+> Task :app:shrinkReleaseRes
+> Task :path_provider_android:bundleReleaseAar
+> Task :just_audio:verifyReleaseResources
+> Task :path_provider_android:mergeReleaseResources
+> Task :just_audio:assembleRelease
+> Task :path_provider_android:mapReleaseSourceSetPaths
+> Task :permission_handler_android:bundleReleaseAar
+> Task :permission_handler_android:mergeReleaseResources
+> Task :permission_handler_android:mapReleaseSourceSetPaths
+> Task :razorpay_flutter:bundleReleaseAar
+> Task :fluttertoast:compileReleaseLibraryResources
+> Task :package_info_plus:compileReleaseLibraryResources
+> Task :package_info_plus:verifyReleaseResources
+> Task :path_provider_android:verifyReleaseResources
+> Task :permission_handler_android:verifyReleaseResources
+> Task :razorpay_flutter:mergeReleaseResources
+> Task :package_info_plus:assembleRelease
+> Task :path_provider_android:assembleRelease
+> Task :permission_handler_android:assembleRelease
+> Task :razorpay_flutter:mapReleaseSourceSetPaths
+> Task :record_android:bundleReleaseAar
+> Task :record_android:mergeReleaseResources
+> Task :record_android:mapReleaseSourceSetPaths
+> Task :razorpay_flutter:verifyReleaseResources
+> Task :app:optimizeReleaseResources
+> Task :razorpay_flutter:assembleRelease
+> Task :share_plus:bundleReleaseAar
+> Task :share_plus:mergeReleaseResources
+> Task :share_plus:mapReleaseSourceSetPaths
+> Task :shared_preferences_android:bundleReleaseAar
+> Task :shared_preferences_android:mergeReleaseResources
+> Task :shared_preferences_android:mapReleaseSourceSetPaths
+> Task :sqflite:bundleReleaseAar
+> Task :share_plus:verifyReleaseResources
+> Task :record_android:verifyReleaseResources
+> Task :sqflite:mergeReleaseResources
+> Task :record_android:assembleRelease
+> Task :share_plus:assembleRelease
+> Task :sqflite:mapReleaseSourceSetPaths
+> Task :shared_preferences_android:verifyReleaseResources
+> Task :stripe_android:bundleReleaseAar
+> Task :shared_preferences_android:assembleRelease
+> Task :sqflite:verifyReleaseResources
+> Task :stripe_android:mergeReleaseResources
+> Task :sqflite:assembleRelease
+> Task :stripe_android:mapReleaseSourceSetPaths
+> Task :video_player_android:bundleReleaseAar
+> Task :video_player_android:mergeReleaseResources
+> Task :video_player_android:mapReleaseSourceSetPaths
+> Task :webview_flutter_android:bundleReleaseAar
+> Task :webview_flutter_android:mergeReleaseResources
+> Task :webview_flutter_android:mapReleaseSourceSetPaths
+> Task :video_player_android:verifyReleaseResources
+> Task :webview_flutter_android:verifyReleaseResources
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :stripe_android:verifyReleaseResources
+> Task :app:assembleRelease
+> Task :stripe_android:assembleRelease
+> Task :video_player_android:assembleRelease
+> Task :webview_flutter_android:assembleRelease
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 8.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+See https://docs.gradle.org/7.6.4/userguide/command_line_interface.html#sec:command_line_warnings
+
+BUILD SUCCESSFUL in 3m
+1067 actionable tasks: 126 executed, 941 up-to-date

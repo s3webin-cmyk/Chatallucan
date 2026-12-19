@@ -1,0 +1,10 @@
+const express = require("express");
+const route = express.Router();
+const walletController = require("./wallet.controller");
+
+// [App]
+route.get("/stats", walletController.getStats);
+route.post("/exchange", walletController.exchange);
+route.post("/withdraw", walletController.withdraw);
+
+module.exports = route;

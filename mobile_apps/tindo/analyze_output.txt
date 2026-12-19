@@ -1,0 +1,40 @@
+Analyzing Get_Money.dart...                                     
+
+   info • The file name 'Get_Money.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/Get_Money.dart:1:1 • file_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:43:16 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:45:18 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:52:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:70:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:70:68 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:113:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:115:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:143:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:144:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:144:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:167:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:169:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:173:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:193:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:224:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:226:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:235:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:241:28 • prefer_const_constructors
+  error • Too many positional arguments: 0 expected, but 2 found • lib/app/modules/User_Profile/views/Get_Money.dart:265:13 • extra_positional_arguments_could_be_named
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:277:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:279:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:282:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:284:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:296:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:343:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:343:33 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:349:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:351:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:384:48 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:451:50 • prefer_const_constructors
+  error • Expected to find ')' • lib/app/modules/User_Profile/views/Get_Money.dart:464:11 • expected_token
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:473:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:517:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:519:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:546:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:548:28 • prefer_const_constructors
+

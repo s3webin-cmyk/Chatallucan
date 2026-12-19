@@ -1,0 +1,361 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import 'package:fluttertoast/fluttertoast.dart';
+import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
+import 'package:chat_all_u_can/app/custom/Avatar3DDressupWidget.dart';
+import 'package:chat_all_u_can/app/modules/User_Profile/controllers/user_profile_controller.dart';
+
+class DressupStoreBottomSheet extends StatefulWidget {
+  final VoidCallback? onEquipped;
+
+  const DressupStoreBottomSheet({Key? key, this.onEquipped}) : super(key: key);
+
+  static void show(BuildContext context, {VoidCallback? onEquipped}) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => DressupStoreBottomSheet(onEquipped: onEquipped),
+    );
+  }
+
+  @override
+  State<DressupStoreBottomSheet> createState() => _DressupStoreBottomSheetState();
+}
+
+class _DressupStoreBottomSheetState extends State<DressupStoreBottomSheet> {
+  bool _isLoading = true;
+  List<dynamic> _catalog = [];
+  List<String> _unlocked = ["casual_tank"];
+  String _currentDressup = "casual_tank";
+  String? _selectedDressup;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchDressups();
+  }
+
+  Future<void> _fetchDressups() async {
+    setState(() => _isLoading = true);
+    try {
+      final res = await http.get(
+        Uri.parse("${Constant.BASE_URL}user/dressups?userId=$userID"),
+        headers: {
+          "key": Constant.SECRET_KEY,
+          "Content-Type": "application/json",
+        },
+      );
+      if (res.statusCode == 200) {
+        final data = json.decode(res.body);
+        if (data['status'] == true) {
+          setState(() {
+            _catalog = data['catalog'] ?? [];
+            _unlocked = List<String>.from(data['unlockedDressups'] ?? ["casual_tank"]);
+            _currentDressup = data['currentDressup'] ?? "casual_tank";
+            _selectedDressup ??= _currentDressup;
+            _isLoading = false;
+          });
+          return;
+        }
+      }
+    } catch (e) {
+      debugPrint("fetchDressups error: $e");
+    }
+    setState(() => _isLoading = false);
+  }
+
+  Future<void> _equipOrBuy(Map<String, dynamic> item) async {
+    final String itemId = item['id'];
+    final bool isOwned = _unlocked.contains(itemId);
+
+    if (isOwned) {
+      try {
+        final res = await http.post(
+          Uri.parse("${Constant.BASE_URL}user/equipDressup"),
+          headers: {
+            "key": Constant.SECRET_KEY,
+            "Content-Type": "application/json",
+          },
+          body: json.encode({
+            "userId": userID,
+            "dressupId": itemId,
+          }),
+        );
+        final data = json.decode(res.body);
+        if (data['status'] == true) {
+          setState(() {
+            _currentDressup = itemId;
+            _selectedDressup = itemId;
+          });
+          Fluttertoast.showToast(msg: "Avatar outfit equipped!");
+          UserProfileController controller = Get.find<UserProfileController>();
+          controller.profileget();
+          widget.onEquipped?.call();
+        } else {
+          Fluttertoast.showToast(msg: data['message'] ?? "Failed to equip");
+        }
+      } catch (e) {
+        Fluttertoast.showToast(msg: "Error: $e");
+      }
+    } else {
+      // Buy
+      try {
+        final res = await http.post(
+          Uri.parse("${Constant.BASE_URL}user/buyDressup"),
+          headers: {
+            "key": Constant.SECRET_KEY,
+            "Content-Type": "application/json",
+          },
+          body: json.encode({
+            "userId": userID,
+            "dressupId": itemId,
+          }),
+        );
+        final data = json.decode(res.body);
+        if (data['status'] == true) {
+          setState(() {
+            if (!_unlocked.contains(itemId)) _unlocked.add(itemId);
+            _currentDressup = itemId;
+            _selectedDressup = itemId;
+          });
+          Fluttertoast.showToast(msg: data['message'] ?? "Purchased & Equipped!");
+          UserProfileController controller = Get.find<UserProfileController>();
+          controller.profileget();
+          widget.onEquipped?.call();
+        } else {
+          Fluttertoast.showToast(msg: data['message'] ?? "Failed to purchase");
+        }
+      } catch (e) {
+        Fluttertoast.showToast(msg: "Error: $e");
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.72,
+      decoration: const BoxDecoration(
+        color: Color(0xFF161622),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      child: Column(
+        children: [
+          // Drag handle
+          Center(
+            child: Container(
+              margin: const EdgeInsets.only(top: 12, bottom: 8),
+              width: 42,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white24,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+
+          // Header
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: const [
+                    Icon(Icons.checkroom_rounded, color: Color(0xFF7C4DFF), size: 24),
+                    SizedBox(width: 8),
+                    Text(
+                      "Avatar Wardrobe & Store",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.amber.withOpacity(0.4)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Text("🪙 ", style: TextStyle(fontSize: 12)),
+                      Text(
+                        "$userCoins",
+                        style: const TextStyle(
+                          color: Colors.amber,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const Divider(color: Colors.white12, height: 1),
+
+          // Content
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator(color: Color(0xFF7C4DFF)))
+                : GridView.builder(
+                    padding: const EdgeInsets.all(16),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      childAspectRatio: 0.78,
+                      crossAxisSpacing: 14,
+                      mainAxisSpacing: 14,
+                    ),
+                    itemCount: _catalog.length,
+                    itemBuilder: (context, index) {
+                      final item = _catalog[index];
+                      final id = item['id'];
+                      final isCurrent = _currentDressup == id;
+                      final isOwned = _unlocked.contains(id);
+                      final isSelected = _selectedDressup == id;
+
+                      return GestureDetector(
+                        onTap: () {
+                          setState(() => _selectedDressup = id);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? const Color(0xFF2A2244)
+                                : const Color(0xFF1E1E2D),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: isCurrent
+                                  ? Colors.greenAccent
+                                  : (isSelected ? const Color(0xFF7C4DFF) : Colors.white10),
+                              width: isCurrent || isSelected ? 2 : 1,
+                            ),
+                            boxShadow: isSelected
+                                ? [
+                                    BoxShadow(
+                                      color: const Color(0xFF7C4DFF).withOpacity(0.3),
+                                      blurRadius: 10,
+                                    )
+                                  ]
+                                : null,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              // Avatar 3D Live Preview
+                              Expanded(
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        const Color(0xFF7C4DFF).withOpacity(0.2),
+                                        Colors.black.withOpacity(0.3),
+                                      ],
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Image.asset(
+                                      Avatar3DDressupWidget.resolveAssetForOutfit(
+                                        id?.toString(),
+                                        userGender,
+                                      ),
+                                      fit: BoxFit.contain,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+
+                              // Title
+                              Text(
+                                item['name'] ?? "Outfit",
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+
+                              // Price or Owned
+                              if (isCurrent)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.greenAccent.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Text(
+                                    "EQUIPPED",
+                                    style: TextStyle(
+                                      color: Colors.greenAccent,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                )
+                              else if (isOwned)
+                                ElevatedButton(
+                                  onPressed: () => _equipOrBuy(item),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF7C4DFF),
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                                    minimumSize: const Size(60, 26),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    "Equip",
+                                    style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                )
+                              else
+                                ElevatedButton(
+                                  onPressed: () => _equipOrBuy(item),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.amber[800],
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    minimumSize: const Size(60, 26),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    item['price'] == 0 ? "Free" : "${item['price']} 🪙",
+                                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

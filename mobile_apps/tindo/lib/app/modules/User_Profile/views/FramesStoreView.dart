@@ -1,0 +1,936 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
+import 'package:chat_all_u_can/app/modules/User_Profile/controllers/user_profile_controller.dart';
+import 'package:chat_all_u_can/app/modules/User_Profile/views/SVIP_Pendant_Widget.dart';
+import 'package:chat_all_u_can/app/routes/app_pages.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../../../API_Services/app_url.dart';
+
+enum ItemCategory { purchasable, roomTasks, vip, pkBattle, challenge }
+
+class StoreFrame {
+  final String id;
+  final String name;
+  final int price;
+  final Color color;
+  final ItemCategory category;
+  final String requirementText;
+  final String iconAsset;
+
+  StoreFrame({
+    required this.id,
+    required this.name,
+    required this.price,
+    required this.color,
+    this.category = ItemCategory.purchasable,
+    this.requirementText = "",
+    this.iconAsset = "",
+  });
+}
+
+class StoreAnimation {
+  final String id;
+  final String name;
+  final int price;
+  final Color color;
+  final String icon;
+  final ItemCategory category;
+  final String requirementText;
+
+  StoreAnimation({
+    required this.id,
+    required this.name,
+    required this.price,
+    required this.color,
+    required this.icon,
+    this.category = ItemCategory.purchasable,
+    this.requirementText = "",
+  });
+}
+
+class FramesStoreView extends StatefulWidget {
+  const FramesStoreView({Key? key}) : super(key: key);
+
+  @override
+  _FramesStoreViewState createState() => _FramesStoreViewState();
+}
+
+class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  final UserProfileController userProfileController = Get.find<UserProfileController>();
+
+  // Filter selection
+  String selectedFrameCategory = "All";
+  String selectedAnimCategory = "All";
+
+  // Frames List (Purchasable + Achievement Rewards)
+  final List<StoreFrame> frames = [
+    // ── Purchasable Frames ──
+    StoreFrame(id: "frame_silver", name: "Silver Glow", price: 500, color: const Color(0xFF90A4AE), category: ItemCategory.purchasable),
+    StoreFrame(id: "frame_gold", name: "Golden Crown", price: 2000, color: const Color(0xFFFFD700), category: ItemCategory.purchasable),
+    StoreFrame(id: "frame_cyber_neon", name: "Cyber Neon", price: 3000, color: const Color(0xFF00E5FF), category: ItemCategory.purchasable),
+    StoreFrame(id: "frame_galaxy_nebula", name: "Galaxy Nebula", price: 3500, color: const Color(0xFFAB47BC), category: ItemCategory.purchasable),
+    StoreFrame(id: "frame_emerald_glory", name: "Emerald Glory", price: 4000, color: const Color(0xFF00E676), category: ItemCategory.purchasable),
+    StoreFrame(id: "frame_ruby_warlord", name: "Ruby Warlord", price: 4200, color: const Color(0xFFFF1744), category: ItemCategory.purchasable),
+    StoreFrame(id: "frame_dragon_fire", name: "Dragon Fire", price: 4500, color: const Color(0xFFFF6D00), category: ItemCategory.purchasable),
+    StoreFrame(id: "frame_royal_gold", name: "Royal Gold", price: 5000, color: const Color(0xFFFFC107), category: ItemCategory.purchasable),
+    StoreFrame(id: "frame_diamond", name: "Diamond Halo", price: 10000, color: const Color(0xFF2979FF), category: ItemCategory.purchasable),
+    StoreFrame(id: "frame_elite", name: "Elite SVIP", price: 50000, color: const Color(0xFFE040FB), category: ItemCategory.purchasable),
+
+    // ── Achievement & Reward Frames ──
+    StoreFrame(
+      id: "frame_task_master",
+      name: "Room Master",
+      price: 0,
+      color: const Color(0xFF00B0FF),
+      category: ItemCategory.roomTasks,
+      requirementText: "Complete 5 Room Tasks",
+    ),
+    StoreFrame(
+      id: "frame_pk_champion",
+      name: "PK Champion",
+      price: 0,
+      color: const Color(0xFFFF3D00),
+      category: ItemCategory.pkBattle,
+      requirementText: "Win 5 PK Battles",
+    ),
+    StoreFrame(
+      id: "frame_vip_monarch",
+      name: "VIP Monarch",
+      price: 0,
+      color: const Color(0xFFFFD700),
+      category: ItemCategory.vip,
+      requirementText: "Reach VIP Level 5",
+    ),
+    StoreFrame(
+      id: "frame_daily_streak",
+      name: "Streak Legend",
+      price: 0,
+      color: const Color(0xFF76FF03),
+      category: ItemCategory.challenge,
+      requirementText: "7-Day Check-in Streak",
+    ),
+    StoreFrame(
+      id: "frame_superstar",
+      name: "Super Star",
+      price: 0,
+      color: const Color(0xFFFF4081),
+      category: ItemCategory.challenge,
+      requirementText: "Reach User Level 20",
+    ),
+  ];
+
+  // Entrance Animations List
+  final List<StoreAnimation> entranceAnimations = [
+    StoreAnimation(id: "anim_supercar", name: "Supercar Phantom", price: 5000, color: const Color(0xFF00E5FF), icon: "🏎️", category: ItemCategory.purchasable),
+    StoreAnimation(id: "anim_carriage", name: "Royal Carriage", price: 10000, color: const Color(0xFFFFD700), icon: "👑", category: ItemCategory.purchasable),
+    StoreAnimation(id: "anim_mecha_wings", name: "Mecha Wings", price: 15000, color: const Color(0xFF7C4DFF), icon: "🪽", category: ItemCategory.purchasable),
+    StoreAnimation(id: "anim_phoenix", name: "Mythic Phoenix", price: 25000, color: const Color(0xFFFF6D00), icon: "🔥", category: ItemCategory.purchasable),
+    StoreAnimation(id: "anim_dragon", name: "Supreme Dragon", price: 50000, color: const Color(0xFFFF1744), icon: "🐉", category: ItemCategory.purchasable),
+    // Achievement Unlocked Entrance Effects
+    StoreAnimation(
+      id: "anim_pk_warlord",
+      name: "PK Warlord Chariot",
+      price: 0,
+      color: const Color(0xFFFF5252),
+      icon: "⚔️",
+      category: ItemCategory.pkBattle,
+      requirementText: "Win 15 PK Battles",
+    ),
+    StoreAnimation(
+      id: "anim_vip_dragon",
+      name: "SVIP Dragon Ride",
+      price: 0,
+      color: const Color(0xFFFFD700),
+      icon: "✨",
+      category: ItemCategory.vip,
+      requirementText: "Reach VIP Level 7",
+    ),
+    StoreAnimation(
+      id: "anim_task_legend",
+      name: "Star Host Entrance",
+      price: 0,
+      color: const Color(0xFF00E676),
+      icon: "🌟",
+      category: ItemCategory.roomTasks,
+      requirementText: "Complete 25 Room Tasks",
+    ),
+  ];
+
+  String? selectedFrameId;
+  String? previewFrameId;
+  String? selectedAnimationId;
+  String? processingId;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 3, vsync: this);
+    var profile = userProfileController.profileData["userProfile"] ?? {};
+    selectedFrameId = (profile["currentFrame"] ?? "").toString();
+    if (selectedFrameId == "") selectedFrameId = null;
+    previewFrameId = selectedFrameId;
+    selectedAnimationId = (profile["equippedEntryAnimation"] ?? "").toString();
+    if (selectedAnimationId == "") selectedAnimationId = null;
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  bool _isItemUnlocked(StoreFrame frame, Map<String, dynamic> profile) {
+    if (frame.category == ItemCategory.purchasable) {
+      List owned = profile["purchasedFrames"] ?? [];
+      return owned.contains(frame.id);
+    }
+    // Check Achievement conditions
+    if (frame.category == ItemCategory.vip) {
+      int vipLvl = (profile["vipLevel"] ?? userVipLevel.value).toInt();
+      return vipLvl >= 5 || (profile["isVip"] == true && vipLvl >= 1);
+    }
+    if (frame.category == ItemCategory.pkBattle) {
+      int wins = (profile["pkWins"] ?? 0).toInt();
+      return wins >= 5;
+    }
+    if (frame.category == ItemCategory.roomTasks) {
+      return (profile["honorLevel"] ?? 1) >= 2 || (profile["consecutiveCheckIns"] ?? 0) >= 3;
+    }
+    if (frame.category == ItemCategory.challenge) {
+      int lvl = (profile["level"] ?? userLevel.value).toInt();
+      int streak = (profile["consecutiveCheckIns"] ?? 0).toInt();
+      return lvl >= 20 || streak >= 7;
+    }
+    return false;
+  }
+
+  bool _isAnimUnlocked(StoreAnimation anim, Map<String, dynamic> profile) {
+    if (anim.category == ItemCategory.purchasable) {
+      List owned = profile["purchasedAnimations"] ?? [];
+      return owned.contains(anim.id);
+    }
+    if (anim.category == ItemCategory.vip) {
+      int vipLvl = (profile["vipLevel"] ?? userVipLevel.value).toInt();
+      return vipLvl >= 7;
+    }
+    if (anim.category == ItemCategory.pkBattle) {
+      int wins = (profile["pkWins"] ?? 0).toInt();
+      return wins >= 15;
+    }
+    if (anim.category == ItemCategory.roomTasks) {
+      return (profile["honorLevel"] ?? 1) >= 3;
+    }
+    return false;
+  }
+
+  Future<void> _buyFrame(StoreFrame frame) async {
+    setState(() => processingId = frame.id);
+    try {
+      final response = await http.post(
+        Uri.parse("${Constant.BASE_URL}user/buyFrame"),
+        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        body: jsonEncode({
+          "userId": userID,
+          "frameId": frame.id,
+        }),
+      );
+
+      final data = jsonDecode(response.body);
+      if (data["status"] == true) {
+        Get.snackbar(
+          "🎉 Frame Purchased!",
+          data["message"] ?? "${frame.name} equipped!",
+          backgroundColor: Colors.green.shade700,
+          colorText: Colors.white,
+          duration: const Duration(seconds: 3),
+          snackPosition: SnackPosition.TOP,
+        );
+        userProfileController.profileget();
+        setState(() {
+          selectedFrameId = frame.id;
+          previewFrameId = frame.id;
+        });
+      } else {
+        Get.snackbar(
+          "Purchase Failed",
+          data["message"] ?? "Insufficient coins or requirements not met",
+          backgroundColor: const Color(0xFF7C1A1A),
+          colorText: Colors.white,
+          duration: const Duration(seconds: 4),
+          snackPosition: SnackPosition.TOP,
+        );
+      }
+    } catch (e) {
+      Get.snackbar("Connection Error", "Could not reach server.", backgroundColor: Colors.red.shade900, colorText: Colors.white);
+    } finally {
+      setState(() => processingId = null);
+    }
+  }
+
+  Future<void> _equipFrame(StoreFrame frame) async {
+    setState(() => processingId = frame.id);
+    try {
+      final response = await http.post(
+        Uri.parse("${Constant.BASE_URL}user/setFrame"),
+        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        body: jsonEncode({
+          "userId": userID,
+          "frameId": frame.id,
+        }),
+      );
+
+      final data = jsonDecode(response.body);
+      if (data["status"] == true) {
+        Get.snackbar("Frame Equipped!", "${frame.name} is now active.", backgroundColor: Colors.blue.shade800, colorText: Colors.white);
+        userProfileController.profileget();
+        setState(() {
+          selectedFrameId = frame.id;
+          previewFrameId = frame.id;
+        });
+      } else {
+        Get.snackbar("Error", data["message"] ?? "Could not equip frame", backgroundColor: Colors.red.shade900, colorText: Colors.white);
+      }
+    } catch (e) {
+      Get.snackbar("Error", "Server error", backgroundColor: Colors.red, colorText: Colors.white);
+    } finally {
+      setState(() => processingId = null);
+    }
+  }
+
+  Future<void> _buyAnimation(StoreAnimation anim) async {
+    setState(() => processingId = anim.id);
+    try {
+      final response = await http.post(
+        Uri.parse("${Constant.BASE_URL}user/buyAnimation"),
+        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        body: jsonEncode({
+          "userId": userID,
+          "animationId": anim.id,
+        }),
+      );
+
+      final data = jsonDecode(response.body);
+      if (data["status"] == true) {
+        Get.snackbar(
+          "🚀 Entrance Unlocked!",
+          data["message"] ?? "${anim.name} equipped!",
+          backgroundColor: Colors.green.shade700,
+          colorText: Colors.white,
+          duration: const Duration(seconds: 3),
+        );
+        userProfileController.profileget();
+        setState(() => selectedAnimationId = anim.id);
+      } else {
+        Get.snackbar("Purchase Failed", data["message"] ?? "Insufficient coins", backgroundColor: const Color(0xFF7C1A1A), colorText: Colors.white);
+      }
+    } catch (e) {
+      Get.snackbar("Connection Error", "Could not reach server.", backgroundColor: Colors.red.shade900, colorText: Colors.white);
+    } finally {
+      setState(() => processingId = null);
+    }
+  }
+
+  Future<void> _equipAnimation(StoreAnimation anim) async {
+    setState(() => processingId = anim.id);
+    try {
+      final response = await http.post(
+        Uri.parse("${Constant.BASE_URL}user/setAnimation"),
+        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        body: jsonEncode({
+          "userId": userID,
+          "animationId": anim.id,
+        }),
+      );
+
+      final data = jsonDecode(response.body);
+      if (data["status"] == true) {
+        Get.snackbar("Entrance Active!", "${anim.name} will show when you enter rooms.", backgroundColor: Colors.blue.shade800, colorText: Colors.white);
+        userProfileController.profileget();
+        setState(() => selectedAnimationId = anim.id);
+      }
+    } catch (_) {}
+    setState(() => processingId = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    var profile = userProfileController.profileData["userProfile"] ?? {};
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF0D111E),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF131A2E),
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
+          onPressed: () => Get.back(),
+        ),
+        title: const Text(
+          "Dress Up & Store",
+          style: TextStyle(fontFamily: 'abold', color: Colors.white, fontSize: 18),
+        ),
+        centerTitle: true,
+        actions: [
+          GestureDetector(
+            onTap: () => Get.toNamed(Routes.COINS),
+            child: Container(
+              margin: const EdgeInsets.only(right: 14, top: 10, bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [Color(0xFFFFA000), Color(0xFFFF6F00)]),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.stars_rounded, color: Colors.white, size: 16),
+                  const SizedBox(width: 4),
+                  Obx(() => Text(
+                    "${userCoins.value}",
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                  )),
+                  const SizedBox(width: 2),
+                  const Icon(Icons.add_circle, color: Colors.white, size: 14),
+                ],
+              ),
+            ),
+          )
+        ],
+        bottom: TabBar(
+          controller: _tabController,
+          indicatorColor: const Color(0xFFFFD700),
+          indicatorWeight: 3,
+          labelColor: const Color(0xFFFFD700),
+          unselectedLabelColor: Colors.white60,
+          labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          tabs: const [
+            Tab(text: "Avatar Frames"),
+            Tab(text: "Entrance Effects"),
+            Tab(text: "Special Badges"),
+          ],
+        ),
+      ),
+      body: Column(
+        children: [
+          // ─── Live Interactive Preview Header ────────────────────────────────
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF131A2E), Color(0xFF0D111E)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+              border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.08))),
+            ),
+            child: Column(
+              children: [
+                Obx(() => SVIPPendantWidget(
+                  imageUrl: userProfile.value,
+                  level: userLevel.value,
+                  size: 90,
+                  frameId: previewFrameId ?? selectedFrameId,
+                )),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(color: Color(0xFFFFD700), shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      previewFrameId != null
+                          ? "PREVIEWING: ${frames.firstWhere((f) => f.id == previewFrameId, orElse: () => StoreFrame(id: '', name: 'Frame', price: 0, color: Colors.white)).name}"
+                          : "EQUIPPED AVATAR",
+                      style: const TextStyle(
+                        color: Color(0xFFFFD700),
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          // ─── Tab Views ───────────────────────────────────────────────────────
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _buildFramesTab(profile),
+                _buildAnimationsTab(profile),
+                _buildSpecialEffectsTab(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // Tab 1: Avatar Frames
+  // ═══════════════════════════════════════════════════════════════════════════
+  Widget _buildFramesTab(Map<String, dynamic> profile) {
+    List<StoreFrame> filtered = frames.where((f) {
+      if (selectedFrameCategory == "Purchasable") return f.category == ItemCategory.purchasable;
+      if (selectedFrameCategory == "Room Tasks") return f.category == ItemCategory.roomTasks;
+      if (selectedFrameCategory == "VIP") return f.category == ItemCategory.vip;
+      if (selectedFrameCategory == "PK Battle") return f.category == ItemCategory.pkBattle;
+      return true;
+    }).toList();
+
+    return Column(
+      children: [
+        // Category Filter Chips
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              _filterChip("All", selectedFrameCategory == "All", () => setState(() => selectedFrameCategory = "All")),
+              _filterChip("Purchasable", selectedFrameCategory == "Purchasable", () => setState(() => selectedFrameCategory = "Purchasable")),
+              _filterChip("Room Tasks", selectedFrameCategory == "Room Tasks", () => setState(() => selectedFrameCategory = "Room Tasks")),
+              _filterChip("VIP", selectedFrameCategory == "VIP", () => setState(() => selectedFrameCategory = "VIP")),
+              _filterChip("PK Battle", selectedFrameCategory == "PK Battle", () => setState(() => selectedFrameCategory = "PK Battle")),
+            ],
+          ),
+        ),
+
+        Expanded(
+          child: GridView.builder(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 0.72,
+            ),
+            itemCount: filtered.length,
+            itemBuilder: (context, index) {
+              final frame = filtered[index];
+              bool isUnlocked = _isItemUnlocked(frame, profile);
+              bool isEquipped = selectedFrameId == frame.id;
+              bool isPreviewing = previewFrameId == frame.id;
+              bool isLoading = processingId == frame.id;
+
+              return GestureDetector(
+                onTap: () {
+                  setState(() => previewFrameId = frame.id);
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF161E34),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isEquipped
+                          ? const Color(0xFFFFD700)
+                          : isPreviewing
+                              ? Colors.cyanAccent
+                              : Colors.white.withOpacity(0.08),
+                      width: isEquipped || isPreviewing ? 2 : 1,
+                    ),
+                    boxShadow: isEquipped
+                        ? [BoxShadow(color: const Color(0xFFFFD700).withOpacity(0.3), blurRadius: 10)]
+                        : [],
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      // Preview Badge
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: _getCategoryColor(frame.category).withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              _getCategoryLabel(frame.category),
+                              style: TextStyle(color: _getCategoryColor(frame.category), fontSize: 8, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          if (isEquipped)
+                            const Icon(Icons.check_circle, color: Color(0xFFFFD700), size: 16),
+                        ],
+                      ),
+
+                      // Avatar mini frame preview
+                      SVIPPendantWidget(
+                        imageUrl: userProfile.value,
+                        level: 0,
+                        size: 52,
+                        frameId: frame.id,
+                      ),
+
+                      // Frame Name
+                      Text(
+                        frame.name,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+
+                      // Price or Unlock Condition
+                      if (frame.category == ItemCategory.purchasable)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.stars_rounded, color: Colors.amber, size: 14),
+                            const SizedBox(width: 3),
+                            Text(
+                              "${frame.price} Coins",
+                              style: const TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        )
+                      else
+                        Text(
+                          frame.requirementText,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: isUnlocked ? Colors.greenAccent : Colors.white60,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+
+                      // Action Button (Equip / Buy / Locked)
+                      if (isLoading)
+                        const SizedBox(height: 28, width: 28, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.amber))
+                      else if (isEquipped)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(colors: [Color(0xFFFFD700), Color(0xFFFFA000)]),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Center(
+                            child: Text("EQUIPPED", style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 11)),
+                          ),
+                        )
+                      else if (isUnlocked)
+                        GestureDetector(
+                          onTap: () => _equipFrame(frame),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF2979FF),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Center(
+                              child: Text("EQUIP", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11)),
+                            ),
+                          ),
+                        )
+                      else if (frame.category == ItemCategory.purchasable)
+                        GestureDetector(
+                          onTap: () => _buyFrame(frame),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(colors: [Color(0xFF7B3AF5), Color(0xFF9C27B0)]),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Center(
+                              child: Text("BUY", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11)),
+                            ),
+                          ),
+                        )
+                      else
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.08),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Center(
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.lock, color: Colors.white54, size: 12),
+                                SizedBox(width: 4),
+                                Text("LOCKED", style: TextStyle(color: Colors.white54, fontWeight: FontWeight.bold, fontSize: 10)),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // Tab 2: Entrance Animations
+  // ═══════════════════════════════════════════════════════════════════════════
+  Widget _buildAnimationsTab(Map<String, dynamic> profile) {
+    return ListView.builder(
+      padding: const EdgeInsets.all(14),
+      itemCount: entranceAnimations.length,
+      itemBuilder: (context, index) {
+        final anim = entranceAnimations[index];
+        bool isUnlocked = _isAnimUnlocked(anim, profile);
+        bool isEquipped = selectedAnimationId == anim.id;
+        bool isLoading = processingId == anim.id;
+
+        return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF161E34),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isEquipped ? const Color(0xFFFFD700) : Colors.white.withOpacity(0.08),
+              width: isEquipped ? 2 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: anim.color.withOpacity(0.15),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: anim.color.withOpacity(0.4), width: 1.5),
+                ),
+                child: Center(child: Text(anim.icon, style: const TextStyle(fontSize: 26))),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          anim.name,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: _getCategoryColor(anim.category).withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            _getCategoryLabel(anim.category),
+                            style: TextStyle(color: _getCategoryColor(anim.category), fontSize: 8, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    if (anim.category == ItemCategory.purchasable)
+                      Row(
+                        children: [
+                          const Icon(Icons.stars_rounded, color: Colors.amber, size: 14),
+                          const SizedBox(width: 3),
+                          Text("${anim.price} Coins", style: const TextStyle(color: Colors.amber, fontSize: 12, fontWeight: FontWeight.bold)),
+                        ],
+                      )
+                    else
+                      Text(
+                        anim.requirementText,
+                        style: TextStyle(color: isUnlocked ? Colors.greenAccent : Colors.white60, fontSize: 11),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              if (isLoading)
+                const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.amber))
+              else if (isEquipped)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [Color(0xFFFFD700), Color(0xFFFFA000)]),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Text("EQUIPPED", style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 11)),
+                )
+              else if (isUnlocked)
+                ElevatedButton(
+                  onPressed: () => _equipAnimation(anim),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2979FF),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  ),
+                  child: const Text("EQUIP", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                )
+              else if (anim.category == ItemCategory.purchasable)
+                ElevatedButton(
+                  onPressed: () => _buyAnimation(anim),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF7B3AF5),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  ),
+                  child: const Text("BUY", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.lock, color: Colors.white54, size: 12),
+                      SizedBox(width: 4),
+                      Text("LOCKED", style: TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // Tab 3: Gift & Chat Badges
+  // ═══════════════════════════════════════════════════════════════════════════
+  Widget _buildSpecialEffectsTab() {
+    final List<Map<String, dynamic>> specialItems = [
+      {"name": "Golden Mic Halo", "desc": "Glowing gold ring around your mic when speaking", "icon": "🎙️", "tag": "Room Task Reward"},
+      {"name": "Cyber Chat Bubble", "desc": "Neon blue chat stream message bubble", "icon": "💬", "tag": "VIP Reward"},
+      {"name": "Fireworks Reaction", "desc": "Special fullscreen explosion on send gift", "icon": "🎆", "tag": "PK Battle Reward"},
+      {"name": "Diamond Monarch Badge", "desc": "Top supporter badge next to name in all rooms", "icon": "💎", "tag": "Challenge Reward"},
+    ];
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(14),
+      itemCount: specialItems.length,
+      itemBuilder: (context, index) {
+        final item = specialItems[index];
+        return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF161E34),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white.withOpacity(0.08)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: Colors.amber.withOpacity(0.12),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.amber.withOpacity(0.3)),
+                ),
+                child: Center(child: Text(item["icon"], style: const TextStyle(fontSize: 22))),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item["name"], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                    const SizedBox(height: 2),
+                    Text(item["desc"], style: const TextStyle(color: Colors.white60, fontSize: 10)),
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.purple.withOpacity(0.25),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(item["tag"], style: const TextStyle(color: Colors.purpleAccent, fontSize: 8, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  Get.snackbar("Reward System", "Complete challenges or room tasks to claim this effect!", backgroundColor: const Color(0xFF1E1B2E), colorText: Colors.white);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white.withOpacity(0.12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                ),
+                child: const Text("Details", style: TextStyle(color: Colors.white, fontSize: 11)),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _filterChip(String label, bool isSelected, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? const Color(0xFFFFD700) : const Color(0xFF161E34),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: isSelected ? const Color(0xFFFFD700) : Colors.white24),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: isSelected ? Colors.black : Colors.white70,
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color _getCategoryColor(ItemCategory category) {
+    switch (category) {
+      case ItemCategory.purchasable: return Colors.amber;
+      case ItemCategory.roomTasks: return Colors.cyanAccent;
+      case ItemCategory.vip: return const Color(0xFFFFD700);
+      case ItemCategory.pkBattle: return Colors.deepOrangeAccent;
+      case ItemCategory.challenge: return Colors.purpleAccent;
+    }
+  }
+
+  String _getCategoryLabel(ItemCategory category) {
+    switch (category) {
+      case ItemCategory.purchasable: return "STORE";
+      case ItemCategory.roomTasks: return "ROOM TASKS";
+      case ItemCategory.vip: return "VIP";
+      case ItemCategory.pkBattle: return "PK BATTLE";
+      case ItemCategory.challenge: return "CHALLENGE";
+    }
+  }
+}

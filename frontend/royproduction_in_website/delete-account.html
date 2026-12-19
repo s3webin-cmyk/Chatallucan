@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Delete Account | Roy Production</title>
+    <link rel="icon" type="image/jpeg" href="assets/logo.jpeg">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .delete-content { padding: 150px 0 100px; max-width: 800px; margin: 0 auto; }
+        .delete-content h1 { font-size: 3rem; margin-bottom: 2rem; background: linear-gradient(90deg, var(--primary), var(--secondary)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .delete-content h2 { font-size: 1.5rem; margin: 2rem 0 1rem; color: var(--primary); }
+        .delete-content p { color: var(--text-muted); margin-bottom: 1rem; line-height: 1.8; }
+        .warning-box { background: rgba(255, 59, 48, 0.1); border-left: 4px solid #FF3B30; padding: 20px; margin: 20px 0; border-radius: 8px; }
+        .warning-box p { color: #FF3B30; margin-bottom: 0; font-weight: 600; }
+        .request-form { background: rgba(255, 255, 255, 0.05); padding: 40px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.1); margin-top: 40px; }
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; margin-bottom: 8px; color: var(--text-white); font-weight: 600; }
+        .form-group input, .form-group textarea { width: 100%; padding: 12px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 8px; color: white; outline: none; }
+        .btn-delete { width: 100%; padding: 15px; background: #FF3B30; color: white; border: none; border-radius: 8px; font-weight: 800; cursor: pointer; transition: 0.3s; }
+        .btn-delete:hover { background: #D63027; transform: translateY(-2px); }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container nav-content">
+            <div class="logo-area">
+                <a href="/" style="display: flex; align-items: center; gap: 12px;">
+                    <img src="assets/logo.jpeg" alt="Roy Production Logo" class="nav-logo">
+                    <span class="brand-name">Roy Production</span>
+                </a>
+            </div>
+            <ul class="nav-links">
+                <li><a href="/#features">Features</a></li>
+                <li><a href="/#portals">Portals</a></li>
+                <li><a href="contact.html" class="btn-primary-sm">Get Support</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <main class="container delete-content">
+        <h1>Delete Account Request</h1>
+        <p>We're sorry to see you go. If you would like to delete your Roy Production account and remove all associated data, please read the information below and submit the request.</p>
+
+        <div class="warning-box">
+            <p>Important: Account deletion is permanent. Once your account is deleted, it cannot be recovered, and all virtual currency (Coins/Diamonds) will be lost.</p>
+        </div>
+
+        <h2>What data will be deleted?</h2>
+        <p>Upon processing your deletion request, the following data will be permanently removed from our servers:</p>
+        <ul style="color: var(--text-muted); line-height: 1.8; margin-bottom: 2rem;">
+            <li>Your personal profile information (Name, Bio, Gender).</li>
+            <li>Your login credentials and account ID.</li>
+            <li>All posted content, including videos and posts.</li>
+            <li>Your chat history and message logs.</li>
+            <li>Your virtual wallet balance and transaction history.</li>
+            <li>Follower and following lists.</li>
+        </ul>
+
+        <h2>How to request deletion</h2>
+        <p>You can delete your account directly through the mobile app by going to <strong>Settings > My Account > Delete Account</strong>. Alternatively, you can fill out the form below, and our team will process your request within 48 hours.</p>
+
+        <div class="request-form">
+            <form action="mailto:support@royproduction.in" method="post" enctype="text/plain">
+                <div class="form-group">
+                    <label>Registered Email Address</label>
+                    <input type="email" name="Email" placeholder="Enter your account email" required>
+                </div>
+                <div class="form-group">
+                    <label>User ID / Username</label>
+                    <input type="text" name="Username" placeholder="Enter your username" required>
+                </div>
+                <div class="form-group">
+                    <label>Reason for deletion (Optional)</label>
+                    <textarea name="Reason" rows="4" placeholder="Tell us why you are leaving..."></textarea>
+                </div>
+                <button type="submit" class="btn-delete">Submit Deletion Request</button>
+            </form>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-content">
+            <div class="footer-brand">
+                <img src="assets/logo.jpeg" alt="Roy Production" class="footer-logo">
+                <p>&copy; 2026 Roy Production. All Rights Reserved.</p>
+            </div>
+            <div class="footer-links">
+                <a href="privacy.html">Privacy Policy</a>
+                <a href="terms.html">Terms of Service</a>
+                <a href="child-safety.html">Child Safety</a>
+                <a href="delete-account.html">Delete Account</a>
+                <a href="contact.html">Contact Us</a>
+            </div>
+        </div>
+    </footer>
+    <script src="main.js"></script>
+</body>
+</html>

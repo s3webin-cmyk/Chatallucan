@@ -1,0 +1,2446 @@
+console.log("LOADING SOCKET.JS...");
+const moment = require("moment");
+
+//mongoose
+const mongoose = require("mongoose");
+
+//import model
+const User = require("./server/user/user.model");
+const LiveView = require("./server/liveView/liveView.model");
+const LiveStreamingHistory = require("./server/liveStreamingHistory/liveStreamingHistory.model");
+const LiveUser = require("./server/liveUser/liveUser.model");
+const ChatTopic = require("./server/chatTopic/chatTopic.model");
+const History = require("./server/history/history.model");
+const Chat = require("./server/chat/chat.model");
+const Gift = require("./server/gift/gift.model");
+
+//private key
+const admin = require("./util/privateKey");
+
+global.io.on("connect", async (socket) => {
+  console.log(`Socket Connected: ${socket.id} from ${socket.handshake.address}`);
+
+  // Global Socket For Login User
+  const { globalRoom } = socket.handshake.query;
+  console.log("------globalRoom Connect------", globalRoom);
+
+  //socket join into room
+  socket.join(globalRoom);
+
+  const setting = global.settingJSON ? global.settingJSON : null;
+  console.log("setting in socket.js:  ", setting._id);
+
+  //user Is Online
+  if (globalRoom) {
+    console.log("check In globalRoom Connect ==================>", globalRoom);
+
+    const user = await User.findById(globalRoom);
+    if (user) {
+      user.isOnline = true;
+      await user.save();
+    }
+  }
+
+  const live = socket.handshake.query.obj ? JSON.parse(socket.handshake.query.obj) : null;
+  console.log("------------ socket.handshake.query.obj", socket.handshake.query.obj);
+
+  let liveRoom, liveUserRoom, showUserRoom;
+
+  if (live !== null) {
+    liveRoom = live.liveRoom;
+    liveUserRoom = live.liveUserRoom;
+    showUserRoom = live.showUserRoom;
+  }
+
+  console.log("------liveRoom------", liveRoom);
+  console.log("------liveUserRoom------", liveUserRoom);
+  console.log("------showUserRoom------", showUserRoom);
+
+  socket.join(liveRoom); // liveUser's LiveStreamingId
+  socket.join(liveUserRoom); // liveUser's userId
+  socket.join(showUserRoom); // showUserRoom's userId
+
+  const getActiveViews = (lu) => {
+    const list = Array.isArray(lu?.view) ? lu.view : [];
+    const seen = new Set();
+    const active = [];
+    for (const v of list) {
+      if (!v || v.isAdd === false) continue;
+      const uid = v.userId ? v.userId.toString() : "";
+      if (!uid || seen.has(uid)) continue;
+      seen.add(uid);
+      active.push(v);
+    }
+    return active;
+  };
+
+  socket.on("addView", async (data) => {
+    try {
+      const targetRoom = (data?.liveStreamingId || liveRoom || "").toString();
+      if (targetRoom) socket.join(targetRoom);
+
+      const liveStreamingHistory = data?.liveStreamingId
+        ? await LiveStreamingHistory.findById(data.liveStreamingId)
+        : null;
+
+      let liveUser = data?.mongoId ? await LiveUser.findById(data.mongoId) : null;
+      if (!liveUser && targetRoom && mongoose.Types.ObjectId.isValid(targetRoom)) {
+        liveUser = await LiveUser.findOne({ $or: [{ liveStreamingId: targetRoom }, { _id: targetRoom }] });
+      }
+
+      if (liveUser && data?.userId) {
+        const existingIdx = (liveUser.view || []).findIndex(
+          (v) => v && v.userId && v.userId.toString() === data.userId.toString()
+        );
+        if (existingIdx >= 0) {
+          liveUser.view[existingIdx].userId = data.userId;
+          liveUser.view[existingIdx].name = data.name || liveUser.view[existingIdx].name || "User";
+          liveUser.view[existingIdx].profileImage = data.profileImage ?? liveUser.view[existingIdx].profileImage ?? "";
+          liveUser.view[existingIdx].liveStreamingId = targetRoom;
+          liveUser.view[existingIdx].isAdd = true;
+        } else {
+          liveUser.view.push({
+            userId: data.userId,
+            name: data.name || "User",
+            profileImage: data.profileImage || "",
+            liveStreamingId: targetRoom,
+            isAdd: true,
+          });
+        }
+        liveUser.markModified("view");
+        await liveUser.save();
+      }
+
+      if (data?.userId && data?.liveStreamingId) {
+        await LiveView.updateOne(
+          { userId: data.userId, liveStreamingId: data.liveStreamingId },
+          {
+            $set: {
+              userId: data.userId,
+              name: data.name || "User",
+              profileImage: data.profileImage || "",
+              liveStreamingId: data.liveStreamingId,
+            },
+          },
+          { upsert: true }
+        );
+      }
+
+      const activeViews = getActiveViews(liveUser);
+
+      if (liveStreamingHistory && liveUser) {
+        liveStreamingHistory.userView = activeViews.length;
+        liveStreamingHistory.endTime = new Date().toLocaleString();
+        await liveStreamingHistory.save();
+      }
+
+      if (liveUser) {
+        if (targetRoom) io.in(targetRoom).emit("view", activeViews);
+        if (liveRoom && liveRoom !== targetRoom) io.in(liveRoom).emit("view", activeViews);
+
+        if (liveUser.isAudioLive || liveUser.isMultiLive || liveUser.isVideoRoom) {
+          if (Array.isArray(liveUser.seats)) {
+            let seatsUpdated = false;
+            for (let i = 0; i < liveUser.seats.length; i++) {
+              const s = liveUser.seats[i];
+              if (s && s.userId && (!s.uniqueId || s.uniqueId.toString().trim() === "")) {
+                try {
+                  const uDoc = await User.findById(s.userId).select("uniqueId");
+                  if (uDoc && uDoc.uniqueId) {
+                    liveUser.seats[i].uniqueId = uDoc.uniqueId.toString();
+                    seatsUpdated = true;
+                  }
+                } catch (_) {}
+              }
+            }
+            if (seatsUpdated) {
+              liveUser.markModified("seats");
+              await liveUser.save();
+            }
+          }
+          if (targetRoom) io.in(targetRoom).emit("seatUpdate", liveUser.seats);
+          if (liveRoom && liveRoom !== targetRoom) io.in(liveRoom).emit("seatUpdate", liveUser.seats);
+        }
+      }
+    } catch (e) {
+      console.error("addView error:", e);
+    }
+  });
+
+  socket.on("lessView", async (data) => {
+    try {
+      const targetRoom = (data?.liveStreamingId || liveRoom || "").toString();
+      const liveStreamingHistory = data?.liveStreamingId
+        ? await LiveStreamingHistory.findById(data.liveStreamingId)
+        : null;
+
+      let filter = data?.mongoId
+        ? { _id: data.mongoId }
+        : (targetRoom && mongoose.Types.ObjectId.isValid(targetRoom) ? { liveStreamingId: targetRoom } : null);
+
+      if (filter && data?.userId) {
+        await LiveUser.updateOne(
+          { ...filter, "view.userId": data.userId },
+          { $set: { "view.$.isAdd": false } }
+        );
+        await LiveView.deleteMany({ userId: data.userId, liveStreamingId: data.liveStreamingId });
+      }
+
+      const liveUser = filter ? await LiveUser.findOne(filter) : null;
+      const activeViews = getActiveViews(liveUser);
+
+      if (liveStreamingHistory) {
+        liveStreamingHistory.userView = activeViews.length;
+        liveStreamingHistory.endTime = new Date().toLocaleString();
+        await liveStreamingHistory.save();
+      }
+
+      if (targetRoom) io.in(targetRoom).emit("view", activeViews);
+      if (liveRoom && liveRoom !== targetRoom) io.in(liveRoom).emit("view", activeViews);
+    } catch (e) {
+      console.error("lessView error:", e);
+    }
+  });
+
+  socket.on("pkBattleRequest", (data) => {
+    console.log("========= pkBattleRequest =========", data);
+    io.in(liveRoom).emit("pkBattleRequest", data);
+  });
+
+  socket.on("pkBattleAccept", (data) => {
+    console.log("========= pkBattleAccept =========", data);
+    io.in(liveRoom).emit("pkBattleAccept", data);
+  });
+
+  socket.on("pkBattleStart", (data) => {
+    console.log("========= pkBattleStart =========", data);
+    io.in(liveRoom).emit("pkBattleStart", data);
+  });
+
+  socket.on("kickUser", async (data) => {
+    try {
+      console.log("========= kickUser =========", data);
+      const targetRoom = data.liveRoom || data.liveStreamingId || liveRoom;
+      if (targetRoom) {
+        io.in(targetRoom.toString()).emit("kickUser", data);
+        io.in(targetRoom.toString()).emit("kickedFromRoom", data);
+      }
+      if (data.userId) {
+        io.to(data.userId.toString()).emit("kickUser", data);
+        io.to(data.userId.toString()).emit("kickedFromRoom", {
+          ...data,
+          message: "You have been kicked from the room by the host.",
+        });
+        // Also vacate seat in database if they are in LiveUser
+        try {
+          const LiveUser = require("./server/liveUser/liveUser.model");
+          let liveUser = null;
+          if (data.mongoId) {
+            liveUser = await LiveUser.findById(data.mongoId);
+          }
+          if (!liveUser && targetRoom) {
+            liveUser = await LiveUser.findOne({ $or: [{ liveStreamingId: targetRoom }, { channel: targetRoom }] });
+          }
+          if (liveUser && Array.isArray(liveUser.seats)) {
+            let seatChanged = false;
+            liveUser.seats.forEach((s, idx) => {
+              if (s && s.userId && s.userId.toString() === data.userId.toString()) {
+                liveUser.seats[idx] = { userId: null, agoraUID: null, name: null, profileImage: null, isMuted: false, isVideoMuted: false, isLocked: false, level: 1 };
+                seatChanged = true;
+              }
+            });
+            if (seatChanged) {
+              liveUser.markModified('seats');
+              await liveUser.save();
+              if (targetRoom) {
+                io.in(targetRoom.toString()).emit("seatUpdate", liveUser.seats);
+              }
+            }
+          }
+        } catch (e) {
+          console.log("Error clearing seat on kick:", e.message);
+        }
+      }
+      if (targetRoom) {
+        io.in(targetRoom.toString()).emit("comment", {
+          liveStreamingId: targetRoom,
+          message: `${data.name || "A user"} was kicked from the room.`,
+          user: "System",
+          image: null,
+        });
+      }
+    } catch (err) {
+      console.log("Error in kickUser socket:", err);
+    }
+  });
+
+  socket.on("blockUserFromRoom", async (data) => {
+    try {
+      console.log("========= blockUserFromRoom =========", data);
+      const targetRoom = data.liveRoom || data.liveStreamingId || liveRoom;
+      const { userId, hostId, name } = data;
+
+      if (targetRoom) {
+        io.in(targetRoom.toString()).emit("blockedFromRoom", data);
+        io.in(targetRoom.toString()).emit("blockUser", data);
+      }
+      if (userId) {
+        io.to(userId.toString()).emit("blockedFromRoom", {
+          ...data,
+          message: "You have been blocked from this room by the host.",
+        });
+        io.to(userId.toString()).emit("blockUser", data);
+        
+        // Vacate seat and add to room block list in DB
+        try {
+          const LiveUser = require("./server/liveUser/liveUser.model");
+          const Block = require("./server/block/block.model");
+          let liveUser = null;
+          if (data.mongoId) {
+            liveUser = await LiveUser.findById(data.mongoId);
+          }
+          if (!liveUser && targetRoom) {
+            liveUser = await LiveUser.findOne({ $or: [{ liveStreamingId: targetRoom }, { channel: targetRoom }] });
+          }
+          if (liveUser) {
+            if (Array.isArray(liveUser.seats)) {
+              let seatChanged = false;
+              liveUser.seats.forEach((s, idx) => {
+                if (s && s.userId && s.userId.toString() === userId.toString()) {
+                  liveUser.seats[idx] = { userId: null, agoraUID: null, name: null, profileImage: null, isMuted: false, isVideoMuted: false, isLocked: false, level: 1 };
+                  seatChanged = true;
+                }
+              });
+              if (seatChanged) {
+                liveUser.markModified('seats');
+              }
+            }
+            if (!liveUser.blockedUsers) liveUser.blockedUsers = [];
+            if (!liveUser.blockedUsers.includes(userId.toString())) {
+              liveUser.blockedUsers.push(userId.toString());
+              liveUser.markModified('blockedUsers');
+            }
+            await liveUser.save();
+            if (targetRoom) {
+              io.in(targetRoom.toString()).emit("seatUpdate", liveUser.seats);
+            }
+          }
+          if (hostId && userId) {
+            const existingBlock = await Block.findOne({ from: hostId, to: userId });
+            if (!existingBlock) {
+              await Block.create({ from: hostId, to: userId });
+            }
+          }
+        } catch (e) {
+          console.log("Error in blockUserFromRoom db processing:", e.message);
+        }
+      }
+      if (targetRoom) {
+        io.in(targetRoom.toString()).emit("comment", {
+          liveStreamingId: targetRoom,
+          message: `${name || "A user"} was blocked and removed from the room.`,
+          user: "System",
+          image: null,
+        });
+      }
+    } catch (err) {
+      console.log("Error in blockUserFromRoom socket:", err);
+    }
+  });
+
+  socket.on("inviteRoom", async (data) => {
+    try {
+      console.log("========= inviteRoom =========", data);
+      const { userId, room, liveRoomId, hostName, roomTitle } = data;
+      if (userId && io) {
+        io.to(userId.toString()).emit("roomInvitation", {
+          room: room || liveRoomId,
+          hostName: hostName || "Host",
+          roomTitle: roomTitle || "Live Room",
+          invitedAt: new Date().toISOString()
+        });
+      }
+    } catch (e) {
+      console.log("Error in inviteRoom socket:", e.message);
+    }
+  });
+
+  socket.on("assignRoomAdmin", async (data) => {
+    try {
+      console.log("========= assignRoomAdmin =========", data);
+      const { liveStreamingId, hostId, targetUserId, action } = data;
+      const targetRoom = liveStreamingId || liveRoom;
+      if (!targetRoom || !targetUserId) return;
+
+      const LiveUser = require("./server/liveUser/liveUser.model");
+      let liveUser = await LiveUser.findOne({
+        $or: [
+          { liveStreamingId: mongoose.Types.ObjectId.isValid(targetRoom) ? new mongoose.Types.ObjectId(targetRoom) : null },
+          { _id: mongoose.Types.ObjectId.isValid(targetRoom) ? new mongoose.Types.ObjectId(targetRoom) : null },
+        ].filter(Boolean),
+      });
+
+      if (liveUser) {
+        if (!Array.isArray(liveUser.admins)) {
+          liveUser.admins = [liveUser.userId.toString()];
+        }
+        const targetStr = targetUserId.toString();
+        if (action === "add" || action === "assign") {
+          if (!liveUser.admins.includes(targetStr)) {
+            liveUser.admins.push(targetStr);
+          }
+        } else if (action === "remove" || action === "revoke") {
+          if (targetStr !== liveUser.userId.toString()) {
+            liveUser.admins = liveUser.admins.filter((a) => a.toString() !== targetStr);
+          }
+        }
+        liveUser.markModified("admins");
+        await liveUser.save();
+
+        io.in(targetRoom.toString()).emit("roomAdminsUpdated", {
+          liveStreamingId: targetRoom.toString(),
+          admins: liveUser.admins,
+          targetUserId: targetStr,
+          action: action,
+        });
+      }
+    } catch (e) {
+      console.log("Error in assignRoomAdmin socket:", e.message);
+    }
+  });
+
+  // Gift PK Battle Start Handler
+  socket.on("startGiftPK", async (data) => {
+    try {
+      console.log("========= startGiftPK =========", data);
+      const { liveStreamingId, user1, user2, duration } = data;
+      const targetRoom = liveStreamingId || liveRoom;
+      if (!targetRoom) return;
+
+      const battleDuration = duration || 60;
+      const pkState = {
+        isActive: true,
+        user1: user1 || { name: "Player 1", profileImage: "", userId: "" },
+        user2: user2 || { name: "Player 2", profileImage: "", userId: "" },
+        score1: 0,
+        score2: 0,
+        duration: battleDuration,
+        remainingTime: battleDuration,
+        startTime: new Date(),
+        isMinimized: false,
+        winner: null,
+      };
+
+      const LiveUser = require("./server/liveUser/liveUser.model");
+      await LiveUser.updateOne(
+        {
+          $or: [
+            { liveStreamingId: mongoose.Types.ObjectId.isValid(targetRoom) ? new mongoose.Types.ObjectId(targetRoom) : null },
+            { _id: mongoose.Types.ObjectId.isValid(targetRoom) ? new mongoose.Types.ObjectId(targetRoom) : null },
+          ].filter(Boolean),
+        },
+        { $set: { pkState: pkState } }
+      );
+
+      global.io.in(targetRoom.toString()).emit("pkStarted", pkState);
+    } catch (e) {
+      console.log("Error in startGiftPK socket:", e.message);
+    }
+  });
+
+  // Support PK Contender
+  socket.on("supportPK", async (data) => {
+    try {
+      console.log("========= supportPK =========", data);
+      const { liveStreamingId, contender, amount } = data;
+      const targetRoom = liveStreamingId || liveRoom;
+      if (!targetRoom) return;
+
+      const LiveUser = require("./server/liveUser/liveUser.model");
+      let liveUser = await LiveUser.findOne({
+        $or: [
+          { liveStreamingId: mongoose.Types.ObjectId.isValid(targetRoom) ? new mongoose.Types.ObjectId(targetRoom) : null },
+          { _id: mongoose.Types.ObjectId.isValid(targetRoom) ? new mongoose.Types.ObjectId(targetRoom) : null },
+        ].filter(Boolean),
+      });
+
+      if (liveUser && liveUser.pkState && liveUser.pkState.isActive) {
+        const addScore = parseInt(amount) || 1;
+        if (contender === 1) {
+          liveUser.pkState.score1 = (liveUser.pkState.score1 || 0) + addScore;
+        } else {
+          liveUser.pkState.score2 = (liveUser.pkState.score2 || 0) + addScore;
+        }
+        liveUser.markModified("pkState");
+        await liveUser.save();
+
+        global.io.in(targetRoom.toString()).emit("pkScoreUpdated", liveUser.pkState);
+      }
+    } catch (e) {
+      console.log("Error in supportPK socket:", e.message);
+    }
+  });
+
+  // Minimize / Expand PK View
+  socket.on("minimizePK", async (data) => {
+    try {
+      const { liveStreamingId, isMinimized } = data;
+      const targetRoom = liveStreamingId || liveRoom;
+      if (!targetRoom) return;
+
+      global.io.in(targetRoom.toString()).emit("pkMinimized", { isMinimized: isMinimized !== false });
+    } catch (e) {
+      console.log("Error in minimizePK socket:", e.message);
+    }
+  });
+
+  // End Gift PK Battle
+  socket.on("endGiftPK", async (data) => {
+    try {
+      const { liveStreamingId } = data;
+      const targetRoom = liveStreamingId || liveRoom;
+      if (!targetRoom) return;
+
+      const LiveUser = require("./server/liveUser/liveUser.model");
+      let liveUser = await LiveUser.findOne({
+        $or: [
+          { liveStreamingId: mongoose.Types.ObjectId.isValid(targetRoom) ? new mongoose.Types.ObjectId(targetRoom) : null },
+          { _id: mongoose.Types.ObjectId.isValid(targetRoom) ? new mongoose.Types.ObjectId(targetRoom) : null },
+        ].filter(Boolean),
+      });
+
+      if (liveUser && liveUser.pkState) {
+        let winner = "tie";
+        if (liveUser.pkState.score1 > liveUser.pkState.score2) winner = "user1";
+        else if (liveUser.pkState.score2 > liveUser.pkState.score1) winner = "user2";
+
+        liveUser.pkState.isActive = false;
+        liveUser.pkState.winner = winner;
+        liveUser.markModified("pkState");
+        await liveUser.save();
+
+        global.io.in(targetRoom.toString()).emit("pkEnded", {
+          pkState: liveUser.pkState,
+          winner: winner,
+        });
+      }
+    } catch (e) {
+      console.log("Error in endGiftPK socket:", e.message);
+    }
+  });
+
+  // Send Direct Room Invitation to User
+  socket.on("sendRoomInvite", async (data) => {
+    try {
+      console.log("========= sendRoomInvite =========", data);
+      const { targetUserId, senderName, senderImage, roomName, liveStreamingId } = data;
+      if (!targetUserId) return;
+
+      // Deliver to target user's private socket room
+      global.io.in(targetUserId.toString()).emit("roomInviteReceived", {
+        senderName: senderName || "Friend",
+        senderImage: senderImage || "",
+        roomName: roomName || "Live Room",
+        liveStreamingId: liveStreamingId || "",
+        date: new Date().toISOString(),
+      });
+    } catch (e) {
+      console.log("Error in sendRoomInvite socket:", e.message);
+    }
+  });
+
+  // Add Room EXP & check Level Up
+  socket.on("addRoomExp", async (data) => {
+    try {
+      const { liveStreamingId, expAmount, userName } = data;
+      const targetRoom = liveStreamingId || liveRoom;
+      if (!targetRoom) return;
+
+      const LiveUser = require("./server/liveUser/liveUser.model");
+      let liveUser = await LiveUser.findOne({
+        $or: [
+          { liveStreamingId: mongoose.Types.ObjectId.isValid(targetRoom) ? new mongoose.Types.ObjectId(targetRoom) : null },
+          { _id: mongoose.Types.ObjectId.isValid(targetRoom) ? new mongoose.Types.ObjectId(targetRoom) : null },
+        ].filter(Boolean),
+      });
+
+      if (liveUser) {
+        const addExp = parseInt(expAmount) || 50;
+        liveUser.roomExp = (liveUser.roomExp || 0) + addExp;
+        let didLevelUp = false;
+
+        while (liveUser.roomExp >= (liveUser.roomTargetExp || 5250)) {
+          liveUser.roomExp -= liveUser.roomTargetExp;
+          liveUser.roomLevel = (liveUser.roomLevel || 1) + 1;
+          liveUser.roomTargetExp = Math.round((liveUser.roomTargetExp || 5250) * 1.5);
+          didLevelUp = true;
+        }
+
+        await liveUser.save();
+
+        global.io.in(targetRoom.toString()).emit("roomExpUpdated", {
+          roomExp: liveUser.roomExp,
+          roomTargetExp: liveUser.roomTargetExp,
+          roomLevel: liveUser.roomLevel,
+        });
+
+        if (didLevelUp) {
+          global.io.in(targetRoom.toString()).emit("fanLevelUp", {
+            userName: userName || "Fan",
+            hostName: liveUser.roomName || liveUser.name || "Host",
+            newLevel: liveUser.roomLevel,
+          });
+        }
+      }
+    } catch (e) {
+      console.log("Error in addRoomExp socket:", e.message);
+    }
+  });
+
+  socket.on("comment", async (data) => {
+    try {
+      const targetRoom = (data && (data.liveStreamingId || data.liveRoom)
+        ? (data.liveStreamingId || data.liveRoom)
+        : liveRoom || "").toString();
+      if (!targetRoom) return;
+
+      const liveStreamingHistory = mongoose.Types.ObjectId.isValid(targetRoom)
+        ? await LiveStreamingHistory.findById(targetRoom)
+        : null;
+
+      if (liveStreamingHistory) {
+        liveStreamingHistory.comment += 1;
+        await liveStreamingHistory.save();
+      }
+      io.in(targetRoom).emit("comment", {
+        ...data,
+        liveStreamingId: targetRoom,
+      });
+    } catch (e) {
+      console.error("comment error:", e);
+    }
+  });
+
+  socket.on("cleanChat", (data) => {
+    const targetRoom = (data && (data.liveStreamingId || data.liveRoom)
+      ? (data.liveStreamingId || data.liveRoom)
+      : liveRoom || "").toString();
+    if (targetRoom) {
+      io.in(targetRoom).emit("chatCleared", {
+        liveStreamingId: targetRoom,
+        clearedBy: data?.userId || "",
+      });
+    }
+  });
+
+  socket.on("pkChallengeRequest", (data) => {
+    console.log("========= pkChallengeRequest In LiveRoom =========", liveRoom, data);
+    // Broadcast to target user's direct socket room and target room
+    if (data && data.targetId) {
+      global.io.to(data.targetId.toString()).emit("pkChallengeRequest", data);
+    }
+    if (data && data.targetRoomId) {
+      global.io.in(data.targetRoomId.toString()).emit("pkChallengeRequest", data);
+    }
+    io.in(liveRoom).emit("pkChallengeRequest", data);
+  });
+
+  socket.on("pkChallengeResponse", async (data) => {
+    try {
+      console.log("========= pkChallengeResponse =========", data);
+      const { battleId, accepted, challengerId, targetId, challengerRoomId, targetRoomId, durationSeconds } = data;
+      
+      if (!accepted) {
+        if (challengerId) {
+          global.io.to(challengerId.toString()).emit("pkChallengeDeclined", {
+            message: `${data.targetName || 'Opponent'} declined the PK challenge.`,
+          });
+        }
+        return;
+      }
+
+      // Mark battle active in DB
+      const PKBattle = require("./server/pkBattle/pkBattle.model");
+      if (battleId && mongoose.Types.ObjectId.isValid(battleId)) {
+        await PKBattle.findByIdAndUpdate(battleId, {
+          status: "active",
+          startedAt: new Date(),
+        });
+      }
+
+      const startPayload = {
+        battleId: battleId || "",
+        p1Id: challengerId,
+        p1Name: data.challengerName || "Challenger",
+        p1Image: data.challengerImage || "",
+        p1RoomId: challengerRoomId || liveRoom,
+        p2Id: targetId,
+        p2Name: data.targetName || "Defender",
+        p2Image: data.targetImage || "",
+        p2RoomId: targetRoomId || liveRoom,
+        durationSeconds: durationSeconds || 180,
+      };
+
+      // Broadcast to both live rooms and hosts
+      if (challengerRoomId) io.in(challengerRoomId.toString()).emit("pkBattleStarted", startPayload);
+      if (targetRoomId && targetRoomId !== challengerRoomId) io.in(targetRoomId.toString()).emit("pkBattleStarted", startPayload);
+      if (liveRoom) io.in(liveRoom).emit("pkBattleStarted", startPayload);
+      if (challengerId) global.io.to(challengerId.toString()).emit("pkBattleStarted", startPayload);
+      if (targetId) global.io.to(targetId.toString()).emit("pkBattleStarted", startPayload);
+    } catch (err) {
+      console.error("Error in pkChallengeResponse:", err);
+    }
+  });
+
+  socket.on("pkBattleStarted", (data) => {
+    console.log("========= pkBattleStarted In LiveRoom =========", liveRoom, data);
+    io.in(liveRoom).emit("pkBattleStarted", data);
+    if (data && data.p1RoomId && data.p1RoomId !== liveRoom) {
+      io.in(data.p1RoomId.toString()).emit("pkBattleStarted", data);
+    }
+    if (data && data.p2RoomId && data.p2RoomId !== liveRoom) {
+      io.in(data.p2RoomId.toString()).emit("pkBattleStarted", data);
+    }
+  });
+
+  socket.on("pkScoreUpdate", (data) => {
+    console.log("========= pkScoreUpdate =========", data);
+    io.in(liveRoom).emit("pkScoreUpdate", data);
+    if (data && data.p1RoomId && data.p1RoomId !== liveRoom) {
+      io.in(data.p1RoomId.toString()).emit("pkScoreUpdate", data);
+    }
+    if (data && data.p2RoomId && data.p2RoomId !== liveRoom) {
+      io.in(data.p2RoomId.toString()).emit("pkScoreUpdate", data);
+    }
+  });
+
+  socket.on("pkSelectPunishment", (data) => {
+    console.log("========= pkSelectPunishment =========", data);
+    io.in(liveRoom).emit("pkPunishmentAssigned", data);
+    if (data && data.p1RoomId && data.p1RoomId !== liveRoom) {
+      io.in(data.p1RoomId.toString()).emit("pkPunishmentAssigned", data);
+    }
+    if (data && data.p2RoomId && data.p2RoomId !== liveRoom) {
+      io.in(data.p2RoomId.toString()).emit("pkPunishmentAssigned", data);
+    }
+  });
+
+  socket.on("pkBattleEnded", (data) => {
+    console.log("========= pkBattleEnded =========", data);
+    io.in(liveRoom).emit("pkBattleEnded", data);
+    if (data && data.p1RoomId && data.p1RoomId !== liveRoom) {
+      io.in(data.p1RoomId.toString()).emit("pkBattleEnded", data);
+    }
+    if (data && data.p2RoomId && data.p2RoomId !== liveRoom) {
+      io.in(data.p2RoomId.toString()).emit("pkBattleEnded", data);
+    }
+  });
+
+  socket.on("intimacyEventStarted", (data) => {
+    console.log("========= intimacyEventStarted In LiveRoom =========", liveRoom, data);
+    io.in(liveRoom).emit("intimacyEventStarted", data);
+  });
+
+  socket.on("ClaimPKReward", async (data) => {
+    try {
+      console.log("========= Claim PK Reward =========", data);
+      const userId = data.userId;
+      const chestType = data.chestType;
+      
+      if (!userId || !chestType) return;
+      
+      const user = await User.findById(userId);
+      if (!user) return;
+      
+      let diamondReward = 0;
+      if (chestType === "Copper") diamondReward = 570;
+      else if (chestType === "Silver") diamondReward = 1300;
+      else if (chestType === "Gold") diamondReward = 5320;
+      else if (chestType === "Diamond") diamondReward = 5320;
+      
+      if (diamondReward > 0) {
+        user.diamond = (user.diamond || 0) + diamondReward;
+        await user.save();
+        
+        console.log(`User ${user.name} claimed ${chestType} PK chest, received ${diamondReward} diamonds.`);
+        
+        socket.emit("ClaimPKRewardSuccess", { chestType, diamondReward, totalDiamonds: user.diamond });
+      }
+    } catch (error) {
+      console.log("Error in ClaimPKReward:", error);
+    }
+  });
+
+  socket.on("UserGift", async (data) => {
+    try {
+      console.log("========= User Gift In Data =========", data);
+
+      // Standardize IDs
+      const senderId = data.senderId || data.senderUserId || data.userId || data.mongoId || data.userID;
+      const receiverId = data.receiverId || data.receiverUserId;
+      const giftData = data.gift;
+      const count = Number(data.count) || 1;
+      const targetLiveRoom = data.liveRoom || data.liveStreamingId || liveRoom;
+      
+      let gift = null;
+      if (giftData) {
+        if (typeof giftData === "string" && mongoose.Types.ObjectId.isValid(giftData)) {
+          gift = await Gift.findById(giftData);
+        } else if (giftData._id && mongoose.Types.ObjectId.isValid(giftData._id)) {
+          gift = await Gift.findById(giftData._id);
+        }
+        if (!gift && giftData.name) {
+          gift = await Gift.findOne({ name: giftData.name });
+        }
+        if (!gift) {
+          gift = {
+            _id: new mongoose.Types.ObjectId(),
+            name: giftData.name || "Gift",
+            image: giftData.image || "",
+            coin: Number(giftData.coin) || Math.abs(Number(data.coin) || 10),
+          };
+        }
+      }
+      
+      const coin = Math.abs(Number(data.coin) || (gift ? (gift.coin * count) : 0) || 0);
+
+      console.log(`UserGift standard IDs - sender: ${senderId}, receiver: ${receiverId}, gift: ${gift ? gift.name : null}, coin: ${coin}, targetRoom: ${targetLiveRoom}`);
+
+      if (!senderId || !receiverId || !gift) {
+          console.log("CRITICAL: Missing required entities for UserGift", { senderId, receiverId, hasGift: !!gift });
+          return;
+      }
+
+      const isSelfGift = senderId.toString() === receiverId.toString();
+      const senderUser = await User.findById(senderId);
+      const receiverUser = isSelfGift ? senderUser : await User.findById(receiverId);
+
+      if (!senderUser || !receiverUser) {
+        console.log("CRITICAL: Sender or Receiver not found for UserGift");
+        return;
+      }
+
+      const isDiamond = data.isDiamond === true;
+
+      if (isDiamond) {
+        if ((senderUser.diamond || 0) < coin) {
+          console.log("Insufficient diamonds for gift");
+          if (targetLiveRoom) global.io.in(targetLiveRoom).emit("gift", null, "Insufficient diamonds");
+          return;
+        }
+      } else {
+        if ((senderUser.coin || 0) < coin) {
+          console.log("Insufficient coins for gift");
+          if (targetLiveRoom) global.io.in(targetLiveRoom).emit("gift", null, "Insufficient coin");
+          return;
+        }
+      }
+
+      // Gifts only count as EXP to level up; coins and diamonds are NOT added to receiver
+      if (isDiamond) {
+        console.log(`UserGift balance update - sender: -${coin} diamonds`);
+        senderUser.diamond = (senderUser.diamond || 0) - coin;
+      } else {
+        console.log(`UserGift balance update - sender: -${coin} coins`);
+        senderUser.coin = (senderUser.coin || 0) - coin;
+        senderUser.spentCoin = (senderUser.spentCoin || 0) + coin;
+      }
+
+      // Add EXP and Gift Earnings to receiver
+      receiverUser.receivedGiftCount = (receiverUser.receivedGiftCount || 0) + count;
+      if (isDiamond) {
+        receiverUser.receivedGiftDiamonds = (receiverUser.receivedGiftDiamonds || 0) + coin;
+      } else {
+        receiverUser.receivedGiftCoins = (receiverUser.receivedGiftCoins || 0) + coin;
+      }
+      receiverUser.totalGiftEarnings = (receiverUser.totalGiftEarnings || 0) + coin;
+      receiverUser.exp = (receiverUser.exp || 0) + coin;
+      receiverUser.spentCoin = (receiverUser.spentCoin || 0) + coin;
+
+      // Update Level for sender and receiver
+      const { calculateLevel, calculateVipLevel } = require("./util/levelConfig");
+      const newSenderLevel = calculateLevel(senderUser.spentCoin);
+      if (newSenderLevel > (senderUser.level || 1)) {
+        console.log(`User ${senderUser.name} leveled up to ${newSenderLevel}!`);
+        senderUser.level = newSenderLevel;
+      }
+      const newReceiverLevel = calculateLevel(receiverUser.spentCoin || receiverUser.exp);
+      if (newReceiverLevel > (receiverUser.level || 1)) {
+        console.log(`User ${receiverUser.name} leveled up to ${newReceiverLevel}!`);
+        receiverUser.level = newReceiverLevel;
+      }
+
+      // Update VIP Exp and VIP Level (10 gifts = 1 exp -> count / 10)
+      const expGain = count / 10.0;
+      senderUser.vipExp = (senderUser.vipExp || 0) + expGain;
+      const newVipLevel = calculateVipLevel(senderUser.vipExp);
+      if (newVipLevel > (senderUser.vipLevel || 0)) {
+        console.log(`User ${senderUser.name} VIP leveled up to ${newVipLevel}!`);
+        senderUser.vipLevel = newVipLevel;
+      }
+
+      if (isSelfGift) {
+        await senderUser.save();
+      } else {
+        await Promise.all([senderUser.save(), receiverUser.save()]);
+      }
+
+      const broadcastData = {
+        liveStreamingId: targetLiveRoom,
+        senderUserId: senderUser._id.toString(),
+        senderUserName: senderUser.name,
+        senderUserImage: senderUser.profileImage,
+        receiverUserId: receiverUser._id.toString(),
+        receiverUserName: receiverUser.name,
+        receiverUserImage: receiverUser.profileImage,
+        gift: {
+          _id: gift._id,
+          name: gift.name,
+          image: gift.image,
+          coin: gift.coin,
+        },
+        coin: coin,
+        count: count,
+        isDiamond: isDiamond,
+        date: new Date().toISOString()
+      };
+
+      // Emit results to everyone in the room
+      if (targetLiveRoom) {
+        global.io.in(targetLiveRoom).emit("gift", [broadcastData, senderUser, receiverUser]);
+        global.io.in(targetLiveRoom).emit("liveGift", broadcastData);
+        
+        // Also emit as a comment so it shows up identically in all users' chat list
+        const giftMessage = {
+            userID: senderUser._id,
+            user: senderUser.name,
+            image: senderUser.profileImage,
+            message: `sent ${gift.name} x${count} to ${receiverUser.name} 🎁💎`,
+            type: "GIFT",
+            liveStreamingId: targetLiveRoom
+        };
+        global.io.in(targetLiveRoom).emit("comment", giftMessage);
+      }
+
+      // Real-time PK Battle score update if receiver is in an active PK
+      try {
+        const PKBattle = require("./server/pkBattle/pkBattle.model");
+        const activeBattle = await PKBattle.findOne({
+          status: "active",
+          $or: [
+            { "hostA.userId": receiverUser._id },
+            { "hostB.userId": receiverUser._id },
+          ],
+        });
+
+        if (activeBattle) {
+          const isHostA = activeBattle.hostA.userId.toString() === receiverUser._id.toString();
+          if (isHostA) {
+            activeBattle.hostA.score = (activeBattle.hostA.score || 0) + coin;
+          } else {
+            activeBattle.hostB.score = (activeBattle.hostB.score || 0) + coin;
+          }
+          await activeBattle.save();
+
+          const scoreUpdatePayload = {
+            battleId: activeBattle._id.toString(),
+            score1: activeBattle.hostA.score,
+            score2: activeBattle.hostB.score,
+            lastGifter: senderUser.name,
+            giftName: gift.name,
+            points: coin,
+            receiverId: receiverUser._id.toString(),
+          };
+
+          if (activeBattle.hostA.liveRoomId) {
+            global.io.in(activeBattle.hostA.liveRoomId.toString()).emit("pkScoreUpdate", scoreUpdatePayload);
+          }
+          if (activeBattle.hostB.liveRoomId && activeBattle.hostB.liveRoomId !== activeBattle.hostA.liveRoomId) {
+            global.io.in(activeBattle.hostB.liveRoomId.toString()).emit("pkScoreUpdate", scoreUpdatePayload);
+          }
+          if (targetLiveRoom) {
+            global.io.in(targetLiveRoom.toString()).emit("pkScoreUpdate", scoreUpdatePayload);
+          }
+        }
+      } catch (pkErr) {
+        console.error("Error updating PK battle score on gift:", pkErr);
+      }
+
+      // Update in-room Gift PK State & Room EXP
+      try {
+        if (targetLiveRoom) {
+          const LiveUser = require("./server/liveUser/liveUser.model");
+          let liveUserDoc = await LiveUser.findOne({
+            $or: [
+              { liveStreamingId: mongoose.Types.ObjectId.isValid(targetLiveRoom) ? new mongoose.Types.ObjectId(targetLiveRoom) : null },
+              { _id: mongoose.Types.ObjectId.isValid(targetLiveRoom) ? new mongoose.Types.ObjectId(targetLiveRoom) : null },
+            ].filter(Boolean),
+          });
+
+          if (liveUserDoc) {
+            // Check in-room PK
+            if (liveUserDoc.pkState && liveUserDoc.pkState.isActive) {
+              const recId = receiverUser._id.toString();
+              const u1Id = liveUserDoc.pkState.user1?.userId?.toString() || "";
+              const u2Id = liveUserDoc.pkState.user2?.userId?.toString() || "";
+              if (recId === u1Id) {
+                liveUserDoc.pkState.score1 = (liveUserDoc.pkState.score1 || 0) + coin;
+                liveUserDoc.markModified("pkState");
+                await liveUserDoc.save();
+                global.io.in(targetLiveRoom.toString()).emit("pkScoreUpdated", liveUserDoc.pkState);
+              } else if (recId === u2Id) {
+                liveUserDoc.pkState.score2 = (liveUserDoc.pkState.score2 || 0) + coin;
+                liveUserDoc.markModified("pkState");
+                await liveUserDoc.save();
+                global.io.in(targetLiveRoom.toString()).emit("pkScoreUpdated", liveUserDoc.pkState);
+              }
+            }
+
+            // Add room EXP
+            const expGained = Math.max(10, Math.round(coin * 2));
+            liveUserDoc.roomExp = (liveUserDoc.roomExp || 0) + expGained;
+            let leveledUp = false;
+            while (liveUserDoc.roomExp >= (liveUserDoc.roomTargetExp || 5250)) {
+              liveUserDoc.roomExp -= liveUserDoc.roomTargetExp;
+              liveUserDoc.roomLevel = (liveUserDoc.roomLevel || 1) + 1;
+              liveUserDoc.roomTargetExp = Math.round((liveUserDoc.roomTargetExp || 5250) * 1.5);
+              leveledUp = true;
+            }
+            await liveUserDoc.save();
+
+            global.io.in(targetLiveRoom.toString()).emit("roomExpUpdated", {
+              roomExp: liveUserDoc.roomExp,
+              roomTargetExp: liveUserDoc.roomTargetExp,
+              roomLevel: liveUserDoc.roomLevel,
+            });
+
+            if (leveledUp) {
+              global.io.in(targetLiveRoom.toString()).emit("fanLevelUp", {
+                userName: receiverUser.name || "Fan",
+                hostName: liveUserDoc.roomName || liveUserDoc.name || "Host",
+                newLevel: liveUserDoc.roomLevel,
+              });
+            }
+          }
+        }
+      } catch (roomExpErr) {
+        console.error("Error updating room EXP / in-room PK on gift:", roomExpErr);
+      }
+
+      // Send FCM Notification to Receiver
+      if (receiverUser && !receiverUser.isBlock && receiverUser.fcm_token) {
+        try {
+          const adminPromise = await admin;
+          const payload = {
+            token: receiverUser.fcm_token,
+            notification: {
+              body: `🎁 ${senderUser.name} sent you ${count} ${gift.name || 'Gift'}!`,
+              title: "You received a Gift!",
+            },
+            data: {
+              senderProfileImage: senderUser.profileImage ? senderUser.profileImage.toString() : "",
+              senderName: senderUser.name ? senderUser.name.toString() : "",
+              senderId: senderUser._id.toString(),
+              type: "GIFT",
+            },
+          };
+
+          adminPromise.messaging().send(payload)
+            .then((response) => console.log("Successfully sent Gift FCM: ", response))
+            .catch((error) => console.log("Error sending Gift FCM: ", error));
+        } catch (fcmErr) {
+          console.log("FCM Error (Gift):", fcmErr);
+        }
+      }
+
+      // History Records
+      console.log("[USERGIFT] Creating History records...");
+      try {
+        const userSpend = new History();
+        userSpend.userId = senderUser._id;
+        userSpend.coin = coin;
+        userSpend.type = 0;
+        userSpend.isIncome = false;
+        userSpend.receiverId = receiverUser._id;
+        userSpend.giftId = gift._id;
+        userSpend.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+        await userSpend.save();
+        console.log(`[USERGIFT] userSpend saved successfully for user: ${senderUser._id}`);
+
+        const userEarn = new History();
+        userEarn.receiverId = receiverUser._id;
+        userEarn.diamond = 0; // EXP only, no spendable diamonds added
+        userEarn.type = 0;
+        userEarn.isIncome = true;
+        userEarn.userId = senderUser._id;
+        userEarn.giftId = gift._id;
+        userEarn.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+        await userEarn.save();
+        console.log(`[USERGIFT] userEarn saved successfully for user: ${receiverUser._id}`);
+      } catch (historyErr) {
+        console.error("[USERGIFT] ERROR SAVING HISTORY:", historyErr);
+      }
+
+      // Update LiveUser if exists
+      const liveUser = await LiveUser.findOne({ userId: receiverUser._id });
+      if (liveUser) {
+        liveUser.diamond = (liveUser.diamond || 0) + coin;
+        await liveUser.save();
+      }
+
+      // Update LiveStreaming History
+      const liveStreamingId = data.liveStreamingId || data.liveStreamingHistoryId;
+      if (liveStreamingId) {
+        const liveStreamingHistory = await LiveStreamingHistory.findById(liveStreamingId);
+        if (liveStreamingHistory) {
+          liveStreamingHistory.diamond = (liveStreamingHistory.diamond || 0) + coin; // stored as coin in this model
+          liveStreamingHistory.gift += 1;
+          await liveStreamingHistory.save();
+        }
+      }
+    } catch (error) {
+      console.error("CRITICAL ERROR IN USERGIFT SOCKET:", error);
+    }
+  });
+
+  socket.on("getUserProfile", async (data) => {
+    console.log("=========  Get User Profile In Data =========", data);
+
+    const user = await User.findById(data.userId);
+    io.in(liveRoom).emit("getUserProfile", user);
+  });
+
+  socket.on("reaction", (data) => {
+    console.log("========= reaction In Data =========", data);
+    const targetRoom = data.liveRoom || data.liveStreamingId || liveRoom;
+    if (targetRoom) {
+      io.in(targetRoom).emit("reaction", data);
+    } else {
+      console.log("ERROR: No target room found for reaction");
+    }
+  });
+
+  const { chatRoom } = socket.handshake.query;
+  console.log(`[SOCKET CONNECT] User ${socket.id} handshake query chatRoom: "${chatRoom}"`);
+  if (chatRoom && chatRoom !== "undefined" && chatRoom !== "null") {
+    socket.join(chatRoom.toString());
+    console.log(`[SOCKET CONNECT] User ${socket.id} explicitly joined room: ${chatRoom}`);
+  }
+
+  //Chat Socket event
+  socket.on("chat", async (data) => {
+    try {
+      console.log("========= Chat In Data =========", data);
+
+      let receiverId = data.receiverId || data.receiverUserId;
+      const senderId = data.senderId || data.senderUserId;
+      const topicId = data.topicId || data.chatTopic;
+      const messageType = data.messageType;
+      const clientMsgId = data.clientMsgId ? String(data.clientMsgId) : "";
+
+      if (!topicId || !senderId) {
+        console.log("CRITICAL: Missing required IDs for chat event");
+        return;
+      }
+
+      if (clientMsgId) {
+        global.__recentChatMsgIds = global.__recentChatMsgIds || new Map();
+        const nowTs = Date.now();
+        if (global.__recentChatMsgIds.has(clientMsgId)) {
+          console.log("Duplicate chat clientMsgId ignored:", clientMsgId);
+          return;
+        }
+        global.__recentChatMsgIds.set(clientMsgId, nowTs);
+        if (global.__recentChatMsgIds.size > 500) {
+          for (const [k, ts] of global.__recentChatMsgIds) {
+            if (nowTs - ts > 60000) global.__recentChatMsgIds.delete(k);
+          }
+        }
+      }
+
+      // Fetch entities
+      let [senderUser, chatTopic] = await Promise.all([
+        User.findById(senderId),
+        ChatTopic.findById(topicId).populate("senderId receiverId")
+      ]);
+
+      console.log(`Initial lookup - sender: ${!!senderUser}, topic: ${!!chatTopic}`);
+
+      if (!chatTopic || !senderUser) {
+        console.log(`CRITICAL: ChatTopic or Sender not found. TopicId: ${topicId}, SenderId: ${senderId}`);
+        return;
+      }
+
+      // Fallback for receiverId if missing
+      if (!receiverId) {
+        if (chatTopic.senderId && chatTopic.senderId._id.toString() === senderId.toString()) {
+            receiverId = chatTopic.receiverId ? chatTopic.receiverId._id.toString() : null;
+        } else {
+            receiverId = chatTopic.senderId ? chatTopic.senderId._id.toString() : null;
+        }
+      }
+
+      const receiverUser = receiverId ? await User.findById(receiverId) : null;
+      console.log(`Receiver resolution - ID: ${receiverId}, user found: ${!!receiverUser}`);
+
+      // 1. Process Logic based on MessageType
+      let chat = new Chat();
+      chat.senderId = senderId;
+      chat.messageType = messageType;
+      chat.message = data.message;
+      chat.topicId = chatTopic._id;
+      chat.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+
+      console.log(`Prepared Chat object: ${JSON.stringify(chat)}`);
+
+      if (messageType == 0) {
+        // Regular Text Message
+        chat.image = null;
+        chat.audio = null;
+        chat.video = null;
+      } else if (messageType == 1) {
+        // Gift Message
+        console.log("Processing Gift Message...");
+        const coin = Math.abs(data.coin || 0);
+        chat.coin = coin;
+        const giftData = data.gift;
+        const gift = giftData ? await Gift.findById(giftData._id) : null;
+        
+        console.log(`Gift lookup - coin: ${coin}, gift found: ${!!gift}`);
+
+        if (!gift) {
+            console.log("CRITICAL: Gift not found");
+            return;
+        }
+
+        if (!receiverUser) {
+            console.log("CRITICAL: Receiver user not found for gift");
+            return;
+        }
+
+        const isDiamond = data.isDiamond === true || data.isDiamonds === true || (senderUser.diamond >= coin && senderUser.coin < coin);
+
+        if (isDiamond) {
+          if ((senderUser.diamond || 0) < coin) {
+            console.log(`-------- Gift Sending Failed: Insufficient diamond. User has: ${senderUser.diamond}, Need: ${coin} ------`);
+            return global.io.in(topicId.toString()).emit("chat", null, "Insufficient diamonds");
+          }
+          senderUser.diamond = (senderUser.diamond || 0) - coin;
+        } else {
+          if ((senderUser.coin || 0) < coin) {
+            console.log(`-------- Gift Sending Failed: Insufficient coin. User has: ${senderUser.coin}, Need: ${coin} ------`);
+            return global.io.in(topicId.toString()).emit("chat", null, "Insufficient coin");
+          }
+          senderUser.coin = (senderUser.coin || 0) - coin;
+          senderUser.spentCoin = (senderUser.spentCoin || 0) + coin; // Update spentCoin for ranking
+        }
+
+        // Add EXP and Gift Earnings to receiver (Gifts do NOT credit spendable wallet diamonds/coins)
+        receiverUser.receivedGiftCount = (receiverUser.receivedGiftCount || 0) + 1;
+        if (isDiamond) {
+          receiverUser.receivedGiftDiamonds = (receiverUser.receivedGiftDiamonds || 0) + coin;
+        } else {
+          receiverUser.receivedGiftCoins = (receiverUser.receivedGiftCoins || 0) + coin;
+        }
+        receiverUser.totalGiftEarnings = (receiverUser.totalGiftEarnings || 0) + coin;
+        receiverUser.exp = (receiverUser.exp || 0) + coin;
+
+        console.log("Saving user balances & gift stats...");
+        if (isSelfGift) {
+        await senderUser.save();
+      } else {
+        await Promise.all([senderUser.save(), receiverUser.save()]);
+      }
+        console.log("Balances saved!");
+
+        // History Records
+        console.log("Creating History records...");
+        const userSpend = new History();
+        userSpend.userId = senderUser._id;
+        userSpend.coin = isDiamond ? 0 : coin;
+        userSpend.diamond = isDiamond ? coin : 0;
+        userSpend.type = 0;
+        userSpend.isIncome = false;
+        userSpend.receiverId = receiverUser._id;
+        userSpend.giftId = gift._id;
+        userSpend.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+        await userSpend.save();
+
+        const userEarn = new History();
+        userEarn.receiverId = receiverUser._id;
+        userEarn.diamond = 0;
+        userEarn.coin = 0;
+        userEarn.giftValue = coin;
+        userEarn.type = 0;
+        userEarn.isIncome = true;
+        userEarn.userId = senderUser._id;
+        userEarn.giftId = gift._id;
+        userEarn.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+        await userEarn.save();
+        console.log("[CHAT] History records for GIFT saved successfully!");
+      } else if (messageType == 2) {
+        chat.image = data.message;
+      } else if (messageType == 3) {
+        chat.video = data.message;
+      } else if (messageType == 4) {
+        chat.audio = data.message;
+      }
+
+      // 2. Save Chat and Update Topic
+      chatTopic.chat = chat._id;
+      console.log(`[CHAT] Attempting to save message type ${messageType} to topic ${topicId}...`);
+      try {
+        await chat.save();
+        console.log("[CHAT] Chat saved successfully");
+        
+        chatTopic.intimacyLevel = (chatTopic.intimacyLevel || 1) + 0.5; // Increment intimacy
+        await chatTopic.save();
+        console.log("[CHAT] ChatTopic updated successfully with new Intimacy Level:", chatTopic.intimacyLevel);
+      } catch (saveErr) {
+        console.error("[CHAT] ERROR SAVING CHAT OR TOPIC:", saveErr);
+        throw saveErr; // Throw to be caught by outer catch
+      }
+
+      // 3. Emit to Room
+      console.log(`[CHAT] Emitting to room: ${topicId}`);
+      const emitPayload = chat.toObject ? chat.toObject() : Object.assign({}, chat);
+      if (clientMsgId) emitPayload.clientMsgId = clientMsgId;
+      global.io.in(topicId.toString()).emit("chat", emitPayload);
+      console.log("[CHAT] Emission complete");
+
+      // 4. Send FCM Notification to Receiver
+      if (receiverUser && !receiverUser.isBlock && receiverUser.fcm_token) {
+        const adminPromise = await admin;
+        let bodyText = "New message";
+        if (messageType == 0) bodyText = chat.message;
+        else if (messageType == 1) bodyText = "🎁 Gift";
+        else if (messageType == 2) bodyText = "📸 Image";
+        else if (messageType == 3) bodyText = "🎥 Video";
+        else if (messageType == 4) bodyText = "🎤 Audio";
+
+        const payload = {
+          token: receiverUser.fcm_token,
+          notification: {
+            body: bodyText,
+            title: senderUser.name ? `Message from ${senderUser.name}` : "New Message",
+          },
+          data: {
+            senderProfileImage: senderUser.profileImage ? senderUser.profileImage.toString() : "",
+            senderName: senderUser.name ? senderUser.name.toString() : "",
+            senderId: senderUser._id.toString(),
+            chatRoom: topicId ? topicId.toString() : "",
+            type: "CHAT",
+          },
+        };
+
+        adminPromise
+          .messaging()
+          .send(payload)
+          .then((response) => console.log("Successfully sent FCM: ", response))
+          .catch((error) => console.log("Error sending FCM (non-fatal): ", error));
+      }
+      
+      console.log(`[CHAT LOG] Message sent successfully to topic: ${topicId}`);
+    } catch (error) {
+      console.error("CRITICAL ERROR IN CHAT SOCKET HANDLER:", error);
+    }
+  });
+
+  const { videoCallRoom } = socket.handshake.query;
+  socket.join(videoCallRoom);
+
+  // callRoom, globalRoom and videoCallRoom for one to one call
+  const { callRoom } = socket.handshake.query;
+  socket.join(callRoom);
+
+  //videoCallRoom
+  if (videoCallRoom) {
+    const history = await History.findById(videoCallRoom);
+
+    if (history) {
+      const caller = await User.findById(history.userId);
+      const receiver = await User.findById(history.hostId);
+
+      if (caller) {
+        caller.isBusy = true;
+        await caller.save();
+        console.log("caller is busy when socket connect --------", caller.isBusy);
+      }
+      if (receiver) {
+        receiver.isBusy = true;
+        await receiver.save();
+        console.log("receiver is busy when socket connect ------", receiver.isBusy);
+      }
+    }
+  }
+
+  // ===================== callRequest Socket (After API) =====================
+  socket.on("callRequest", (data) => {
+    console.log("========= callRequest In Data =========", data);
+    io.in(data.receiverId).emit("callRequest", data);
+  });
+
+  // ===================== callConfirmed Socket (Receiver In Ringing) =====================
+  socket.on("callConfirmed", async (data) => {
+    console.log("========= callConfirmed In Data =========", data);
+
+    const sender = await User.findById(data.callerId);
+    const receiver = await User.findById(data.receiverId);
+
+    const chatTopic = await ChatTopic.findOne({
+      $or: [
+        {
+          $and: [{ senderId: sender._id }, { receiverId: receiver._id }],
+        },
+        {
+          $and: [{ senderId: receiver._id }, { receiverId: sender._id }],
+        },
+      ],
+    });
+
+    const chat = new Chat();
+
+    if (chatTopic) {
+      chatTopic.chat = chat._id;
+      chatTopic.senderId = sender._id;
+      chatTopic.receiverId = receiver._id;
+
+      await chatTopic.save();
+      chat.topicId = chatTopic._id;
+    } else {
+      const newChatTopic = new ChatTopic();
+
+      newChatTopic.chat = chat._id;
+      newChatTopic.senderId = sender._id;
+      newChatTopic.receiverId = receiver._id;
+
+      await newChatTopic.save();
+      chat.topicId = newChatTopic._id;
+    }
+    chat.senderId = data.callerId;
+    chat.callType = 1;
+    chat.messageType = 5;
+    chat.message = "📽 Video Call";
+    chat.callId = callRoom; //historyId to be stored in callId of chat collection
+    chat.audio = null;
+    chat.video = null;
+    chat.date = new Date().toLocaleString("en-US", {
+      timeZone: "Asia/Kolkata",
+    });
+
+    await chat.save();
+
+    if (sender) {
+      sender.isBusy = true;
+      await sender.save();
+      console.log("=======sender busy in call Confirm=======", sender.isBusy);
+    }
+    if (receiver) {
+      receiver.isBusy = true;
+      await receiver.save();
+      console.log("=======receiver busy in call Confirm =======", receiver.isBusy);
+    }
+
+    console.log("=======callRoom in call Confirm=======", callRoom);
+
+    io.in(callRoom).emit("callConfirmed", data);
+  });
+
+  // ===================== callAnswer Socket (Accept Call) =====================
+  socket.on("callAnswer", async (data) => {
+    console.log("========= callAnswer In Data =========", data);
+    console.log("========= callAnswer In callRoom =========", callRoom);
+    console.log("========= callAnswer In videoCallRoom =========", videoCallRoom);
+
+    const callDetail = await History.findById(callRoom);
+    const chat = await Chat.findOne({ callId: callRoom }); //historyId
+
+    if (!data.accept) {
+      const receiver = await User.findById(callDetail.receiverId);
+      if (receiver) {
+        receiver.isBusy = false;
+        receiver.isConnect = false;
+        await receiver.save();
+      }
+
+      const user = await User.findById(callDetail.userId);
+
+      if (user) {
+        user.isBusy = false;
+        await user.save();
+
+        console.log("############### user busy in call Answer -----", user.isBusy);
+      }
+      if (chat) {
+        chat.callType = 2; // 2. decline
+        chat.isRead = true;
+        chat.messageType = 5;
+        await chat.save();
+      }
+    }
+
+    io.in(callRoom).emit("callAnswer", data);
+  });
+
+  // ===================== callReceive Socket (Connect Call) =====================
+  socket.on("callReceive", async (data) => {
+    console.log("========= callReceive In Data =========", data);
+    console.log("========= callReceive In videoCallRoom =========", videoCallRoom);
+
+    const coin = Number(data.coin);
+    console.log("coin", coin);
+
+    const diamondGain = coin; // 1:1 conversion for calls as well
+
+    console.log("diamondGain", diamondGain);
+
+    const callDetail = await History.findById(data.callId);
+    if (callDetail) {
+      const [sender, receiver] = await Promise.all([User.findById(callDetail.userId), User.findById(callDetail.receiverId)]);
+
+      if (sender && sender.coin >= coin) {
+        sender.coin -= coin;
+        sender.spentCoin = (sender.spentCoin || 0) + coin; // Update spentCoin for ranking
+        receiver.diamond += diamondGain; // Add diamonds to receiver
+
+        await Promise.all([sender.save(), receiver.save()]);
+
+        // Call History
+        await History.updateMany(
+          { callUniqueId: data.callId, callConnect: false },
+          {
+            $set: {
+              callConnect: true,
+              callStartTime: new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
+            },
+          },
+          {
+            $new: true,
+          }
+        );
+
+        // Sender History
+        await History.updateOne(
+          { callUniqueId: data.callId, isIncome: false },
+          {
+            $inc: { coin: coin },
+          },
+          {
+            $new: true,
+          }
+        );
+
+        // Receiver History
+        await History.updateOne(
+          { callUniqueId: data.callId, isIncome: true },
+          {
+            $inc: { diamond: diamondGain },
+          },
+          {
+            $new: true,
+          }
+        );
+      }
+
+      if (videoCallRoom) {
+        io.in(videoCallRoom).emit("callReceive", sender, receiver);
+      } else {
+        io.in(data.videoCallRoom).emit("callReceive", sender, receiver);
+      }
+
+      const chat = await Chat.findOne({ callId: videoCallRoom });
+      if (chat) {
+        chat.callType = 1; //1. receive , 2. decline , 3. missCall
+        chat.isRead = true;
+        await chat.save();
+      }
+    }
+  });
+
+  // ===================== callCancel Socket (Sender Cut Call) =====================
+  socket.on("callCancel", async (data) => {
+    console.log("========= callCancel In Data =========", data);
+    console.log("========= callCancel In callRoom =========", callRoom);
+
+    if (callRoom) {
+      console.log(" ================= callCancel emit =================");
+      io.in(callRoom).emit("callCancel", data);
+
+      const history = await History.findById(callRoom);
+      const receiver = await User.findById(history.receiverId);
+      const sender = await User.findById(history.userId);
+      if (history) {
+        if (receiver) {
+          receiver.isBusy = false;
+          await receiver.save();
+          console.log("receiver busy false in call Cancel", receiver.isBusy);
+        }
+
+        if (sender) {
+          sender.isBusy = false;
+          await sender.save();
+          console.log("sender busy false in call Cancel", sender.isBusy);
+        }
+      }
+      const chatTopic = await ChatTopic.findOne({
+        $or: [
+          {
+            $and: [{ senderId: sender._id }, { receiverId: receiver._id }],
+          },
+          {
+            $and: [{ senderId: receiver._id }, { receiverId: sender._id }],
+          },
+        ],
+      });
+      var newChatTopic;
+      if (!chatTopic) {
+        newChatTopic = new ChatTopic();
+      }
+      const chat = await Chat.findOne({ callId: callRoom });
+
+      if (chat) {
+        console.log("SENDER &&&&&&&&&&&&&&&&&&&&", history.userId);
+        chat.senderId = history.userId;
+        chat.callType = 3; //3.missCall
+        chat.isRead = true;
+        await chat.save();
+
+        const sender = await User.findById(data.callerId);
+        const receiver = await User.findById(data.receiverId);
+
+        if (receiver.fcm_token) {
+          const adminPromise = await admin;
+
+          const payload = {
+            token: receiver.fcm_token,
+            notification: {
+              body: "Miscall you",
+              title: sender.name,
+            },
+          };
+
+          adminPromise
+            .messaging()
+            .send(payload)
+            .then(async (response) => {
+              console.log("Successfully sent with response: ", response);
+            })
+            .catch((error) => {
+              console.log("Error sending message:      ", error);
+            });
+        }
+      }
+    }
+  });
+
+  // ===================== callDisconnect Socket (Receiver Cut Call) =====================
+
+  socket.on("callDisconnect", async (data) => {
+    console.log("========= callDisconnect In Data =========", data);
+    console.log("========= callDisconnect In callRoom =========", callRoom);
+
+    if (callRoom) {
+      query = callRoom;
+    } else if (videoCallRoom) {
+      query = videoCallRoom;
+    }
+    if (query) {
+      const history = await History.findById(query);
+
+      if (history) {
+        await History.updateMany(
+          { callUniqueId: new mongoose.Types.ObjectId(data.callId) },
+          {
+            $set: {
+              callEndTime: new Date().toLocaleString("en-US", {
+                timeZone: "Asia/Kolkata",
+              }),
+              duration: moment.utc(moment(new Date(history.callEndTime)).diff(moment(new Date(history.callStartTime)))) / 1000,
+            },
+          },
+          { new: true }
+        );
+
+        const chat = await Chat.findOne({ callId: query }); //historyId
+
+        console.log("{{{{{{{{{{{{{{{{{{{{ Before Chat }}}}}}}}}}}}}}}}}}}", chat);
+
+        if (chat) {
+          console.log("{{{{{{{{{{{{{{{{{{{{ After Chat }}}}}}}}}}}}}}}}}}}", chat);
+          chat.callDuration = moment.utc(moment(new Date(history.callEndTime)).diff(moment(new Date(history.callStartTime)))).format("HH:mm:ss");
+          chat.callType = 1; // 1. receive
+          chat.isRead = true;
+          chat.messageType = 5;
+          await chat.save();
+        }
+
+        console.log("{{{{{{{{{{{{{{{{{{{{ After SAVE Chat }}}}}}}}}}}}}}}}}}}", chat);
+      }
+    }
+
+    const callHistory = await History.find({ callUniqueId: data.callId });
+
+    if (callHistory.length > 0) {
+      const receiver = await User.findById(callHistory[0].receiverId);
+
+      if (receiver) {
+        receiver.isBusy = false;
+        await receiver.save();
+
+        console.log("receiver busy in callDisconnect", receiver.isBusy);
+      }
+
+      const user = await User.findById(callHistory[0].userId);
+
+      if (user) {
+        user.isBusy = false;
+        await user.save();
+
+        console.log("user busy in callDisconnect---------", user.isBusy);
+      }
+    }
+  });
+
+  // ===================== Multi-Host / 5-Seat Hosting Events =====================
+
+  const emitToUniqueRooms = (event, payload, roomIds) => {
+    const unique = [...new Set(roomIds.filter(Boolean).map((r) => r.toString()))];
+    if (!unique.length) return;
+    let emitter = io.to(unique[0]);
+    for (let i = 1; i < unique.length; i++) {
+      emitter = emitter.to(unique[i]);
+    }
+    emitter.emit(event, payload);
+  };
+
+  // Audience member requests to join a seat / stage / video call
+  socket.on("requestSeat", (data) => {
+    console.log("========= requestSeat In Data =========", data);
+    const targetHost = data?.liveUserRoom || data?.liveHostId || data?.liveUserId || liveUserRoom;
+    const targetRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
+    emitToUniqueRooms("requestSeat", data, [targetHost, targetRoom]);
+  });
+
+  // Host invites an audience member to a seat / stage
+  socket.on("inviteSeat", (data) => {
+    console.log("========= inviteSeat In Data =========", data);
+    const targetRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
+    emitToUniqueRooms("inviteSeat", data, [data && data.userId, targetRoom]);
+  });
+
+  // Host accepts a seat request
+  socket.on("acceptSeat", (data) => {
+    console.log("========= acceptSeat In Data =========", data);
+    const targetRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
+    emitToUniqueRooms("acceptSeat", data, [data && data.userId, targetRoom]);
+  });
+
+  // Host declines a seat request
+  socket.on("declineSeat", (data) => {
+    console.log("========= declineSeat In Data =========", data);
+    const targetRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
+    emitToUniqueRooms("declineSeat", data, [data && data.userId, targetRoom]);
+  });
+
+  // User successfully joins a seat
+  socket.on("joinSeat", async (data) => {
+    console.log("========= joinSeat In Data =========", data);
+    const { mongoId, userId, agoraUID, name, profileImage, seatIndex, level } = data;
+    
+    let liveUser = null;
+    if (mongoId) {
+      try {
+        liveUser = await LiveUser.findById(mongoId);
+      } catch (err) {
+        console.log("joinSeat findById error:", err.message);
+      }
+    }
+    if (!liveUser && (data.liveStreamingId || data.liveRoom)) {
+      const streamId = data.liveStreamingId || data.liveRoom;
+      liveUser = await LiveUser.findOne({ liveStreamingId: streamId });
+    }
+
+    if (liveUser) {
+      if (!liveUser.seats || !Array.isArray(liveUser.seats) || liveUser.seats.length === 0) {
+        liveUser.seats = Array.from({ length: 8 }, () => ({
+          userId: null,
+          agoraUID: null,
+          name: null,
+          profileImage: null,
+          isMuted: false,
+          isVideoMuted: false,
+          level: 1,
+        }));
+      }
+
+      const targetRoom = data.liveRoom || data.liveStreamingId || liveUser.liveStreamingId || liveRoom;
+      const idx = (seatIndex !== undefined && seatIndex >= 0 && seatIndex < liveUser.seats.length) ? seatIndex : 1;
+
+      // Ensure one user can join one seat only: clear any previous seat for this userId
+      liveUser.seats.forEach((seat, i) => {
+        if (seat && seat.userId && seat.userId.toString() === (userId || "").toString() && i !== idx) {
+          liveUser.seats[i] = { userId: null, uniqueId: null, agoraUID: null, name: null, profileImage: null, isMuted: false, isVideoMuted: false, level: 1 };
+        }
+      });
+      let userFrame = data.currentFrame || data.frame || "";
+      let userVip = data.vipLevel || 0;
+      let userUniqueId = data.uniqueId ? data.uniqueId.toString() : "";
+      if (userId) {
+        try {
+          const u = await User.findById(userId).select("currentFrame vipLevel isVip uniqueId");
+          if (u) {
+            userFrame = userFrame || u.currentFrame || (u.vipLevel > 0 ? `vip_badge_${u.vipLevel}` : "");
+            userVip = userVip || u.vipLevel || (u.isVip ? 1 : 0);
+            if (u.uniqueId) {
+              userUniqueId = u.uniqueId.toString();
+            }
+          }
+        } catch (_) {}
+      }
+      if (!userUniqueId && userId) {
+        userUniqueId = userId.toString().substring(0, 8);
+      }
+      liveUser.seats[idx] = { 
+        userId, 
+        uniqueId: userUniqueId,
+        agoraUID, 
+        name, 
+        profileImage, 
+        isMuted: false, 
+        isVideoMuted: false, 
+        level: level || 1,
+        currentFrame: userFrame,
+        vipLevel: userVip,
+      };
+      liveUser.markModified('seats');
+      await liveUser.save();
+      
+      // Notify everyone in the room about the new seat occupant
+      if (targetRoom) {
+        io.in(targetRoom.toString()).emit("seatUpdate", liveUser.seats);
+        io.in(targetRoom.toString()).emit("comment", {
+          liveStreamingId: liveUser.liveStreamingId,
+          message: `${name || 'User'} joined the stage`,
+          user: "System",
+          image: profileImage,
+        });
+      }
+    }
+  });
+
+  // User leaves a seat
+  socket.on("leaveSeat", async (data) => {
+    console.log("========= leaveSeat In Data =========", data);
+    const { mongoId, seatIndex, userId } = data;
+    
+    let liveUser = null;
+    if (mongoId) {
+      try {
+        liveUser = await LiveUser.findById(mongoId);
+      } catch (err) {
+        console.log("leaveSeat findById error:", err.message);
+      }
+    }
+    if (!liveUser && (data.liveStreamingId || data.liveRoom)) {
+      const streamId = data.liveStreamingId || data.liveRoom;
+      liveUser = await LiveUser.findOne({ liveStreamingId: streamId });
+    }
+
+    if (liveUser && liveUser.seats && Array.isArray(liveUser.seats)) {
+      const targetRoom = data.liveRoom || data.liveStreamingId || liveUser.liveStreamingId || liveRoom;
+      let leavingUserName = "";
+
+      if (seatIndex !== undefined && seatIndex >= 0 && seatIndex < liveUser.seats.length && liveUser.seats[seatIndex]) {
+        leavingUserName = liveUser.seats[seatIndex].name || "";
+        liveUser.seats[seatIndex] = { userId: null, agoraUID: null, name: null, profileImage: null, isMuted: false, isVideoMuted: false, level: 1 };
+      } else if (userId) {
+        liveUser.seats.forEach((seat, idx) => {
+          if (seat && seat.userId && seat.userId.toString() === userId.toString()) {
+            leavingUserName = seat.name || "";
+            liveUser.seats[idx] = { userId: null, agoraUID: null, name: null, profileImage: null, isMuted: false, isVideoMuted: false, level: 1 };
+          }
+        });
+      }
+      
+      liveUser.markModified('seats');
+      await liveUser.save();
+      
+      if (targetRoom) {
+        io.in(targetRoom.toString()).emit("seatUpdate", liveUser.seats);
+        if (leavingUserName) {
+          io.in(targetRoom.toString()).emit("comment", {
+            liveStreamingId: liveUser.liveStreamingId,
+            message: `${leavingUserName} left the stage`,
+            user: "System",
+            image: null,
+          });
+        }
+      }
+    }
+  });
+
+  // Host removes an occupant from a seat
+  socket.on("removeSeat", async (data) => {
+    console.log("========= removeSeat In Data =========", data);
+    const { mongoId, seatIndex } = data;
+    
+    if (liveUserRoom) {
+      const liveUser = await LiveUser.findById(mongoId);
+      if (liveUser && liveUser.seats && liveUser.seats[seatIndex]) {
+        const removedUserId = liveUser.seats[seatIndex].userId;
+        liveUser.seats[seatIndex] = { userId: null, agoraUID: null, name: null, profileImage: null, isMuted: false };
+        liveUser.markModified('seats');
+        await liveUser.save();
+        
+        io.in(liveRoom).emit("seatUpdate", liveUser.seats);
+        // Notify the removed user
+        if (removedUserId) {
+          io.in(removedUserId).emit("removedFromSeat", { seatIndex });
+        }
+      }
+    }
+  });
+
+  // Host mutes/unmutes an occupant
+  socket.on("muteSeat", async (data) => {
+    console.log("========= muteSeat In Data =========", data);
+    const { mongoId, seatIndex, mute } = data;
+    
+    if (liveUserRoom) {
+      const liveUser = await LiveUser.findById(mongoId);
+      if (liveUser && liveUser.seats && liveUser.seats[seatIndex]) {
+        const occupantId = liveUser.seats[seatIndex].userId;
+        liveUser.seats[seatIndex].isMuted = mute;
+        liveUser.markModified('seats');
+        await liveUser.save();
+        
+        io.in(liveRoom).emit("seatUpdate", liveUser.seats);
+        if (occupantId) {
+          io.in(occupantId).emit("muteUpdate", { mute });
+        }
+      }
+    }
+  });
+
+  // Toggle seat lock status
+  socket.on("lockSeat", async (data) => {
+    console.log("========= lockSeat In Data =========", data);
+    const { liveStreamingId, seatIndex, lock } = data;
+    
+    const liveUser = await LiveUser.findById(liveStreamingId);
+    if (liveUser && liveUser.seats && liveUser.seats[seatIndex]) {
+      liveUser.seats[seatIndex].isLocked = lock;
+      liveUser.markModified('seats');
+      await liveUser.save();
+      
+      if (liveRoom) {
+        io.in(liveRoom).emit("seatUpdate", liveUser.seats);
+      } else {
+        console.log("ERROR: No target room found for seatUpdate broadcast");
+      }
+    }
+  });
+
+  // Update participant camera status
+  socket.on("updateSeatVideo", async (data) => {
+    console.log("========= updateSeatVideo In Data =========", data);
+    const { mongoId, seatIndex, isVideoMuted } = data;
+    
+    const liveUser = await LiveUser.findById(mongoId);
+    if (liveUser && liveUser.seats && liveUser.seats[seatIndex]) {
+      liveUser.seats[seatIndex].isVideoMuted = isVideoMuted;
+      liveUser.markModified('seats');
+      await liveUser.save();
+      
+      io.in(liveRoom).emit("seatUpdate", liveUser.seats);
+      // Also broadcast the specific update event if needed by frontends listening for delta
+      io.in(liveRoom).emit("updateSeatVideo", data);
+    }
+  });
+
+  // PK BATTLE EVENTS
+  socket.on("sendPKChallenge", async (data) => {
+    console.log("========= sendPKChallenge =========", data);
+    if (data.hostBId) {
+      io.in(data.hostBId).emit("receivePKChallenge", data);
+    }
+  });
+
+  socket.on("acceptPKChallenge", async (data) => {
+    console.log("========= acceptPKChallenge =========", data);
+    if (data.hostAId) io.in(data.hostAId).emit("pkChallengeAccepted", data);
+    if (data.hostBId) io.in(data.hostBId).emit("pkChallengeAccepted", data);
+  });
+
+  socket.on("declinePKChallenge", async (data) => {
+    console.log("========= declinePKChallenge =========", data);
+    if (data.hostAId) io.in(data.hostAId).emit("pkChallengeDeclined", data);
+  });
+
+  socket.on("endRoom", async (data) => {
+    try {
+      const targetRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
+      const hostUserId = data?.userId || data?.hostUserId;
+      const isAdminClose = data?.isAdminClose === true;
+      const callerId = data?.callerId || hostUserId;
+
+      if (targetRoom && mongoose.Types.ObjectId.isValid(targetRoom)) {
+        const lu = await LiveUser.findOne({
+          $or: [
+            { liveStreamingId: new mongoose.Types.ObjectId(targetRoom) },
+            { _id: new mongoose.Types.ObjectId(targetRoom) },
+          ],
+        });
+
+        if (lu) {
+          const hasAdmin = lu.adminId || (lu.admins && lu.admins.length > 0);
+          const isCallerAdmin =
+            isAdminClose ||
+            (callerId &&
+              ((lu.adminId && lu.adminId.toString() === callerId.toString()) ||
+                (lu.admins && lu.admins.some((a) => a.toString() === callerId.toString()))));
+
+          // If room is admin-governed and host is leaving without admin closing:
+          if (hasAdmin && !isCallerAdmin && !isAdminClose) {
+            console.log(`[Socket] Host ${hostUserId} left room ${targetRoom}, but room persists under admin supervision.`);
+            lu.isHostOffline = true;
+            if (lu.seats && lu.seats[0]) {
+              lu.seats[0].isMuted = true;
+              lu.markModified("seats");
+            }
+            await lu.save();
+
+            if (hostUserId) {
+              await User.findByIdAndUpdate(hostUserId, { isLive: false, isBusy: false });
+            }
+
+            io.in(targetRoom.toString()).emit("hostOfflineStatus", {
+              liveStreamingId: targetRoom.toString(),
+              isHostOffline: true,
+              message: "The host is offline. The room remains active under Admin supervision.",
+            });
+            return;
+          }
+
+          // Admin close or non-governed room
+          await User.findByIdAndUpdate(lu.userId, { isLive: false, isBusy: false });
+          await lu.deleteOne();
+          console.log(`[Socket] endRoom deleted LiveUser ${lu._id} (Admin close: ${isAdminClose})`);
+        }
+      }
+
+      if (hostUserId && mongoose.Types.ObjectId.isValid(hostUserId) && isAdminClose) {
+        await LiveUser.deleteMany({ userId: new mongoose.Types.ObjectId(hostUserId) });
+        await User.findByIdAndUpdate(hostUserId, { isLive: false, isBusy: false });
+      }
+
+      if (targetRoom) {
+        console.log(`[Socket] Room ${targetRoom} ended`);
+        io.in(targetRoom.toString()).emit("roomEnded", {
+          liveStreamingId: targetRoom.toString(),
+          message: "The room has been closed by an Admin.",
+        });
+        io.emit("roomClosedGlobally", {
+          liveStreamingId: targetRoom.toString(),
+        });
+      }
+    } catch (err) {
+      console.error("[Socket] endRoom error:", err);
+    }
+  });
+
+  // Admin explicit close room
+  socket.on("adminCloseRoom", async (data) => {
+    console.log("========= adminCloseRoom =========", data);
+    const targetRoom = data?.liveRoom || data?.liveStreamingId;
+    if (targetRoom) {
+      try {
+        if (mongoose.Types.ObjectId.isValid(targetRoom)) {
+          const lu = await LiveUser.findOne({
+            $or: [
+              { liveStreamingId: new mongoose.Types.ObjectId(targetRoom) },
+              { _id: new mongoose.Types.ObjectId(targetRoom) },
+            ],
+          });
+          if (lu) {
+            await User.findByIdAndUpdate(lu.userId, { isLive: false, isBusy: false });
+            await lu.deleteOne();
+          }
+        }
+        io.in(targetRoom.toString()).emit("roomEnded", {
+          liveStreamingId: targetRoom.toString(),
+          message: "The room has been closed by an Admin.",
+        });
+        io.emit("roomClosedGlobally", {
+          liveStreamingId: targetRoom.toString(),
+        });
+      } catch (e) {
+        console.error("adminCloseRoom error:", e);
+      }
+    }
+  });
+
+  // Admin update room title, skin, announcement
+  socket.on("adminUpdateRoom", async (data) => {
+    console.log("========= adminUpdateRoom =========", data);
+    const targetRoom = data?.liveRoom || data?.liveStreamingId;
+    if (targetRoom && mongoose.Types.ObjectId.isValid(targetRoom)) {
+      try {
+        const lu = await LiveUser.findOne({
+          $or: [
+            { liveStreamingId: new mongoose.Types.ObjectId(targetRoom) },
+            { _id: new mongoose.Types.ObjectId(targetRoom) },
+          ],
+        });
+        if (lu) {
+          if (data.roomTitle) lu.roomTitle = data.roomTitle;
+          if (data.roomSkin) lu.roomSkin = data.roomSkin;
+          if (data.roomTopic) lu.roomTopic = data.roomTopic;
+          if (data.coverImage) lu.coverImage = data.coverImage;
+          await lu.save();
+
+          io.in(targetRoom.toString()).emit("roomDetailsUpdated", {
+            liveStreamingId: targetRoom.toString(),
+            roomTitle: lu.roomTitle,
+            roomSkin: lu.roomSkin,
+            roomTopic: lu.roomTopic,
+            coverImage: lu.coverImage,
+          });
+        }
+      } catch (e) {
+        console.error("adminUpdateRoom error:", e);
+      }
+    }
+  });
+
+  // Admin kick user from room
+  socket.on("adminKickUser", async (data) => {
+    console.log("========= adminKickUser =========", data);
+    const { targetRoom, kickedUserId, kickedUserName } = data;
+    if (targetRoom && kickedUserId) {
+      io.in(kickedUserId.toString()).emit("userKickedByAdmin", {
+        targetRoom,
+        message: "You have been removed from this room by the Admin.",
+      });
+      io.in(targetRoom.toString()).emit("comment", {
+        liveStreamingId: targetRoom,
+        message: `${kickedUserName || "A user"} was removed by Admin.`,
+        user: "System",
+        image: null,
+      });
+    }
+  });
+
+  // TRUTH & DARE EVENTS
+  socket.on("truthDareJoin", async (data) => {
+    console.log("========= truthDareJoin =========", data);
+    const { liveRoom } = data;
+    if (liveRoom) {
+      io.in(liveRoom).emit("truthDareJoin", data);
+    }
+  });
+
+  socket.on("truthDareLeaveSeat", async (data) => {
+    console.log("========= truthDareLeaveSeat =========", data);
+    const { liveRoom } = data;
+    if (liveRoom) {
+      io.in(liveRoom).emit("truthDareLeaveSeat", data);
+    }
+  });
+
+  socket.on("truthDareStartSpin", async (data) => {
+    console.log("========= truthDareStartSpin =========", data);
+    const { liveRoom, occupiedSeats } = data;
+    if (liveRoom) {
+      io.in(liveRoom).emit("truthDareStartSpin", data);
+      
+      // Select random occupied seat after 3 seconds (simulating turntable rotation)
+      setTimeout(() => {
+        let pool = (Array.isArray(occupiedSeats) && occupiedSeats.length > 0)
+          ? occupiedSeats
+          : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+        
+        let seat1 = pool[Math.floor(Math.random() * pool.length)];
+        let poolRemaining = pool.filter(s => s !== seat1);
+        let seat2 = poolRemaining.length > 0
+          ? poolRemaining[Math.floor(Math.random() * poolRemaining.length)]
+          : (seat1 + 1) % 10;
+        
+        console.log(`========= truthDareResult ========= liveRoom: ${liveRoom} seat1: ${seat1} seat2: ${seat2}`);
+        io.in(liveRoom).emit("truthDareResult", { seat1, seat2 });
+      }, 3000);
+    }
+  });
+
+  socket.on("truthDareCompleteDare", async (data) => {
+    console.log("========= truthDareCompleteDare =========", data);
+    const { liveRoom, userId, userName, diamonds, giftImage } = data;
+    if (liveRoom) {
+      io.in(liveRoom).emit("truthDareCompleteDare", data);
+      io.in(liveRoom).emit("gift", {
+        userId,
+        userName,
+        giftImage: giftImage || "Images/IconsImage/gift.png",
+      });
+      io.in(liveRoom).emit("comment", {
+        liveStreamingId: liveRoom,
+        message: `🎁 ${userName || 'Player'} successfully completed the Dare and received ${diamonds || 50} Diamonds!`,
+        user: "System",
+        image: "",
+        userID: "system",
+      });
+    }
+  });
+
+  socket.on("disconnect", async () => {
+    //host Is Offline
+    if (globalRoom) {
+      console.log("check In globalRoom Disconnect +++++++++++++++++++++", globalRoom);
+      const user = await User.findById(globalRoom);
+
+      if (user) {
+        user.isOnline = false;
+        user.isBusy = false;
+        user.isLive = false;
+        await user.save();
+      }
+    }
+
+    //Save Live Duration And End Time Save In History
+    const liveStreamingHistory = await LiveStreamingHistory.findById(liveRoom);
+
+    if (showUserRoom) {
+      const user = await User.findById(showUserRoom);
+      if (user.isLive) {
+        if (liveStreamingHistory) {
+          liveStreamingHistory.endTime = new Date().toLocaleString("en-US", {
+            timeZone: "Asia/Kolkata",
+          });
+
+          liveStreamingHistory.duration = moment.utc(moment(new Date(liveStreamingHistory.endTime)).diff(moment(new Date(liveStreamingHistory.startTime)))) / 1000;
+
+          await liveStreamingHistory.save();
+
+          await LiveView.deleteMany({
+            liveStreamingId: liveStreamingHistory._id,
+          });
+
+          const liveUser = await LiveUser.findOne({
+            liveStreamingId: liveStreamingHistory._id,
+          });
+          if (liveUser) {
+            if (liveUser.adminId || (liveUser.admins && liveUser.admins.length > 0)) {
+              liveUser.isHostOffline = true;
+              if (liveUser.seats && liveUser.seats[0]) {
+                liveUser.seats[0].isMuted = true;
+                liveUser.markModified("seats");
+              }
+              await liveUser.save();
+              io.in(liveRoom).emit("hostOfflineStatus", {
+                liveStreamingId: liveStreamingHistory._id.toString(),
+                isHostOffline: true,
+                message: "The host is offline. The room remains active under Admin supervision.",
+              });
+              console.log("-------- HOST OFFLINE: PERSISTING LIVE USER UNDER ADMIN SUPERVISION --------");
+            } else {
+              await liveUser.deleteOne();
+              console.log("-------- DELETE SUCCESS LIVE USER $$$$$$$$$$$$$$$$$$$");
+            }
+          }
+        }
+      }
+    }
+
+    if (showUserRoom && liveRoom && liveUserRoom && showUserRoom.toString() !== liveUserRoom.toString()) {
+      try {
+        const roomFilter = mongoose.Types.ObjectId.isValid(liveRoom)
+          ? { $or: [{ liveStreamingId: liveRoom }, { _id: liveRoom }] }
+          : null;
+        if (roomFilter) {
+          await LiveUser.updateOne(
+            { ...roomFilter, "view.userId": showUserRoom },
+            { $set: { "view.$.isAdd": false } }
+          );
+          await LiveView.deleteMany({ userId: showUserRoom, liveStreamingId: liveRoom });
+          const updatedRoom = await LiveUser.findOne(roomFilter);
+          if (updatedRoom) {
+            io.in(liveRoom).emit("view", getActiveViews(updatedRoom));
+          }
+        }
+      } catch (viewerDiscErr) {
+        console.log("viewer disconnect cleanup error:", viewerDiscErr.message);
+      }
+    }
+
+    if (liveUserRoom && (!showUserRoom || showUserRoom.toString() === liveUserRoom.toString())) {
+      const user = await User.findById(liveUserRoom);
+
+      if (user) {
+        user.isLive = false;
+        user.isBusy = false;
+        await user.save();
+      }
+
+      const liveView = await LiveView.findOne({
+        userId: liveUserRoom,
+        liveStreamingId: liveRoom,
+      });
+
+      if (liveView) {
+        const liveStreamingHistory = await LiveStreamingHistory.findById(liveView.liveStreamingId);
+        if (liveStreamingHistory) {
+          await LiveUser.updateOne(
+            { _id: liveStreamingHistory._id, "view.userId": liveUserRoom },
+            { $set: { "view.$.isAdd": false } }
+          );
+        }
+        await liveView.deleteOne();
+      }
+
+      const liveUser = await LiveUser.findOne({ userId: liveUserRoom });
+      if (liveUser) {
+        if (liveUser.adminId || (liveUser.admins && liveUser.admins.length > 0)) {
+          liveUser.isHostOffline = true;
+          if (liveUser.seats && liveUser.seats[0]) {
+            liveUser.seats[0].isMuted = true;
+            liveUser.markModified("seats");
+          }
+          await liveUser.save();
+          io.in(liveRoom).emit("hostOfflineStatus", {
+            liveStreamingId: liveUser.liveStreamingId ? liveUser.liveStreamingId.toString() : liveRoom,
+            isHostOffline: true,
+            message: "The host is offline. The room remains active under Admin supervision.",
+          });
+          console.log("-------- HOST OFFLINE: PERSISTING LIVE USER UNDER ADMIN SUPERVISION --------");
+        } else {
+          await liveUser.deleteOne();
+          console.log("-------- DELETE SUCCESS liveUser $$$$$$$$$$$$$$$$$$$");
+        }
+      }
+    }
+
+    // --- VIDEO ROOM SYNC EVENTS ---
+    socket.on("playVideo", (data) => {
+      // data: { liveRoom: "...", time: 1.5 }
+      io.in(data.liveRoom).emit("onPlayVideo", data);
+    });
+
+    socket.on("pauseVideo", (data) => {
+      io.in(data.liveRoom).emit("onPauseVideo", data);
+    });
+
+    socket.on("seekVideo", (data) => {
+      io.in(data.liveRoom).emit("onSeekVideo", data);
+    });
+
+    socket.on("changeVideo", (data) => {
+      // data: { liveRoom: "...", videoUrl: "..." }
+      io.in(data.liveRoom).emit("onChangeVideo", data);
+    });
+    // ------------------------------
+
+    if ((videoCallRoom && !callRoom) || (callRoom && !videoCallRoom)) {
+      if (callRoom) {
+        query = callRoom;
+      } else if (videoCallRoom) {
+        query = videoCallRoom;
+      }
+
+      const history = await History.findById(query);
+      if (query) {
+        if (history) {
+          await History.updateMany(
+            { callUniqueId: new mongoose.Types.ObjectId(query) },
+            {
+              $set: {
+                callEndTime: new Date().toLocaleString("en-US", {
+                  timeZone: "Asia/Kolkata",
+                }),
+                duration: moment.utc(moment(new Date(history.callEndTime)).diff(moment(new Date(history.callStartTime)))) / 1000,
+              },
+            },
+            { new: true }
+          );
+
+          const chat = await Chat.findOne({ callId: query }); //historyId
+
+          if (chat) {
+            chat.callDuration = moment.utc(moment(new Date(history.callEndTime)).diff(moment(new Date(history.callStartTime)))).format("HH:mm:ss");
+            chat.callType = 1; // 1. receive
+            chat.isRead = true;
+            chat.messageType = 5;
+            await chat.save();
+          }
+
+          const callerId = await User.findById(history.userId);
+          const receiverId = await User.findById(history.receiverId);
+
+          // Busy False Caller
+          if (callerId) {
+            callerId.isBusy = false;
+            await callerId.save();
+          }
+          // Busy False receiver
+          if (receiverId) {
+            receiverId.isBusy = false;
+            await receiverId.save();
+          }
+        }
+
+        // Set Call StartTime To EndTime Duration In Chat List
+        if (callRoom) {
+          const chat = await Chat.findOne({ callId: callRoom }); //historyId
+
+          if (chat) {
+            chat.callDuration = moment.utc(moment(new Date(history.callEndTime)).diff(moment(new Date(history.callStartTime)))).format("HH:mm:ss");
+            chat.callType = 1; // 1. receive
+            chat.isRead = true;
+            chat.messageType = 5;
+            await chat.save();
+          }
+        }
+      }
+    }
+  });
+
+  socket.on("changeRoomMode", async (data) => {
+    console.log("========= changeRoomMode =========", data);
+    const { liveRoom, mode, videoUrl } = data;
+    if (liveRoom) {
+      global.io.in(liveRoom).emit("roomModeChanged", {
+        liveRoom,
+        mode,
+        videoUrl: videoUrl || "",
+      });
+    }
+  });
+
+  socket.on("changeVideoUrl", async (data) => {
+    console.log("========= changeVideoUrl =========", data);
+    const { liveRoom, videoUrl, youtubeVideoId, title, thumbnail } = data;
+    if (liveRoom) {
+      global.io.in(liveRoom).emit("videoUrlChanged", {
+        liveRoom,
+        videoUrl,
+        youtubeVideoId,
+        title,
+        thumbnail,
+      });
+    }
+  });
+
+  socket.on("updateVideoUrl", async (data) => {
+    console.log("========= updateVideoUrl =========", data);
+    const { liveRoom, videoUrl, youtubeVideoId, title, thumbnail } = data;
+    if (liveRoom) {
+      global.io.in(liveRoom).emit("videoUrlChanged", {
+        liveRoom,
+        videoUrl,
+        youtubeVideoId,
+        title,
+        thumbnail,
+      });
+    }
+  });
+});
+

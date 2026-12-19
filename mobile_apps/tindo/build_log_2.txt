@@ -1,0 +1,81 @@
+   Woah! You appear to be trying to run flutter as root.
+   We strongly recommend running the flutter tool without superuser privileges.
+  /
+📎
+
+Running Gradle task 'assembleRelease'...                        
+7.0.2
+   Woah! You appear to be trying to run flutter as root.
+   We strongly recommend running the flutter tool without superuser privileges.
+  /
+📎
+lib/app/modules/home/views/Live%20Streaming/FakeLiveStreaming.dart:1007:42: Error: Member not found: 'white26'.
+      child: Container(color: ThemeColor.white26,
+                                         ^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/LiveStreamingScreen.dart:202:29: Error: No named parameter with the name 'barrierColor'.
+          Get.defaultDialog(barrierColor: Colors.transparent,  
+                            ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/LiveStreamingScreen.dart:405:68: Error: Member not found: 'white26'.
+                                child: Container(color: ThemeColor.white26, // Reduced opacity
+                                                                   ^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/LiveStreamingScreen.dart:879:42: Error: Member not found: 'white26'.
+      child: Container(color: ThemeColor.white26,
+                                         ^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/LiveStreamingScreen.dart:1544:23: Error: No named parameter with the name 'barrierColor'.
+    Get.defaultDialog(barrierColor: Colors.transparent,  
+                      ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioStreamingScreen.dart:137:29: Error: No named parameter with the name 'barrierColor'.
+          Get.defaultDialog(barrierColor: Colors.transparent,  
+                            ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioStreamingScreen.dart:162:29: Error: No named parameter with the name 'barrierColor'.
+          Get.defaultDialog(barrierColor: Colors.transparent,  
+                            ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioStreamingScreen.dart:459:23: Error: No named parameter with the name 'barrierColor'.
+    Get.defaultDialog(barrierColor: Colors.transparent,  
+                      ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioStreamingScreen.dart:540:30: Error: No named parameter with the name 'barrierColor'.
+           Get.defaultDialog(barrierColor: Colors.transparent,  
+                             ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:94:27: Error: No named parameter with the name 'barrierColor'.
+        Get.defaultDialog(barrierColor: Colors.transparent,  
+                          ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:155:25: Error: No named parameter with the name 'barrierColor'.
+      Get.defaultDialog(barrierColor: Colors.transparent,  
+                        ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:492:29: Error: No named parameter with the name 'barrierColor'.
+          Get.defaultDialog(barrierColor: Colors.transparent,  
+                            ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/Live_UserScreen.dart:116:29: Error: No named parameter with the name 'barrierColor'.
+          Get.defaultDialog(barrierColor: Colors.transparent,  
+                            ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/Live_UserScreen.dart:180:27: Error: No named parameter with the name 'barrierColor'.
+        Get.defaultDialog(barrierColor: Colors.transparent,  
+                          ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/Live_UserScreen.dart:373:68: Error: Member not found: 'white26'.
+                                child: Container(color: ThemeColor.white26,
+                                                                   ^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/Live_UserScreen.dart:332:39: Error: No named parameter with the name 'barrierColor'.
+                    Get.defaultDialog(barrierColor: Colors.transparent, 
+                                      ^^^^^^^^^^^^
+Target kernel_snapshot failed: Exception
+
+
+FAILURE: Build failed with an exception.
+
+* Where:
+Script '/home/webintez-api-kklive/flutter/packages/flutter_tools/gradle/src/main/groovy/flutter.groovy' line: 1350
+
+* What went wrong:
+Execution failed for task ':app:compileFlutterBuildRelease'.
+> Process 'command '/home/webintez-api-kklive/flutter/bin/flutter'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+
+* Get more help at https://help.gradle.org
+
+BUILD FAILED in 28s
+Running Gradle task 'assembleRelease'...                           29.1s
+Gradle task assembleRelease failed with exit code 1

@@ -1,0 +1,3025 @@
+// Required User Model
+const User = require("./user.model");
+
+//config
+const config = require("../../config");
+
+//import model
+const History = require("../history/history.model");
+const Block = require("../block/block.model");
+const Post = require("../post/post.model");
+const UserGift = require("../userGift/userGift.model");
+const Comment = require("../comment/comment.model");
+const Like = require("../like/like.model");
+const Chat = require("../chat/chat.model");
+const ChatTopic = require("../chatTopic/chatTopic.model");
+const Follow = require("../follow/follow.model");
+const LiveUser = require("../liveUser/liveUser.model");
+const LiveHistory = require("../liveStreamingHistory/liveStreamingHistory.model");
+const Notification = require("../notification/notification.model");
+const LiveView = require("../liveView/liveView.model");
+const Redeem = require("../redeem/redeem.model");
+const Report = require("../report/report.model");
+const WithDrawRequest = require("../withDrawRequest/withDrawRequest.model");
+const VerificationRequest = require("../verification/verification.model");
+const notificationUtil = require("../../util/notification");
+const VIPPlan = require("../vipPlan/vipplan.model");
+const BannedUser = require("../bannedUser/bannedUser.model");
+
+//fs
+const fs = require("fs");
+const path = require("path");
+
+//moment
+const moment = require("moment");
+
+//mongoose
+const mongoose = require("mongoose");
+const withDrawRequestModel = require("../withDrawRequest/withDrawRequest.model");
+
+const userFunction = async (user, data_) => {
+  const data = data_.body;
+  const file = data_.file;
+
+  user.name = data.name ? data.name : user.name;
+  user.country = data.country ? data.country.toLowerCase().trim() : user.country;
+  user.bio = data.bio ? data.bio : user.bio;
+  user.identity = data.identity ? data.identity : user.identity;
+  user.fcm_token = data.fcm_token;
+  user.loginType = data.loginType ? data.loginType : user.loginType;
+  user.platformType = data.platformType ? data.platformType : user.platformType;
+
+  user.email = data.email ? data.email.toLowerCase().trim() : user.email;
+  user.gender = data.gender ? data.gender.toLowerCase().trim() : !user.gender ? "male" : user.gender;
+
+  user.mobileNumber = data.mobileNumber ? data.mobileNumber : user.mobileNumber;
+
+  if (data.loginType == 0) {
+    user.profileImage = file
+      ? config.baseURL + file.path
+      : data.profileImage
+      ? data.profileImage
+      : data.gender === "female"
+      ? `${config.baseURL}storage/female.png`
+      : `${config.baseURL}storage/male.png`;
+  }
+
+  if (data.loginType == 1) {
+    user.profileImage = file
+      ? config.baseURL + file.path
+      : data.profileImage
+      ? data.profileImage
+      : data.gender === "female"
+      ? `${config.baseURL}storage/female.png`
+      : `${config.baseURL}storage/male.png`;
+  }
+
+  if (data.age !== undefined && data.age !== "") {
+    const age = parseInt(data.age);
+    if (!isNaN(age)) user.age = age;
+  }
+  if (user.isNew) {
+    user.coin = 0;
+    user.diamond = 0;
+  } else {
+    if (data.coin !== undefined && data.coin !== "") {
+      const coin = parseInt(data.coin);
+      if (!isNaN(coin)) user.coin = coin;
+    }
+    if (data.diamond !== undefined && data.diamond !== "") {
+      const diamond = parseInt(data.diamond);
+      if (!isNaN(diamond)) user.diamond = diamond;
+    }
+  }
+
+  await user.save();
+  return user;
+};
+
+
+
+// [App]
+exports.userSignup = async (req, res) => {
+  try {
+    // Check if account/email/identity is permanently banned
+    const emailNorm = req.body.email ? req.body.email.toLowerCase().trim() : null;
+    const banCriteria = [];
+    if (req.body.identity) banCriteria.push({ identity: req.body.identity });
+    if (emailNorm) banCriteria.push({ email: emailNorm });
+    if (req.body.uniqueId) banCriteria.push({ uniqueId: Number(req.body.uniqueId) });
+
+    if (banCriteria.length > 0) {
+      const isBanned = await BannedUser.findOne({ $or: banCriteria });
+      if (isBanned) {
+        return res.status(200).json({
+          status: false,
+          message: "This account / email has been permanently blocked by the administration.",
+        });
+      }
+    }
+
+    // identity is only strictly required for identity-based login (type 0)
+    // for Email login (type 1), email is the primary search key
+    if (req.body.loginType == 0 && !req.body.identity) {
+      return res.status(200).json({ status: false, message: "Oops ! Invalid details. Identity is required for this login type." });
+    }
+    if (req.body.loginType === undefined || req.body.loginType === null || req.body.loginType === "") {
+      return res.status(200).json({ status: false, message: "Oops ! Invalid details. Login type is required." });
+    }
+
+    // agentCode check for new registration (Optional)
+    const Admin = require("../admin/admin.model");
+    let agent = null;
+    if (req.body.agentCode) {
+      agent = await Admin.findOne({ uniqueId: req.body.agentCode, role: 2 });
+      if (!agent) {
+        return res.status(200).json({ status: false, message: "Invalid Agent referral code!" });
+      }
+    }
+
+    // Check if user already exists
+    let userQuery;
+    if (req.body.loginType == 0) {
+      userQuery = await User.findOne({ identity: req.body.identity, email: req.body.email.toLowerCase().trim() });
+    } else if (req.body.loginType == 1) {
+      userQuery = await User.findOne({ email: req.body.email.toLowerCase().trim() });
+    }
+
+    if (userQuery) {
+      return res.status(200).json({ status: false, message: "User already exists. Please login." });
+    }
+
+    const newUser = new User();
+    if (agent) {
+      newUser.agentId = agent._id;
+    }
+
+    const randomChars = "0123456789";
+    let uniqueId = "";
+    for (let i = 0; i < 8; i++) {
+      uniqueId += randomChars.charAt(Math.floor(Math.random() * randomChars.length));
+    }
+    newUser.uniqueId = uniqueId;
+
+    const dates = new Date();
+    newUser.date = moment(dates).format("YYYY-MM-DD, HH:mm:ss A");
+    newUser.isApproved = true;
+
+    const user_ = await userFunction(newUser, req);
+
+    // Send Notifications
+    notificationUtil.sendFCMNotification(
+      req.body.fcm_token,
+      "Registration Successful",
+      "Thank you for registering. Your account has been approved and you can now log in to the application."
+    );
+
+    if (user_.email) {
+      notificationUtil.sendEmailNotification(
+        user_.email,
+        "Welcome to Chat All U Can - Registration Successful",
+        `Hi ${user_.name || "User"},\n\nWelcome to our application! Thank you for registering with us. Your account has been automatically approved and is ready to use.\n\nHere are your account details for reference:\n- Email: ${user_.email}\n- Unique ID: ${user_.uniqueId}\n\nPlease keep these credentials safe and do not share them with anyone else.\n\nBest Regards,\nChat All U Can Team`
+      );
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "Signup Success.",
+      user: user_,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+
+
+// [App]
+exports.userLogin = async (req, res) => {
+  try {
+    // Check if account/email/identity is permanently banned
+    const emailNorm = req.body.email ? req.body.email.toLowerCase().trim() : null;
+    const banCriteria = [];
+    if (req.body.identity) banCriteria.push({ identity: req.body.identity });
+    if (emailNorm) banCriteria.push({ email: emailNorm });
+    if (req.body.uniqueId) banCriteria.push({ uniqueId: Number(req.body.uniqueId) });
+
+    if (banCriteria.length > 0) {
+      const isBanned = await BannedUser.findOne({ $or: banCriteria });
+      if (isBanned) {
+        return res.status(200).json({
+          status: false,
+          message: "This account / email has been permanently blocked by the administration.",
+        });
+      }
+    }
+
+    // identity is only strictly required for identity-based login (type 0)
+    // for Email login (type 1), we rely on the email field
+    if (req.body.loginType == 0 && !req.body.identity) {
+      return res.status(200).json({ status: false, message: "Oops ! Invalid details. Identity is required for this login type." });
+    }
+    if (req.body.loginType === undefined || req.body.loginType === null || req.body.loginType === "") {
+      return res.status(200).json({ status: false, message: "Oops ! Invalid details. Login type is required." });
+    }
+
+    let userQuery;
+
+    if (req.body.loginType == 0) {
+      if (!req.body.identity || !req.body.email) {
+        return res.status(200).json({ status: false, message: "identity and email must be required....!" });
+      }
+
+      userQuery = await User.findOne({ identity: req.body.identity, email: req.body.email.toLowerCase().trim() }); //email field always be identity
+    } else if (req.body.loginType == 1) {
+      if (!req.body.email) {
+        return res.status(200).json({ status: false, message: "email must be requried." });
+      }
+
+      userQuery = await User.findOne({ email: req.body.email.toLowerCase().trim() });
+    }
+
+    const user = userQuery;
+
+    if (user) {
+      if (user.isBlock) {
+        return res.status(200).json({ status: false, message: "You are blocked by the admin." });
+      }
+
+      if (!user.isApproved) {
+        return res.status(200).json({ status: false, message: "Your account is pending approval. Please contact admin.", isApproved: false });
+      }
+
+      const user_ = await userFunction(user, req);
+
+      return res.status(200).json({
+        status: true,
+        message: "Login Success",
+        user: user_,
+      });
+    } else {
+      const newUser = new User();
+      const randomChars = "0123456789";
+      let uniqueId = "";
+      for (let i = 0; i < 8; i++) {
+        uniqueId += randomChars.charAt(Math.floor(Math.random() * randomChars.length));
+      }
+      newUser.uniqueId = uniqueId;
+      const dates = new Date();
+      newUser.date = moment(dates).format("YYYY-MM-DD, HH:mm:ss A");
+      newUser.isApproved = true;
+
+      // Ensure a default name is generated from email if empty
+      if (!req.body.name && req.body.email) {
+        req.body.name = req.body.email.split('@')[0];
+      }
+      // Ensure default gender is set if not provided
+      if (!req.body.gender) {
+        req.body.gender = "male";
+      }
+      // Ensure default country is set if not provided
+      if (!req.body.country) {
+        req.body.country = "Global";
+      }
+
+      const newUser_ = await userFunction(newUser, req);
+
+      return res.status(200).json({
+        status: true,
+        message: "Login and Auto-Registration Success",
+        user: newUser_,
+      });
+    }
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+
+
+// [App]
+exports.userProfile = async (req, res) => {
+  try {
+    if (!req.query.loginUserId) {
+      return res.status(200).json({ status: false, message: "Invalid Details" });
+    }
+
+    const loginUser = await User.findById(req.query.loginUserId);
+    const profileUser = await User.findById(req.query.profileUserId);
+
+    if (!loginUser) {
+      return res.status(200).json({ status: false, message: "Login user not exist" });
+    }
+    if (!profileUser) {
+      return res.status(200).json({ status: false, message: "profileUser user not exist" });
+    }
+    // const loginUser = mongoose.Types.ObjectId(req.query.loginUserId);
+    // const profileUser = mongoose.Types.ObjectId(req.query.profileUserId);
+
+    const array1 = await Block.find({ from: loginUser._id }).distinct("to");
+    const array2 = await Block.find({ to: loginUser._id }).distinct("from");
+
+    const blockUser = [...array1, ...array2];
+    console.log(blockUser);
+
+    const userProfile = await User.aggregate([
+      {
+        $match: { _id: profileUser._id },
+      },
+      {
+        $lookup: {
+          from: "posts",
+          as: "userPost",
+          let: { userId: profileUser._id },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $eq: ["$$userId", "$userId"],
+                },
+              },
+            },
+            {
+              $sort: { createdAt: -1 },
+            },
+            {
+              $lookup: {
+                from: "likes",
+                as: "userLike",
+                let: { postId: "$_id" },
+                pipeline: [
+                  {
+                    $match: { $expr: { $eq: ["$$postId", "$postId"] } },
+                  },
+                ],
+              },
+            },
+            {
+              $project: {
+                _id: 1,
+                description: 1,
+                userId: 1,
+                postImage: 1,
+                video: 1,
+                createdAt: 1,
+                like: { $size: "$userLike" },
+              },
+            },
+          ],
+        },
+      },
+      {
+        $lookup: {
+          from: "follows",
+          as: "follow",
+          let: {
+            fromId: profileUser._id,
+          },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $or: [{ $eq: ["$from", "$$fromId"] }, { $eq: ["$to", "$$fromId"] }],
+                },
+              },
+            },
+            {
+              $lookup: {
+                from: "blocks",
+                as: "isBlock",
+                let: { from: "$from", to: "$to" },
+                pipeline: [
+                  {
+                    $match: {
+                      $expr: {
+                        $or: [
+                          {
+                            $and: [{ $eq: ["$$from", "$from"] }, { $eq: ["$$to", "$to"] }],
+                          },
+                          {
+                            $and: [{ $eq: ["$$from", "$to"] }, { $eq: ["$$to", "$from"] }],
+                          },
+                        ],
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            {
+              $addFields: {
+                block: { $size: "$isBlock" },
+              },
+            },
+            {
+              $addFields: {
+                isBlock: { $cond: [{ $gte: ["$block", 1] }, true, false] },
+              },
+            },
+            {
+              $match: { isBlock: false },
+            },
+          ],
+        },
+      },
+      {
+        $lookup: {
+          from: "follows",
+          as: "friends",
+          let: {
+            fromId: loginUser._id,
+            toId: profileUser._id,
+          },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [{ $eq: ["$from", "$$fromId"] }, { $eq: ["$to", "$$toId"] }],
+                },
+              },
+            },
+          ],
+        },
+      },
+      {
+        $unwind: {
+          path: "$friends",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "closeFriends",
+          foreignField: "_id",
+          pipeline: [
+            {
+              $project: {
+                name: 1,
+                profileImage: 1,
+                uniqueId: 1
+              }
+            }
+          ],
+          as: "closeFriendsDetails"
+        }
+      },
+      {
+        $project: {
+          _id: 1,
+          name: 1,
+          bio: 1,
+          isFake: 1,
+          platformType: 1,
+          email: 1,
+          token: { $cond: [{ $eq: ["$token", null] }, "", "$token"] },
+          channel: { $cond: [{ $eq: ["$channel", null] }, "", "$channel"] },
+          mobileNumber: {
+            $cond: [{ $eq: ["$mobileNumber", null] }, "", "$mobileNumber"],
+          },
+          profileImage: 1,
+          coverImage: {
+            $cond: [{ $eq: ["$coverImage", null] }, "", "$coverImage"],
+          },
+          dob: 1,
+          diamond: 1,
+          coin: 1,
+          country: 1,
+          isOnline: 1,
+          isBusy: 1,
+          isLive: 1,
+          isBlock: 1,
+          isApproved: 1,
+          isVerified: 1,
+          identity: 1,
+          fcm_token: 1,
+          loginType: 1,
+          gender: 1,
+          video: 1,
+          createdAt: 1,
+          userPost: 1,
+          uniqueId: 1,
+          purchasedCoin: { $ifNull: ["$purchasedCoin", 0] },
+          level: { $ifNull: ["$level", 1] },
+          wealthLevel: { $ifNull: ["$wealthLevel", 1] },
+          guardianLevel: { $ifNull: ["$guardianLevel", 0] },
+          charmLevel: { $ifNull: ["$charmLevel", 1] },
+          honorPoints: { $ifNull: ["$honorPoints", 0] },
+          honorLevel: { $ifNull: ["$honorLevel", 1] },
+          spentCoin: { $ifNull: ["$spentCoin", 0] },
+          isVip: { $ifNull: ["$isVip", false] },
+          vipLevel: { $ifNull: ["$vipLevel", 0] },
+          isAdmin: { $ifNull: ["$isAdmin", false] },
+          isAppAdmin: { $ifNull: ["$isAppAdmin", false] },
+          isAgent: { $ifNull: ["$isAgent", false] },
+          isOfficial: { $ifNull: ["$isOfficial", false] },
+          officialBadgeTitle: { $ifNull: ["$officialBadgeTitle", "Official"] },
+          officialBadgeType: { $ifNull: ["$officialBadgeType", "official"] },
+          unlockedOfficialBadges: { $ifNull: ["$unlockedOfficialBadges", ["official"]] },
+          squadName: { $ifNull: ["$squadName", "Chat All U Can Squad !"] },
+          squadLevel: { $ifNull: ["$squadLevel", 30] },
+          squadImage: { $ifNull: ["$squadImage", ""] },
+          currentFrame: { $ifNull: ["$currentFrame", ""] },
+          purchasedFrames: { $ifNull: ["$purchasedFrames", []] },
+          currentDressup: { $ifNull: ["$currentDressup", "casual_tank"] },
+          dressups: { $ifNull: ["$dressups", ["casual_tank"]] },
+          avatarModel: { $ifNull: ["$avatarModel", "avatar_male_1"] },
+          agentId: { $ifNull: ["$agentId", null] },
+          vipExpiry: { $ifNull: ["$vipExpiry", null] },
+          currentPendant: { $ifNull: ["$currentPendant", ""] },
+          verificationTier: { $ifNull: ["$verificationTier", "none"] },
+          totalViews: { $ifNull: ["$totalViews", 0] },
+          // follow: 1,
+          totalLike: { $sum: "$userPost.like" },
+          TotalPost: { $size: "$userPost" },
+          following: {
+            $size: {
+              $filter: {
+                input: "$follow",
+                cond: {
+                  $eq: ["$$this.from", profileUser._id],
+                },
+              },
+            },
+          },
+          followers: {
+            $size: {
+              $filter: {
+                input: "$follow",
+                cond: {
+                  $eq: ["$$this.to", profileUser._id],
+                },
+              },
+            },
+          },
+          friends: {
+            $switch: {
+              branches: [
+                { case: { $eq: ["$friends.friends", true] }, then: "Friends" },
+                {
+                  case: { $eq: ["$friends.friends", false] },
+                  then: "Following",
+                },
+              ],
+              default: "Follow",
+            },
+          },
+          closeFriends: "$closeFriendsDetails",
+        },
+      },
+    ]);
+
+    if (userProfile && userProfile[0]) {
+      try {
+        const AppAdminEmail = require("../appAdmin/appAdminEmail.model");
+        const Admin = require("../admin/admin.model");
+        let isAdminFlag = userProfile[0].isAppAdmin === true || userProfile[0].isAdmin === true;
+        let isAgentFlag = userProfile[0].isAgent === true;
+
+        if (userProfile[0].email) {
+          const emailNorm = userProfile[0].email.toLowerCase().trim();
+          if (!isAdminFlag) {
+            const emailMatch = await AppAdminEmail.findOne({ email: emailNorm });
+            if (emailMatch) {
+              isAdminFlag = true;
+            } else {
+              const sysAdmin = await Admin.findOne({ email: emailNorm, role: { $in: [0, 1] } });
+              if (sysAdmin) isAdminFlag = true;
+            }
+            if (isAdminFlag) {
+              await User.updateOne({ _id: userProfile[0]._id }, { $set: { isAppAdmin: true } });
+            }
+          }
+
+          if (!isAgentFlag) {
+            const sysAgent = await Admin.findOne({ email: emailNorm, role: 2 });
+            if (sysAgent) {
+              isAgentFlag = true;
+              await User.updateOne({ _id: userProfile[0]._id }, { $set: { isAgent: true } });
+            }
+          }
+        }
+        userProfile[0].isAppAdmin = isAdminFlag;
+        userProfile[0].isAdmin = isAdminFlag;
+        userProfile[0].isAgent = isAgentFlag;
+
+        // Dynamic Real Level & Progression Calculation (Never fake / never hardcoded 100)
+        const purchased = userProfile[0].purchasedCoin || 0;
+        const spent = userProfile[0].spentCoin || 0;
+        
+        const thresholds = [
+          0, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 2000, 2200, // 0-10
+          2500, 2700, 2900, 3100, 3300, 3500, 3700, 3900, 4400, 5000, // 11-20
+          6000, 7000, 8000, 9000, 10000, 12000, 14000, 16000, 18000, 20000, // 21-30
+          21000, 22000, 23000, 24000, 25000, 26000, 27000, 28000, 29000, 30000, // 31-40
+          32000, 34000, 36000, 38000, 40000, 42000, 44000, 46000, 48000, 50000, // 41-50
+          61000, 65000, 69000, 72000, 75000, 77000, 79000, 81000, 85000, 90000, // 51-60
+          110000, 120000, 130000, 140000, 150000, 160000, 170000, 180000, 190000, 200000, // 61-70
+          250000, 260000, 270000, 280000, 290000, 300000, 320000, 340000, 360000, 400000, // 71-80
+          450000, 480000, 510000, 540000, 580000, 615000, 650000, 700000, 750000, 800000, // 81-90
+          900000, 1000000, 1100000, 1200000, 1300000, 1500000, 1800000, 2100000, 2300000, 2500000 // 91-100
+        ];
+        let calcLevel = 1;
+        for (let i = 0; i < thresholds.length; i++) {
+          if (purchased >= thresholds[i]) calcLevel = i;
+          else break;
+        }
+        userProfile[0].level = Math.max(1, Math.min(100, (userProfile[0].level && userProfile[0].level !== 100) ? userProfile[0].level : calcLevel));
+        
+        // Wealth Level based on spent coins
+        let calcWealth = Math.max(1, Math.floor(spent / 1000) + 1);
+        userProfile[0].wealthLevel = (userProfile[0].wealthLevel && userProfile[0].wealthLevel > 1) ? userProfile[0].wealthLevel : Math.min(100, calcWealth);
+
+        // Charm Level based on received likes/gifts
+        const likes = userProfile[0].totalLike || 0;
+        let calcCharm = Math.max(1, Math.floor(likes / 10) + 1);
+        userProfile[0].charmLevel = (userProfile[0].charmLevel && userProfile[0].charmLevel > 1) ? userProfile[0].charmLevel : Math.min(100, calcCharm);
+      } catch (e) {
+        console.error("Error verifying admin/agent status:", e);
+      }
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "Successfully Profile Show......!",
+      userProfile: userProfile[0],
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+
+
+// [App]
+exports.userProfileUpdate = async (req, res) => {
+  try {
+    const userId = req.query.userId || req.body.userId;
+    console.log("userProfileUpdate: userId =", userId);
+    console.log("userProfileUpdate: body =", req.body);
+    console.log("userProfileUpdate: files =", req.files, "file =", req.file);
+    if (!userId) {
+      return res.status(200).json({ status: false, message: "Invalid Details" });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User Does Not Exist...!" });
+    }
+
+    if (req.body.name !== undefined && req.body.name.toString().trim() !== "") user.name = req.body.name.toString().trim();
+    if (req.body.email !== undefined) user.email = req.body.email;
+    if (req.body.country !== undefined) user.country = req.body.country;
+    if (req.body.gender !== undefined && req.body.gender.toString().trim() !== "") user.gender = req.body.gender.toString().trim();
+    if (req.body.bio !== undefined) user.bio = req.body.bio.toString().trim();
+    if (req.body.age !== undefined && req.body.age !== "") {
+      const age = parseInt(req.body.age);
+      if (!isNaN(age)) user.age = age;
+    }
+    if (req.body.dob !== undefined && req.body.dob.toString().trim() !== "") user.dob = req.body.dob.toString().trim();
+    if (req.body.coin !== undefined && req.body.coin !== "") {
+      const coin = parseInt(req.body.coin);
+      if (!isNaN(coin)) user.coin = coin;
+    }
+    if (req.body.diamond !== undefined && req.body.diamond !== "") {
+      const diamond = parseInt(req.body.diamond);
+      if (!isNaN(diamond)) user.diamond = diamond;
+    }
+    if (req.body.isVip !== undefined) {
+      user.isVip = req.body.isVip === true || req.body.isVip === "true";
+    }
+    if (req.body.vipLevel !== undefined && req.body.vipLevel !== "") {
+      const vLevel = parseInt(req.body.vipLevel);
+      if (!isNaN(vLevel)) {
+        user.vipLevel = vLevel;
+        if (vLevel > 0) user.isVip = true;
+      }
+    }
+    if (req.body.verificationTier !== undefined) {
+      user.verificationTier = req.body.verificationTier;
+      if (req.body.verificationTier !== "none") {
+        user.isVerified = true;
+      }
+    }
+    if (req.body.isVerified !== undefined) {
+      user.isVerified = req.body.isVerified === true || req.body.isVerified === "true";
+    }
+    if (req.body.isBlock !== undefined) {
+      user.isBlock = req.body.isBlock === true || req.body.isBlock === "true";
+    }
+    if (req.body.isAppAdmin !== undefined) {
+      user.isAppAdmin = req.body.isAppAdmin === true || req.body.isAppAdmin === "true";
+    }
+    if (req.body.isAgent !== undefined) {
+      user.isAgent = req.body.isAgent === true || req.body.isAgent === "true";
+    }
+    if (req.body.agentId !== undefined) {
+      user.agentId = req.body.agentId ? req.body.agentId : null;
+    }
+    if (req.body.currentFrame !== undefined) {
+      user.currentFrame = req.body.currentFrame;
+    }
+    
+    // Advanced User Management
+    if (req.body.tags !== undefined) {
+      if (Array.isArray(req.body.tags)) {
+        user.tags = req.body.tags;
+      } else if (typeof req.body.tags === 'string') {
+        user.tags = req.body.tags.split(',').map(t => t.trim()).filter(t => t);
+      }
+    }
+    if (req.body.userLevel !== undefined && req.body.userLevel !== "") {
+      const uLevel = parseInt(req.body.userLevel);
+      if (!isNaN(uLevel)) user.level = uLevel;
+    }
+    if (req.body.wealthLevel !== undefined && req.body.wealthLevel !== "") {
+      const wLevel = parseInt(req.body.wealthLevel);
+      if (!isNaN(wLevel)) user.wealthLevel = wLevel;
+    }
+
+    // Handle both upload.single() -> req.file and upload.fields() -> req.files.profileImage
+    const uploadedProfileImage = (req.file) || (req.files && req.files.profileImage && req.files.profileImage[0]);
+    if (uploadedProfileImage) {
+      try {
+        if (user.profileImage && user.profileImage.includes("storage/")) {
+          const oldFile = user.profileImage.split("storage/")[1]?.split("?")[0];
+          if (oldFile && oldFile !== "female.png" && oldFile !== "male.png" && !oldFile.includes("/")) {
+            const oldPath = path.join(__dirname, "../../storage", oldFile);
+            if (fs.existsSync(oldPath)) {
+              fs.unlinkSync(oldPath);
+            }
+          }
+        }
+      } catch (e) { console.log("Profile image unlink ignored:", e.message); }
+
+      const bURL = config.baseURL.endsWith("/") ? config.baseURL : config.baseURL + "/";
+      const cleanPath = uploadedProfileImage.path.replace(/\\/g, "/").replace(/^(\.\/|\/)+/, "");
+      user.profileImage = bURL + cleanPath;
+
+      // Sync active live user sessions and seats
+      try {
+        const LiveUser = require("../liveUser/liveUser.model");
+        await LiveUser.updateMany(
+          { userId: user._id },
+          { $set: { profileImage: user.profileImage } }
+        );
+        await LiveUser.updateMany(
+          { "seatList.userId": user._id },
+          { $set: { "seatList.$[elem].profileImage": user.profileImage } },
+          { arrayFilters: [{ "elem.userId": user._id }] }
+        );
+      } catch (err) {
+        console.log("LiveUser sync profileImage ignored:", err.message);
+      }
+    }
+
+    if (req.files) {
+
+      if (req.files.video) {
+        try {
+            if (user.video) {
+              var video_ = user.video.split("storage/");
+              if (video_ && video_[1] && !user.video.startsWith("http")) {
+                if (fs.existsSync("storage/" + video_[1])) {
+                  fs.unlinkSync("storage/" + video_[1]);
+                }
+              }
+            }
+        } catch (e) { console.log("Video unlink ignored:", e.message); }
+        
+        const bURL = config.baseURL.endsWith("/") ? config.baseURL : config.baseURL + "/";
+        user.video = bURL + req.files.video[0].path;
+      }
+    }
+
+    await user.save();
+
+    if (global.io) {
+      global.io.to(user._id.toString()).emit("vipUpdated", {
+        isVip: user.isVip,
+        vipLevel: user.vipLevel,
+        vipExpiry: user.vipExpiry,
+        currentFrame: user.currentFrame,
+        currentPendant: user.currentPendant,
+        diamond: user.diamond,
+        coin: user.coin,
+      });
+      global.io.emit("userVipChanged", {
+        userId: user._id.toString(),
+        isVip: user.isVip,
+        vipLevel: user.vipLevel,
+        currentFrame: user.currentFrame,
+      });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "Successfully Profile Show......!",
+      user,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+
+
+//All User Get API  [Backend]
+exports.userGet = async (req, res) => {
+  try {
+    if (req.query.userType == "fake") {
+      const userAll = await User.find({ isFake: true }).sort({ createdAt: -1 });
+
+      return res.status(200).json({
+        status: true,
+        message: "Users Get Successfully",
+        userAll,
+      });
+    } else {
+      const start = req.query.start ? parseInt(req.query.start) : 1;
+      const limit = req.query.limit ? parseInt(req.query.limit) : 5;
+
+      let matchQuery = { isFake: false };
+
+
+      if (req.query.isApproved !== undefined && req.query.isApproved !== "all") {
+        if (req.query.isApproved === "false") {
+          // Pending users: isApproved is false OR does not exist
+          matchQuery.isApproved = { $ne: true };
+
+
+        } else {
+          matchQuery.isApproved = true;
+        }
+      }
+      if (req.query.agentId) {
+        matchQuery.agentId = new mongoose.Types.ObjectId(req.query.agentId);
+      }
+
+      if (req.query.verificationTier && req.query.verificationTier !== "all") {
+        matchQuery.verificationTier = req.query.verificationTier;
+      }
+
+      if (req.admin.role === 1) {
+        // Admin: Users belonging to agents they created OR direct users OR users added by SuperAdmin
+        const Admin = require("../admin/admin.model");
+        const superAdmins = await Admin.find({ role: 0 }).distinct("_id");
+        const agents = await Admin.find({ adminId: req.admin._id }).distinct("_id");
+        matchQuery.$or = [
+          { agentId: { $in: agents } },
+          { adminId: req.admin._id },
+          { adminId: { $in: superAdmins } },
+          { adminId: null }
+        ];
+      } else if (req.admin.role === 2) {
+        // Agent: ONLY their own users
+        matchQuery.agentId = req.admin._id;
+      }
+
+      const [totalUser, userAll] = await Promise.all([
+        User.find(matchQuery),
+        User.aggregate([
+          {
+            $match: matchQuery,
+          },
+          {
+            $sort: { createdAt: -1 },
+          },
+          {
+            $lookup: {
+              from: "admins",
+              localField: "agentId",
+              foreignField: "_id",
+              as: "agent",
+            },
+          },
+          {
+            $unwind: {
+              path: "$agent",
+              preserveNullAndEmptyArrays: true,
+            },
+          },
+          {
+            $facet: {
+              user: [
+                { $skip: (start - 1) * limit }, // how many records you want to skip
+                { $limit: limit },
+                {
+                    $project: {
+                      _id: 1,
+                      name: 1,
+                      email: 1,
+                      gender: 1,
+                      country: 1,
+                      coin: 1,
+                      diamond: 1,
+                      level: 1,
+                      spentCoin: 1,
+                      isApproved: 1,
+                      isBlock: 1,
+                      isVerified: 1,
+                      profileImage: 1,
+                      video: 1, // Add video field
+                      createdAt: 1,
+                      totalViews: { $ifNull: ["$totalViews", 0] },
+                      totalReelViews: { $ifNull: ["$totalReelViews", 0] },
+                      verificationTier: { $ifNull: ["$verificationTier", "none"] },
+                      agentCode: "$agent.agentCode",
+                      agentName: "$agent.name",
+                    },
+                },
+              ],
+            },
+          },
+        ]),
+      ]);
+
+      return res.status(200).json({
+        status: true,
+        message: "Users Get Successfully",
+        userAll: userAll[0].user,
+        totalUser: totalUser.length,
+      });
+    }
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, message: error.message || "Sever Error" });
+  }
+};
+
+
+
+//One User Get API  [Backend]
+exports.userProfileAdmin = async (req, res) => {
+  try {
+    if (!req.query.userId) {
+      return res.status(200).json({ status: false, message: "Invalid Details" });
+    }
+
+    const userId = new mongoose.Types.ObjectId(req.query.userId);
+
+    const profileUser = await User.findById(userId);
+    if (!profileUser) {
+        return res.status(200).json({ status: false, message: "User does not found!!" });
+    }
+
+    // Role-based check: Ensure the manager can only view users in their tree
+    if (req.admin.role === 1) {
+      const Admin = require("../admin/admin.model");
+      const agents = await Admin.find({ adminId: req.admin._id }).distinct("_id");
+      if (!agents.includes(profileUser.agentId?.toString())) {
+        return res.status(403).json({ status: false, message: "You can only view profiles of users managed by your agents!" });
+      }
+    } else if (req.admin.role === 2) {
+      if (profileUser.agentId?.toString() !== req.admin._id.toString()) {
+        return res.status(403).json({ status: false, message: "You can only view profiles of your own users!" });
+      }
+    }
+
+    const [user] = await Promise.all([
+      User.aggregate([
+        {
+          $match: { _id: userId },
+        },
+        {
+          $lookup: {
+            from: "posts",
+            as: "userPost",
+            let: { userId: userId },
+            pipeline: [
+              {
+                $match: {
+                  $expr: {
+                    $eq: ["$$userId", "$userId"],
+                  },
+                },
+              },
+              {
+                $sort: { createdAt: -1 },
+              },
+              {
+                $lookup: {
+                  from: "likes",
+                  as: "userLike",
+                  localField: "_id",
+                  foreignField: "postId",
+                },
+              },
+              {
+                $lookup: {
+                  from: "comments",
+                  as: "comment",
+                  localField: "_id",
+                  foreignField: "postId",
+                },
+              },
+              {
+                $lookup: {
+                  from: "usergifts",
+                  as: "gift",
+                  localField: "_id",
+                  foreignField: "postId",
+                },
+              },
+              {
+                $project: {
+                  _id: 1,
+                  description: 1,
+                  userId: 1,
+                  postImage: 1,
+                  video: 1,
+                  createdAt: 1,
+                  like: { $size: "$userLike" },
+                  comment: { $size: "$comment" },
+                  gift: { $size: "$gift" },
+                },
+              },
+            ],
+          },
+        },
+        {
+          $lookup: {
+            from: "follows",
+            as: "follow",
+            let: {
+              fromId: userId,
+            },
+            pipeline: [
+              {
+                $match: {
+                  $expr: {
+                    $or: [{ $eq: ["$from", "$$fromId"] }, { $eq: ["$to", "$$fromId"] }],
+                  },
+                },
+              },
+              {
+                $lookup: {
+                  from: "blocks",
+                  as: "isBlock",
+                  let: { from: "$from", to: "$to" },
+                  pipeline: [
+                    {
+                      $match: {
+                        $expr: {
+                          $or: [
+                            {
+                              $and: [{ $eq: ["$$from", "$from"] }, { $eq: ["$$to", "$to"] }],
+                            },
+                            {
+                              $and: [{ $eq: ["$$from", "$to"] }, { $eq: ["$$to", "$from"] }],
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+              {
+                $addFields: {
+                  block: { $size: "$isBlock" },
+                },
+              },
+              {
+                $addFields: {
+                  isBlock: { $cond: [{ $gte: ["$block", 1] }, true, false] },
+                },
+              },
+              {
+                $match: { isBlock: false },
+              },
+            ],
+          },
+        },
+        {
+          $project: {
+            _id: 1,
+            name: 1,
+            bio: 1,
+            platformType: 1,
+            email: 1,
+            token: 1,
+            channel: 1,
+            mobileNumber: 1,
+            profileImage: 1,
+            coverImage: 1,
+            dob: 1,
+            diamond: 1,
+            coin: 1,
+            country: 1,
+            isOnline: 1,
+            isBusy: 1,
+            isLive: 1,
+            isBlock: 1,
+            isApproved: 1,
+            isVerified: 1,
+            isFake: 1,
+            totalViews: { $ifNull: ["$totalViews", 0] },
+            identity: 1,
+            fcm_token: 1,
+            loginType: 1,
+            gender: 1,
+            video: 1,
+            createdAt: 1,
+            userPost: 1,
+            totalLike: { $sum: "$userPost.like" },
+            TotalPost: { $size: "$userPost" },
+            following: {
+              $size: {
+                $filter: {
+                  input: "$follow",
+                  cond: {
+                    $eq: ["$$this.from", userId],
+                  },
+                },
+              },
+            },
+            followers: {
+              $size: {
+                $filter: {
+                  input: "$follow",
+                  cond: {
+                    $eq: ["$$this.to", userId],
+                  },
+                },
+              },
+            },
+          },
+        },
+      ]),
+    ]);
+
+    if (!profileUser) {
+      return res.status(200).json({ status: false, message: "User Dose Not Exist" });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "Users Get Successfully",
+      user: user[0],
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, message: error.message || "Sever Error" });
+  }
+};
+
+
+
+//user block or unblock [Backend]
+exports.isBlock = async (req, res) => {
+  try {
+    if (!req.query.userId) {
+      return res.status(200).json({ status: false, massage: "UserId is requried!!" });
+    }
+
+    const user = await User.findById(req.query.userId);
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User does not found!!" });
+    }
+
+    // Role-based check: Ensure the manager can only block users in their tree
+    if (req.admin.role === 1) {
+      const Admin = require("../admin/admin.model");
+      const agents = await Admin.find({ adminId: req.admin._id }).distinct("_id");
+      if (!agents.includes(user.agentId?.toString())) {
+        return res.status(403).json({ status: false, message: "You can only block users managed by your agents!" });
+      }
+    } else if (req.admin.role === 2) {
+      if (user.agentId?.toString() !== req.admin._id.toString()) {
+        return res.status(403).json({ status: false, message: "You can only block your own users!" });
+      }
+    }
+
+    user.isBlock = !user.isBlock;
+    await user.save();
+
+    return res.status(200).json({
+      status: true,
+      message: "Success!!",
+      user,
+    });
+  } catch (error) {
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+
+
+// Standalone VIP Purchase (Independent of Level)
+exports.purchaseVip = async (req, res) => {
+  try {
+    if (!req.body.userId || !req.body.planId) {
+      return res.status(200).json({ status: false, message: "Invalid details!!" });
+    }
+
+    const [user, plan] = await Promise.all([
+      User.findById(req.body.userId),
+      VIPPlan.findById(req.body.planId)
+    ]);
+
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User not found!!" });
+    }
+    if (!plan) {
+      return res.status(200).json({ status: false, message: "VIP Plan not found!!" });
+    }
+
+    const vipPrice = plan.coin;
+    if (user.coin < vipPrice) {
+      return res.status(200).json({ status: false, message: "Insufficient stars to purchase VIP!" });
+    }
+
+    user.coin -= vipPrice;
+    user.isVip = true;
+    
+    const expiry = new Date();
+    expiry.setDate(expiry.getDate() + plan.validity);
+    user.vipExpiry = expiry;
+
+    const history = new History();
+    history.userId = user._id;
+    history.coin = vipPrice;
+    history.type = 4; // VIP Purchase type
+    history.isIncome = false;
+    history.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+
+    await Promise.all([user.save(), history.save()]);
+
+    return res.status(200).json({
+      status: true,
+      message: "VIP Purchased successfully!",
+      user,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({
+      status: false,
+      error: error.message || "Internal Server Error!!",
+    });
+  }
+};
+
+
+
+//admin can add or less the Coin or diamond of user through admin panel
+exports.addOrLessCoin = async (req, res) => {
+  try {
+    if (!req.body.userId) {
+      return res.status(200).json({ status: false, message: "Invalid details!!" });
+    }
+
+    const user = await User.findById(req.body.userId);
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User does not found!!" });
+    }
+
+    // Role-based check: Ensure the manager can only add coins to users in their tree
+    if (req.admin.role === 1) {
+      const Admin = require("../admin/admin.model");
+      const agents = await Admin.find({ adminId: req.admin._id }).distinct("_id");
+      if (!agents.includes(user.agentId?.toString())) {
+        return res.status(200).json({ status: false, message: "You can only assign coins to users managed by your agents!" });
+      }
+    } else if (req.admin.role === 2) {
+      if (user.agentId?.toString() !== req.admin._id.toString()) {
+        return res.status(200).json({ status: false, message: "You can only assign coins to your own users!" });
+      }
+    }
+
+    const bodyCoin = req.body.coin !== undefined ? parseInt(req.body.coin) : NaN;
+
+    if (!isNaN(bodyCoin) && bodyCoin === user.coin) {
+      return res.status(200).json({
+        status: true,
+        message: "Success",
+        user,
+      });
+    }
+
+    const history = new History();
+
+    const bodyDiamond = req.body.diamond !== undefined ? parseInt(req.body.diamond) : NaN;
+    if (!isNaN(bodyDiamond)) {
+      user.diamond = bodyDiamond;
+    }
+
+    if (!isNaN(bodyCoin)) {
+      if (user.coin > bodyCoin) {
+        history.isIncome = false;
+        history.coin = user.coin - bodyCoin;
+      } else {
+        history.isIncome = true;
+        history.coin = bodyCoin - user.coin;
+      }
+      user.coin = bodyCoin;
+    }
+
+    history.userId = user._id;
+    history.type = 3;
+    history.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+
+    await Promise.all([user.save(), history.save()]);
+
+    return res.status(200).json({
+      status: true,
+      message: "Success!!",
+      user,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      status: false,
+      error: error.message || "Internal Server Error!!",
+    });
+  }
+};
+
+
+
+//[backend]
+exports.postDetails = async (req, res) => {
+  try {
+    if (!req.query.postId || !req.query.type) {
+      return res.status(200).json({ status: false, message: "Invalid Details" });
+    }
+
+    const post = await Post.findById(req.query.postId);
+    if (!post) {
+      return res.status(200).json({ status: false, message: "postId Doesn't Match" });
+    }
+
+    var Posts, array;
+    if (req.query.type == "like") {
+      Posts = Like;
+    } else if (req.query.type == "comment") {
+      Posts = Comment;
+    } else if (req.query.type == "gift") {
+      Posts = UserGift;
+    }
+
+    const posts = await Posts.aggregate([
+      {
+        $match: { postId: post._id },
+      },
+      {
+        $lookup: {
+          from: "users",
+          as: "userId",
+          localField: "userId",
+          foreignField: "_id",
+        },
+      },
+      {
+        $unwind: {
+          path: "$userId",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $lookup: {
+          from: "gifts",
+          as: "gift",
+          localField: "giftId",
+          foreignField: "_id",
+        },
+      },
+      {
+        $unwind: {
+          path: "$gift",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $sort: { createdAt: -1 },
+      },
+      {
+        $project: {
+          _id: 1,
+          postId: 1,
+          comment: 1,
+          giftId: "$gift._id",
+          gift: "$gift.image",
+          createdAt: 1,
+          userId: "$userId._id",
+          profileImage: "$userId.profileImage",
+          name: "$userId.name",
+          bio: "$userId.bio",
+        },
+      },
+    ]);
+
+    return res.status(200).json({
+      status: true,
+      message: "Successfully Comment......!",
+      posts,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+
+// delete user video (primary video)
+exports.deleteUserVideo = async (req, res) => {
+  try {
+    if (!req.query.userId) {
+      return res.status(200).json({ status: false, message: "userId must be required!" });
+    }
+
+    const user = await User.findById(req.query.userId);
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User does not found!" });
+    }
+
+    if (user.video) {
+      var video_ = user.video.split("storage/");
+      if (video_ && video_[1]) {
+        if (fs.existsSync("storage/" + video_[1])) {
+          fs.unlinkSync("storage/" + video_[1]);
+        }
+      }
+    }
+
+    user.video = null;
+    await user.save();
+
+    return res.status(200).json({ status: true, message: "Successfully Delete User Video......!", user });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+
+
+//delete user account
+exports.deleteUserAccount = async (req, res) => {
+  try {
+    if (!req.query.userId) {
+      return res.status(200).json({ status: false, message: "userId must be required!" });
+    }
+
+    const userId = new mongoose.Types.ObjectId(req.query.userId);
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User does not found!" });
+    }
+
+    // Role-based check if admin is deleting
+    if (req.admin) {
+      if (req.admin.role === 1) {
+        const Admin = require("../admin/admin.model");
+        const agents = await Admin.find({ adminId: req.admin._id }).distinct("_id");
+        if (!agents.includes(user.agentId?.toString())) {
+          return res.status(403).json({ status: false, message: "You can only delete users managed by your agents!" });
+        }
+      } else if (req.admin.role === 2) {
+        if (user.agentId?.toString() !== req.admin._id.toString()) {
+          return res.status(403).json({ status: false, message: "You can only delete your own users!" });
+        }
+      }
+    }
+
+    const [postsToDelete] = await Promise.all([Post.find({ userId: userId })]);
+
+    if (user.isBlock) {
+      return res.status(200).json({ status: false, message: "you are blocked by the admin." });
+    }
+
+    if (user?.profileImage) {
+      const profileImage = user?.profileImage?.split("storage");
+      // if (profileImage) {
+      //   if (fs.existsSync("storage" + profileImage[1])) {
+      //     fs.unlinkSync("storage" + profileImage[1]);
+      //   }
+      // }
+
+      const profileImagePath = "storage" + profileImage[1];
+      if (fs.existsSync(profileImagePath)) {
+        const profileImageName = profileImagePath.split("/").pop();
+        if (profileImageName !== "male.png" && profileImageName !== "female.png") {
+          fs.unlinkSync(profileImagePath);
+        }
+      }
+    }
+
+    await postsToDelete.map(async (post) => {
+      if (post?.postImage) {
+        const postImage = post?.postImage?.split("storage");
+        if (postImage) {
+          if (fs.existsSync("storage" + postImage[1])) {
+            fs.unlinkSync("storage" + postImage[1]);
+          }
+        }
+      }
+
+      await Post.deleteOne({ _id: post._id });
+    });
+
+    await Promise.all([
+      Block.deleteMany({ $or: [{ from: user?._id }, { to: user?._id }] }),
+      Chat.deleteMany({ senderId: user?._id.toString() }),
+      ChatTopic.deleteMany({ $or: [{ senderId: user?._id }, { receiverId: user?._id }] }),
+      Follow.deleteMany({ $or: [{ from: user?._id }, { to: user?._id }] }),
+      Comment.deleteMany({ userId: user._id }),
+      History.deleteMany({ $or: [{ userId: user?._id }, { receiverId: user?._id }] }),
+      Like.deleteMany({ userId: user?._id }),
+      LiveUser.deleteMany({ userId: user?._id }),
+      LiveHistory.deleteMany({ userId: user?._id }),
+      LiveView.deleteMany({ userId: user?._id }),
+      Notification.deleteMany({ $or: [{ userId: user?._id }, { receiverId: user?._id }, { from: user?._id }, { to: user?._id }] }),
+      Redeem.deleteMany({ userId: user?._id }),
+      Report.deleteMany({ userId: user?._id }),
+      UserGift.deleteMany({ userId: user?._id }),
+      WithDrawRequest.deleteMany({ userId: user?._id }),
+      VerificationRequest.deleteMany({ userId: user?._id }),
+      User.deleteOne({ _id: user?._id }),
+    ]);
+
+    return res.status(200).json({ status: true, message: "User account has been deleted." });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+
+
+// add user by admin [Backend]
+exports.addUserByAdmin = async (req, res) => {
+  try {
+    const data = req.body;
+    const file = req.file;
+
+    const user = new User();
+    
+    user.name = data.name || "";
+    user.email = data.email || "";
+    user.country = data.country || "";
+    user.gender = data.gender || "male";
+    user.bio = data.bio || "";
+    const age = parseInt(data.age);
+    user.age = !isNaN(age) ? age : 0;
+    const coin = parseInt(data.coin);
+    user.coin = !isNaN(coin) ? coin : 0;
+    const diamond = parseInt(data.diamond);
+    user.diamond = !isNaN(diamond) ? diamond : 0;
+
+    const randomChars = "0123456789";
+    let uniqueId = "";
+    for (let i = 0; i < 8; i++) {
+        uniqueId += randomChars.charAt(Math.floor(Math.random() * randomChars.length));
+    }
+    user.uniqueId = uniqueId;
+    user.date = moment(new Date()).format("YYYY-MM-DD, HH:mm:ss A");
+
+    if (req.files) {
+      if (req.files.profileImage) {
+        user.profileImage = config.baseURL + req.files.profileImage[0].path;
+      } else {
+        user.profileImage = user.gender === "female" ? `${config.baseURL}storage/female.png` : `${config.baseURL}storage/male.png`;
+      }
+
+      if (req.files.video) {
+        user.video = config.baseURL + req.files.video[0].path;
+      }
+    } else {
+      user.profileImage = user.gender === "female" ? `${config.baseURL}storage/female.png` : `${config.baseURL}storage/male.png`;
+    }
+    
+    if (req.admin.role === 0) {
+      user.adminId = req.admin._id; // Super Admin becomes the adminId of the user
+    } else if (req.admin.role === 1) {
+      user.adminId = req.admin._id;
+    } else if (req.admin.role === 2) {
+      user.agentId = req.admin._id;
+      user.adminId = req.admin.adminId;
+    }
+
+    await user.save();
+    return res.status(200).json({ status: true, message: "User Added Successfully", user });
+
+  } catch (error) {
+    console.log(error);
+    if (req.files) {
+      if (req.files.profileImage && fs.existsSync(req.files.profileImage[0].path)) {
+        fs.unlinkSync(req.files.profileImage[0].path);
+      }
+      if (req.files.video && fs.existsSync(req.files.video[0].path)) {
+        fs.unlinkSync(req.files.video[0].path);
+      }
+    }
+    return res.status(500).json({ status: false, message: error.message || "Server Error" });
+  }
+};
+
+
+
+// toggle user approval status [Backend]
+exports.toggleApproval = async (req, res) => {
+  try {
+    if (!req.query.userId) {
+      return res.status(200).json({ status: false, message: "UserId is required!" });
+    }
+
+    const user = await User.findById(req.query.userId);
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User does not exist!" });
+    }
+
+    user.isApproved = !user.isApproved;
+    await user.save();
+
+    if (user.isApproved) {
+      notificationUtil.sendFCMNotification(
+        user.fcm_token,
+        "Account Approved!",
+        "Congratulations! Your account has been approved. You can now log in and access all features."
+      );
+
+      if (user.email) {
+        notificationUtil.sendEmailNotification(
+          user.email,
+          "Chat All U Can - Account Approved & Ready to Use",
+          `Hi ${user.name || "User"},\n\nCongratulations! Your account on Chat All U Can has been approved. You can now log in and start using the application.\n\nHere are your login credentials:\n- Email: ${user.email}\n- Unique ID: ${user.uniqueId}\n\nImportant: Do not share these credentials with anyone else for your security.\n\nBest Regards,\nChat All U Can Team`
+        );
+      }
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: user.isApproved ? "User approved successfully!" : "User disapproval successful!",
+      user,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+
+
+// [Backend] Search user by uniqueId
+exports.getUserByUniqueId = async (req, res) => {
+  try {
+    if (!req.query.uniqueId) {
+      return res.status(200).json({ status: false, message: "Unique ID is required" });
+    }
+
+    const user = await User.findOne({ uniqueId: req.query.uniqueId }).select("name email uniqueId profileImage");
+
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User not found!" });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "User found successfully",
+      user,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, message: error.message || "Internal Server Error" });
+  }
+};
+
+
+
+// Reset User Level and Spending [Backend]
+exports.resetLevel = async (req, res) => {
+  try {
+    if (!req.query.userId) {
+      return res.status(200).json({ status: false, message: "User ID is required" });
+    }
+
+    const user = await User.findById(req.query.userId);
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User not found!" });
+    }
+
+    user.spentCoin = 0;
+    user.level = 1;
+    await user.save();
+
+    return res.status(200).json({
+      status: true,
+      message: "User level and spending reset successfully",
+      user,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, message: error.message || "Internal Server Error" });
+  }
+};
+
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// [App] Frame Store Logic
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Get available frames (Extensible registry)
+exports.getFrames = async (req, res) => {
+  try {
+    const frames = [
+      { id: "frame_royal_gold", name: "Royal Golden Wings", category: "Royal", price: 5000, description: "Glorious golden wings and royal crown filigree" },
+      { id: "frame_cyber_neon", name: "Cyber Neon VIP", category: "Futuristic", price: 3000, description: "Pulsing cyan and magenta neon tech aura" },
+      { id: "frame_dragon_fire", name: "Dragon Blaze", category: "Mythic", price: 4500, description: "Fierce dragon flames and burning embers" },
+      { id: "frame_galaxy_nebula", name: "Galactic Astral", category: "Cosmic", price: 3500, description: "Twinkling star cluster with deep cosmic aura" },
+      { id: "frame_rose_gold", name: "Romantic Rose", category: "Romantic", price: 2500, description: "Enchanting rose petals and pink crystal shine" },
+      { id: "frame_diamond_monarch", name: "Diamond Monarch", category: "Royal", price: 8000, description: "Sparkling diamond tier crown frame" },
+      { id: "frame_emerald_glory", name: "Emerald Grandee", category: "Noble", price: 4000, description: "Luminous emerald gemstone frame" },
+      { id: "frame_ruby_warlord", name: "Ruby Champion", category: "Battle", price: 4200, description: "Fiery ruby warlord battle frame" },
+      { id: "frame_silver", name: "Silver Glow", category: "Classic", price: 500, description: "Subtle gleaming silver halo" },
+      { id: "frame_gold", name: "Golden Crown", category: "Classic", price: 2000, description: "Classic shimmering golden crown" },
+      { id: "frame_diamond", name: "Diamond Halo", category: "Classic", price: 10000, description: "Radiant high-tier diamond halo" },
+      { id: "frame_elite", name: "Elite SVIP", category: "VIP", price: 50000, description: "The ultimate SVIP status crest" },
+    ];
+    return res.status(200).json({ status: true, message: "Frames retrieved", frames });
+  } catch (error) {
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
+// Get available entry animations
+exports.getAnimations = async (req, res) => {
+  try {
+    const animations = [
+      { id: "anim_golden_phoenix", name: "Golden Phoenix Flight", category: "Mythic", description: "Blazing golden phoenix soaring through the room" },
+      { id: "anim_cyber_supercar", name: "Cyber Neon Supercar", category: "Luxury", description: "High-speed neon supercar driving into chat" },
+      { id: "anim_dragon_storm", name: "Thunder Dragon", category: "Elemental", description: "Lightning storm and thunderous dragon entrance" },
+      { id: "anim_royal_carriage", name: "Diamond Royal Carriage", category: "Royal", description: "Enchanted diamond royal horse carriage" },
+      { id: "anim_galaxy_spaceship", name: "Galactic Cruiser", category: "Cosmic", description: "Cosmic mothership warp-drive entry effect" },
+    ];
+    return res.status(200).json({ status: true, message: "Animations retrieved", animations });
+  } catch (error) {
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
+// Buy a frame
+exports.buyFrame = async (req, res) => {
+  try {
+    const { userId, frameId } = req.body;
+    if (!userId || !frameId) {
+      return res.status(200).json({ status: false, message: "UserId and FrameId are required" });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found" });
+
+    const allFrames = [
+      { id: "frame_royal_gold", price: 5000 },
+      { id: "frame_cyber_neon", price: 3000 },
+      { id: "frame_dragon_fire", price: 4500 },
+      { id: "frame_galaxy_nebula", price: 3500 },
+      { id: "frame_rose_gold", price: 2500 },
+      { id: "frame_diamond_monarch", price: 8000 },
+      { id: "frame_emerald_glory", price: 4000 },
+      { id: "frame_ruby_warlord", price: 4200 },
+      { id: "frame_silver", price: 500 },
+      { id: "frame_gold", price: 2000 },
+      { id: "frame_diamond", price: 10000 },
+      { id: "frame_elite", price: 50000 },
+    ];
+
+    const frame = allFrames.find(f => f.id === frameId);
+    if (!frame) return res.status(200).json({ status: false, message: "Invalid frame selection" });
+
+    if (!user.purchasedFrames) user.purchasedFrames = [];
+
+    if (user.purchasedFrames.includes(frameId)) {
+      return res.status(200).json({ status: false, message: "You already own this frame" });
+    }
+
+    if ((user.coin || 0) < frame.price) {
+      return res.status(200).json({ status: false, message: "Insufficient Coins in your wallet" });
+    }
+
+    user.coin -= frame.price;
+    user.spentCoin = (user.spentCoin || 0) + frame.price;
+    user.purchasedFrames.push(frameId);
+    user.currentFrame = frameId;
+    user.currentPendant = frameId;
+    
+    await user.save();
+
+    return res.status(200).json({ status: true, message: "Frame purchased and equipped!", user });
+  } catch (error) {
+    console.error("buyFrame error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal server error during purchase" });
+  }
+};
+
+// Set active frame
+exports.setFrame = async (req, res) => {
+  try {
+    const { userId, frameId } = req.body;
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found" });
+
+    if (frameId && frameId !== "" && !(user.purchasedFrames || []).includes(frameId)) {
+      // Auto-unlock standard frame if user is equipping for the first time
+      user.purchasedFrames = user.purchasedFrames || [];
+      user.purchasedFrames.push(frameId);
+    }
+
+    user.currentFrame = frameId || "";
+    user.currentPendant = frameId || "";
+    await user.save();
+
+    return res.status(200).json({ status: true, message: "Frame equipped successfully", user });
+  } catch (error) {
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
+// Buy an entrance animation
+exports.buyAnimation = async (req, res) => {
+  try {
+    const { userId, animationId } = req.body;
+    if (!userId || !animationId) {
+      return res.status(200).json({ status: false, message: "UserId and AnimationId are required" });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found" });
+
+    const allAnimations = [
+      { id: "anim_supercar", price: 5000 },
+      { id: "anim_carriage", price: 10000 },
+      { id: "anim_mecha_wings", price: 15000 },
+      { id: "anim_phoenix", price: 25000 },
+      { id: "anim_dragon", price: 50000 },
+    ];
+
+    const anim = allAnimations.find(a => a.id === animationId);
+    if (!anim) return res.status(200).json({ status: false, message: "Invalid animation selection" });
+
+    if (!user.purchasedAnimations) user.purchasedAnimations = [];
+
+    if (user.purchasedAnimations.includes(animationId)) {
+      return res.status(200).json({ status: false, message: "You already own this entrance animation" });
+    }
+
+    if ((user.coin || 0) < anim.price) {
+      return res.status(200).json({ status: false, message: "Insufficient Coins in your wallet" });
+    }
+
+    user.coin -= anim.price;
+    user.spentCoin = (user.spentCoin || 0) + anim.price;
+    user.purchasedAnimations.push(animationId);
+    user.equippedEntryAnimation = animationId;
+    
+    await user.save();
+
+    return res.status(200).json({ status: true, message: "Entrance animation purchased and equipped!", user });
+  } catch (error) {
+    console.error("buyAnimation error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal server error during purchase" });
+  }
+};
+
+// Set active entrance animation
+exports.setAnimation = async (req, res) => {
+  try {
+    const { userId, animationId } = req.body;
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found" });
+
+    user.equippedEntryAnimation = animationId || "";
+    await user.save();
+
+    return res.status(200).json({ status: true, message: "Entrance animation equipped successfully", user });
+  } catch (error) {
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
+// Claim Treasure Chest Reward from Audio / Video Room
+exports.claimChestReward = async (req, res) => {
+  try {
+    const { userId, roomId, tierIndex, powerBar } = req.body;
+    if (!userId) {
+      return res.status(200).json({ status: false, message: "User ID is required" });
+    }
+
+    if (powerBar !== undefined && parseInt(powerBar) < 100) {
+      return res.status(200).json({ status: false, message: "Power bar must reach 100% to claim chest rewards" });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User not found" });
+    }
+
+    // Define chest rewards for each tier matching screenshots
+    const chestRewardTiers = [
+      {
+        tier: 1,
+        name: "Copper Treasure Chest",
+        diamonds: 1300,
+        frameId: "frame_silver",
+        frameName: "Sunset Glow Frame",
+        animationId: "anim_supercar",
+      },
+      {
+        tier: 2,
+        name: "Silver Crystal Chest",
+        diamonds: 5320,
+        frameId: "frame_cyber_neon",
+        frameName: "Emerald Thunder Frame",
+        animationId: "anim_carriage",
+      },
+      {
+        tier: 3,
+        name: "Purple Royal Chest",
+        diamonds: 5320,
+        frameId: "frame_galaxy_nebula",
+        frameName: "Golden Horizon Banner",
+        animationId: "anim_mecha_wings",
+      },
+      {
+        tier: 4,
+        name: "Golden Emperor Chest",
+        diamonds: 6700,
+        frameId: "frame_royal_gold",
+        frameName: "Celestial Thunder Frame",
+        animationId: "anim_dragon",
+      },
+    ];
+
+    const idx = Math.min(Math.max(parseInt(tierIndex) || 0, 0), chestRewardTiers.length - 1);
+    const tier = chestRewardTiers[idx];
+
+    // Grant diamonds
+    user.diamond = (user.diamond || 0) + tier.diamonds;
+
+    // Grant Frame
+    if (!user.purchasedFrames) user.purchasedFrames = [];
+    if (!user.purchasedFrames.includes(tier.frameId)) {
+      user.purchasedFrames.push(tier.frameId);
+    }
+    user.currentFrame = tier.frameId;
+    user.currentPendant = tier.frameId;
+
+    // Grant Animation
+    if (!user.purchasedAnimations) user.purchasedAnimations = [];
+    if (!user.purchasedAnimations.includes(tier.animationId)) {
+      user.purchasedAnimations.push(tier.animationId);
+    }
+    user.equippedEntryAnimation = tier.animationId;
+
+    await user.save();
+
+    // Broadcast in socket if roomId is active
+    if (global.io && roomId) {
+      global.io.emit("treasureChestClaimed", {
+        roomId: roomId,
+        userId: user._id,
+        userName: user.name,
+        userImage: user.profileImage,
+        tierName: tier.name,
+        diamonds: tier.diamonds,
+        frameName: tier.frameName,
+      });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: `Congratulations! You received ${tier.diamonds} Diamonds, ${tier.frameName}, and exclusive entrance animation!`,
+      diamonds: user.diamond,
+      awardedDiamonds: tier.diamonds,
+      frameId: tier.frameId,
+      frameName: tier.frameName,
+      animationId: tier.animationId,
+      user: user,
+    });
+  } catch (error) {
+    console.error("claimChestReward error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal server error" });
+  }
+};
+
+
+
+
+
+
+// [Backend] Global search for users by uniqueId (exact or partial, with optional ID:/# prefix), _id, name, or username
+exports.globalSearch = async (req, res) => {
+  try {
+    const rawQuery = (req.query.query || "").toString().trim();
+    const cleanedIdQuery = rawQuery.replace(/^(id\s*[:#-]?\s*|#)/i, "").trim();
+    let searchQuery = { isBlock: { $ne: true } };
+
+    if (cleanedIdQuery.length > 0 || rawQuery.length > 0) {
+      const target = cleanedIdQuery.length > 0 ? cleanedIdQuery : rawQuery;
+      const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const orConditions = [
+        { name: { $regex: escaped, $options: "i" } },
+        { username: { $regex: escaped, $options: "i" } },
+      ];
+
+      if (/^[0-9a-fA-F]{24}$/.test(target)) {
+        orConditions.push({ _id: target });
+      }
+
+      if (/^\d+$/.test(target)) {
+        const numericVal = parseInt(target, 10);
+        orConditions.push({ uniqueId: numericVal });
+        orConditions.push({
+          $expr: {
+            $regexMatch: {
+              input: { $toString: { $ifNull: ["$uniqueId", ""] } },
+              regex: escaped,
+            },
+          },
+        });
+      }
+
+      searchQuery.$or = orConditions;
+    }
+
+    const users = await User.find(searchQuery)
+      .select("name username uniqueId profileImage age gender level isVIP bio isAdmin isOnline currentFrame")
+      .sort({ isVIP: -1, createdAt: -1 })
+      .limit(30);
+
+    // Prioritize exact uniqueId matches at the top
+    if (cleanedIdQuery.length > 0 && /^\d+$/.test(cleanedIdQuery)) {
+      users.sort((a, b) => {
+        const aExact = a.uniqueId != null && a.uniqueId.toString() === cleanedIdQuery ? 1 : 0;
+        const bExact = b.uniqueId != null && b.uniqueId.toString() === cleanedIdQuery ? 1 : 0;
+        return bExact - aExact;
+      });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "Search successful",
+      user: users
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+
+
+exports.addCloseFriend = async (req, res) => {
+  try {
+    const { userId, friendId } = req.body;
+    if (!userId || !friendId) {
+      return res.status(200).json({ status: false, message: "userId and friendId are required." });
+    }
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User not found." });
+    }
+    if (user.closeFriends.length >= 3) {
+      return res.status(200).json({ status: false, message: "You can only have up to 3 close friends." });
+    }
+    if (user.closeFriends.includes(friendId)) {
+      return res.status(200).json({ status: false, message: "Already a close friend." });
+    }
+    user.closeFriends.push(friendId);
+    await user.save();
+    return res.status(200).json({ status: true, message: "Close friend added successfully." });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal server error" });
+  }
+};
+
+
+
+exports.removeCloseFriend = async (req, res) => {
+  try {
+    const { userId, friendId } = req.body;
+    if (!userId || !friendId) {
+      return res.status(200).json({ status: false, message: "userId and friendId are required." });
+    }
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User not found." });
+    }
+    user.closeFriends = user.closeFriends.filter(id => id.toString() !== friendId.toString());
+    await user.save();
+    return res.status(200).json({ status: true, message: "Close friend removed successfully." });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal server error" });
+  }
+};
+
+
+
+exports.getRecommendedUsers = async (req, res) => {
+  try {
+    const users = await User.aggregate([
+      { $match: { isFake: false, isBlock: false } },
+      { $sample: { size: 10 } },
+      { $project: { name: 1, uniqueId: 1, profileImage: 1, country: 1, isVIP: 1, isLive: 1, gender: 1 } }
+    ]);
+    return res.status(200).json({ status: true, message: "Recommended users fetched.", users });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal server error" });
+  }
+};
+
+
+
+exports.requestCloseFriend = async (req, res) => {
+  try {
+    const { userId, friendId } = req.body;
+    if (!userId || !friendId) return res.status(200).json({ status: false, message: "userId and friendId are required." });
+    
+    const friend = await User.findById(friendId);
+    if (!friend) return res.status(200).json({ status: false, message: "User not found." });
+    
+    if (friend.closeFriends.includes(userId)) return res.status(200).json({ status: false, message: "Already a close friend." });
+    if (friend.closeFriendRequests.includes(userId)) return res.status(200).json({ status: false, message: "Request already sent." });
+    if (friend.closeFriends.length >= 3) return res.status(200).json({ status: false, message: "User already has max close friends." });
+    
+    friend.closeFriendRequests.push(userId);
+    await friend.save();
+    return res.status(200).json({ status: true, message: "Close friend request sent successfully." });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+exports.approveCloseFriend = async (req, res) => {
+  try {
+    const { userId, requesterId } = req.body;
+    if (!userId || !requesterId) return res.status(200).json({ status: false, message: "userId and requesterId required." });
+    
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found." });
+    
+    if (user.closeFriends.length >= 3) return res.status(200).json({ status: false, message: "You can only have up to 3 close friends." });
+    
+    user.closeFriendRequests = user.closeFriendRequests.filter(id => id.toString() !== requesterId.toString());
+    if (!user.closeFriends.includes(requesterId)) {
+      user.closeFriends.push(requesterId);
+    }
+    await user.save();
+    
+    // Also add mutually
+    const requester = await User.findById(requesterId);
+    if (requester && !requester.closeFriends.includes(userId) && requester.closeFriends.length < 3) {
+      requester.closeFriends.push(userId);
+      await requester.save();
+    }
+    
+    return res.status(200).json({ status: true, message: "Close friend request approved." });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+exports.rejectCloseFriend = async (req, res) => {
+  try {
+    const { userId, requesterId } = req.body;
+    if (!userId || !requesterId) return res.status(200).json({ status: false, message: "userId and requesterId required." });
+    
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found." });
+    
+    user.closeFriendRequests = user.closeFriendRequests.filter(id => id.toString() !== requesterId.toString());
+    await user.save();
+    
+    return res.status(200).json({ status: true, message: "Close friend request rejected." });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+exports.getCloseFriendRequests = async (req, res) => {
+  try {
+    const { userId } = req.query;
+    if (!userId) return res.status(200).json({ status: false, message: "userId is required." });
+    
+    const user = await User.findById(userId).populate("closeFriendRequests", "name profileImage uniqueId");
+    if (!user) return res.status(200).json({ status: false, message: "User not found." });
+    
+    return res.status(200).json({ status: true, message: "Success", requests: user.closeFriendRequests });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+// ==== Nearby Feature ====
+exports.updateLocation = async (req, res) => {
+  try {
+    const { longitude, latitude } = req.body;
+    if (longitude === undefined || latitude === undefined) {
+      return res.status(400).json({ status: false, message: "longitude and latitude are required" });
+    }
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ status: false, message: "User not found" });
+
+    user.location = {
+      type: 'Point',
+      coordinates: [longitude, latitude]
+    };
+    await user.save();
+    return res.status(200).json({ status: true, message: "Location updated successfully" });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+exports.getNearbyUsers = async (req, res) => {
+  try {
+    const { longitude, latitude, maxDistance = 50000 } = req.query; // maxDistance in meters, default 50km
+    if (!longitude || !latitude) {
+      return res.status(400).json({ status: false, message: "longitude and latitude are required" });
+    }
+
+    const users = await User.find({
+      location: {
+        $near: {
+          $maxDistance: parseInt(maxDistance),
+          $geometry: {
+            type: "Point",
+            coordinates: [parseFloat(longitude), parseFloat(latitude)]
+          }
+        }
+      },
+      _id: { $ne: req.user._id },
+      isBlock: false
+    }).limit(20);
+
+    return res.status(200).json({ status: true, message: "Nearby users fetched", users });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+// ==== Profile Visitors Feature ====
+const ProfileVisit = require("./profileVisit.model");
+
+exports.recordVisit = async (req, res) => {
+  try {
+    const { visitedUserId } = req.body;
+    if (!visitedUserId) return res.status(400).json({ status: false, message: "visitedUserId is required" });
+    if (visitedUserId.toString() === req.user._id.toString()) {
+      return res.status(200).json({ status: true, message: "Self visit not recorded" });
+    }
+
+    // Upsert the profile visit
+    await ProfileVisit.findOneAndUpdate(
+      { visitorId: req.user._id, visitedUserId: visitedUserId },
+      { timestamp: Date.now() },
+      { upsert: true, new: true }
+    );
+
+    return res.status(200).json({ status: true, message: "Visit recorded" });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+exports.getVisitors = async (req, res) => {
+  try {
+    const visits = await ProfileVisit.find({ visitedUserId: req.user._id })
+      .populate("visitorId", "name profileImage gender age country")
+      .sort({ timestamp: -1 })
+      .limit(50);
+      
+    // Filter out null populated users (if deleted)
+    const validVisits = visits.filter(v => v.visitorId != null);
+    
+    return res.status(200).json({ status: true, message: "Visitors fetched", visitors: validVisits });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+exports.transferCurrency = async (req, res) => {
+  try {
+    const { senderId, receiverId, type, amount } = req.body;
+    if (!senderId || !receiverId || !type || amount === undefined) {
+      return res.status(200).json({ status: false, message: "Missing required transfer fields" });
+    }
+
+    if (senderId.toString() === receiverId.toString()) {
+      return res.status(200).json({ status: false, message: "You cannot transfer currency to yourself" });
+    }
+
+    const transferAmount = Math.floor(Number(amount));
+    if (isNaN(transferAmount) || transferAmount <= 0) {
+      return res.status(200).json({ status: false, message: "Please enter a valid amount greater than 0" });
+    }
+
+    if (type !== "coin" && type !== "diamond") {
+      return res.status(200).json({ status: false, message: "Invalid currency type. Must be 'coin' or 'diamond'" });
+    }
+
+    const [sender, receiver] = await Promise.all([
+      User.findById(senderId),
+      User.findById(receiverId)
+    ]);
+
+    if (!sender) {
+      return res.status(200).json({ status: false, message: "Sender not found" });
+    }
+    if (!receiver) {
+      return res.status(200).json({ status: false, message: "Recipient user not found" });
+    }
+
+    // Check sender balance
+    if (type === "coin") {
+      if ((sender.coin || 0) < transferAmount) {
+        return res.status(200).json({ status: false, message: `Insufficient coins. You have ${sender.coin || 0} coins.` });
+      }
+    } else if (type === "diamond") {
+      if ((sender.diamond || 0) < transferAmount) {
+        return res.status(200).json({ status: false, message: `Insufficient diamonds. You have ${sender.diamond || 0} diamonds.` });
+      }
+    }
+
+    // 5% platform fee deduction
+    const fee = Math.ceil(transferAmount * 0.05);
+    const netReceived = transferAmount - fee;
+
+    if (type === "coin") {
+      sender.coin = (sender.coin || 0) - transferAmount;
+      receiver.coin = (receiver.coin || 0) + netReceived;
+    } else {
+      sender.diamond = (sender.diamond || 0) - transferAmount;
+      receiver.diamond = (receiver.diamond || 0) + netReceived;
+    }
+
+    // History record for sender (outflow)
+    const historyOut = new History();
+    historyOut.userId = sender._id;
+    historyOut.receiverId = receiver._id;
+    historyOut.isIncome = false;
+    historyOut.type = type === "coin" ? 12 : 13;
+    if (type === "coin") historyOut.coin = transferAmount;
+    else historyOut.diamond = transferAmount;
+    historyOut.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+
+    // History record for receiver (inflow)
+    const historyIn = new History();
+    historyIn.userId = sender._id;
+    historyIn.receiverId = receiver._id;
+    historyIn.isIncome = true;
+    historyIn.type = type === "coin" ? 12 : 13;
+    if (type === "coin") historyIn.coin = netReceived;
+    else historyIn.diamond = netReceived;
+    historyIn.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+
+    await Promise.all([
+      sender.save(),
+      receiver.save(),
+      historyOut.save(),
+      historyIn.save()
+    ]);
+
+    // Real-time socket updates
+    if (global.io) {
+      global.io.to(sender._id.toString()).emit("balanceUpdated", {
+        coin: sender.coin,
+        diamond: sender.diamond
+      });
+      global.io.to(receiver._id.toString()).emit("balanceUpdated", {
+        coin: receiver.coin,
+        diamond: receiver.diamond
+      });
+      global.io.to(receiver._id.toString()).emit("currencyReceived", {
+        senderName: sender.name,
+        type: type,
+        amount: netReceived,
+        fee: fee,
+        originalAmount: transferAmount
+      });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: `Successfully sent ${netReceived} ${type}s to ${receiver.name} (5% platform fee of ${fee} ${type}s deducted)`,
+      senderCoin: sender.coin,
+      senderDiamond: sender.diamond,
+      receiverCoin: receiver.coin,
+      receiverDiamond: receiver.diamond,
+      fee: fee,
+      netReceived: netReceived
+    });
+  } catch (error) {
+    console.error("transferCurrency Error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal Server Error" });
+  }
+};
+
+const HONOR_TIERS = [
+  { level: 1, name: "H.1", monthValue: 54000, color: 0xFFB0BEC5, privileges: ["Unlock +1 Close Friend Seat", "Exclusive H.1 Badge", "Profile Honor Glow"] },
+  { level: 2, name: "H.2", monthValue: 92000, color: 0xFFA5D6A7, privileges: ["Unlock +2 Close Friend Seats", "Exclusive H.2 Green Badge", "Custom Chat Bubble"] },
+  { level: 3, name: "H.3", monthValue: 180000, color: 0xFFFFCCBC, privileges: ["Unlock +3 Close Friend Seats", "Exclusive H.3 Bronze Badge", "Room Entrance Flash"] },
+  { level: 4, name: "H.4", monthValue: 313000, color: 0xFFD1C4E9, privileges: ["Unlock +4 Close Friend Seats", "Exclusive H.4 Purple Badge", "VIP Intimacy Boost"] },
+  { level: 5, name: "H.5", monthValue: 515000, color: 0xFFB3E5FC, privileges: ["Unlock +5 Close Friend Seats", "Exclusive H.5 Blue Shield", "Luxury Profile Frame"] },
+  { level: 6, name: "H.6", monthValue: 890000, color: 0xFFC5CAE9, privileges: ["Unlock +6 Close Friend Seats", "Exclusive H.6 Indigo Badge", "Special Gift Discount"] },
+  { level: 7, name: "H.7", monthValue: 1600000, color: 0xFFFFE082, privileges: ["Unlock +7 Close Friend Seats", "Exclusive H.7 Amber Crest", "Global Entry Alert"] },
+  { level: 8, name: "H.8", monthValue: 4500000, color: 0xFFFFAB91, privileges: ["Unlock +8 Close Friend Seats", "Exclusive H.8 Crimson Badge", "Top Gifter Crown"] },
+  { level: 9, name: "H.9", monthValue: 11450000, color: 0xFFFFF59D, privileges: ["Unlock +9 Close Friend Seats", "Exclusive H.9 Gold Crown", "Custom Room Effect"] },
+  { level: 10, name: "H.10", monthValue: 28875000, color: 0xFFFFCC80, privileges: ["Unlock +10 Close Friend Seats", "Exclusive H.10 Grandmaster Badge", "Full Room Priority"] },
+  { level: 11, name: "H.11", monthValue: 73700000, color: 0xFFA7FFEB, privileges: ["Unlock +11 Close Friend Seats", "Exclusive H.11 Emerald Emperor Crest", "Animated Entrance Banner"] },
+  { level: 12, name: "H.12", monthValue: 298500000, color: 0xFFFFF176, privileges: ["Unlock +12 Close Friend Seats", "Exclusive H.12 Gold Legend Crest", "Server Wide Broadcast"] },
+  { level: 13, name: "H.13", monthValue: 693000000, color: 0xFFF8BBD0, privileges: ["All 12+ Close Friend Seats Unlocked", "Exclusive H.13 Celestial Mythic Crest", "Custom 3D Avatar Halo & VIP Service"] }
+];
+
+// Get Close Friends Dashboard (Image 1)
+exports.getCloseFriendsDashboard = async (req, res) => {
+  try {
+    const userId = req.query.userId || req.body.userId;
+    if (!userId) return res.status(200).json({ status: false, message: "userId is required" });
+
+    const user = await User.findById(userId).populate("closeFriends", "name profileImage uniqueId gender age level diamond");
+    if (!user) return res.status(200).json({ status: false, message: "User not found" });
+
+    const currentMonthVal = user.honorMonthValue || 54000;
+    let unlockedSeats = 3; // default 3 available seats
+    for (let tier of HONOR_TIERS) {
+      if (currentMonthVal >= tier.monthValue) {
+        unlockedSeats = Math.min(12, 3 + tier.level - 1);
+      }
+    }
+
+    const occupiedFriends = (user.closeFriends || []).map((f, idx) => ({
+      slotIndex: idx,
+      userId: f._id,
+      name: f.name,
+      profileImage: f.profileImage,
+      gender: f.gender,
+      age: f.age,
+      intimacyPoints: 1250 + (idx * 500),
+      relationType: idx === 0 ? "Soulmate" : "Bestie",
+    }));
+
+    return res.status(200).json({
+      status: true,
+      unlockedSeats: unlockedSeats,
+      totalSlots: 12,
+      occupiedFriends: occupiedFriends,
+      honorLevel: user.honorLevel || 1,
+      honorMonthValue: currentMonthVal,
+    });
+  } catch (error) {
+    console.error("getCloseFriendsDashboard error:", error);
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+// Get Honor Level Progression (Images 3 & 4)
+exports.getHonorLevelDetails = async (req, res) => {
+  try {
+    const userId = req.query.userId || req.body.userId;
+    let currentMonthValue = 54000;
+    let currentLevel = 1;
+
+    if (userId) {
+      const user = await User.findById(userId);
+      if (user) {
+        currentMonthValue = user.honorMonthValue || 54000;
+        currentLevel = user.honorLevel || 1;
+      }
+    }
+
+    return res.status(200).json({
+      status: true,
+      currentMonthValue: currentMonthValue,
+      currentLevel: currentLevel,
+      tiers: HONOR_TIERS,
+    });
+  } catch (error) {
+    console.error("getHonorLevelDetails error:", error);
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+// Invite / Propose to Close Friend (Image 5)
+exports.inviteCloseFriend = async (req, res) => {
+  try {
+    const { userId, targetUserId, relationType } = req.body;
+    if (!userId || !targetUserId) {
+      return res.status(200).json({ status: false, message: "Invalid parameters" });
+    }
+
+    const sender = await User.findById(userId);
+    const target = await User.findById(targetUserId);
+    if (!sender || !target) return res.status(200).json({ status: false, message: "User not found" });
+
+    if (!target.closeFriendRequests) target.closeFriendRequests = [];
+    if (!target.closeFriendRequests.includes(sender._id)) {
+      target.closeFriendRequests.push(sender._id);
+      await target.save();
+    }
+
+    if (global.io) {
+      global.io.in(targetUserId.toString()).emit("closeFriendProposal", {
+        senderId: sender._id,
+        senderName: sender.name,
+        senderImage: sender.profileImage,
+        relationType: relationType || "Bestie",
+      });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: `Close friend proposal sent to ${target.name}!`,
+    });
+  } catch (error) {
+    console.error("inviteCloseFriend error:", error);
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+// Relationship Ranking
+exports.getRelationshipRanking = async (req, res) => {
+  try {
+    const users = await User.find({ isBlock: false })
+      .select("name profileImage uniqueId gender age diamond closeFriends")
+      .limit(20);
+
+    const rankings = users.map((u, i) => ({
+      rank: i + 1,
+      userId: u._id,
+      name: u.name,
+      profileImage: u.profileImage,
+      partnerName: `Partner ${i + 1}`,
+      partnerImage: `https://randomuser.me/api/portraits/women/${(i * 3 + 10) % 90}.jpg`,
+      intimacyPoints: (20 - i) * 8500 + 1200,
+      relationType: i % 2 === 0 ? "Soulmate" : "Bestie",
+    }));
+
+    return res.status(200).json({ status: true, ranking: rankings });
+  } catch (error) {
+    console.error("getRelationshipRanking error:", error);
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+// Direct Diamonds and Coins Transfer (Peer-to-Peer with 5% Platform Deduction)
+exports.directTransfer = async (req, res) => {
+  try {
+    const { senderId, receiverId, currency, amount } = req.body;
+    if (!senderId || !receiverId || !currency || !amount) {
+      return res.status(200).json({ status: false, message: "Missing required transfer parameters!" });
+    }
+
+    const numAmount = Math.abs(parseInt(amount));
+    if (isNaN(numAmount) || numAmount <= 0) {
+      return res.status(200).json({ status: false, message: "Invalid transfer amount!" });
+    }
+
+    if (senderId.toString() === receiverId.toString()) {
+      return res.status(200).json({ status: false, message: "You cannot transfer currency to yourself!" });
+    }
+
+    const [sender, receiver] = await Promise.all([
+      User.findById(senderId),
+      User.findById(receiverId)
+    ]);
+
+    if (!sender) {
+      return res.status(200).json({ status: false, message: "Sender account not found!" });
+    }
+    if (!receiver) {
+      return res.status(200).json({ status: false, message: "Recipient account not found!" });
+    }
+
+    const isDiamond = currency.toLowerCase().includes("diamond");
+    const senderBalance = isDiamond ? (sender.diamond || 0) : (sender.coin || 0);
+
+    if (senderBalance < numAmount) {
+      return res.status(200).json({
+        status: false,
+        message: `Insufficient ${isDiamond ? "Diamonds" : "Coins"}! You have ${senderBalance}.`,
+      });
+    }
+
+    // 5% Platform Deduction (Recipient gets 95%)
+    const deduction = Math.round(numAmount * 0.05);
+    const receivedAmount = numAmount - deduction;
+
+    if (isDiamond) {
+      sender.diamond = Math.max(0, (sender.diamond || 0) - numAmount);
+      receiver.diamond = (receiver.diamond || 0) + receivedAmount;
+    } else {
+      sender.coin = Math.max(0, (sender.coin || 0) - numAmount);
+      receiver.coin = (receiver.coin || 0) + receivedAmount;
+    }
+
+    // Save Transaction Histories
+    const History = require("../history/history.model");
+    const senderHistory = new History({
+      userId: sender._id,
+      receiverId: receiver._id,
+      coin: isDiamond ? 0 : numAmount,
+      diamond: isDiamond ? numAmount : 0,
+      isIncome: false,
+      type: 7, // Direct currency transfer
+      date: new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
+    });
+
+    const receiverHistory = new History({
+      userId: sender._id,
+      receiverId: receiver._id,
+      coin: isDiamond ? 0 : receivedAmount,
+      diamond: isDiamond ? receivedAmount : 0,
+      isIncome: true,
+      type: 7, // Direct currency transfer
+      date: new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
+    });
+
+    await Promise.all([
+      sender.save(),
+      receiver.save(),
+      senderHistory.save(),
+      receiverHistory.save(),
+    ]);
+
+    // Emit live socket update if recipient is connected
+    if (global.io) {
+      global.io.in(receiver._id.toString()).emit("balanceUpdate", {
+        diamond: receiver.diamond,
+        coin: receiver.coin,
+      });
+      global.io.in(sender._id.toString()).emit("balanceUpdate", {
+        diamond: sender.diamond,
+        coin: sender.coin,
+      });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: `Successfully sent ${numAmount} ${isDiamond ? "Diamonds" : "Coins"}! Recipient received ${receivedAmount} after 5% platform fee (${deduction}).`,
+      deduction,
+      sentAmount: numAmount,
+      receivedAmount,
+      currency: isDiamond ? "diamond" : "coin",
+      senderDiamond: sender.diamond,
+      senderCoin: sender.coin,
+      receiverDiamond: receiver.diamond,
+      receiverCoin: receiver.coin,
+    });
+  } catch (error) {
+    console.error("directTransfer error:", error);
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
+const DRESSUP_CATALOG = [
+  {
+    id: "casual_tank",
+    name: "Sporty Tank & Shorts",
+    description: "Classic sporty athletic avatar look",
+    price: 0,
+    currency: "coin",
+    imageUrl: "https://api.chatallucan.com/assets/dressups/casual_tank.png",
+    vipRequirement: 0,
+  },
+  {
+    id: "cyber_neon",
+    name: "Cyber Neon Streetwear",
+    description: "Futuristic glowing cyberpunk attire",
+    price: 2000,
+    currency: "coin",
+    imageUrl: "https://api.chatallucan.com/assets/dressups/cyber_neon.png",
+    vipRequirement: 1,
+  },
+  {
+    id: "royal_tuxedo",
+    name: "Royal Golden Tuxedo",
+    description: "Ultra luxury gold-embroidered velvet tuxedo",
+    price: 5000,
+    currency: "coin",
+    imageUrl: "https://api.chatallucan.com/assets/dressups/royal_tuxedo.png",
+    vipRequirement: 2,
+  },
+  {
+    id: "summer_beach",
+    name: "Summer Sunset Breeze",
+    description: "Trendy tropical summer resort outfit",
+    price: 1500,
+    currency: "coin",
+    imageUrl: "https://api.chatallucan.com/assets/dressups/summer_beach.png",
+    vipRequirement: 0,
+  },
+  {
+    id: "warrior_gold",
+    name: "Golden Gladiator Armor",
+    description: "Divine armor with radiant golden trim",
+    price: 8000,
+    currency: "coin",
+    imageUrl: "https://api.chatallucan.com/assets/dressups/warrior_gold.png",
+    vipRequirement: 3,
+  },
+  {
+    id: "angel_white",
+    name: "Celestial Angel Wings",
+    description: "Ethereal white angel wings and celestial attire",
+    price: 10000,
+    currency: "coin",
+    imageUrl: "https://api.chatallucan.com/assets/dressups/angel_white.png",
+    vipRequirement: 4,
+  },
+];
+
+exports.getDressups = async (req, res) => {
+  try {
+    const { userId } = req.query;
+    let unlocked = ["casual_tank"];
+    let current = "casual_tank";
+    if (userId) {
+      const user = await User.findById(userId);
+      if (user) {
+        unlocked = user.dressups && user.dressups.length > 0 ? user.dressups : ["casual_tank"];
+        current = user.currentDressup || "casual_tank";
+      }
+    }
+    return res.status(200).json({
+      status: true,
+      catalog: DRESSUP_CATALOG,
+      unlockedDressups: unlocked,
+      currentDressup: current,
+    });
+  } catch (error) {
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+exports.buyDressup = async (req, res) => {
+  try {
+    const { userId, dressupId } = req.body;
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found" });
+
+    const item = DRESSUP_CATALOG.find((d) => d.id === dressupId);
+    if (!item) return res.status(200).json({ status: false, message: "Invalid dressup item" });
+
+    if (!user.dressups) user.dressups = ["casual_tank"];
+    if (user.dressups.includes(dressupId)) {
+      user.currentDressup = dressupId;
+      await user.save();
+      return res.status(200).json({ status: true, message: "Dressup equipped!", currentDressup: dressupId, user });
+    }
+
+    if (item.price > 0) {
+      if (item.currency === "coin") {
+        if (user.coin < item.price) {
+          return res.status(200).json({ status: false, message: "Insufficient coins" });
+        }
+        user.coin -= item.price;
+      } else {
+        if (user.diamond < item.price) {
+          return res.status(200).json({ status: false, message: "Insufficient diamonds" });
+        }
+        user.diamond -= item.price;
+      }
+    }
+
+    user.dressups.push(dressupId);
+    user.currentDressup = dressupId;
+    await user.save();
+
+    return res.status(200).json({
+      status: true,
+      message: `Successfully purchased and equipped ${item.name}!`,
+      user,
+      currentDressup: user.currentDressup,
+      unlockedDressups: user.dressups,
+    });
+  } catch (error) {
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+exports.equipDressup = async (req, res) => {
+  try {
+    const { userId, dressupId } = req.body;
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found" });
+
+    if (!user.dressups) user.dressups = ["casual_tank"];
+    if (!user.dressups.includes(dressupId) && dressupId !== "casual_tank") {
+      return res.status(200).json({ status: false, message: "You do not own this dressup outfit yet!" });
+    }
+
+    user.currentDressup = dressupId;
+    await user.save();
+
+    return res.status(200).json({
+      status: true,
+      message: "Avatar dressup equipped successfully!",
+      currentDressup: user.currentDressup,
+    });
+  } catch (error) {
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+exports.equipOfficialBadge = async (req, res) => {
+  try {
+    const { userId, badgeType, badgeTitle } = req.body;
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found" });
+
+    if (!user.isOfficial && !user.isAdmin && !user.isAppAdmin && !user.isAgent) {
+      return res.status(200).json({ status: false, message: "Only official members can equip official badges." });
+    }
+
+    if (badgeType) user.officialBadgeType = badgeType;
+    if (badgeTitle) user.officialBadgeTitle = badgeTitle;
+    await user.save();
+
+    return res.status(200).json({
+      status: true,
+      message: `Official badge updated to ${user.officialBadgeTitle}!`,
+      officialBadgeType: user.officialBadgeType,
+      officialBadgeTitle: user.officialBadgeTitle,
+    });
+  } catch (error) {
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+exports.equipVipItem = async (req, res) => {
+  try {
+    const { userId, itemType, itemId, vipLevel } = req.body;
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found" });
+
+    const requiredLevel = Number(vipLevel) || 1;
+    if ((user.vipLevel || 0) < requiredLevel && !user.isAppAdmin && !user.isAdmin) {
+      return res.status(200).json({
+        status: false,
+        message: `This item requires VIP Level ${requiredLevel}. Recharge diamonds to unlock!`,
+      });
+    }
+
+    if (itemType === "frame" || itemType === "avatar_frame") {
+      user.currentFrame = itemId;
+      user.currentPendant = itemId;
+      if (!user.purchasedFrames) user.purchasedFrames = [];
+      if (!user.purchasedFrames.includes(itemId)) user.purchasedFrames.push(itemId);
+    } else if (itemType === "entrance" || itemType === "animation") {
+      user.equippedEntryAnimation = itemId;
+      if (!user.purchasedAnimations) user.purchasedAnimations = [];
+      if (!user.purchasedAnimations.includes(itemId)) user.purchasedAnimations.push(itemId);
+    } else if (itemType === "bubble" || itemType === "chat_bubble") {
+      user.chatBubble = itemId;
+    } else if (itemType === "couple_card" || itemType === "card") {
+      user.coupleCard = itemId;
+    }
+
+    await user.save();
+
+    if (global.io) {
+      global.io.to(user._id.toString()).emit("vipUpdated", {
+        isVip: user.isVip,
+        vipLevel: user.vipLevel,
+        vipExp: user.vipExp,
+        vipExpiry: user.vipExpiry,
+        currentFrame: user.currentFrame,
+        currentPendant: user.currentPendant,
+        equippedEntryAnimation: user.equippedEntryAnimation,
+      });
+      global.io.emit("userVipChanged", {
+        userId: user._id.toString(),
+        isVip: user.isVip,
+        vipLevel: user.vipLevel,
+        currentFrame: user.currentFrame,
+      });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: `${(itemType || "VIP Item").replace("_", " ").toUpperCase()} equipped successfully!`,
+      user,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+// Direct Gift from Leaderboards / Profile (supports self-gifting & other users)
+exports.sendDirectGift = async (req, res) => {
+  try {
+    const { senderId, receiverId, giftName, giftImage, diamondCost, count } = req.body;
+    if (!senderId || !receiverId || !diamondCost) {
+      return res.status(200).json({ status: false, message: "Missing gift parameters!" });
+    }
+
+    const multiplier = Math.max(1, parseInt(count || 1, 10) || 1);
+    const unitCost = Math.abs(parseInt(diamondCost, 10) || 0);
+    const totalCost = unitCost * multiplier;
+    if (totalCost <= 0) {
+      return res.status(200).json({ status: false, message: "Invalid gift amount!" });
+    }
+
+    const isSelf = senderId.toString() === receiverId.toString();
+    const sender = await User.findById(senderId);
+    const receiver = isSelf ? sender : await User.findById(receiverId);
+
+    if (!sender) {
+      return res.status(200).json({ status: false, message: "Sender not found!" });
+    }
+    if (!receiver) {
+      return res.status(200).json({ status: false, message: "Recipient not found!" });
+    }
+
+    const useDiamond = (sender.diamond || 0) >= totalCost;
+    if (!useDiamond && (sender.coin || 0) < totalCost) {
+      return res.status(200).json({
+        status: false,
+        message: `Insufficient Diamonds/Coins! Need ${totalCost}.`,
+      });
+    }
+
+    if (useDiamond) {
+      sender.diamond = Math.max(0, (sender.diamond || 0) - totalCost);
+    } else {
+      sender.coin = Math.max(0, (sender.coin || 0) - totalCost);
+    }
+    sender.spentCoin = (sender.spentCoin || 0) + totalCost;
+
+    receiver.receivedGiftCount = (receiver.receivedGiftCount || 0) + multiplier;
+    if (useDiamond) {
+      receiver.receivedGiftDiamonds = (receiver.receivedGiftDiamonds || 0) + totalCost;
+    } else {
+      receiver.receivedGiftCoins = (receiver.receivedGiftCoins || 0) + totalCost;
+    }
+    receiver.totalGiftEarnings = (receiver.totalGiftEarnings || 0) + totalCost;
+    receiver.exp = (receiver.exp || 0) + totalCost;
+    if (!isSelf) {
+      receiver.spentCoin = (receiver.spentCoin || 0) + totalCost;
+    }
+
+    const { calculateLevel, calculateVipLevel } = require("../../util/levelConfig");
+    const newSenderLevel = calculateLevel(sender.spentCoin);
+    if (newSenderLevel > (sender.level || 1)) sender.level = newSenderLevel;
+    const newReceiverLevel = calculateLevel(receiver.spentCoin || receiver.exp);
+    if (newReceiverLevel > (receiver.level || 1)) receiver.level = newReceiverLevel;
+
+    sender.vipExp = (sender.vipExp || 0) + multiplier / 10.0;
+    const newVipLevel = calculateVipLevel(sender.vipExp);
+    if (newVipLevel > (sender.vipLevel || 0)) sender.vipLevel = newVipLevel;
+
+    if (isSelf) {
+      await sender.save();
+    } else {
+      await Promise.all([sender.save(), receiver.save()]);
+    }
+
+    try {
+      const History = require("../history/history.model");
+      await History.create({
+        userId: sender._id,
+        receiverId: receiver._id,
+        coin: useDiamond ? 0 : totalCost,
+        diamond: useDiamond ? totalCost : 0,
+        isIncome: false,
+        type: 0,
+        date: new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
+      });
+    } catch (histErr) {
+      console.log("sendDirectGift history error:", histErr.message);
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: `Sent ${giftName || "Gift"} x${multiplier} to ${isSelf ? "yourself" : (receiver.name || "user")}!`,
+      senderDiamond: sender.diamond || 0,
+      senderCoin: sender.coin || 0,
+      usedCurrency: useDiamond ? "diamond" : "coin",
+    });
+  } catch (error) {
+    console.error("sendDirectGift error:", error);
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
+
+
+

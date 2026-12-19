@@ -1,0 +1,38 @@
+   Woah! You appear to be trying to run flutter as root.
+   We strongly recommend running the flutter tool without superuser privileges.
+  /
+📎
+
+Running Gradle task 'assembleRelease'...                        
+7.0.2
+   Woah! You appear to be trying to run flutter as root.
+   We strongly recommend running the flutter tool without superuser privileges.
+  /
+📎
+lib/app/modules/home/views/Live%20Streaming/Live_UserScreen.dart:544:43: Error: The method 'UserliveProfileDailog' isn't defined for the class '_LiveUserScreenState'.
+ - '_LiveUserScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/Live_UserScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/Live_UserScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'UserliveProfileDailog'.
+                               Get.dialog(UserliveProfileDailog(
+                                          ^^^^^^^^^^^^^^^^^^^^^
+Target kernel_snapshot failed: Exception
+
+
+FAILURE: Build failed with an exception.
+
+* Where:
+Script '/home/webintez-api-kklive/flutter/packages/flutter_tools/gradle/src/main/groovy/flutter.groovy' line: 1350
+
+* What went wrong:
+Execution failed for task ':app:compileFlutterBuildRelease'.
+> Process 'command '/home/webintez-api-kklive/flutter/bin/flutter'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+
+* Get more help at https://help.gradle.org
+
+BUILD FAILED in 26s
+Running Gradle task 'assembleRelease'...                           27.0s
+Gradle task assembleRelease failed with exit code 1

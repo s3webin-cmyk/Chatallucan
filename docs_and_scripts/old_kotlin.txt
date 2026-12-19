@@ -1,0 +1,6 @@
+blurhash-1.2.0/android/build.gradle:    ext.kotlin_version = '1.7.10'
+device_info_plus-9.1.2/android/build.gradle:    ext.kotlin_version = '1.7.22'
+fluttertoast-8.2.14/android/build.gradle:    ext.kotlin_version = '1.7.0'
+package_info_plus-8.3.1/android/build.gradle:    ext.kotlin_version = '1.7.22'
+share_plus-7.2.1/android/build.gradle:    ext.kotlin_version = '1.7.22'
+shared_preferences_android-2.3.1/android/build.gradle:    ext.kotlin_version = '1.7.10'

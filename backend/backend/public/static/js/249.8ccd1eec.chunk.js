@@ -1,0 +1,2 @@
+"use strict";(self.webpackChunktango_frontend=self.webpackChunktango_frontend||[]).push([[249],{1249:(n,t,e)=>{e.r(t),e.d(t,{default:()=>d});e(5043);var o=e(2166),a=e(1688),s=e(579);const d=n=>{let{path:t,component:e,...d}=n;return(0,o.d4)((n=>n.admin.isAuth))?(0,s.jsx)(a.qh,{path:t,component:e,...d}):(0,s.jsx)(a.rd,{to:"/loginAdmin"})}}}]);
+//# sourceMappingURL=249.8ccd1eec.chunk.js.map

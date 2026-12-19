@@ -1,0 +1,676 @@
+const PKBattle = require("./pkBattle.model");
+const LiveUser = require("../liveUser/liveUser.model");
+const User = require("../user/user.model");
+const History = require("../history/history.model");
+const mongoose = require("mongoose");
+
+// Curated dares / punishments for PK battle losers
+const CURATED_PUNISHMENTS = [
+  "🎤 Sing a funny love song for 30 seconds",
+  "💪 Do 10 push-ups on camera / mic",
+  "🤪 Make 3 funny faces for 15 seconds",
+  "🤫 Confess your most embarrassing dating story",
+  "🐶 Bark like a puppy for 10 seconds",
+  "💃 Dance to an energetic beat for 30 seconds",
+  "🗣️ Speak only in rhymes for the next 2 minutes",
+  "🧊 Put an ice cube on your forehead for 15 seconds",
+  "⭐ Compliment 3 viewers in the chat with funny pickup lines",
+  "🎭 Act like a robot answering questions for 30 seconds",
+];
+
+exports.getPunishmentsList = async (req, res) => {
+  return res.status(200).json({
+    status: true,
+    punishments: CURATED_PUNISHMENTS,
+  });
+};
+
+// Get all active live hosts available for PK challenge (excluding admins)
+exports.getActiveHosts = async (req, res) => {
+  try {
+    const currentUserId = req.query.userId || (req.user ? req.user._id : null);
+    
+    // Find active live users
+    const liveUsers = await LiveUser.find({
+      userId: { $ne: currentUserId ? new mongoose.Types.ObjectId(currentUserId) : null },
+    })
+      .populate("userId", "name profileImage uniqueId isVIP isAppAdmin isAdmin pkLevel")
+      .sort({ createdAt: -1 })
+      .limit(30);
+
+    // Find who is already in an active battle
+    const activeBattles = await PKBattle.find({
+      status: { $in: ["pending", "active", "forfeit"] },
+    });
+
+    const busyUserIds = new Set();
+    activeBattles.forEach((b) => {
+      if (b.hostA && b.hostA.userId) busyUserIds.add(b.hostA.userId.toString());
+      if (b.hostB && b.hostB.userId) busyUserIds.add(b.hostB.userId.toString());
+    });
+
+    const formatted = liveUsers
+      .filter((lu) => {
+        if (!lu.userId) return false;
+        const u = lu.userId;
+        // EXCLUDE ADMINS FROM PK BATTLES
+        if (u.isAppAdmin === true || u.isAdmin === true) return false;
+        const nameLower = (u.name || lu.name || "").toLowerCase();
+        if (nameLower.includes("admin") || nameLower === "super admin") return false;
+        return true;
+      })
+      .map((lu) => {
+        const u = lu.userId;
+        const uId = u._id.toString();
+        return {
+          userId: uId,
+          uniqueId: u.uniqueId || "",
+          name: lu.name || u.name || "Live Host",
+          profileImage: lu.profileImage || u.profileImage || "",
+          liveStreamingId: lu.liveStreamingId ? lu.liveStreamingId.toString() : "",
+          channel: lu.channel || "",
+          viewers: lu.view ? lu.view.length : 0,
+          isVIP: u.isVIP || false,
+          pkLevel: u.pkLevel || 1,
+          inBattle: busyUserIds.has(uId),
+        };
+      });
+
+    return res.status(200).json({
+      status: true,
+      hosts: formatted,
+    });
+  } catch (error) {
+    console.error("Error in getActiveHosts:", error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+// 1-Click Random Matchmaking (excluding admins)
+exports.getRandomMatch = async (req, res) => {
+  try {
+    const currentUserId = req.query.userId;
+    if (!currentUserId) {
+      return res.status(400).json({ status: false, message: "userId is required" });
+    }
+
+    // Find active live users who are not the requester
+    const liveUsers = await LiveUser.find({
+      userId: { $ne: new mongoose.Types.ObjectId(currentUserId) },
+    }).populate("userId", "name profileImage uniqueId isVIP isAppAdmin isAdmin pkLevel");
+
+    if (!liveUsers.length) {
+      return res.status(200).json({ status: false, message: "No other active live hosts found right now." });
+    }
+
+    // Exclude busy users and admins
+    const activeBattles = await PKBattle.find({
+      status: { $in: ["pending", "active", "forfeit"] },
+    });
+    const busyUserIds = new Set();
+    activeBattles.forEach((b) => {
+      if (b.hostA && b.hostA.userId) busyUserIds.add(b.hostA.userId.toString());
+      if (b.hostB && b.hostB.userId) busyUserIds.add(b.hostB.userId.toString());
+    });
+
+    const available = liveUsers.filter((lu) => {
+      if (!lu.userId) return false;
+      const u = lu.userId;
+      if (u.isAppAdmin === true || u.isAdmin === true) return false;
+      const nameLower = (u.name || lu.name || "").toLowerCase();
+      if (nameLower.includes("admin") || nameLower === "super admin") return false;
+      if (busyUserIds.has(u._id.toString())) return false;
+      return true;
+    });
+
+    if (!available.length) {
+      return res.status(200).json({
+        status: false,
+        message: "All other live hosts are currently in a PK battle. Try again shortly!",
+      });
+    }
+
+    // Pick a random host
+    const randomIndex = Math.floor(Math.random() * available.length);
+    const chosen = available[randomIndex];
+    const u = chosen.userId;
+
+    return res.status(200).json({
+      status: true,
+      match: {
+        userId: u._id.toString(),
+        uniqueId: u.uniqueId || "",
+        name: chosen.name || u.name || "Live Host",
+        profileImage: chosen.profileImage || u.profileImage || "",
+        liveStreamingId: chosen.liveStreamingId ? chosen.liveStreamingId.toString() : "",
+        channel: chosen.channel || "",
+        pkLevel: u.pkLevel || 1,
+      },
+    });
+  } catch (error) {
+    console.error("Error in getRandomMatch:", error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+// Send PK challenge
+exports.sendChallenge = async (req, res) => {
+  try {
+    const {
+      hostAId, hostAName, hostAImage, hostALiveRoomId,
+      hostBId, hostBName, hostBImage, hostBLiveRoomId,
+      durationSeconds = 180,
+    } = req.body;
+
+    if (!hostAId || !hostBId) {
+      return res.status(400).json({ status: false, message: "Host IDs required" });
+    }
+
+    // Cancel old pending battles for hostA
+    await PKBattle.updateMany(
+      { "hostA.userId": hostAId, status: "pending" },
+      { status: "cancelled" }
+    );
+
+    const battle = new PKBattle({
+      hostA: {
+        userId: hostAId,
+        name: hostAName || "Host A",
+        profileImage: hostAImage || "",
+        liveRoomId: hostALiveRoomId || "",
+        score: 0,
+      },
+      hostB: {
+        userId: hostBId,
+        name: hostBName || "Host B",
+        profileImage: hostBImage || "",
+        liveRoomId: hostBLiveRoomId || "",
+        score: 0,
+      },
+      durationSeconds: parseInt(durationSeconds) || 180,
+      status: "pending",
+    });
+
+    await battle.save();
+
+    // Broadcast challenge via socket if available
+    if (global.io) {
+      const challengePayload = {
+        battleId: battle._id.toString(),
+        challengerId: hostAId,
+        challengerName: hostAName,
+        challengerImage: hostAImage,
+        challengerRoomId: hostALiveRoomId,
+        targetId: hostBId,
+        targetName: hostBName,
+        targetImage: hostBImage,
+        targetRoomId: hostBLiveRoomId,
+        durationSeconds: battle.durationSeconds,
+      };
+
+      // Emit to target user's global socket room and live room
+      global.io.to(hostBId.toString()).emit("pkChallengeRequest", challengePayload);
+      if (hostBLiveRoomId) {
+        global.io.in(hostBLiveRoomId.toString()).emit("pkChallengeRequest", challengePayload);
+      }
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "PK Challenge sent successfully!",
+      battleId: battle._id.toString(),
+      battle,
+    });
+  } catch (error) {
+    console.error("Error in sendChallenge:", error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+// Accept PK challenge
+exports.acceptChallenge = async (req, res) => {
+  try {
+    const { battleId, hostBId } = req.body;
+    const battle = await PKBattle.findById(battleId);
+    if (!battle || battle.status !== "pending") {
+      return res.status(404).json({ status: false, message: "Battle not found or expired" });
+    }
+
+    battle.status = "active";
+    battle.startedAt = new Date();
+    await battle.save();
+
+    const startPayload = {
+      battleId: battle._id.toString(),
+      p1Id: battle.hostA.userId.toString(),
+      p1Name: battle.hostA.name,
+      p1Image: battle.hostA.profileImage,
+      p1RoomId: battle.hostA.liveRoomId,
+      p2Id: battle.hostB.userId.toString(),
+      p2Name: battle.hostB.name,
+      p2Image: battle.hostB.profileImage,
+      p2RoomId: battle.hostB.liveRoomId,
+      durationSeconds: battle.durationSeconds,
+    };
+
+    if (global.io) {
+      if (battle.hostA.liveRoomId) {
+        global.io.in(battle.hostA.liveRoomId.toString()).emit("pkBattleStarted", startPayload);
+      }
+      if (battle.hostB.liveRoomId && battle.hostB.liveRoomId !== battle.hostA.liveRoomId) {
+        global.io.in(battle.hostB.liveRoomId.toString()).emit("pkBattleStarted", startPayload);
+      }
+      global.io.to(battle.hostA.userId.toString()).emit("pkBattleStarted", startPayload);
+      global.io.to(battle.hostB.userId.toString()).emit("pkBattleStarted", startPayload);
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "PK Battle started!",
+      battle,
+    });
+  } catch (error) {
+    console.error("Error in acceptChallenge:", error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+// Add Gift Points in Real-Time
+exports.addScore = async (req, res) => {
+  try {
+    const { battleId, hostSide, points, giftName, senderName } = req.body; // hostSide: "A" or "B"
+    const battle = await PKBattle.findById(battleId);
+    if (!battle || battle.status !== "active") {
+      return res.status(400).json({ status: false, message: "Battle not active" });
+    }
+
+    const pts = parseInt(points) || 1;
+    if (hostSide === "A") {
+      battle.hostA.score = (battle.hostA.score || 0) + pts;
+    } else {
+      battle.hostB.score = (battle.hostB.score || 0) + pts;
+    }
+    await battle.save();
+
+    const scorePayload = {
+      battleId: battle._id.toString(),
+      score1: battle.hostA.score,
+      score2: battle.hostB.score,
+      lastGifter: senderName || "Supporter",
+      giftName: giftName || "Gift",
+      points: pts,
+    };
+
+    if (global.io) {
+      if (battle.hostA.liveRoomId) {
+        global.io.in(battle.hostA.liveRoomId.toString()).emit("pkScoreUpdate", scorePayload);
+      }
+      if (battle.hostB.liveRoomId && battle.hostB.liveRoomId !== battle.hostA.liveRoomId) {
+        global.io.in(battle.hostB.liveRoomId.toString()).emit("pkScoreUpdate", scorePayload);
+      }
+    }
+
+    return res.status(200).json({
+      status: true,
+      score1: battle.hostA.score,
+      score2: battle.hostB.score,
+    });
+  } catch (error) {
+    console.error("Error in addScore:", error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+// Select punishment/dare for loser
+exports.selectPunishment = async (req, res) => {
+  try {
+    const { battleId, dareText } = req.body;
+    const battle = await PKBattle.findById(battleId);
+    if (!battle) {
+      return res.status(404).json({ status: false, message: "Battle not found" });
+    }
+
+    battle.punishmentDare = dareText || CURATED_PUNISHMENTS[0];
+    battle.status = "forfeit";
+    await battle.save();
+
+    const forfeitPayload = {
+      battleId: battle._id.toString(),
+      dareText: battle.punishmentDare,
+      forfeitSeconds: battle.forfeitSeconds || 60,
+    };
+
+    if (global.io) {
+      if (battle.hostA.liveRoomId) {
+        global.io.in(battle.hostA.liveRoomId.toString()).emit("pkPunishmentAssigned", forfeitPayload);
+      }
+      if (battle.hostB.liveRoomId && battle.hostB.liveRoomId !== battle.hostA.liveRoomId) {
+        global.io.in(battle.hostB.liveRoomId.toString()).emit("pkPunishmentAssigned", forfeitPayload);
+      }
+    }
+
+    return res.status(200).json({ status: true, message: "Punishment assigned!", battle });
+  } catch (error) {
+    console.error("Error in selectPunishment:", error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+// Complete Battle & Distribute Real-Time Rewards and PK Level Progression
+exports.completeBattle = async (req, res) => {
+  try {
+    const { battleId, score1, score2 } = req.body;
+    let battle = null;
+    if (battleId && mongoose.Types.ObjectId.isValid(battleId)) {
+      battle = await PKBattle.findById(battleId);
+    }
+
+    let hostAId, hostBId, s1, s2;
+    if (battle) {
+      hostAId = battle.hostA.userId;
+      hostBId = battle.hostB.userId;
+      s1 = score1 !== undefined ? parseInt(score1) : (battle.hostA.score || 0);
+      s2 = score2 !== undefined ? parseInt(score2) : (battle.hostB.score || 0);
+      battle.hostA.score = s1;
+      battle.hostB.score = s2;
+    } else {
+      hostAId = req.body.hostAId;
+      hostBId = req.body.hostBId;
+      s1 = parseInt(score1) || 0;
+      s2 = parseInt(score2) || 0;
+    }
+
+    if (!hostAId || !hostBId) {
+      return res.status(400).json({ status: false, message: "Host IDs required" });
+    }
+
+    const isDraw = s1 === s2;
+    const isWinnerA = s1 > s2;
+    const winnerId = isDraw ? null : (isWinnerA ? hostAId : hostBId);
+    const loserId = isDraw ? null : (isWinnerA ? hostBId : hostAId);
+
+    const [userA, userB] = await Promise.all([
+      User.findById(hostAId),
+      User.findById(hostBId),
+    ]);
+
+    if (!userA || !userB) {
+      return res.status(404).json({ status: false, message: "Users not found" });
+    }
+
+    // Update Battles count
+    userA.pkBattles = (userA.pkBattles || 0) + 1;
+    userB.pkBattles = (userB.pkBattles || 0) + 1;
+
+    let winnerUser = null;
+    let winnerLevelUp = false;
+
+    if (!isDraw) {
+      winnerUser = isWinnerA ? userA : userB;
+      const loserUser = isWinnerA ? userB : userA;
+
+      winnerUser.pkWins = (winnerUser.pkWins || 0) + 1;
+
+      // PK EXP progression: Winner gains 100 EXP; Loser gains 40 EXP
+      const winnerExpGained = 100 + Math.min(200, Math.floor((isWinnerA ? s1 : s2) / 10));
+      const loserExpGained = 40;
+
+      winnerUser.pkExp = (winnerUser.pkExp || 0) + winnerExpGained;
+      loserUser.pkExp = (loserUser.pkExp || 0) + loserExpGained;
+
+      // Check PK Level-up for winner (Level * 200 XP required per level)
+      const currentLevel = winnerUser.pkLevel || 1;
+      const targetExp = currentLevel * 200;
+      if (winnerUser.pkExp >= targetExp && currentLevel < 50) {
+        winnerUser.pkLevel = currentLevel + 1;
+        winnerUser.pkExp = winnerUser.pkExp - targetExp;
+        winnerLevelUp = true;
+        // Level up reward: Unlock prestigious Royal Golden Frame if level >= 3
+        if (winnerUser.pkLevel >= 3) {
+          winnerUser.purchasedFrames = winnerUser.purchasedFrames || [];
+          if (!winnerUser.purchasedFrames.includes("frame_royal_gold")) {
+            winnerUser.purchasedFrames.push("frame_royal_gold");
+          }
+        }
+      }
+    } else {
+      // Draw: both gain 50 PK EXP
+      userA.pkExp = (userA.pkExp || 0) + 50;
+      userB.pkExp = (userB.pkExp || 0) + 50;
+    }
+
+    await Promise.all([userA.save(), userB.save()]);
+
+    if (battle) {
+      battle.status = "ended";
+      battle.winnerId = winnerId;
+      battle.rewardDiamonds = 0;
+      battle.endedAt = new Date();
+      await battle.save();
+    }
+
+    // Broadcast battle ended via socket
+    const endPayload = {
+      battleId: battle ? battle._id.toString() : "",
+      winnerId: winnerId ? winnerId.toString() : "",
+      winnerName: winnerUser ? winnerUser.name : (isDraw ? "Draw" : ""),
+      isDraw,
+      rewardDiamonds: 0,
+      winnerLevelUp,
+      score1: s1,
+      score2: s2,
+    };
+
+    if (global.io) {
+      if (battle && battle.hostA.liveRoomId) {
+        global.io.in(battle.hostA.liveRoomId.toString()).emit("pkBattleEnded", endPayload);
+      }
+      if (battle && battle.hostB.liveRoomId && battle.hostB.liveRoomId !== battle.hostA.liveRoomId) {
+        global.io.in(battle.hostB.liveRoomId.toString()).emit("pkBattleEnded", endPayload);
+      }
+      if (winnerId) {
+        global.io.to(winnerId.toString()).emit("balanceUpdated", {
+          diamond: winnerUser.diamond,
+          pkLevel: winnerUser.pkLevel,
+        });
+      }
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "PK Battle completed successfully!",
+      winnerId,
+      rewardDiamonds: 0,
+      winnerLevelUp,
+      userA: {
+        pkLevel: userA.pkLevel,
+        pkExp: userA.pkExp,
+        pkWins: userA.pkWins,
+        diamond: userA.diamond,
+      },
+      userB: {
+        pkLevel: userB.pkLevel,
+        pkExp: userB.pkExp,
+        pkWins: userB.pkWins,
+        diamond: userB.diamond,
+      },
+    });
+  } catch (error) {
+    console.error("Error in completeBattle:", error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+// User PK Statistics, Challenges & Chests
+exports.getUserStats = async (req, res) => {
+  try {
+    const userId = req.params.userId || req.query.userId;
+    if (!userId) {
+      return res.status(400).json({ status: false, message: "userId required" });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ status: false, message: "User not found" });
+    }
+
+    const pkLevel = user.pkLevel || 1;
+    const pkExp = user.pkExp || 0;
+    const targetExp = pkLevel * 200;
+    const pkWins = user.pkWins || 0;
+    const pkBattles = user.pkBattles || 0;
+    const winRate = pkBattles > 0 ? Math.round((pkWins / pkBattles) * 100) : 0;
+
+    // Real-time PK Challenges (Avatar Frames & Entrance Animations - NO FREE CURRENCY)
+    const challenges = [
+      {
+        id: "pk_win_1",
+        title: "Victory Roar",
+        description: "Win 1 PK Battle against another host",
+        target: 1,
+        current: Math.min(1, pkWins),
+        isCompleted: pkWins >= 1,
+        rewardType: "frame",
+        rewardItem: "frame_cyber_neon",
+        rewardName: "Cyber Neon VIP Frame",
+        rewardExp: 50,
+      },
+      {
+        id: "pk_battles_3",
+        title: "Arena Contender",
+        description: "Participate in 3 PK Battles",
+        target: 3,
+        current: Math.min(3, pkBattles),
+        isCompleted: pkBattles >= 3,
+        rewardType: "animation",
+        rewardItem: "anim_golden_phoenix",
+        rewardName: "Golden Phoenix Entrance",
+        rewardExp: 100,
+      },
+      {
+        id: "pk_wins_5",
+        title: "PK Champion",
+        description: "Win 5 PK Battles on the platform",
+        target: 5,
+        current: Math.min(5, pkWins),
+        isCompleted: pkWins >= 5,
+        rewardType: "frame",
+        rewardItem: "frame_royal_gold",
+        rewardName: "Royal Golden Wings Frame",
+        rewardExp: 300,
+      },
+      {
+        id: "pk_level_5",
+        title: "Master Gladiator",
+        description: "Reach PK Level 5",
+        target: 5,
+        current: Math.min(5, pkLevel),
+        isCompleted: pkLevel >= 5,
+        rewardType: "frame",
+        rewardItem: "frame_dragon_fire",
+        rewardName: "Dragon Blaze Frame & Storm Entrance",
+        rewardExp: 500,
+      },
+    ];
+
+    // Chest power progress (0 - 100%)
+    const chestPower = Math.min(100, (pkWins * 25) + (pkBattles * 5));
+
+    return res.status(200).json({
+      status: true,
+      stats: {
+        pkLevel,
+        pkExp,
+        targetExp,
+        pkWins,
+        pkBattles,
+        winRate,
+        chestPower,
+        challenges,
+        claimedChests: user.pkChestsClaimed || [],
+        currentFrame: user.currentFrame || "",
+        purchasedFrames: user.purchasedFrames || [],
+      },
+    });
+  } catch (error) {
+    console.error("Error in getUserStats:", error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+// Claim Challenge Reward in Real Time (Unlocks Frame/Animation)
+exports.claimChallengeReward = async (req, res) => {
+  try {
+    const { userId, challengeId } = req.body;
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ status: false, message: "User not found" });
+    }
+
+    user.pkChestsClaimed = user.pkChestsClaimed || [];
+    if (user.pkChestsClaimed.includes(challengeId)) {
+      return res.status(400).json({ status: false, message: "Reward already claimed!" });
+    }
+
+    user.purchasedFrames = user.purchasedFrames || [];
+    let rewardName = "Avatar Frame";
+    let exp = 50;
+
+    if (challengeId === "pk_win_1") {
+      rewardName = "Cyber Neon VIP Frame";
+      exp = 50;
+      if (!user.purchasedFrames.includes("frame_cyber_neon")) user.purchasedFrames.push("frame_cyber_neon");
+      if (!user.currentFrame) user.currentFrame = "frame_cyber_neon";
+    } else if (challengeId === "pk_battles_3") {
+      rewardName = "Golden Phoenix Entrance Effect";
+      exp = 100;
+      user.equippedEntryAnimation = "anim_golden_phoenix";
+    } else if (challengeId === "pk_wins_5") {
+      rewardName = "Royal Golden Wings Frame";
+      exp = 300;
+      if (!user.purchasedFrames.includes("frame_royal_gold")) user.purchasedFrames.push("frame_royal_gold");
+      user.currentFrame = "frame_royal_gold";
+    } else if (challengeId === "pk_level_5") {
+      rewardName = "Dragon Blaze Mythic Frame";
+      exp = 500;
+      if (!user.purchasedFrames.includes("frame_dragon_fire")) user.purchasedFrames.push("frame_dragon_fire");
+      user.currentFrame = "frame_dragon_fire";
+      user.equippedEntryAnimation = "anim_dragon_storm";
+    }
+
+    user.pkExp = (user.pkExp || 0) + exp;
+    user.pkChestsClaimed.push(challengeId);
+
+    await user.save();
+
+    return res.status(200).json({
+      status: true,
+      message: `🎉 Reward Claimed! Unlocked: ${rewardName} (+${exp} PK EXP)!`,
+      rewardName,
+      pkLevel: user.pkLevel,
+      pkExp: user.pkExp,
+      currentFrame: user.currentFrame,
+      purchasedFrames: user.purchasedFrames,
+    });
+  } catch (error) {
+    console.error("Error in claimChallengeReward:", error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+// Get current active battle by ID
+exports.getBattle = async (req, res) => {
+  try {
+    const { battleId } = req.params;
+    const battle = await PKBattle.findById(battleId)
+      .populate("hostA.userId", "name profileImage pkLevel uniqueId")
+      .populate("hostB.userId", "name profileImage pkLevel uniqueId")
+      .populate("winnerId", "name profileImage pkLevel uniqueId");
+
+    if (!battle) return res.status(404).json({ status: false, message: "Battle not found." });
+    return res.status(200).json({ status: true, battle });
+  } catch (error) {
+    console.error("Error in getBattle:", error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};

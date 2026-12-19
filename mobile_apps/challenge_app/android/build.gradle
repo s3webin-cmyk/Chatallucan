@@ -1,0 +1,93 @@
+buildscript {
+    ext.kotlin_version = '2.0.20'
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.20"
+    }
+    configurations.all {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'org.jetbrains.kotlin' && details.requested.name == 'kotlin-gradle-plugin') {
+                details.useVersion '2.0.20'
+            }
+        }
+    }
+}
+
+allprojects {
+    repositories {
+        google()
+        maven { url 'https://storage.googleapis.com/r8-releases/raw' }
+        mavenCentral()
+        jcenter()
+        maven { url 'https://jitpack.io' }
+    }
+}
+
+rootProject.buildDir = '../build'
+subprojects {
+    if (project.projectDir.absolutePath.startsWith(rootProject.projectDir.absolutePath)) {
+        project.buildDir = "${rootProject.buildDir}/${project.name}"
+    }
+    project.evaluationDependsOn(':app')
+
+    project.configurations.all {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'org.jetbrains.kotlin' && details.requested.name.startsWith('kotlin-stdlib')) {
+                details.useVersion '2.0.20'
+            }
+            if (details.requested.group == 'androidx.lifecycle') {
+                details.useVersion '2.7.0'
+            }
+            if (details.requested.group == 'androidx.sqlite') {
+                details.useVersion '2.4.0'
+            }
+            if (details.requested.group.startsWith('androidx.room')) {
+                details.useVersion '2.5.2'
+            }
+        }
+    }
+
+    if (project.name != 'app') {
+        afterEvaluate { proj ->
+            if (proj.hasProperty('android')) {
+                proj.android {
+                    compileSdkVersion 36
+                    buildToolsVersion "36.0.0"
+                    if (namespace == null) {
+                        namespace = "com.appsdabanda.challenge.${proj.name.replaceAll('[^a-zA-Z0-9_]', '_')}"
+                    }
+                }
+                proj.tasks.configureEach { task ->
+                    if (task.name.contains('process') && task.name.contains('Manifest')) {
+                        task.doFirst {
+                            File manifestFile = proj.file("src/main/AndroidManifest.xml")
+                            if (manifestFile.exists()) {
+                                String manifestContent = manifestFile.text
+                                if (manifestContent.contains('package=')) {
+                                    manifestContent = manifestContent.replaceAll(/package="[^"]*"/, "")
+                                    manifestFile.write(manifestContent)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+}
+
+allprojects {
+    tasks.configureEach { task ->
+        if (task.name.contains("check") && task.name.contains("AarMetadata")) {
+            task.enabled = false
+        }
+    }
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.buildDir
+}

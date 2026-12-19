@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "791441216958",
+    "project_id": "chat-all-u-can",
+    "storage_bucket": "chat-all-u-can.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:791441216958:android:17538bea5db96f179015ef",
+        "android_client_info": {
+          "package_name": "com.chatallucan.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB-UjmI5X5XDCFWi4d8MZKZBDyDv60kox0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

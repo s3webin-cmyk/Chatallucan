@@ -1,0 +1,2 @@
+/home/alivedream/htdocs/livestreaming.alivedream.in/public/challenge_app/android/app/.cxx/release/5r3k215c/armeabi-v7a/CMakeFiles/edit_cache.dir
+/home/alivedream/htdocs/livestreaming.alivedream.in/public/challenge_app/android/app/.cxx/release/5r3k215c/armeabi-v7a/CMakeFiles/rebuild_cache.dir

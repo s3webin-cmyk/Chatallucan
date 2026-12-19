@@ -1,0 +1,1 @@
+/home/alivedream/htdocs/livestreaming.alivedream.in/public/challenge_app/android/app/build/intermediates/cxx/release/1e1t3y2u/obj/armeabi-v7a

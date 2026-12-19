@@ -1,0 +1,1220 @@
+   Woah! You appear to be trying to run flutter as root.
+   We strongly recommend running the flutter tool without superuser privileges.
+  /
+📎
+Analyzing tindo...                                              
+
+   info • The constant name 'BASE_URL' isn't a lowerCamelCase identifier • lib/app/API_Services/app_url.dart:10:16 • constant_identifier_names
+   info • The constant name 'SECRET_KEY' isn't a lowerCamelCase identifier • lib/app/API_Services/app_url.dart:11:16 • constant_identifier_names
+   info • Unnecessary braces in a string interpolation • lib/app/API_Services/chat_thumblist_services.dart:15:46 • unnecessary_brace_in_string_interps
+   info • Use interpolation to compose strings and values • lib/app/API_Services/exchange_services.dart:18:19 • prefer_interpolation_to_compose_strings
+warning • The value of the local variable 'url' isn't used • lib/app/API_Services/getall_post_services.dart:13:12 • unused_local_variable
+   info • An uninitialized variable should have an explicit type annotation • lib/app/API_Services/sendchatfile_services.dart:26:11 • prefer_typing_uninitialized_variables
+   info • Use interpolation to compose strings and values • lib/app/API_Services/story_services.dart:33:19 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • lib/app/API_Services/story_services.dart:49:61 • prefer_interpolation_to_compose_strings
+   info • The file name 'BranchIOController.dart' isn't a snake_case identifier • lib/app/Branch_IO/BranchIOController.dart:1:1 • file_names
+   info • 'initSession' is deprecated and shouldn't be used. Use `listSession • lib/app/Branch_IO/BranchIOController.dart:31:43 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/Branch_IO/delete_account_controller.dart:14:50 • prefer_const_constructors
+   info • The import of 'package:get/get_core/src/get_main.dart' is unnecessary because all of the used elements are also provided by the import of 'package:get/get.dart' • lib/app/PaymentMethod/stripe_pay.dart:8:8 • unnecessary_import
+warning • Duplicate import • lib/app/PaymentMethod/stripe_pay.dart:15:8 • duplicate_import
+   info • The file name 'BannerWeb.dart' isn't a snake_case identifier • lib/app/WebPages/BannerWeb.dart:1:1 • file_names
+   info • The file name 'contactSupportWeb.dart' isn't a snake_case identifier • lib/app/WebPages/contactSupportWeb.dart:1:1 • file_names
+   info • The file name 'howToWithdrawWeb.dart' isn't a snake_case identifier • lib/app/WebPages/howToWithdrawWeb.dart:1:1 • file_names
+   info • The file name 'privacyPolicyWeb.dart' isn't a snake_case identifier • lib/app/WebPages/privacyPolicyWeb.dart:1:1 • file_names
+   info • The file name 'termAndConditionWeb.dart' isn't a snake_case identifier • lib/app/WebPages/termAndConditionWeb.dart:1:1 • file_names
+   info • The file name 'AppVariable.dart' isn't a snake_case identifier • lib/app/data/APP_variables/AppVariable.dart:1:1 • file_names
+   info • The constant name 'ViolentContent' isn't a lowerCamelCase identifier • lib/app/data/APP_variables/AppVariable.dart:20:40 • constant_identifier_names
+   info • The constant name 'Spam' isn't a lowerCamelCase identifier • lib/app/data/APP_variables/AppVariable.dart:20:68 • constant_identifier_names
+   info • The constant name 'Other' isn't a lowerCamelCase identifier • lib/app/data/APP_variables/AppVariable.dart:20:74 • constant_identifier_names
+   info • The file name 'AppImages.dart' isn't a snake_case identifier • lib/app/data/AppImages.dart:1:1 • file_names
+   info • The file name 'Colors.dart' isn't a snake_case identifier • lib/app/data/Colors.dart:1:1 • file_names
+   info • The file name 'FakeData.dart' isn't a snake_case identifier • lib/app/data/FakeData.dart:1:1 • file_names
+   info • The file name 'HostComment_Model.dart' isn't a snake_case identifier • lib/app/data/Model/CenterTab_Model/HostComment_Model.dart:1:1 • file_names
+   info • The file name 'DummyChatModel.dart' isn't a snake_case identifier • lib/app/data/Model/Message_Sceen_Model/DummyChatModel.dart:1:1 • file_names
+   info • The file name 'RelateScreeen_Comment.dart' isn't a snake_case identifier • lib/app/data/Model/RelateScreen_Model/RelateScreeen_Comment.dart:1:1 • file_names
+warning • Duplicate import • lib/app/data/brand_shimmer.dart:4:8 • duplicate_import
+   info • Use the null-aware operator '?.' rather than an explicit 'null' comparison • lib/app/data/in_app_purchase/iap_receipt_data.dart:44:20 • prefer_null_aware_operators
+   info • The import of 'package:get/get_core/src/get_main.dart' is unnecessary because all of the used elements are also provided by the import of 'package:get/get.dart' • lib/app/data/in_app_purchase/in_app_purchase_helper.dart:11:8 • unnecessary_import
+warning • Duplicate import • lib/app/data/in_app_purchase/in_app_purchase_helper.dart:29:8 • duplicate_import
+   info • 'DioError' is deprecated and shouldn't be used. Use DioException instead. This will be removed in 6.0.0 • lib/app/data/in_app_purchase/in_app_purchase_helper.dart:227:10 • deprecated_member_use
+warning • This 'onError' handler must return a value assignable to 'bool', but ends without returning a value • lib/app/data/in_app_purchase/in_app_purchase_helper.dart:321:89 • body_might_complete_normally_catch_error
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:156:37 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:157:48 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:167:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:189:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:294:66 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:390:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:431:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:433:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:503:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:505:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:575:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:577:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:684:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Coins/views/coins_view.dart:686:26 • prefer_const_constructors
+warning • The value of the local variable 'myAppController' isn't used • lib/app/modules/Login/views/login_view.dart:13:21 • unused_local_variable
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Login/views/login_view.dart:79:33 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Login/views/login_view.dart:80:33 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Login/views/login_view.dart:134:29 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Login/views/login_view.dart:140:35 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Login/views/login_view.dart:142:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Login/views/login_view.dart:144:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Login/views/login_view.dart:150:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Login/views/login_view.dart:152:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Login/views/login_view.dart:185:17 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Login/views/login_view.dart:188:27 • prefer_const_literals_to_create_immutables
+   info • The file name 'FakeMessageShowController.dart' isn't a snake_case identifier • lib/app/modules/Messages/controllers/FakeMessageShowController.dart:1:1 • file_names
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/Messages/controllers/FakeMessageShowController.dart:14:7 • prefer_typing_uninitialized_variables
+   info • The file name 'FakeRandomMatchingController.dart' isn't a snake_case identifier • lib/app/modules/Messages/controllers/FakeRandomMatchingController.dart:1:1 • file_names
+   info • The file name 'FakevideocallControlle.dart' isn't a snake_case identifier • lib/app/modules/Messages/controllers/FakevideocallControlle.dart:1:1 • file_names
+   info • 'VideoPlayerController.network' is deprecated and shouldn't be used. Use VideoPlayerController.networkUrl instead • lib/app/modules/Messages/controllers/FakevideocallControlle.dart:16:18 • deprecated_member_use
+   info • The file name 'LiveVideoController.dart' isn't a snake_case identifier • lib/app/modules/Messages/controllers/LiveVideoController.dart:1:1 • file_names
+   info • The file name 'messageShow_controller.dart' isn't a snake_case identifier • lib/app/modules/Messages/controllers/messageShow_controller.dart:1:1 • file_names
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/Messages/controllers/messageShow_controller.dart:25:7 • prefer_typing_uninitialized_variables
+   info • Function literals shouldn't be passed to 'forEach' • lib/app/modules/Messages/controllers/messageShow_controller.dart:185:18 • avoid_function_literals_in_foreach_calls
+   info • Use 'const' for final variables initialized to a constant value • lib/app/modules/Messages/views/CoustomeWidget/receiver_message_bubble.dart:89:39 • prefer_const_declarations
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/CoustomeWidget/receiver_message_bubble.dart:94:41 • prefer_const_constructors
+   info • Use 'const' for final variables initialized to a constant value • lib/app/modules/Messages/views/CoustomeWidget/receiver_message_bubble.dart:155:15 • prefer_const_declarations
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/CoustomeWidget/receiver_message_bubble.dart:178:43 • prefer_const_constructors
+   info • Use 'const' for final variables initialized to a constant value • lib/app/modules/Messages/views/CoustomeWidget/sender_message_bubble.dart:98:39 • prefer_const_declarations
+   info • Use 'const' for final variables initialized to a constant value • lib/app/modules/Messages/views/CoustomeWidget/sender_message_bubble.dart:133:41 • prefer_const_declarations
+   info • The file name 'FakeMessage.dart' isn't a snake_case identifier • lib/app/modules/Messages/views/FakeMessage.dart:1:1 • file_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:61:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:96:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:112:22 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:113:17 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:206:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:221:48 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:241:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:286:59 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Messages/views/FakeMessage.dart:289:59 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:319:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:363:24 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Messages/views/FakeMessage.dart:365:29 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:369:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:372:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:377:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:379:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:400:24 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Messages/views/FakeMessage.dart:402:29 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:406:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:409:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:417:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:419:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:457:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:490:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:532:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:533:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:580:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:641:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeMessage.dart:643:40 • prefer_const_constructors
+   info • The file name 'FakeRandomMatching.dart' isn't a snake_case identifier • lib/app/modules/Messages/views/FakeRandomMatching.dart:1:1 • file_names
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Messages/views/FakeRandomMatching.dart:37:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Messages/views/FakeRandomMatching.dart:37:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeRandomMatching.dart:74:22 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeRandomMatching.dart:86:24 • prefer_const_constructors
+   info • The file name 'FakeSendMessage.dart' isn't a snake_case identifier • lib/app/modules/Messages/views/FakeSendMessage.dart:1:1 • file_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/FakeSendMessage.dart:79:38 • prefer_const_constructors
+   info • The file name 'Fakevideocall.dart' isn't a snake_case identifier • lib/app/modules/Messages/views/Fakevideocall.dart:1:1 • file_names
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Messages/views/Fakevideocall.dart:29:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Messages/views/Fakevideocall.dart:29:12 • deprecated_member_use
+   info • The file name 'LiveVideoCall.dart' isn't a snake_case identifier • lib/app/modules/Messages/views/LiveVideoCall.dart:1:1 • file_names
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Messages/views/LiveVideoCall.dart:233:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Messages/views/LiveVideoCall.dart:233:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/LiveVideoCall.dart:362:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/LiveVideoCall.dart:373:32 • prefer_const_constructors
+   info • The file name 'Message_Show.dart' isn't a snake_case identifier • lib/app/modules/Messages/views/Message_Show.dart:1:1 • file_names
+warning • Duplicate import • lib/app/modules/Messages/views/Message_Show.dart:22:8 • duplicate_import
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Messages/views/Message_Show.dart:205:14 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Messages/views/Message_Show.dart:205:14 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:233:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:262:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:294:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:295:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:320:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:321:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:441:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:456:48 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:476:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:522:59 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Messages/views/Message_Show.dart:525:59 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:557:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:603:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:606:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:608:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:610:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:631:24 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Messages/views/Message_Show.dart:633:29 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:637:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:640:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:648:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/Message_Show.dart:650:30 • prefer_const_constructors
+   info • Use 'const' for final variables initialized to a constant value • lib/app/modules/Messages/views/Message_Show.dart:764:29 • prefer_const_declarations
+   info • Use a 'SizedBox' to add whitespace to a layout • lib/app/modules/Messages/views/Message_Show.dart:832:19 • sized_box_for_whitespace
+   info • Use 'const' for final variables initialized to a constant value • lib/app/modules/Messages/views/Message_Show.dart:840:27 • prefer_const_declarations
+   info • The file name 'RandomMwtching.dart' isn't a snake_case identifier • lib/app/modules/Messages/views/RandomMwtching.dart:1:1 • file_names
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Messages/views/RandomMwtching.dart:138:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Messages/views/RandomMwtching.dart:138:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/RandomMwtching.dart:175:22 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/RandomMwtching.dart:186:22 • prefer_const_constructors
+   info • The file name 'VideoCallreceive.dart' isn't a snake_case identifier • lib/app/modules/Messages/views/VideoCallreceive.dart:1:1 • file_names
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Messages/views/VideoCallreceive.dart:108:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Messages/views/VideoCallreceive.dart:108:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/VideoCallreceive.dart:140:22 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/VideoCallreceive.dart:145:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/VideoCallreceive.dart:147:22 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/VideoCallreceive.dart:184:37 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/VideoCallreceive.dart:248:37 • prefer_const_constructors
+   info • Invalid use of a private type in a public API • lib/app/modules/Messages/views/flow_shader.dart:19:3 • library_private_types_in_public_api
+warning • Unused import: 'package:alive_dream/app/modules/Messages/views/FakeMessage.dart' • lib/app/modules/Messages/views/messages_view.dart:9:8 • unused_import
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/messages_view.dart:35:16 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/messages_view.dart:37:18 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/messages_view.dart:103:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/messages_view.dart:106:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/messages_view.dart:107:44 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Messages/views/messages_view.dart:109:49 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/messages_view.dart:110:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/messages_view.dart:112:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/messages_view.dart:119:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/messages_view.dart:121:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/messages_view.dart:130:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/messages_view.dart:207:56 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/messages_view.dart:224:52 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/messages_view.dart:238:48 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/record_button.dart:131:22 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Messages/views/record_button.dart:132:27 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/record_button.dart:133:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/record_button.dart:137:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/record_button.dart:141:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/record_button.dart:186:24 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Messages/views/record_button.dart:187:29 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/record_button.dart:188:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/record_button.dart:192:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/record_button.dart:194:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/record_button.dart:288:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Messages/views/record_button.dart:292:18 • prefer_const_constructors
+   info • The file name 'Broadcast_Screen_controller.dart' isn't a snake_case identifier • lib/app/modules/My_App/controllers/Broadcast_Screen_controller.dart:1:1 • file_names
+   info • The file name 'Golive_controller.dart' isn't a snake_case identifier • lib/app/modules/My_App/controllers/Golive_controller.dart:1:1 • file_names
+   info • The file name 'Live_User_controller.dart' isn't a snake_case identifier • lib/app/modules/My_App/controllers/Live_User_controller.dart:1:1 • file_names
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/My_App/controllers/Live_User_controller.dart:23:7 • prefer_typing_uninitialized_variables
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/My_App/controllers/Live_User_controller.dart:24:7 • prefer_typing_uninitialized_variables
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/My_App/controllers/Live_User_controller.dart:27:7 • prefer_typing_uninitialized_variables
+   info • The file name 'Userlive_EndController.dart' isn't a snake_case identifier • lib/app/modules/My_App/controllers/Userlive_EndController.dart:1:1 • file_names
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/services.dart' • lib/app/modules/My_App/controllers/my_app_controller.dart:3:8 • unnecessary_import
+   info • The file name 'Broadcast_Screen.dart' isn't a snake_case identifier • lib/app/modules/My_App/views/Broadcast_Screen.dart:1:1 • file_names
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/My_App/views/Broadcast_Screen.dart:36:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/My_App/views/Broadcast_Screen.dart:36:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:80:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:156:53 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:177:45 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:179:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:182:45 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:203:58 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/My_App/views/Broadcast_Screen.dart:205:63 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:206:55 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:208:55 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:210:64 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:233:58 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/My_App/views/Broadcast_Screen.dart:235:63 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:236:55 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:238:55 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:240:64 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:289:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:293:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:294:52 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:296:54 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/My_App/views/Broadcast_Screen.dart:297:120 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:297:121 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:354:55 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Broadcast_Screen.dart:356:64 • prefer_const_constructors
+   info • The file name 'UserliveProfileDailog.dart' isn't a snake_case identifier • lib/app/modules/My_App/views/UserliveProfileDailog.dart:1:1 • file_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:80:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:81:22 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:85:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:155:42 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:226:42 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:272:42 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:307:42 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:342:42 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:394:45 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:396:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:403:45 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:406:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:422:45 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:424:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:431:45 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/UserliveProfileDailog.dart:434:54 • prefer_const_constructors
+   info • The file name 'Userlive_EndScreen.dart' isn't a snake_case identifier • lib/app/modules/My_App/views/Userlive_EndScreen.dart:1:1 • file_names
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/My_App/views/Userlive_EndScreen.dart:31:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/My_App/views/Userlive_EndScreen.dart:31:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:40:17 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:41:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:59:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:61:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:87:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:104:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:113:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:115:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:129:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:138:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:140:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:154:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:163:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:165:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:187:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:196:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:198:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:247:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:256:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:258:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:286:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/Userlive_EndScreen.dart:288:38 • prefer_const_constructors
+warning • Unused import: 'dart:io' • lib/app/modules/My_App/views/my_app_view.dart:1:8 • unused_import
+warning • Unused import: 'package:alive_dream/app/WebPages/privacyPolicyWeb.dart' • lib/app/modules/My_App/views/my_app_view.dart:6:8 • unused_import
+warning • Unused import: 'package:alive_dream/app/modules/Coins/views/coins_view.dart' • lib/app/modules/My_App/views/my_app_view.dart:10:8 • unused_import
+warning • Unused import: 'package:alive_dream/app/modules/Show_Post/views/show_post_view.dart' • lib/app/modules/My_App/views/my_app_view.dart:16:8 • unused_import
+warning • Unused import: 'package:alive_dream/app/modules/home/controllers/home_controller.dart' • lib/app/modules/My_App/views/my_app_view.dart:19:8 • unused_import
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:70:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:70:33 • prefer_const_constructors
+   info • Don't invoke 'print' in production code • lib/app/modules/My_App/views/my_app_view.dart:81:19 • avoid_print
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:86:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:91:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:91:66 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:92:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:96:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:96:53 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:107:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:107:57 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:117:27 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/My_App/views/my_app_view.dart:120:27 • prefer_const_literals_to_create_immutables
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/My_App/views/my_app_view.dart:140:21 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:141:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:142:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:143:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:144:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/My_App/views/my_app_view.dart:145:13 • prefer_const_constructors
+   info • The file name 'CommentScreenController.dart' isn't a snake_case identifier • lib/app/modules/Show_Post/controllers/CommentScreenController.dart:1:1 • file_names
+   info • Function literals shouldn't be passed to 'forEach' • lib/app/modules/Show_Post/controllers/CommentScreenController.dart:62:20 • avoid_function_literals_in_foreach_calls
+   info • The file name 'GetSingleController.dart' isn't a snake_case identifier • lib/app/modules/Show_Post/controllers/GetSingleController.dart:1:1 • file_names
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/Show_Post/controllers/GetSingleController.dart:19:7 • prefer_typing_uninitialized_variables
+   info • Function literals shouldn't be passed to 'forEach' • lib/app/modules/Show_Post/controllers/GetSingleController.dart:46:35 • avoid_function_literals_in_foreach_calls
+   info • The file name 'PopularScrennController.dart' isn't a snake_case identifier • lib/app/modules/Show_Post/controllers/PopularScrennController.dart:1:1 • file_names
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/Show_Post/controllers/PopularScrennController.dart:18:7 • prefer_typing_uninitialized_variables
+warning • Unused import: '../../../API_Services/userthumblist_service.dart' • lib/app/modules/Show_Post/controllers/show_post_controller.dart:19:8 • unused_import
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/Show_Post/controllers/show_post_controller.dart:36:7 • prefer_typing_uninitialized_variables
+   info • The file name 'BranchIOProstScreen.dart' isn't a snake_case identifier • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:1:1 • file_names
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:47:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:47:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:70:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:81:25 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:83:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:100:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:101:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:102:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:147:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:218:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:245:47 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:302:47 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:304:56 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:319:57 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:350:49 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:352:58 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:367:58 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:546:62 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:548:64 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:577:62 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:579:64 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:610:47 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:612:56 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:629:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:681:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:683:37 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:694:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:697:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:706:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:709:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:866:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:931:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:968:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:971:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:984:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:1035:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:1038:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:1051:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:1083:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:1122:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:1152:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:1198:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:1199:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:1254:52 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:1348:42 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/BranchIOProstScreen.dart:1350:44 • prefer_const_constructors
+   info • The file name 'CommentScreen.dart' isn't a snake_case identifier • lib/app/modules/Show_Post/views/CommentScreen.dart:1:1 • file_names
+warning • Unused import: 'dart:developer' • lib/app/modules/Show_Post/views/CommentScreen.dart:10:8 • unused_import
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/CommentScreen.dart:59:17 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/CommentScreen.dart:61:26 • prefer_const_constructors
+   info • The file name 'openImage.dart' isn't a snake_case identifier • lib/app/modules/Show_Post/views/openImage.dart:1:1 • file_names
+warning • Unused import: 'package:alive_dream/app/data/Colors.dart' • lib/app/modules/Show_Post/views/openImage.dart:3:8 • unused_import
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/openImage.dart:24:20 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Show_Post/views/openImage.dart:25:25 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/openImage.dart:29:17 • prefer_const_constructors
+   info • The import of 'package:flutter/cupertino.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart' • lib/app/modules/Show_Post/views/show_post_view.dart:5:8 • unnecessary_import
+warning • Unused import: 'package:lottie/lottie.dart' • lib/app/modules/Show_Post/views/show_post_view.dart:12:8 • unused_import
+warning • Unused import: 'package:scrollable_positioned_list/scrollable_positioned_list.dart' • lib/app/modules/Show_Post/views/show_post_view.dart:18:8 • unused_import
+warning • Unused import: 'package:flutter_parsed_text/flutter_parsed_text.dart' • lib/app/modules/Show_Post/views/show_post_view.dart:19:8 • unused_import
+warning • Unused import: 'package:shared_preferences/shared_preferences.dart' • lib/app/modules/Show_Post/views/show_post_view.dart:21:8 • unused_import
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:68:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:106:34 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Show_Post/views/show_post_view.dart:108:39 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:112:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:115:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:120:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:122:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:143:34 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Show_Post/views/show_post_view.dart:145:39 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:149:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:152:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:160:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:162:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:176:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:199:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:200:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:279:52 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:356:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:372:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:386:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:431:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:433:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:448:51 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:474:43 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:476:52 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:483:52 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:596:56 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:598:58 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:625:56 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:627:58 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:655:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:657:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:677:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:742:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:742:43 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:763:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:764:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:774:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:777:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:785:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:788:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:978:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1044:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1045:38 • prefer_const_constructors
+   info • Use a 'SizedBox' to add whitespace to a layout • lib/app/modules/Show_Post/views/show_post_view.dart:1179:19 • sized_box_for_whitespace
+   info • Use 'const' for final variables initialized to a constant value • lib/app/modules/Show_Post/views/show_post_view.dart:1187:27 • prefer_const_declarations
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1233:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1307:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1344:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1345:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1347:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1347:55 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1379:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1462:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1499:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1500:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1502:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1502:55 • prefer_const_constructors
+   info • Invalid use of a private type in a public API • lib/app/modules/Show_Post/views/show_post_view.dart:1529:3 • library_private_types_in_public_api
+   info • 'VideoPlayerController.network' is deprecated and shouldn't be used. Use VideoPlayerController.networkUrl instead • lib/app/modules/Show_Post/views/show_post_view.dart:1547:19 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Show_Post/views/show_post_view.dart:1647:25 • prefer_const_constructors
+   info • The file name 'LocationController.dart' isn't a snake_case identifier • lib/app/modules/Splash_Screen/controllers/LocationController.dart:1:1 • file_names
+   info • Function literals shouldn't be passed to 'forEach' • lib/app/modules/Splash_Screen/controllers/LocationController.dart:19:22 • avoid_function_literals_in_foreach_calls
+   info • The file name 'QuickLogincontrooler.dart' isn't a snake_case identifier • lib/app/modules/Splash_Screen/controllers/QuickLogincontrooler.dart:1:1 • file_names
+warning • Unused import: 'package:alive_dream/app/modules/Splash_Screen/controllers/QuickLogincontrooler.dart' • lib/app/modules/Splash_Screen/controllers/splash_screen_controller.dart:24:8 • unused_import
+warning • Unused import: '../../../API Models/login_model.dart' • lib/app/modules/Splash_Screen/controllers/splash_screen_controller.dart:26:8 • unused_import
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/Splash_Screen/controllers/splash_screen_controller.dart:39:7 • prefer_typing_uninitialized_variables
+warning • The value of the local variable 'settings' isn't used • lib/app/modules/Splash_Screen/controllers/splash_screen_controller.dart:199:26 • unused_local_variable
+   info • The file name 'LocationScreen.dart' isn't a snake_case identifier • lib/app/modules/Splash_Screen/views/LocationScreen.dart:1:1 • file_names
+   info • Constructors in '@immutable' classes should be declared as 'const' • lib/app/modules/Splash_Screen/views/LocationScreen.dart:11:3 • prefer_const_constructors_in_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/LocationScreen.dart:27:16 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/LocationScreen.dart:28:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/LocationScreen.dart:40:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/LocationScreen.dart:135:44 • prefer_const_constructors
+   info • The file name 'QuickLoginScreen.dart' isn't a snake_case identifier • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:1:1 • file_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:108:59 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:110:59 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:111:59 • prefer_const_literals_to_create_immutables
+   info • Unnecessary cast • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:118:55 • unnecessary_cast
+   info • Unnecessary cast • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:121:55 • unnecessary_cast
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:246:43 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:247:43 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:284:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:390:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:434:24 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:436:29 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:440:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:443:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:449:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:451:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:472:24 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:474:29 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:478:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:481:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:489:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/QuickLoginScreen.dart:491:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/splash_screen_view.dart:72:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/splash_screen_view.dart:75:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/splash_screen_view.dart:89:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/Splash_Screen/views/splash_screen_view.dart:92:38 • prefer_const_constructors
+   info • The file name 'BlockedUserController.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/controllers/BlockedUserController.dart:1:1 • file_names
+   info • The file name 'EditPofileController.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/controllers/EditPofileController.dart:1:1 • file_names
+   info • The file name 'FollowersController.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/controllers/FollowersController.dart:1:1 • file_names
+   info • The file name 'FollowingController.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/controllers/FollowingController.dart:1:1 • file_names
+   info • The file name 'SecondUserProfileController.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/controllers/SecondUserProfileController.dart:1:1 • file_names
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/User_Profile/controllers/SecondUserProfileController.dart:16:7 • prefer_typing_uninitialized_variables
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/User_Profile/controllers/SecondUserProfileController.dart:17:7 • prefer_typing_uninitialized_variables
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/User_Profile/controllers/SecondUserProfileController.dart:18:7 • prefer_typing_uninitialized_variables
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/User_Profile/controllers/SecondUserProfileController.dart:19:7 • prefer_typing_uninitialized_variables
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/User_Profile/controllers/SecondUserProfileController.dart:26:7 • prefer_typing_uninitialized_variables
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/User_Profile/controllers/SecondUserProfileController.dart:29:7 • prefer_typing_uninitialized_variables
+   info • The file name 'SecoundUserPostController.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/controllers/SecoundUserPostController.dart:1:1 • file_names
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/User_Profile/controllers/SecoundUserPostController.dart:22:7 • prefer_typing_uninitialized_variables
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/User_Profile/controllers/SecoundUserPostController.dart:29:7 • prefer_typing_uninitialized_variables
+   info • Function literals shouldn't be passed to 'forEach' • lib/app/modules/User_Profile/controllers/SecoundUserPostController.dart:45:32 • avoid_function_literals_in_foreach_calls
+   info • The file name 'UserPostController.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/controllers/UserPostController.dart:1:1 • file_names
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/User_Profile/controllers/UserPostController.dart:17:7 • prefer_typing_uninitialized_variables
+   info • Function literals shouldn't be passed to 'forEach' • lib/app/modules/User_Profile/controllers/UserPostController.dart:33:32 • avoid_function_literals_in_foreach_calls
+   info • The file name 'WithdrawalController.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/controllers/WithdrawalController.dart:1:1 • file_names
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/User_Profile/controllers/user_profile_controller.dart:18:7 • prefer_typing_uninitialized_variables
+   info • The file name 'Backpack_View.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/Backpack_View.dart:1:1 • file_names
+warning • Unused import: 'package:alive_dream/app/data/APP_variables/AppVariable.dart' • lib/app/modules/User_Profile/views/Backpack_View.dart:4:8 • unused_import
+   info • The file name 'Blocked_Users.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/Blocked_Users.dart:1:1 • file_names
+warning • Unused import: 'package:alive_dream/app/API_Services/app_url.dart' • lib/app/modules/User_Profile/views/Blocked_Users.dart:3:8 • unused_import
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Blocked_Users.dart:38:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Blocked_Users.dart:49:17 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Blocked_Users.dart:51:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Blocked_Users.dart:126:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Blocked_Users.dart:145:48 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Blocked_Users.dart:147:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Blocked_Users.dart:170:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Blocked_Users.dart:197:11 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Blocked_Users.dart:199:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Blocked_Users.dart:222:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Blocked_Users.dart:224:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Blocked_Users.dart:248:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Blocked_Users.dart:250:26 • prefer_const_constructors
+   info • The file name 'Edit_Profile.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/Edit_Profile.dart:1:1 • file_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:56:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:63:24 • prefer_const_constructors
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/User_Profile/views/Edit_Profile.dart:149:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/User_Profile/views/Edit_Profile.dart:149:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:174:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:185:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:187:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:203:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:262:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:277:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:279:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:288:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:296:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:301:33 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:301:66 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:302:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:302:73 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:338:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:340:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:352:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:359:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:364:33 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:364:66 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:365:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:365:73 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:371:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:373:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:387:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:392:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:402:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:404:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:420:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:425:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:445:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:488:24 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/User_Profile/views/Edit_Profile.dart:490:29 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:494:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:497:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:502:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:504:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:525:24 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/User_Profile/views/Edit_Profile.dart:527:29 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:531:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:534:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:542:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:544:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:564:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:591:15 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:593:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:615:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:620:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:653:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:658:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:697:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Edit_Profile.dart:697:45 • prefer_const_constructors
+   info • The file name 'FollowersScreen.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/FollowersScreen.dart:1:1 • file_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/FollowersScreen.dart:32:22 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/FollowersScreen.dart:42:16 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/FollowersScreen.dart:44:18 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/FollowersScreen.dart:103:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/FollowersScreen.dart:207:48 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/FollowersScreen.dart:208:52 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/FollowersScreen.dart:223:48 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/FollowersScreen.dart:225:52 • prefer_const_constructors
+   info • The file name 'Following_Screen.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/Following_Screen.dart:1:1 • file_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Following_Screen.dart:31:22 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Following_Screen.dart:41:16 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Following_Screen.dart:43:18 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Following_Screen.dart:102:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Following_Screen.dart:133:58 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Following_Screen.dart:138:62 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Following_Screen.dart:169:61 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Following_Screen.dart:170:70 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Following_Screen.dart:191:60 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Following_Screen.dart:193:62 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Following_Screen.dart:215:52 • prefer_const_constructors
+   info • The file name 'Get_Money.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/Get_Money.dart:1:1 • file_names
+warning • Unused import: 'package:alive_dream/app/data/AppImages.dart' • lib/app/modules/User_Profile/views/Get_Money.dart:9:8 • unused_import
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:43:16 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:45:18 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:52:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:70:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:70:68 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:113:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:115:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:143:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:144:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:144:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:171:25 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:173:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:177:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:198:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:236:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:238:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:248:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:254:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:289:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:291:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:294:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:296:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:308:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:354:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:360:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:362:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:364:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:393:48 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:460:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Get_Money.dart:482:19 • prefer_const_constructors
+   info • The file name 'Groups_View.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/Groups_View.dart:1:1 • file_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Groups_View.dart:37:24 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/User_Profile/views/Groups_View.dart:38:29 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Groups_View.dart:46:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Groups_View.dart:49:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Groups_View.dart:121:35 • prefer_const_constructors
+   info • The file name 'Level_View.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/Level_View.dart:1:1 • file_names
+   info • The file name 'My_Account.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/My_Account.dart:1:1 • file_names
+warning • Unused import: 'package:alive_dream/app/modules/My_App/views/my_app_view.dart' • lib/app/modules/User_Profile/views/My_Account.dart:8:8 • unused_import
+warning • Unused import: 'Refill_coin.dart' • lib/app/modules/User_Profile/views/My_Account.dart:15:8 • unused_import
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/User_Profile/views/My_Account.dart:41:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/User_Profile/views/My_Account.dart:41:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:62:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:73:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:75:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:126:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:144:52 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:172:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:192:11 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:194:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:200:11 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:204:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:235:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:237:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:257:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:259:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:276:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:296:11 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:298:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:304:11 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:308:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:336:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:338:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:358:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/My_Account.dart:360:26 • prefer_const_constructors
+   info • The file name 'Refill_coin.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/Refill_coin.dart:1:1 • file_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:110:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:131:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:158:22 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/User_Profile/views/Refill_coin.dart:159:27 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:160:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:162:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:163:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:165:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:236:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:243:52 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:256:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:316:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:357:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:359:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:432:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:434:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:507:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:509:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:605:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Refill_coin.dart:607:26 • prefer_const_constructors
+   info • The file name 'Request_Verification.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/Request_Verification.dart:1:1 • file_names
+warning • The value of the local variable 'responseData' isn't used • lib/app/modules/User_Profile/views/Request_Verification.dart:64:11 • unused_local_variable
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Request_Verification.dart:92:17 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Request_Verification.dart:95:16 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Request_Verification.dart:97:18 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Request_Verification.dart:121:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Request_Verification.dart:121:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Request_Verification.dart:135:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Request_Verification.dart:147:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Request_Verification.dart:147:49 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/Request_Verification.dart:161:23 • prefer_const_constructors
+   info • The file name 'UserProfilePosts.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/UserProfilePosts.dart:1:1 • file_names
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/User_Profile/views/UserProfilePosts.dart:32:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/User_Profile/views/UserProfilePosts.dart:32:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:53:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:64:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:66:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:77:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:78:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:79:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:160:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:190:39 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:237:39 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:239:48 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:256:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:319:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:320:37 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:330:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:333:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:342:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:345:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:365:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:368:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:369:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:392:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:392:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:483:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:543:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:576:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:579:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:592:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:640:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:643:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:656:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/UserProfilePosts.dart:686:30 • prefer_const_constructors
+   info • The file name 'VIP_View.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/VIP_View.dart:1:1 • file_names
+   info • The file name 'WithdrawalDetails.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:1:1 • file_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:35:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:35:33 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:44:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:53:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:54:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:82:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:95:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:106:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:114:86 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:121:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:123:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:144:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalDetails.dart:146:44 • prefer_const_constructors
+   info • The file name 'WithdrawalMethod.dart' isn't a snake_case identifier • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:1:1 • file_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:28:17 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:29:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:46:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:57:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:59:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:66:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:128:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:129:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:167:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:211:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:213:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:240:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/WithdrawalMethod.dart:242:28 • prefer_const_constructors
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/User_Profile/views/second_user_profile.dart:46:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/User_Profile/views/second_user_profile.dart:46:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:85:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:96:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:98:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:105:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:162:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:254:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:295:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:327:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:359:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:409:57 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:411:66 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:418:57 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:421:66 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:436:57 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:438:66 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:445:57 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:448:66 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:465:57 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:475:49 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:475:80 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:483:49 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:483:86 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:497:48 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:786:37 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/User_Profile/views/second_user_profile.dart:786:60 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:791:30 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/User_Profile/views/second_user_profile.dart:793:35 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:794:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:802:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:804:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:916:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:950:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:952:22 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/User_Profile/views/second_user_profile.dart:955:27 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:956:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:966:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:968:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:984:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:994:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:994:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1002:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1002:60 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1008:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1010:22 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/User_Profile/views/second_user_profile.dart:1013:27 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1014:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1022:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1024:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1053:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1055:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1070:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1096:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1098:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1105:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1218:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1220:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1247:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1249:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1277:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile.dart:1279:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:60:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:71:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:73:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:84:25 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:85:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:86:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:130:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:180:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:211:39 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:257:39 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:259:48 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:274:49 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:300:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:302:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:309:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:414:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:416:56 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:439:54 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:441:56 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:469:39 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:471:48 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:488:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:554:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:555:37 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:565:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:568:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:577:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:580:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:600:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:603:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:604:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:627:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:627:40 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:640:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:640:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:731:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:791:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:824:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:827:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:840:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:888:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:891:50 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:904:46 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:934:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:973:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:1001:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:1020:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:1022:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:1042:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:1043:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:1080:45 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:1089:52 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:1154:42 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:1156:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/second_user_profile_post.dart:1241:34 • prefer_const_constructors
+warning • Unused import: 'package:alive_dream/app/modules/User_Profile/views/second_user_profile.dart' • lib/app/modules/User_Profile/views/user_profile_view.dart:17:8 • unused_import
+warning • Unused import: 'package:fluttertoast/fluttertoast.dart' • lib/app/modules/User_Profile/views/user_profile_view.dart:36:8 • unused_import
+warning • Unused import: 'package:alive_dream/app/routes/app_pages.dart' • lib/app/modules/User_Profile/views/user_profile_view.dart:37:8 • unused_import
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:134:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:147:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:211:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:212:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:212:47 • prefer_const_constructors
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/User_Profile/views/user_profile_view.dart:226:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/User_Profile/views/user_profile_view.dart:226:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:263:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:274:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:276:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:284:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:294:33 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:294:59 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:306:33 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:306:73 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:312:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:326:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:339:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:412:107 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:445:49 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/User_Profile/views/user_profile_view.dart:445:72 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:854:31 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/User_Profile/views/user_profile_view.dart:854:54 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:859:24 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/User_Profile/views/user_profile_view.dart:861:29 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:862:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:870:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/User_Profile/views/user_profile_view.dart:872:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/ai/widgets/ai_caption_display.dart:37:11 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/ai/widgets/ai_caption_display.dart:38:23 • prefer_const_literals_to_create_immutables
+   info • The file name 'FakeuserprofileController.dart' isn't a snake_case identifier • lib/app/modules/home/controllers/FakeuserprofileController.dart:1:1 • file_names
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/home/controllers/FakeuserprofileController.dart:4:7 • prefer_typing_uninitialized_variables
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/home/controllers/FakeuserprofileController.dart:5:7 • prefer_typing_uninitialized_variables
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/home/controllers/FakeuserprofileController.dart:6:7 • prefer_typing_uninitialized_variables
+   info • The file name 'LiveStreaming_controller.dart' isn't a snake_case identifier • lib/app/modules/home/controllers/LiveStreaming_controller.dart:1:1 • file_names
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/home/controllers/LiveStreaming_controller.dart:14:7 • prefer_typing_uninitialized_variables
+   info • The file name 'NotificationController.dart' isn't a snake_case identifier • lib/app/modules/home/controllers/NotificationController.dart:1:1 • file_names
+warning • Unused import: '../../../data/APP_variables/AppVariable.dart' • lib/app/modules/home/controllers/home_controller.dart:8:8 • unused_import
+   info • An uninitialized field should have an explicit type annotation • lib/app/modules/home/controllers/home_controller.dart:16:7 • prefer_typing_uninitialized_variables
+   info • The file name 'AudioLiveScreen.dart' isn't a snake_case identifier • lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart:1:1 • file_names
+warning • Unused import: 'package:alive_dream/app/data/AppImages.dart' • lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart:12:8 • unused_import
+warning • Unused import: 'package:alive_dream/app/modules/My_App/views/UserliveProfileDailog.dart' • lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart:19:8 • unused_import
+   info • Unnecessary braces in a string interpolation • lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart:295:37 • unnecessary_brace_in_string_interps
+   info • Unnecessary use of string interpolation • lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart:467:39 • unnecessary_string_interpolations
+warning • The left operand can't be null, so the right operand is never executed • lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart:474:63 • dead_null_aware_expression
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart:506:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart:526:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart:665:14 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart:666:16 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart:668:56 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart:679:18 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart:679:42 • prefer_const_constructors
+   info • The file name 'AudioStreamingScreen.dart' isn't a snake_case identifier • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:1:1 • file_names
+warning • Duplicate import • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:13:8 • duplicate_import
+warning • Unused import: 'package:alive_dream/app/modules/My_App/views/my_app_view.dart' • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:15:8 • unused_import
+warning • Unused import: 'package:alive_dream/app/modules/My_App/controllers/my_app_controller.dart' • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:21:8 • unused_import
+warning • Unused import: 'package:alive_dream/app/modules/My_App/views/UserliveProfileDailog.dart' • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:22:8 • unused_import
+warning • Unused import: 'package:alive_dream/app/modules/User_Profile/views/second_user_profile.dart' • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:23:8 • unused_import
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:273:14 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:275:15 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:276:18 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:278:23 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:281:15 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:281:53 • prefer_const_constructors
+   info • Unnecessary braces in a string interpolation • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:326:37 • unnecessary_brace_in_string_interps
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:497:30 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:502:36 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:502:37 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:506:30 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:510:36 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:510:37 • prefer_const_constructors
+   info • The declaration '_sideButton' isn't referenced • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:522:10 • unused_element
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:531:22 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:532:14 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:680:22 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:681:14 • prefer_const_constructors
+   info • Unnecessary use of string interpolation • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:717:39 • unnecessary_string_interpolations
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:718:40 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:719:113 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:719:114 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:752:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:752:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:769:69 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:771:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:771:53 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:783:38 • prefer_const_constructors
+   info • The declaration '_showInvitationDialog' isn't referenced • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:797:8 • unused_element
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:843:15 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart:843:41 • prefer_const_constructors
+   info • The file name 'FakeLiveStreaming.dart' isn't a snake_case identifier • lib/app/modules/home/views/Live Streaming/FakeLiveStreaming.dart:1:1 • file_names
+warning • Unused import: 'dart:developer' • lib/app/modules/home/views/Live Streaming/FakeLiveStreaming.dart:2:8 • unused_import
+warning • Unused import: '../../../../data/Model/CenterTab_Model/HostComment_Model.dart' • lib/app/modules/home/views/Live Streaming/FakeLiveStreaming.dart:23:8 • unused_import
+   info • 'VideoPlayerController.network' is deprecated and shouldn't be used. Use VideoPlayerController.networkUrl instead • lib/app/modules/home/views/Live Streaming/FakeLiveStreaming.dart:109:21 • deprecated_member_use
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/home/views/Live Streaming/FakeLiveStreaming.dart:143:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/home/views/Live Streaming/FakeLiveStreaming.dart:143:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeLiveStreaming.dart:272:21 • prefer_const_constructors
+   info • The file name 'FakeUserDailod.dart' isn't a snake_case identifier • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:1:1 • file_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:32:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:33:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:34:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:35:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:86:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:110:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:141:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:143:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:161:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:163:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:180:28 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:182:33 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:183:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:185:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:194:25 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:196:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:211:28 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:213:33 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:214:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:216:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:225:25 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:227:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:242:28 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:244:33 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:245:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:247:36 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:256:25 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:258:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:296:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:298:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:305:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:308:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:322:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:324:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:331:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/FakeUserDailod.dart:334:44 • prefer_const_constructors
+   info • The file name 'LiveStreamingScreen.dart' isn't a snake_case identifier • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1:1 • file_names
+   info • The prefix 'RtcLocalView' isn't a snake_case identifier • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:6:58 • library_prefixes
+   info • The prefix 'RtcRemoteView' isn't a snake_case identifier • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:7:59 • library_prefixes
+   info • The import of 'package:flutter/services.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart' • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:10:8 • unnecessary_import
+warning • Unused import: 'package:alive_dream/app/modules/My_App/views/my_app_view.dart' • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:19:8 • unused_import
+warning • Unused import: '../../../My_App/views/UserliveProfileDailog.dart' • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:24:8 • unused_import
+warning • Unused import: '../../../User_Profile/views/second_user_profile.dart' • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:25:8 • unused_import
+warning • Unused import: 'package:alive_dream/app/routes/app_pages.dart' • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:28:8 • unused_import
+warning • Unused import: '../../../pkBattle/views/pk_battle_overlay.dart' • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:29:8 • unused_import
+warning • Unused import: '../../../pkBattle/controllers/pk_battle_controller.dart' • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:30:8 • unused_import
+warning • Unused import: 'AudioStreamingScreen.dart' • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:31:8 • unused_import
+   info • The private field _isBeautyEnabled could be 'final' • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:102:8 • prefer_final_fields
+warning • The value of the field '_isBeautyEnabled' isn't used • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:102:8 • unused_field
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:416:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:570:21 • prefer_const_constructors
+   info • The declaration '_sideButton' isn't referenced • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:630:10 • unused_element
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:639:22 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:640:13 • prefer_const_constructors
+   info • Unnecessary use of string interpolation • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:695:17 • unnecessary_string_interpolations
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:886:22 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:887:14 • prefer_const_constructors
+   info • Use a 'SizedBox' to add whitespace to a layout • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:906:14 • sized_box_for_whitespace
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:933:40 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:934:113 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:934:114 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:978:30 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:983:36 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:983:37 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:987:30 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:991:36 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:991:37 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1025:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1025:51 • prefer_const_constructors
+   info • Use a 'SizedBox' to add whitespace to a layout • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1097:12 • sized_box_for_whitespace
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1123:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1127:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1127:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1141:66 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1143:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1143:53 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1155:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1256:22 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1282:25 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1286:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart:1299:22 • prefer_const_constructors
+   info • The file name 'Live_UserScreen.dart' isn't a snake_case identifier • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1:1 • file_names
+warning • Unused import: 'package:alive_dream/app/routes/app_pages.dart' • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:25:8 • unused_import
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:225:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:226:31 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:292:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:293:28 • prefer_const_constructors
+   info • 'StartCamera' is deprecated and shouldn't be used • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:394:29 • deprecated_member_use
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:463:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:463:12 • deprecated_member_use
+   info • Unnecessary braces in a string interpolation • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:645:46 • unnecessary_brace_in_string_interps
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:806:36 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:811:42 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:811:43 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:815:36 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:819:42 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:819:43 • prefer_const_constructors
+   info • Use a 'SizedBox' to add whitespace to a layout • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:844:14 • sized_box_for_whitespace
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:873:42 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:874:115 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:874:116 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:915:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:915:51 • prefer_const_constructors
+   info • Use a 'SizedBox' to add whitespace to a layout • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:987:12 • sized_box_for_whitespace
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1013:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1017:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1017:44 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1031:66 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1033:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1033:53 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1045:38 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1070:26 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1071:18 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1138:22 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1139:14 • prefer_const_constructors
+   info • The variable name 'BackDialog' isn't a lowerCamelCase identifier • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1147:10 • non_constant_identifier_names
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1150:14 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1150:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1151:16 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1151:79 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1153:56 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1153:78 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1163:18 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1163:42 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1212:22 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1238:25 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1242:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/Live Streaming/Live_UserScreen.dart:1255:22 • prefer_const_constructors
+   info • The file name 'MatchScreen.dart' isn't a snake_case identifier • lib/app/modules/home/views/MatchScreen.dart:1:1 • file_names
+   info • Statements in an if should be enclosed in a block • lib/app/modules/home/views/MatchScreen.dart:22:11 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block • lib/app/modules/home/views/MatchScreen.dart:24:11 • curly_braces_in_flow_control_structures
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/home/views/MatchScreen.dart:33:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/home/views/MatchScreen.dart:33:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/MatchScreen.dart:61:22 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/MatchScreen.dart:63:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/MatchScreen.dart:98:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/MatchScreen.dart:100:22 • prefer_const_constructors
+   info • The file name 'MatchingWithUser.dart' isn't a snake_case identifier • lib/app/modules/home/views/MatchingWithUser.dart:1:1 • file_names
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/home/views/MatchingWithUser.dart:20:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/home/views/MatchingWithUser.dart:20:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/MatchingWithUser.dart:48:22 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/MatchingWithUser.dart:50:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/MatchingWithUser.dart:63:22 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/MatchingWithUser.dart:64:27 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/MatchingWithUser.dart:65:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/MatchingWithUser.dart:83:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/MatchingWithUser.dart:127:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/MatchingWithUser.dart:129:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/MatchingWithUser.dart:158:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/MatchingWithUser.dart:160:22 • prefer_const_constructors
+   info • The file name 'VerificationTick.dart' isn't a snake_case identifier • lib/app/modules/home/views/VerificationTick.dart:1:1 • file_names
+warning • Unused import: 'dart:developer' • lib/app/modules/home/views/home_view.dart:1:8 • unused_import
+warning • Unused import: 'package:carousel_slider/carousel_slider.dart' • lib/app/modules/home/views/home_view.dart:5:8 • unused_import
+warning • Unused import: 'package:lottie/lottie.dart' • lib/app/modules/home/views/home_view.dart:8:8 • unused_import
+warning • Unused import: 'package:alive_dream/app/API_Services/userprofile_services.dart' • lib/app/modules/home/views/home_view.dart:10:8 • unused_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:22:8 • duplicate_import
+warning • Unused import: 'package:carousel_slider/carousel_slider.dart' • lib/app/modules/home/views/home_view.dart:22:8 • unused_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:23:8 • duplicate_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:24:8 • duplicate_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:25:8 • duplicate_import
+warning • Unused import: 'package:lottie/lottie.dart' • lib/app/modules/home/views/home_view.dart:25:8 • unused_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:26:8 • duplicate_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:27:8 • duplicate_import
+warning • Unused import: 'package:alive_dream/app/API_Services/userprofile_services.dart' • lib/app/modules/home/views/home_view.dart:27:8 • unused_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:28:8 • duplicate_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:29:8 • duplicate_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:30:8 • duplicate_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:31:8 • duplicate_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:32:8 • duplicate_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:33:8 • duplicate_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:34:8 • duplicate_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:35:8 • duplicate_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:36:8 • duplicate_import
+warning • Duplicate import • lib/app/modules/home/views/home_view.dart:37:8 • duplicate_import
+warning • Unused import: 'package:alive_dream/app/routes/app_pages.dart' • lib/app/modules/home/views/home_view.dart:39:8 • unused_import
+warning • Unused import: '../../User_Profile/views/Following_Screen.dart' • lib/app/modules/home/views/home_view.dart:42:8 • unused_import
+warning • Unused import: 'package:alive_dream/app/modules/ads/app_ads.dart' • lib/app/modules/home/views/home_view.dart:45:8 • unused_import
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/home_view.dart:138:55 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/home_view.dart:168:17 • prefer_const_constructors
+   info • The declaration '_exploreSection' isn't referenced • lib/app/modules/home/views/home_view.dart:209:10 • unused_element
+   info • The declaration '_newestSection' isn't referenced • lib/app/modules/home/views/home_view.dart:229:10 • unused_element
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/home_view.dart:289:47 • prefer_const_constructors
+   info • Use 'const' for final variables initialized to a constant value • lib/app/modules/home/views/home_view.dart:590:7 • prefer_const_declarations
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/home_view.dart:636:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/home_view.dart:638:17 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/home_view.dart:638:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/home_view.dart:708:18 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/home_view.dart:709:20 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/home_view.dart:711:25 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/home_view.dart:712:17 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/home_view.dart:729:47 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/invite_friends_view.dart:37:27 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/invite_friends_view.dart:37:50 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/invite_friends_view.dart:43:22 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/invite_friends_view.dart:44:27 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/invite_friends_view.dart:90:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/invite_friends_view.dart:98:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/invite_friends_view.dart:98:48 • prefer_const_constructors
+warning • Unused import: 'package:alive_dream/app/data/AppImages.dart' • lib/app/modules/home/views/live_stream_placeholder.dart:4:8 • unused_import
+warning • Unused import: 'package:cached_network_image/cached_network_image.dart' • lib/app/modules/home/views/live_stream_placeholder.dart:5:8 • unused_import
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/live_stream_placeholder.dart:49:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/live_stream_placeholder.dart:70:26 • prefer_const_constructors
+   info • 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/home/views/notification_screen.dart:33:12 • deprecated_member_use
+   info • 'WillPopScope.new' is deprecated and shouldn't be used. Use PopScope instead. This feature was deprecated after v3.12.0-1.0.pre • lib/app/modules/home/views/notification_screen.dart:33:12 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/notification_screen.dart:75:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/notification_screen.dart:76:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/notification_screen.dart:163:56 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/notification_screen.dart:261:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/notification_screen.dart:262:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/notification_screen.dart:284:28 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/notification_screen.dart:286:32 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/notification_screen.dart:359:14 • prefer_const_constructors
+warning • Unused import: 'package:http/http.dart' • lib/app/modules/home/views/vertical_video_feed_view.dart:17:8 • unused_import
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:51:18 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:51:32 • prefer_const_constructors
+   info • 'VideoPlayerController.network' is deprecated and shouldn't be used. Use VideoPlayerController.networkUrl instead • lib/app/modules/home/views/vertical_video_feed_view.dart:114:26 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:179:23 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/vertical_video_feed_view.dart:181:35 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:182:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:187:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:227:19 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • lib/app/modules/home/views/vertical_video_feed_view.dart:228:31 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:301:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:314:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:315:35 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:395:29 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:409:34 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:439:27 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:439:41 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:497:43 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:499:47 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:499:75 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/home/views/vertical_video_feed_view.dart:499:110 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/story/views/create_story_view.dart:62:23 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/modules/story/views/create_story_view.dart:89:21 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • lib/app/routes/app_pages.dart:49:19 • prefer_const_constructors
+   info • The constant name 'HOME' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:6:16 • constant_identifier_names
+   info • The constant name 'SPLASH_SCREEN' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:7:16 • constant_identifier_names
+   info • The constant name 'MY_APP' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:8:16 • constant_identifier_names
+   info • The constant name 'CENTER' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:9:16 • constant_identifier_names
+   info • The constant name 'MESSAGES' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:10:16 • constant_identifier_names
+   info • The constant name 'SHOW_POST' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:11:16 • constant_identifier_names
+   info • The constant name 'USER_PROFILE' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:12:16 • constant_identifier_names
+   info • The constant name 'COINS' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:13:16 • constant_identifier_names
+   info • The constant name 'STORY' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:14:16 • constant_identifier_names
+   info • The constant name 'CREATE_STORY' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:15:16 • constant_identifier_names
+   info • The constant name 'MESSAGE_REQUEST' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:16:16 • constant_identifier_names
+   info • The constant name 'LOGIN' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:17:16 • constant_identifier_names
+   info • The constant name 'HOME' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:22:16 • constant_identifier_names
+   info • The constant name 'SPLASH_SCREEN' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:23:16 • constant_identifier_names
+   info • The constant name 'MY_APP' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:24:16 • constant_identifier_names
+   info • The constant name 'CENTER' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:25:16 • constant_identifier_names
+   info • The constant name 'MESSAGES' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:26:16 • constant_identifier_names
+   info • The constant name 'SHOW_POST' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:27:16 • constant_identifier_names
+   info • The constant name 'USER_PROFILE' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:28:16 • constant_identifier_names
+   info • The constant name 'COINS' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:29:16 • constant_identifier_names
+   info • The constant name 'STORY' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:30:16 • constant_identifier_names
+   info • The constant name 'CREATE_STORY' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:31:16 • constant_identifier_names
+   info • The constant name 'MESSAGE_REQUEST' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:32:16 • constant_identifier_names
+   info • The constant name 'LOGIN' isn't a lowerCamelCase identifier • lib/app/routes/app_routes.dart:33:16 • constant_identifier_names
+
+1212 issues found. (ran in 2.5s)

@@ -1,0 +1,341 @@
+import 'dart:convert';
+import 'dart:developer';
+import 'package:flutter/material.dart';
+import 'package:fluttertoast/fluttertoast.dart';
+import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import '../../../API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
+import 'package:chat_all_u_can/app/API_Models/wallet_stats_model.dart';
+import 'package:chat_all_u_can/app/API_Models/agent_model.dart';
+import '../../Splash_Screen/controllers/splash_screen_controller.dart';
+import '../../../API_Models/success_purchase_model.dart';
+import '../../../API_Services/success_purchas_service.dart';
+
+import 'package:flutter_stripe/flutter_stripe.dart';
+import 'package:chat_all_u_can/app/PaymentMethod/payu_pay.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
+import 'package:chat_all_u_can/app/PaymentMethod/stripe_pay.dart';
+import 'package:chat_all_u_can/app/data/APP_variables/payment_releted.dart';
+import '../../../API_Services/coinsplan_services.dart';
+import '../../../API_Models/coinsplan_model.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+class CoinsController extends GetxController with GetSingleTickerProviderStateMixin {
+  late TabController tabController;
+  
+  var isLoading = false.obs;
+  var walletStats = Rxn<WalletStatsModel>();
+  var agents = <Agent>[].obs;
+  
+  // Current user balances
+  var stars = 0.obs;
+  var diamonds = 0.obs;
+  
+  // Plans
+  var directPlans = <WalletPlan>[].obs;
+  var agentPackages = <WalletPlan>[].obs;
+  
+  // Multi-step Agent Flow
+  var currentStep = 0.obs;
+  var selectedPackage = Rxn<WalletPlan>();
+  var selectedAgent = Rxn<Agent>();
+
+  // Legacy variables for RefillCoin compatibility
+  var paymentChoice1 = true.obs;
+  var paymentChoice2 = false.obs;
+  var paymentChoice3 = false.obs;
+  var coinPlan = "".obs;
+  var coins = <int>[].obs;
+  var offer = <int>[].obs;
+  var price = <double>[].obs;
+  var coinsPlanModel = Rxn<dynamic>(); 
+  
+  // Payment Gateway Fallbacks
+  late Razorpay razorpay;
+  var selectedPlanId = "".obs;
+
+  @override
+  void onInit() {
+    tabController = TabController(length: 2, vsync: this);
+    fetchWalletStats();
+    fetchVerifiedAgents();
+    fetchCoinPlans();
+    
+    // Initialize Razorpay
+    razorpay = Razorpay();
+    razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handleRazorSuccess);
+    razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _handleRazorError);
+    
+    super.onInit();
+  }
+
+  Future<void> fetchCoinPlans() async {
+    try {
+      final model = await CoinsPlanServices().coinsPlanSrevices();
+      if (model != null && model.coinPlan != null && model.coinPlan!.isNotEmpty) {
+        coinsPlanModel.value = model;
+        coins.clear();
+        offer.clear();
+        price.clear();
+        for (var p in model.coinPlan!) {
+          coins.add(p.coin?.toInt() ?? 0);
+          offer.add(p.extraCoin?.toInt() ?? 0);
+          price.add(p.dollar?.toDouble() ?? 0.0);
+        }
+      }
+    } catch (e) {
+      log("Error fetching coin plans: $e");
+    }
+  }
+
+  @override
+  void onClose() {
+    razorpay.clear();
+    super.onClose();
+  }
+
+  void _handleRazorSuccess(PaymentSuccessResponse response) async {
+    isLoading.value = true;
+    SuccessPurchaseModel? data = await SuccessPurchasService()
+        .successPurchas(coinPlanId: selectedPlanId.value, paymentGateway: "RAZORPAY");
+    isLoading.value = false;
+    
+    if (data?.status == true) {
+      stars.value += data!.history!.coin!.toInt();
+      Fluttertoast.showToast(msg: "Payment Successful!");
+      Get.back(); // Close payment sheet
+    }
+  }
+
+  void _handleRazorError(PaymentFailureResponse response) {
+    Fluttertoast.showToast(msg: "Payment Failed: ${response.message}");
+  }
+
+  Future<void> fetchWalletStats() async {
+    try {
+      isLoading.value = true;
+      final url = Uri.parse("${Constant.BASE_URL}${Constant.walletStats}?userId=$userID");
+      final response = await http.get(url, headers: {"key": Constant.SECRET_KEY});
+
+      if (response.statusCode == 200) {
+        try {
+           var data = WalletStatsModel.fromJson(jsonDecode(response.body));
+           if (data.status == true) {
+             walletStats.value = data;
+             stars.value = data.data?.stars ?? 0;
+             diamonds.value = data.data?.coins ?? 0;
+             directPlans.assignAll(data.data?.directPlans ?? []);
+             agentPackages.assignAll(data.data?.agentPackages ?? []);
+           }
+        } catch (e) {
+          log("Error parsing wallet stats: $e");
+        }
+      }
+    } catch (e) {
+      log("Error fetching wallet stats: $e");
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  Future<void> fetchVerifiedAgents() async {
+    try {
+      final url = Uri.parse("${Constant.BASE_URL}${Constant.getVerifiedAgents}");
+      final response = await http.get(url, headers: {"key": Constant.SECRET_KEY});
+
+      if (response.statusCode == 200) {
+        try {
+          var data = AgentModel.fromJson(jsonDecode(response.body));
+          if (data.status == true) {
+            agents.assignAll(data.agents ?? []);
+          }
+        } catch (e) {
+          log("Error parsing agents: $e");
+        }
+      }
+    } catch (e) {
+      log("Error fetching verified agents: $e");
+    }
+  }
+
+  Future<void> exchangeDiamonds(int amount) async {
+    try {
+      isLoading.value = true;
+      
+      final response = await http.post(
+        Uri.parse("${Constant.BASE_URL}${Constant.exchangeDiamonds}"),
+        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        body: jsonEncode({"userId": userID, "diamond": amount}),
+      );
+
+      var res = jsonDecode(response.body);
+      if (res['status'] == true) {
+        Fluttertoast.showToast(msg: "Exchange Successful!");
+        fetchWalletStats(); // Refresh balances
+      } else {
+        Fluttertoast.showToast(msg: res['message'] ?? "Exchange Failed");
+      }
+    } catch (e) {
+      log("Error exchanging coins: $e");
+      Fluttertoast.showToast(msg: "An error occurred");
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  Future<void> submitWithdrawalRequest(int amount, String details) async {
+    try {
+      isLoading.value = true;
+      
+      final response = await http.post(
+        Uri.parse("${Constant.BASE_URL}${Constant.withdrawDiamonds}"),
+        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        body: jsonEncode({
+          "userId": userID, 
+          "diamond": amount,
+          "details": details,
+          "paymentGateway": "Bank Transfer"
+        }),
+      );
+
+      var res = jsonDecode(response.body);
+      if (res['status'] == true) {
+        Fluttertoast.showToast(msg: "Withdrawal Request Submitted!");
+        await fetchWalletStats(); // Refresh balances
+        Get.back(); // Go back to wallet
+      } else {
+        Fluttertoast.showToast(msg: res['message'] ?? "Request Failed");
+      }
+    } catch (e) {
+      log("Error submitting withdrawal: $e");
+      Fluttertoast.showToast(msg: "An error occurred");
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  void resetAgentFlow() {
+    currentStep.value = 0;
+    selectedPackage.value = null;
+    selectedAgent.value = null;
+  }
+
+  void purchasePlan(dynamic plan) {
+    if (plan == null) return;
+    log("Purchasing direct plan: ${plan.sId} - ${plan.coin} Stars");
+    showPaymentSheet(plan);
+  }
+
+  void showPaymentSheet(dynamic plan) {
+    selectedPlanId.value = plan.sId ?? "";
+    
+    Get.bottomSheet(
+      Container(
+        padding: EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: Color(0xFF0F0F25),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+          boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 20)],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: EdgeInsets.only(bottom: 20),
+              decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(2)),
+            ),
+            Text("Select Payment Method", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+            SizedBox(height: 10),
+            Text("Store payment unavailable. Use gateways for testing.", style: TextStyle(color: Colors.white24, fontSize: 12)),
+            SizedBox(height: 30),
+            
+            // PayU Option (UPI / Cards / Netbanking / Wallets)
+            _buildGatewayTile(
+              title: "PayU",
+              subtitle: "UPI, Cards, Netbanking & Wallets",
+              icon: Icons.account_balance,
+              color: Colors.greenAccent,
+              onTap: () async {
+                Get.back();
+                isLoading.value = true;
+                final newBalance = await PayuService.payAndToast(coinPlanId: plan.sId ?? "");
+                isLoading.value = false;
+                if (newBalance != null) {
+                  stars.value = newBalance.toInt();
+                }
+              },
+            ),
+
+
+            
+            SizedBox(height: 15),
+            
+            // Stripe Option
+            if (stripActive)
+              _buildGatewayTile(
+                title: "Stripe Pay",
+                subtitle: "International Cards",
+                icon: Icons.credit_card,
+                color: Colors.purpleAccent,
+                onTap: () async {
+                  Get.back();
+                  isLoading.value = true;
+                  await StripeService().init();
+                  await StripeService().stripePay(
+                    isCoinPlan: true,
+                    coin: plan.coin.toString(),
+                    amount: plan.dollar.toString(),
+                    currency: "USD",
+                    coinPlanId: plan.sId ?? "",
+                    isTest: true,
+                  );
+                  isLoading.value = false;
+                },
+              ),
+            
+            SizedBox(height: 20),
+          ],
+        ),
+      ),
+      isScrollControlled: true,
+    );
+  }
+
+  Widget _buildGatewayTile({required String title, required String subtitle, required IconData icon, required Color color, required VoidCallback onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.05),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.white.withOpacity(0.08)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: EdgeInsets.all(12),
+              decoration: BoxDecoration(color: color.withOpacity(0.1), shape: BoxShape.circle),
+              child: Icon(icon, color: color, size: 24),
+            ),
+            SizedBox(width: 15),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                  Text(subtitle, style: TextStyle(color: Colors.white38, fontSize: 11)),
+                ],
+              ),
+            ),
+            Icon(Icons.arrow_forward_ios, color: Colors.white24, size: 14),
+          ],
+        ),
+      ),
+    );
+  }
+}

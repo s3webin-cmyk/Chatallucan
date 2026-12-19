@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Belkash</string>
+    <string name="facebook_app_id">317707563634622</string>
+    <string name="fb_login_protocol_scheme">fb317707563634622</string>
+    <string name="facebook_client_token">649b55f1ea5f9c960daf88fa36db772d</string>
+</resources>

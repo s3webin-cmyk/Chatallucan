@@ -1,0 +1,1 @@
+/home/alivedream/htdocs/livestreaming.alivedream.in/public/challenge_app/android/app/build/intermediates/cxx/release/50uc5h43/obj/x86_64

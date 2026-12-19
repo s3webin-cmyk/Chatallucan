@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Contact Us | Roy Production</title>
+    <link rel="icon" type="image/jpeg" href="assets/logo.jpeg">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .contact-content { padding: 150px 0 100px; }
+        .contact-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4rem; align-items: start; }
+        .contact-info h1 { font-size: 3.5rem; margin-bottom: 1.5rem; background: linear-gradient(90deg, var(--primary), var(--secondary)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .info-item { display: flex; align-items: center; gap: 1.5rem; margin-bottom: 2rem; background: rgba(255, 255, 255, 0.03); padding: 1.5rem; border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.05); }
+        .info-item i { font-size: 1.5rem; color: var(--primary); }
+        .info-item h3 { font-size: 1.1rem; margin-bottom: 0.25rem; }
+        .info-item p { color: var(--text-muted); }
+        
+        .contact-form { background: var(--bg-surface); padding: 3rem; border-radius: 32px; border: 1px solid rgba(255, 255, 255, 0.05); box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.4); }
+        .form-group { margin-bottom: 1.5rem; }
+        .form-group label { display: block; margin-bottom: 0.5rem; color: var(--text-muted); font-size: 0.9rem; }
+        .form-group input, .form-group textarea { width: 100%; padding: 1rem; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; color: var(--text-main); font-family: inherit; }
+        .form-group input:focus, .form-group textarea:focus { outline: none; border-color: var(--primary); }
+        .btn-submit { width: 100%; padding: 1rem; border-radius: 12px; background: var(--primary); color: white; border: none; font-weight: 700; cursor: pointer; transition: var(--transition); }
+        .btn-submit:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(139, 92, 246, 0.3); }
+
+        @media (max-width: 991px) { .contact-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container nav-content">
+            <div class="logo-area">
+                <a href="/" style="display: flex; align-items: center; gap: 12px;">
+                    <img src="assets/logo.jpeg" alt="Roy Production Logo" class="nav-logo">
+                    <span class="brand-name">Roy Production</span>
+                </a>
+            </div>
+            <ul class="nav-links">
+                <li><a href="/#features">Features</a></li>
+                <li><a href="/#portals">Portals</a></li>
+                <li><a href="contact.html" class="btn-primary-sm">Get Support</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <main class="container contact-content">
+        <div class="contact-grid">
+            <div class="contact-info">
+                <h1>Get in Touch</h1>
+                <p style="margin-bottom: 3rem; color: var(--text-muted);">Have questions or need technical support? Our team is here to help you 24/7. Reach out to us through any of these channels.</p>
+                
+                <div class="info-item">
+                    <i class="fas fa-envelope"></i>
+                    <div>
+                        <h3>Email Support</h3>
+                        <p>support@royproduction.in</p>
+                    </div>
+                </div>
+                
+                <div class="info-item">
+                    <i class="fas fa-headset"></i>
+                    <div>
+                        <h3>Technical Help</h3>
+                        <p>Available 24/7 for creators and agency partners.</p>
+                    </div>
+                </div>
+
+                <div class="info-item">
+                    <i class="fas fa-shield-alt"></i>
+                    <div>
+                        <h3>Report Issues</h3>
+                        <p>policy@royproduction.in</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="contact-form">
+                <form id="contactForm">
+                    <div class="form-group">
+                        <label>Your Name</label>
+                        <input type="text" placeholder="John Doe" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Email Address</label>
+                        <input type="email" placeholder="john@example.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Subject</label>
+                        <input type="text" placeholder="How can we help?" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Message</label>
+                        <textarea rows="5" placeholder="Tell us more about your inquiry..." required></textarea>
+                    </div>
+                    <button type="submit" class="btn-submit">Send Message</button>
+                </form>
+                <div id="formStatus" style="display:none; margin-top: 1rem; text-align: center; color: var(--accent);">
+                    Thank you! Your message has been sent successfully.
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-content">
+            <div class="footer-brand">
+                <img src="assets/logo.jpeg" alt="Roy Production" class="footer-logo">
+                <p>&copy; 2026 Roy Production. All Rights Reserved.</p>
+            </div>
+            <div class="footer-links">
+                <a href="privacy.html">Privacy Policy</a>
+                <a href="terms.html">Terms of Service</a>
+                <a href="contact.html">Contact Us</a>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        document.getElementById('contactForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            this.style.display = 'none';
+            document.getElementById('formStatus').style.display = 'block';
+        });
+    </script>
+    <script src="main.js"></script>
+</body>
+</html>

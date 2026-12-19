@@ -1,0 +1,19 @@
+const express = require("express");
+const route = express.Router();
+const multer = require("multer");
+const storage = require("../../util/multer");
+const upload = multer({
+  storage,
+});
+
+const FamilyController = require("./family.controller");
+const checkAccess = require("../../checkAccess");
+
+route.post("/create", checkAccess(), upload.single("image"), FamilyController.createFamily);
+route.get("/my", checkAccess(), FamilyController.getMyFamily);
+route.get("/all", checkAccess(), FamilyController.getFamilies);
+route.get("/details", checkAccess(), FamilyController.getFamilyDetails);
+route.post("/join", checkAccess(), FamilyController.joinFamily);
+route.post("/leave", checkAccess(), FamilyController.leaveFamily);
+
+module.exports = route;

@@ -1,0 +1,200 @@
+Transforming customview-1.1.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming swiperefreshlayout-1.0.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming asynclayoutinflater-1.0.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming core-1.10.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming lifecycle-runtime-2.6.1-api.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-lifecycle-runtime-ktx-2.6.1-api.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-window-java-1.0.0-beta04-api.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-kotlinx-coroutines-core-jvm-1.6.4.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-window-1.0.0-beta04-api.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-kotlinx-coroutines-android-1.6.4.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-paymentsheet-20.34.4-api.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-payments-core-20.34.4-api.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-stripe-core-20.34.4-api.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-stripe-ui-core-20.34.4-api.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-payments-model-20.34.4-api.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-kotlin-stdlib-jdk8-1.8.0.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-stripe-android-issuing-push-provisioning-1.1.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-kotlin-stdlib-jdk7-1.8.0.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-annotation-experimental-1.3.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-savedstate-1.2.1-api.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-gifdecoder-4.12.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming exifinterface-1.2.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming cardview-1.0.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming cursoradapter-1.0.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming versionedparcelable-1.1.1-api.jar with ClasspathEntrySnapshotTransform
+Transforming collection-1.1.0.jar with ClasspathEntrySnapshotTransform
+Transforming interpolator-1.0.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming core-runtime-2.2.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming core-common-2.2.0.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-viewbinding-8.1.1-api.jar with ClasspathEntrySnapshotTransform
+Transforming documentfile-1.0.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming localbroadcastmanager-1.0.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming print-1.0.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-annotation-jvm-1.6.0.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-kotlin-stdlib-1.8.0.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-kotlin-stdlib-common-1.8.0.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-annotations-13.0.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-disklrucache-4.12.0.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-annotations-4.12.0.jar with ClasspathEntrySnapshotTransform
+Transforming jetified-tracing-1.0.0-api.jar with ClasspathEntrySnapshotTransform
+Transforming constraintlayout-2.1.4-api.jar with ClasspathEntrySnapshotTransform
+Transforming android.jar with ClasspathEntrySnapshotTransform
+Transforming core-lambda-stubs.jar with ClasspathEntrySnapshotTransform
+Caching disabled for task ':stripe_android:compileReleaseKotlin' because:
+  Build cache is disabled
+Task ':stripe_android:compileReleaseKotlin' is not up-to-date because:
+  Output property 'classpathSnapshotProperties.classpathSnapshotDir' file /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/kotlin/compileReleaseKotlin/classpath-snapshot has been removed.
+  Output property 'destinationDirectory' file /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/tmp/kotlin-classes/release has been removed.
+  Output property 'destinationDirectory' file /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/tmp/kotlin-classes/release/com has been removed.
+The input changes require a full rebuild for incremental task ':stripe_android:compileReleaseKotlin'.
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/kotlin', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/kotlin', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/kotlin', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/java', not found
+file or directory '/home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/generated/aidl_source_output_dir/release/out', not found
+file or directory '/home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/generated/renderscript_source_output_dir/release/out', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/kotlin', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/kotlin', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/kotlin', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/kotlin', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/kotlin', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/kotlin', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/java', not found
+file or directory '/home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/generated/aidl_source_output_dir/release/out', not found
+file or directory '/home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/generated/renderscript_source_output_dir/release/out', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/kotlin', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/kotlin', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/kotlin', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/java', not found
+file or directory '/root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/release/java', not found
+file or directory '/home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/generated/aidl_source_output_dir/release/out', not found
+file or directory '/home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/generated/renderscript_source_output_dir/release/out', not found
+Using Kotlin/JVM incremental compilation
+Kotlin source files: /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/common/MapBuilder.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/ReactContext.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/BaseActivityEventListener.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/uimanager/events/RCTEventEmitter.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/uimanager/events/EventDispatcher.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/uimanager/UIManagerModule.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/uimanager/annotations/ReactProp.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/uimanager/ThemedReactContext.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/flutter/stripe/StripeAubecsDebitPlatformViewFactory.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/flutter/stripe/StripeSdkCardPlatformView.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/flutter/stripe/StripeSdkCardFormPlatformView.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/flutter/stripe/StripeAubecsDebitPlatformView.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/flutter/stripe/StripeSdkModuleExtensions.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/flutter/stripe/StripeSdkGooglePayButtonPlatformViewFactory.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/flutter/stripe/StripeAddToWalletPlatformView.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/flutter/stripe/StripeSdkGooglePayButtonPlatformView.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/flutter/stripe/StripeSdkCardPlatformViewFactory.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/flutter/stripe/StripeAndroidPlugin.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/flutter/stripe/StripeAddToWalletPlatformViewFactory.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/flutter/stripe/StripeSdkCardFormPlatformViewFactory.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/PaymentLauncherFragment.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/AuBECSDebitFormViewManager.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/FormCompleteEvent.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/addresssheet/AddressLauncherFragment.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/addresssheet/AddressSheetView.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/addresssheet/AddressSheetViewManager.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/addresssheet/AddressSheetEvent.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/GooglePayFragment.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/GooglePayPaymentMethodLauncherFragment.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/CardFormViewManager.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/CardFormCompleteEvent.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/pushprovisioning/PushProvisioningProxy.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/pushprovisioning/AddToWalletCompleteEvent.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/pushprovisioning/EphemeralKeyProvider.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/pushprovisioning/TapAndPayProxy.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/pushprovisioning/AddToWalletButtonManager.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/pushprovisioning/AddToWalletButtonView.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/GooglePayRequestHelper.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/AuBECSDebitFormView.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/CardChangedEvent.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/FinancialConnectionsSheetFragment.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/CardFieldViewManager.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/GooglePayButtonView.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/PaymentSheetFragment.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/utils/PostalCodeUtilities.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/utils/Mappers.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/utils/Errors.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/utils/Extensions.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/StripeSdkModule.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/PaymentMethodCreateParamsFactory.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/CardFocusEvent.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/CardFormView.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/customersheet/ReactNativeCustomerAdapter.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/customersheet/CustomerSheetFragment.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/CardFieldView.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/GooglePayLauncherFragment.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/GooglePayButtonManager.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/CollectBankAccountLauncherFragment.kt, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/reactnativestripesdk/PaymentSheetAppearance.kt
+Java source files: /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/module/annotations/ReactModule.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/Callback.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/ReactContextBaseJavaModule.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/WritableArray.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/ReadableMapKeySetIterator.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/Promise.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/WritableMap.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/ReadableType.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/ActivityEventListener.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/ReadableMap.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/ReadableArray.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/Arguments.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/ReactMethod.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/ReactApplicationContext.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/WritableNativeArray.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/bridge/WritableNativeMap.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/views/text/ReactTypefaceUtils.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/views/text/TypefaceStyle.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/views/text/ReactFontManager.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/modules/core/DeviceEventManagerModule.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/uimanager/ReactBaseTextShadowNode.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/uimanager/DisplayMetricsHolder.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/uimanager/events/Event.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/uimanager/PixelUtil.java, /root/.pub-cache/hosted/pub.dev/stripe_android-10.0.0/android/src/main/kotlin/com/facebook/react/uimanager/SimpleViewManager.java, /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/generated/source/buildConfig/release/com/flutter/stripe/BuildConfig.java
+Script source files: 
+Script file extensions: 
+[KOTLIN] Kotlin compilation 'jdkHome' argument: null
+i: starting the daemon as: /usr/lib/jvm/java-17-openjdk-amd64/bin/java -cp /root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-compiler-embeddable/1.8.0/eb9118d4bcceaa2a94b2ae2a33a4ddba7c9a947f/kotlin-compiler-embeddable-1.8.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/1.8.0/1796921c7a3e2e2665a83e6c8d33399336cd39bc/kotlin-stdlib-1.8.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-script-runtime/1.8.0/b2f7e760d283cb339974851c222a4c1d48f2d3d/kotlin-script-runtime-1.8.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-reflect/1.8.0/1f1a6dba1301ab0985fbb8a47a77777af3386e08/kotlin-reflect-1.8.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-daemon-embeddable/1.8.0/d255216c551685dc3a7e852b53617f5f01aaaa5c/kotlin-daemon-embeddable-1.8.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains.intellij.deps/trove4j/1.0.20200330/3afb14d5f9ceb459d724e907a21145e8ff394f02/trove4j-1.0.20200330.jar:/root/.gradle/caches/modules-2/files-2.1/net.java.dev.jna/jna/5.6.0/330f2244e9030119ab3030fc3fededc86713d9cc/jna-5.6.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib-common/1.8.0/f7197e7cc76453ac59f8b0f8d5137cc600becd36/kotlin-stdlib-common-1.8.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains/annotations/13.0/919f0dfe192fb4e063e7dacadee7f8bb9a2672a9/annotations-13.0.jar -Djava.awt.headless=true -D$java.rmi.server.hostname=127.0.0.1 -Xmx4096M -XX:MaxMetaspaceSize=512M -Dkotlin.environment.keepalive -ea --add-exports java.base/sun.nio.ch=ALL-UNNAMED org.jetbrains.kotlin.daemon.KotlinCompileDaemon --daemon-runFilesPath /root/.local/share/kotlin/daemon --daemon-autoshutdownIdleSeconds=7200 --daemon-compilerClasspath /root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-compiler-embeddable/1.8.0/eb9118d4bcceaa2a94b2ae2a33a4ddba7c9a947f/kotlin-compiler-embeddable-1.8.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/1.8.0/1796921c7a3e2e2665a83e6c8d33399336cd39bc/kotlin-stdlib-1.8.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-script-runtime/1.8.0/b2f7e760d283cb339974851c222a4c1d48f2d3d/kotlin-script-runtime-1.8.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-reflect/1.8.0/1f1a6dba1301ab0985fbb8a47a77777af3386e08/kotlin-reflect-1.8.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-daemon-embeddable/1.8.0/d255216c551685dc3a7e852b53617f5f01aaaa5c/kotlin-daemon-embeddable-1.8.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains.intellij.deps/trove4j/1.0.20200330/3afb14d5f9ceb459d724e907a21145e8ff394f02/trove4j-1.0.20200330.jar:/root/.gradle/caches/modules-2/files-2.1/net.java.dev.jna/jna/5.6.0/330f2244e9030119ab3030fc3fededc86713d9cc/jna-5.6.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib-common/1.8.0/f7197e7cc76453ac59f8b0f8d5137cc600becd36/kotlin-stdlib-common-1.8.0.jar:/root/.gradle/caches/modules-2/files-2.1/org.jetbrains/annotations/13.0/919f0dfe192fb4e063e7dacadee7f8bb9a2672a9/annotations-13.0.jar
+i: Received the message signalling that the daemon is ready
+i: new daemon started, trying to find it
+i: found daemon on port 17863 (20 ms old), trying to connect
+i: connected to the daemon
+Options for KOTLIN DAEMON: IncrementalCompilationOptions(super=CompilationOptions(compilerMode=INCREMENTAL_COMPILER, targetPlatform=JVM, reportCategories=[0, 3], reportSeverity=2, requestedCompilationResults=[0], kotlinScriptExtensions=[]), areFileChangesKnown=false, modifiedFiles=null, deletedFiles=null, classpathChanges=NotAvailableForNonIncrementalRun, workingDir=/home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/kotlin/compileReleaseKotlin/cacheable, multiModuleICSettings=MultiModuleICSettings(buildHistoryFile=/home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/kotlin/compileReleaseKotlin/local-state/build-history.bin, useModuleDetection=true), usePreciseJavaTracking=true, outputFiles=[/home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/tmp/kotlin-classes/release, /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/kotlin/compileReleaseKotlin/cacheable, /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/stripe_android/kotlin/compileReleaseKotlin/local-state])
+Failed to compile with Kotlin daemon: java.rmi.ServerException: RemoteException occurred in server thread; nested exception is: 
+	java.rmi.UnmarshalException: error unmarshalling arguments; nested exception is: 
+	java.io.InvalidClassException: org.jetbrains.kotlin.daemon.common.IncrementalCompilationOptions; local class incompatible: stream classdesc serialVersionUID = 1, local class serialVersionUID = 0
+	at java.rmi/sun.rmi.server.UnicastServerRef.dispatch(UnicastServerRef.java:392)
+	at java.rmi/sun.rmi.transport.Transport$1.run(Transport.java:200)
+	at java.rmi/sun.rmi.transport.Transport$1.run(Transport.java:197)
+	at java.base/java.security.AccessController.doPrivileged(AccessController.java:712)
+	at java.rmi/sun.rmi.transport.Transport.serviceCall(Transport.java:196)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport.handleMessages(TCPTransport.java:587)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport$ConnectionHandler.run0(TCPTransport.java:828)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport$ConnectionHandler.lambda$run$0(TCPTransport.java:705)
+	at java.base/java.security.AccessController.doPrivileged(AccessController.java:399)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport$ConnectionHandler.run(TCPTransport.java:704)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+	at java.rmi/sun.rmi.transport.StreamRemoteCall.exceptionReceivedFromServer(StreamRemoteCall.java:304)
+	at java.rmi/sun.rmi.transport.StreamRemoteCall.executeCall(StreamRemoteCall.java:280)
+	at java.rmi/sun.rmi.server.UnicastRef.invoke(UnicastRef.java:165)
+	at java.rmi/java.rmi.server.RemoteObjectInvocationHandler.invokeRemoteMethod(RemoteObjectInvocationHandler.java:215)
+	at java.rmi/java.rmi.server.RemoteObjectInvocationHandler.invoke(RemoteObjectInvocationHandler.java:160)
+	at jdk.proxy4/jdk.proxy4.$Proxy131.compile(Unknown Source)
+	at org.jetbrains.kotlin.compilerRunner.GradleKotlinCompilerWork.incrementalCompilationWithDaemon(GradleKotlinCompilerWork.kt:306)
+	at org.jetbrains.kotlin.compilerRunner.GradleKotlinCompilerWork.compileWithDaemon(GradleKotlinCompilerWork.kt:222)
+	at org.jetbrains.kotlin.compilerRunner.GradleKotlinCompilerWork.compileWithDaemonOrFallbackImpl(GradleKotlinCompilerWork.kt:161)
+	at org.jetbrains.kotlin.compilerRunner.GradleKotlinCompilerWork.run(GradleKotlinCompilerWork.kt:132)
+	at org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction.execute(GradleCompilerRunnerWithWorkers.kt:76)
+	at org.gradle.workers.internal.DefaultWorkerServer.execute(DefaultWorkerServer.java:63)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:66)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:62)
+	at org.gradle.internal.classloader.ClassLoaderUtils.executeInClassloader(ClassLoaderUtils.java:100)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1.lambda$execute$0(NoIsolationWorkerFactory.java:62)
+	at org.gradle.workers.internal.AbstractWorker$1.call(AbstractWorker.java:44)
+	at org.gradle.workers.internal.AbstractWorker$1.call(AbstractWorker.java:41)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:199)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:157)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
+	at org.gradle.internal.operations.DefaultBuildOperationExecutor.call(DefaultBuildOperationExecutor.java:73)
+	at org.gradle.workers.internal.AbstractWorker.executeWrappedInBuildOperation(AbstractWorker.java:41)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1.execute(NoIsolationWorkerFactory.java:59)
+	at org.gradle.workers.internal.DefaultWorkerExecutor.lambda$submitWork$2(DefaultWorkerExecutor.java:212)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.runExecution(DefaultConditionalExecutionQueue.java:187)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.access$700(DefaultConditionalExecutionQueue.java:120)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner$1.run(DefaultConditionalExecutionQueue.java:162)
+	at org.gradle.internal.Factories$1.create(Factories.java:31)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocks(DefaultWorkerLeaseService.java:249)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:109)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:114)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.runBatch(DefaultConditionalExecutionQueue.java:157)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.run(DefaultConditionalExecutionQueue.java:126)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:539)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+	at org.gradle.internal.concurrent.ManagedExecutorImpl$1.run(ManagedExecutorImpl.java:49)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.rmi.UnmarshalException: error unmarshalling arguments; nested exception is: 
+	java.io.InvalidClassException: org.jetbrains.kotlin.daemon.common.IncrementalCompilationOptions; local class incompatible: stream classdesc serialVersionUID = 1, local class serialVersionUID = 0
+	at java.rmi/sun.rmi.server.UnicastServerRef.dispatch(UnicastServerRef.java:351)
+	at java.rmi/sun.rmi.transport.Transport$1.run(Transport.java:200)
+	at java.rmi/sun.rmi.transport.Transport$1.run(Transport.java:197)
+	at java.base/java.security.AccessController.doPrivileged(AccessController.java:712)
+	at java.rmi/sun.rmi.transport.Transport.serviceCall(Transport.java:196)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport.handleMessages(TCPTransport.java:587)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport$ConnectionHandler.run0(TCPTransport.java:828)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport$ConnectionHandler.lambda$run$0(TCPTransport.java:705)
+	at java.base/java.security.AccessController.doPrivileged(AccessController.java:399)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport$ConnectionHandler.run(TCPTransport.java:704)
+	... 3 more
+Caused by: java.io.InvalidClassException: org.jetbrains.kotlin.daemon.common.IncrementalCompilationOptions; local class incompatible: stream classdesc serialVersionUID = 1, local class serialVersionUID = 0
+	at java.base/java.io.ObjectStreamClass.initNonProxy(ObjectStreamClass.java:597)
+	at java.base/java.io.ObjectInputStream.readNonProxyDesc(ObjectInputStream.java:2051)
+	at java.base/java.io.ObjectInputStream.readClassDesc(ObjectInputStream.java:1898)
+	at java.base/java.io.ObjectInputStream.readOrdinaryObject(ObjectInputStream.java:2224)
+	at java.base/java.io.ObjectInputStream.readObject0(ObjectInputStream.java:1733)
+	at java.base/java.io.ObjectInputStream.readObject(ObjectInputStream.java:509)
+	at java.base/java.io.ObjectInputStream.readObject(ObjectInputStream.java:467)
+	at java.rmi/sun.rmi.server.UnicastRef.unmarshalValue(UnicastRef.java:328)
+	at java.rmi/sun.rmi.server.UnicastServerRef.dispatch(UnicastServerRef.java:340)
+	... 12 more
+Using fallback strategy: Compile without Kotlin daemon
+Try ./gradlew --stop if this issue persists.
+Errors were stored into /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/android/.gradle/kotlin/errors/errors-1774696889564.log
+
+> Task :app:compileFlutterBuildRelease
+Caching disabled for task ':app:compileFlutterBuildRelease' because:
+  Build cache is disabled
+Task ':app:compileFlutterBuildRelease' is not up-to-date because:
+  Task has failed previously.
+Starting process 'command '/home/webintez-api-kklive/flutter/bin/flutter''. Working directory: /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo Command: /home/webintez-api-kklive/flutter/bin/flutter --quiet assemble --no-version-check --depfile /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/app/intermediates/flutter/release/flutter_build.d --output /home/webintez-api-kklive/htdocs/api.kklive.webintez.com/tindo/build/app/intermediates/flutter/release -dTargetFile=lib/main.dart -dTargetPlatform=android -dBuildMode=release -dTrackWidgetCreation=true android_aot_bundle_release_android-arm android_aot_bundle_release_android-arm64 android_aot_bundle_release_android-x64
+Successfully started process 'command '/home/webintez-api-kklive/flutter/bin/flutter''
+
+> Task :app:compileFlutterBuildRelease FAILED
+703 actionable tasks: 38 executed, 665 up-to-date

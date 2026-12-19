@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="256" height="256" viewBox="0 0 256 256" xml:space="preserve">
+
+<defs>
+</defs>
+<g style="stroke: none; stroke-width: 0; stroke-dasharray: none; stroke-linecap: butt; stroke-linejoin: miter; stroke-miterlimit: 10; fill: none; fill-rule: nonzero; opacity: 1;" transform="translate(1.4065934065934016 1.4065934065934016) scale(2.81 2.81)" >
+	<path d="M 45 90 c -12.02 0 -23.32 -4.681 -31.82 -13.181 C 4.681 68.32 0 57.021 0 45 c 0 -12.02 4.681 -23.32 13.181 -31.82 l 0 0 c 0 0 0 0 0 0 C 21.68 4.681 32.98 0 45 0 c 12.021 0 23.32 4.681 31.819 13.181 C 85.319 21.68 90 32.98 90 45 c 0 12.021 -4.681 23.32 -13.181 31.819 C 68.32 85.319 57.021 90 45 90 z M 45 6 c -10.417 0 -20.211 4.057 -27.577 11.423 l 0 0 C 10.057 24.789 6 34.583 6 45 s 4.057 20.211 11.423 27.577 S 34.583 84 45 84 s 20.211 -4.057 27.577 -11.423 S 84 55.417 84 45 s -4.057 -20.211 -11.423 -27.577 C 65.211 10.057 55.417 6 45 6 z" style="stroke: none; stroke-width: 1; stroke-dasharray: none; stroke-linecap: butt; stroke-linejoin: miter; stroke-miterlimit: 10; fill: rgb(0,0,0); fill-rule: nonzero; opacity: 1;" transform=" matrix(1 0 0 1 0 0) " stroke-linecap="round" />
+	<rect x="3" y="42" rx="0" ry="0" width="84" height="6" style="stroke: none; stroke-width: 1; stroke-dasharray: none; stroke-linecap: butt; stroke-linejoin: miter; stroke-miterlimit: 10; fill: rgb(0,0,0); fill-rule: nonzero; opacity: 1;" transform=" matrix(0.7071 -0.7071 0.7071 0.7071 -18.6396 45) "/>
+</g>
+</svg>

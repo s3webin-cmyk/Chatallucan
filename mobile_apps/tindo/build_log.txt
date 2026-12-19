@@ -1,0 +1,447 @@
+   Woah! You appear to be trying to run flutter as root.
+   We strongly recommend running the flutter tool without superuser privileges.
+  /
+📎
+
+Running Gradle task 'assembleRelease'...                        
+7.0.2
+   Woah! You appear to be trying to run flutter as root.
+   We strongly recommend running the flutter tool without superuser privileges.
+  /
+📎
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:965:1: Error: Classes can't be declared inside other classes.
+Try moving the class to the top-level.
+class HostSeatWidget extends StatelessWidget {
+^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:965:22: Error: Expected a class member, but got 'extends'.
+class HostSeatWidget extends StatelessWidget {
+                     ^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:965:30: Error: A method declaration needs an explicit list of parameters.
+Try adding a parameter list to the method declaration.
+class HostSeatWidget extends StatelessWidget {
+                             ^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1018:1: Error: Classes can't be declared inside other classes.
+Try moving the class to the top-level.
+class SeatWidget extends StatelessWidget {
+^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1018:18: Error: Expected a class member, but got 'extends'.
+class SeatWidget extends StatelessWidget {
+                 ^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1018:26: Error: A method declaration needs an explicit list of parameters.
+Try adding a parameter list to the method declaration.
+class SeatWidget extends StatelessWidget {
+                         ^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1018:26: Error: 'StatelessWidget' is already declared in this scope.
+class SeatWidget extends StatelessWidget {
+                         ^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:965:30: Context: Previous declaration of 'StatelessWidget'.
+class HostSeatWidget extends StatelessWidget {
+                             ^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1155:1: Error: Classes can't be declared inside other classes.
+Try moving the class to the top-level.
+class ReactionItem extends StatefulWidget {
+^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1155:20: Error: Expected a class member, but got 'extends'.
+class ReactionItem extends StatefulWidget {
+                   ^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1155:28: Error: A method declaration needs an explicit list of parameters.
+Try adding a parameter list to the method declaration.
+class ReactionItem extends StatefulWidget {
+                           ^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1163:1: Error: Classes can't be declared inside other classes.
+Try moving the class to the top-level.
+class _ReactionItemState extends State<ReactionItem> with SingleTickerProviderStateMixin {
+^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1163:26: Error: Expected a class member, but got 'extends'.
+class _ReactionItemState extends State<ReactionItem> with SingleTickerProviderStateMixin {
+                         ^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1163:34: Error: A method declaration needs an explicit list of parameters.
+Try adding a parameter list to the method declaration.
+class _ReactionItemState extends State<ReactionItem> with SingleTickerProviderStateMixin {
+                                 ^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1163:54: Error: Expected '{' before this.
+class _ReactionItemState extends State<ReactionItem> with SingleTickerProviderStateMixin {
+                                                     ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1163:54: Error: Expected a class member, but got 'with'.
+class _ReactionItemState extends State<ReactionItem> with SingleTickerProviderStateMixin {
+                                                     ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1163:59: Error: A method declaration needs an explicit list of parameters.
+Try adding a parameter list to the method declaration.
+class _ReactionItemState extends State<ReactionItem> with SingleTickerProviderStateMixin {
+                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1214:1: Error: Classes can't be declared inside other classes.
+Try moving the class to the top-level.
+class HeartPainterView extends CustomPainter {
+^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1214:24: Error: Expected a class member, but got 'extends'.
+class HeartPainterView extends CustomPainter {
+                       ^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1214:32: Error: A method declaration needs an explicit list of parameters.
+Try adding a parameter list to the method declaration.
+class HeartPainterView extends CustomPainter {
+                               ^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1250:1: Error: Classes can't be declared inside other classes.
+Try moving the class to the top-level.
+class InfinityPainter extends CustomPainter {
+^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1250:23: Error: Expected a class member, but got 'extends'.
+class InfinityPainter extends CustomPainter {
+                      ^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1250:31: Error: A method declaration needs an explicit list of parameters.
+Try adding a parameter list to the method declaration.
+class InfinityPainter extends CustomPainter {
+                              ^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1250:31: Error: 'CustomPainter' is already declared in this scope.
+class InfinityPainter extends CustomPainter {
+                              ^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1214:32: Context: Previous declaration of 'CustomPainter'.
+class HeartPainterView extends CustomPainter {
+                               ^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:98:9: Error: The method '_showReaction' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_showReaction'.
+        _showReaction(data["emoji"]);
+        ^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:164:9: Error: The method '_showReaction' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_showReaction'.
+        _showReaction(data["emoji"]);
+        ^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:477:22: Error: Can't declare '_reactions' because it was already used in this scope.
+  final List<Widget> _reactions = [];
+                     ^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:453:14: Context: Previous use of '_reactions'.
+          ..._reactions,
+             ^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:479:10: Error: Can't declare '_getSeat' because it was already used in this scope.
+  Widget _getSeat(int index) {
+         ^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:365:39: Context: Previous use of '_getSeat'.
+                                      _getSeat(0), // Host
+                                      ^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:491:10: Error: Can't declare '_infinityRow' because it was already used in this scope.
+  Widget _infinityRow(int seatIndexA, int seatIndexB) {
+         ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:395:33: Context: Previous use of '_infinityRow'.
+                                _infinityRow(2, 4),
+                                ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:501:10: Error: Can't declare '_infinityShape' because it was already used in this scope.
+  Widget _infinityShape(int startIndex) {
+         ^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:495:9: Context: Previous use of '_infinityShape'.
+        _infinityShape(seatIndexA),
+        ^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:525:10: Error: Can't declare '_sideButton' because it was already used in this scope.
+  Widget _sideButton(IconData icon, VoidCallback onTap, {Color? color}) {
+         ^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:426:24: Context: Previous use of '_sideButton'.
+                       _sideButton(muted ? Icons.mic_off : Icons.mic, () {
+                       ^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:543:10: Error: Can't declare '_actionButton' because it was already used in this scope.
+  Widget _actionButton(IconData icon, VoidCallback onTap) {
+         ^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:336:25: Context: Previous use of '_actionButton'.
+                        _actionButton(Icons.close, () => showDialog(context: context, builder: (context) => backDialog())),
+                        ^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:554:10: Error: Can't declare 'renderBottomUI' because it was already used in this scope.
+  Widget renderBottomUI() {
+         ^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:412:19: Context: Previous use of 'renderBottomUI'.
+                  renderBottomUI(),
+                  ^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:704:8: Error: Can't declare '_showEmojiPicker' because it was already used in this scope.
+  void _showEmojiPicker() {
+       ^^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:650:24: Context: Previous use of '_showEmojiPicker'.
+                onTap: _showEmojiPicker,
+                       ^^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:746:8: Error: Can't declare '_showViewerList' because it was already used in this scope.
+  void _showViewerList(int? seatIndex) {
+       ^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:487:17: Context: Previous use of '_showViewerList'.
+      onInvite: _showViewerList,
+                ^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:812:10: Error: Can't declare 'giftsheet' because it was already used in this scope.
+  Widget giftsheet() {
+         ^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:623:97: Context: Previous use of 'giftsheet'.
+                    Get.bottomSheet(barrierColor: Colors.transparent, isScrollControlled: true, giftsheet());
+                                                                                          ^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:900:10: Error: Can't declare 'backDialog' because it was already used in this scope.
+  Widget backDialog() {
+         ^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:336:109: Context: Previous use of 'backDialog'.
+                        _actionButton(Icons.close, () => showDialog(context: context, builder: (context) => backDialog())),
+                                                                                          ^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:922:10: Error: Can't declare 'renderGiftOverlay' because it was already used in this scope.
+  Widget renderGiftOverlay() {
+         ^^^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:292:30: Context: Previous use of 'renderGiftOverlay'.
+          if (isGiftShowing) renderGiftOverlay(),
+                             ^^^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:292:30: Error: The method 'renderGiftOverlay' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'renderGiftOverlay'.
+          if (isGiftShowing) renderGiftOverlay(),
+                             ^^^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:336:25: Error: The method '_actionButton' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_actionButton'.
+                        _actionButton(Icons.close, () => showDialog(context: context, builder: (context) => backDialog())),
+                        ^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:336:109: Error: The method 'backDialog' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'backDialog'.
+                        _actionButton(Icons.close, () => showDialog(context: context, builder: (context) => backDialog())),
+                                                                                          ^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:358:44: Error: The method 'HeartPainterView' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'HeartPainterView'.
+                                  painter: HeartPainterView(),
+                                           ^^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:365:39: Error: The method '_getSeat' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_getSeat'.
+                                      _getSeat(0), // Host
+                                      ^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:367:39: Error: The method '_getSeat' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_getSeat'.
+                                      _getSeat(1), // Special Friend
+                                      ^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:395:33: Error: The method '_infinityRow' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_infinityRow'.
+                                _infinityRow(2, 4),
+                                ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:397:33: Error: The method '_infinityRow' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_infinityRow'.
+                                _infinityRow(6, 8),
+                                ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:399:33: Error: The method '_infinityRow' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_infinityRow'.
+                                _infinityRow(10, 12),
+                                ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:412:19: Error: The method 'renderBottomUI' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'renderBottomUI'.
+                  renderBottomUI(),
+                  ^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:426:24: Error: The method '_sideButton' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_sideButton'.
+                       _sideButton(muted ? Icons.mic_off : Icons.mic, () {
+                       ^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:433:20: Error: The method '_sideButton' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_sideButton'.
+                   _sideButton(Icons.share, () {
+                   ^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:453:14: Error: The getter '_reactions' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named '_reactions'.
+          ..._reactions,
+             ^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:461:7: Error: The getter '_reactions' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named '_reactions'.
+      _reactions.add(
+      ^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:462:9: Error: The method 'ReactionItem' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'ReactionItem'.
+        ReactionItem(
+        ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:468:17: Error: The getter '_reactions' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named '_reactions'.
+                _reactions.removeWhere((element) => element.key == rKey);
+                ^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:481:12: Error: The method 'SeatWidget' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'SeatWidget'.
+    return SeatWidget(
+           ^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:487:17: Error: The getter '_showViewerList' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named '_showViewerList'.
+      onInvite: _showViewerList,
+                ^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:495:9: Error: The method '_infinityShape' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_infinityShape'.
+        _infinityShape(seatIndexA),
+        ^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:496:9: Error: The method '_infinityShape' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_infinityShape'.
+        _infinityShape(seatIndexB),
+        ^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:510:22: Error: The method 'InfinityPainter' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'InfinityPainter'.
+            painter: InfinityPainter(),
+                     ^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:515:15: Error: The method '_getSeat' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_getSeat'.
+              _getSeat(startIndex),
+              ^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:517:15: Error: The method '_getSeat' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_getSeat'.
+              _getSeat(startIndex + 1),
+              ^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:623:97: Error: The method 'giftsheet' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'giftsheet'.
+                    Get.bottomSheet(barrierColor: Colors.transparent, isScrollControlled: true, giftsheet());
+                                                                                          ^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:650:24: Error: The getter '_showEmojiPicker' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named '_showEmojiPicker'.
+                onTap: _showEmojiPicker,
+                       ^^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:695:14: Error: The getter '_reactions' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named '_reactions'.
+          ..._reactions,
+             ^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:966:31: Error: Superclass has no getter named 'key'.
+  const HostSeatWidget({super.key});
+                              ^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:966:9: Error: Couldn't find constructor 'HostSeatWidget'.
+  const HostSeatWidget({super.key});
+        ^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1026:41: Error: Expected ',' before this.
+  const SeatWidget({super.key, required this.index, required this.seat, required this.engine, required this.mongoId, required this.role, this.onInvite});
+                                        ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1026:62: Error: Expected ',' before this.
+  const SeatWidget({super.key, required this.index, required this.seat, required this.engine, required this.mongoId, required this.role, this.onInvite});
+                                                             ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1026:82: Error: Expected ',' before this.
+  const SeatWidget({super.key, required this.index, required this.seat, required this.engine, required this.mongoId, required this.role, this.onInvite});
+                                                                                 ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1026:104: Error: Expected ',' before this.
+  const SeatWidget({super.key, required this.index, required this.seat, required this.engine, required this.mongoId, required this.role, this.onInvite});
+                                                                                          ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1026:127: Error: Expected ',' before this.
+  const SeatWidget({super.key, required this.index, required this.seat, required this.engine, required this.mongoId, required this.role, this.onInvite});
+                                                                                          ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1026:27: Error: Superclass has no getter named 'key'.
+  const SeatWidget({super.key, required this.index, required this.seat, required this.engine, required this.mongoId, required this.role, this.onInvite});
+                          ^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1026:9: Error: Couldn't find constructor 'SeatWidget'.
+  const SeatWidget({super.key, required this.index, required this.seat, required this.engine, required this.mongoId, required this.role, this.onInvite});
+        ^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1030:17: Error: Final variable 'seat' must be assigned before it can be used.
+    bool isMe = seat['userId'] == userID;
+                ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1031:20: Error: Final variable 'seat' must be assigned before it can be used.
+    bool isEmpty = seat['userId'] == null;
+                   ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1032:21: Error: Final variable 'seat' must be assigned before it can be used.
+    bool isLocked = seat['isLocked'] == true;
+                    ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1033:19: Error: Final variable 'role' must be assigned before it can be used.
+    bool isHost = role == ClientRole.Broadcaster;
+                  ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1069:30: Error: Final variable 'mongoId' must be assigned before it can be used.
+          "liveStreamingId": mongoId,
+                             ^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1070:24: Error: Final variable 'index' must be assigned before it can be used.
+          "seatIndex": index,
+                       ^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1116:30: Error: Final variable 'seat' must be assigned before it can be used.
+                          : (seat['profileImage'] != null && seat['profileImage'] != "")
+                             ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1116:62: Error: Final variable 'seat' must be assigned before it can be used.
+                          : (seat['profileImage'] != null && seat['profileImage'] != "")
+                                                             ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1118:43: Error: Final variable 'seat' must be assigned before it can be used.
+                                imageUrl: seat['profileImage'],
+                                          ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1125:31: Error: Final variable 'seat' must be assigned before it can be used.
+              if (!isEmpty && seat['isMuted'] == true)
+                              ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1142:17: Error: Final variable 'seat' must be assigned before it can be used.
+                seat['name'] ?? "User",
+                ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1043:13: Error: Final variable 'onInvite' must be assigned before it can be used.
+            onInvite?.call(index);
+            ^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1043:28: Error: Final variable 'index' must be assigned before it can be used.
+            onInvite?.call(index);
+                           ^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1049:28: Error: Final variable 'index' must be assigned before it can be used.
+              "seatIndex": index,
+                           ^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1060:56: Error: Final variable 'mongoId' must be assigned before it can be used.
+              liveSocket.emit("leaveSeat", {"mongoId": mongoId, "seatIndex": index});
+                                                       ^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1060:78: Error: Final variable 'index' must be assigned before it can be used.
+              liveSocket.emit("leaveSeat", {"mongoId": mongoId, "seatIndex": index});
+                                                                             ^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1061:15: Error: Final variable 'engine' must be assigned before it can be used.
+              engine.setClientRole(ClientRole.Audience);
+              ^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1158:43: Error: Expected ',' before this.
+  const ReactionItem({super.key, required this.emoji, this.onComplete});
+                                          ^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1158:29: Error: Superclass has no getter named 'key'.
+  const ReactionItem({super.key, required this.emoji, this.onComplete});
+                            ^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1158:9: Error: Couldn't find constructor 'ReactionItem'.
+  const ReactionItem({super.key, required this.emoji, this.onComplete});
+        ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1160:9: Error: 'ReactionItem' isn't a type.
+  State<ReactionItem> createState() => _ReactionItemState();
+        ^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1160:3: Error: 'State' isn't a type.
+  State<ReactionItem> createState() => _ReactionItemState();
+  ^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1160:40: Error: The method '_ReactionItemState' isn't defined for the class '_AudioLiveScreenState'.
+ - '_AudioLiveScreenState' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing method, or defining a method named '_ReactionItemState'.
+  State<ReactionItem> createState() => _ReactionItemState();
+                                       ^^^^^^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1183:16: Error: The getter 'onComplete' isn't defined for the class 'AudioLiveScreen'.
+ - 'AudioLiveScreen' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'onComplete'.
+        widget.onComplete?.call();
+               ^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1206:32: Error: The getter 'emoji' isn't defined for the class 'AudioLiveScreen'.
+ - 'AudioLiveScreen' is from 'package:alive_dream/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart' ('lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'emoji'.
+            child: Text(widget.emoji, style: const TextStyle(fontSize: 45)),
+                               ^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1247:22: Error: Can't use 'CustomPainter' because it is declared more than once.
+  bool shouldRepaint(CustomPainter oldDelegate) => false;
+                     ^^^^^^^^^^^^^
+lib/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart:1284:22: Error: Can't use 'CustomPainter' because it is declared more than once.
+  bool shouldRepaint(CustomPainter oldDelegate) => false;
+                     ^^^^^^^^^^^^^
+Target kernel_snapshot failed: Exception
+
+
+FAILURE: Build failed with an exception.
+
+* Where:
+Script '/home/webintez-api-kklive/flutter/packages/flutter_tools/gradle/src/main/groovy/flutter.groovy' line: 1350
+
+* What went wrong:
+Execution failed for task ':app:compileFlutterBuildRelease'.
+> Process 'command '/home/webintez-api-kklive/flutter/bin/flutter'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+
+* Get more help at https://help.gradle.org
+
+BUILD FAILED in 26s
+Running Gradle task 'assembleRelease'...                           26.6s
+Gradle task assembleRelease failed with exit code 1

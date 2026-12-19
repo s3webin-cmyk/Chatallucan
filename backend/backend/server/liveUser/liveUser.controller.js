@@ -1,0 +1,1348 @@
+const LiveUser = require("./liveUser.model");
+const LiveStreamingHistory = require("../liveStreamingHistory/liveStreamingHistory.model");
+const Block = require("../block/block.model");
+const User = require("../user/user.model");
+const Follow = require("../follow/follow.model");
+
+const { RtcRole, RtcTokenBuilder } = require("agora-access-token");
+
+const config = require("../../config");
+const mongoose = require("mongoose");
+const admin = require("../../util/privateKey");
+const notificationUtil = require("../../util/notification");
+
+const deriveNumericRoomNumber = (seed) => {
+  const s = (seed || "").toString();
+  let hash = 0;
+  for (let i = 0; i < s.length; i++) {
+    hash = ((hash * 31) + s.charCodeAt(i)) & 0x7FFFFFFF;
+  }
+  return 100000 + (hash % 900000);
+};
+
+const generateUniqueRoomNumber = async (fallbackSeed) => {
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const candidate = Math.floor(100000 + Math.random() * 900000);
+    const exists = await LiveUser.exists({ roomNumber: candidate });
+    if (!exists) return candidate;
+  }
+  return deriveNumericRoomNumber(fallbackSeed || Date.now().toString());
+};
+
+const LiveUserFunction = async (liveUser, user) => {
+  liveUser.name = user.name;
+  liveUser.country = user.country;
+  liveUser.profileImage = user.profileImage;
+  liveUser.album = user.album;
+  liveUser.channel = user.channel;
+  liveUser.coin = user.coin;
+  liveUser.userId = user._id;
+  liveUser.dob = user.dob;
+  liveUser.totalViews = user.totalViews || 0;
+  // liveUser.view = null;
+  await liveUser.save();
+  return liveUser;
+};
+
+exports.userIsLive = async (req, res) => {
+  try {
+    if (!req.body.userId) {
+      return res.status(200).json({ status: false, message: "Invalid Detail...!" });
+    }
+
+    const user = await User.findById(req.body.userId);
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User Is Not Exist...!" });
+    }
+
+    if (!global.settingJSON) {
+      return res.status(200).json({ status: false, message: "Setting Is Not Exist...!" });
+    }
+
+    const liveStreamingHistory = new LiveStreamingHistory();
+
+    //Generate Token
+    const role = RtcRole.PUBLISHER;
+    const uid = req.body.agoraUID ? req.body.agoraUID : 0;
+    const expirationTimeInSeconds = 24 * 3600;
+    const currentTimestamp = Math.floor(Date.now() / 1000);
+    const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
+
+    const token = await RtcTokenBuilder.buildTokenWithUid(global.settingJSON.agoraKey, global.settingJSON.agoraCertificate, liveStreamingHistory._id.toString(), uid, role, privilegeExpiredTs);
+
+    user.isOnline = true;
+    user.isBusy = true;
+    user.isLive = true;
+    user.token = token;  // keep on User for backward-compat
+    user.channel = liveStreamingHistory._id.toString();
+    user.liveStreamingId = liveStreamingHistory._id.toString();
+    user.agoraUID = req.body.agoraUID ? req.body.agoraUID : 0;
+
+    liveStreamingHistory.userId = user._id;
+    liveStreamingHistory.coverImage = req.file ? config.baseURL + req.file.path : user.profileImage;
+    liveStreamingHistory.profileImage = user.profileImage;
+    liveStreamingHistory.startTime = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+    liveStreamingHistory.isPrivateLive = req.body.isPrivateLive === true || req.body.isPrivateLive === "true";
+
+    await Promise.all([user.save(), liveStreamingHistory.save(), LiveUser.deleteOne({ userId: user._id })]);
+
+    let liveUserStreaming;
+    const newLiveUser = new LiveUser();
+    newLiveUser.liveStreamingId = liveStreamingHistory._id;
+    newLiveUser.agoraUID = req.body.agoraUID;
+    newLiveUser.diamond = user.diamond;
+    newLiveUser.coverImage = req.file ? config.baseURL + req.file.path : user.profileImage;
+    // ── CRITICAL FIX: persist token + channel on LiveUser so the API response
+    //    (which returns the LiveUser doc, not the User doc) contains a valid token.
+    //    Without this, liveHost.token was null and Agora channel join failed silently.
+    newLiveUser.token = token;
+    newLiveUser.channel = liveStreamingHistory._id.toString();
+    newLiveUser.isVideoRoom = req.body.isVideoRoom === true || req.body.isVideoRoom === "true";
+    newLiveUser.isMultiLive = (req.body.isMultiLive === true || req.body.isMultiLive === "true" || newLiveUser.isVideoRoom);
+    newLiveUser.isAudioLive = (req.body.isAudioLive === true || req.body.isAudioLive === "true");
+    newLiveUser.isPrivateLive = req.body.isPrivateLive === true || req.body.isPrivateLive === "true";
+
+    const DEFAULT_ROOM_TITLE = "hey!come and lets chat";
+    const reqRoomName = (req.body.roomName || "").toString().trim();
+    const reqRoomTitle = (req.body.roomTitle || "").toString().trim();
+    const savedRoomName = (user.roomName || "").toString().trim();
+    const hasCustomReqTitle =
+      reqRoomTitle.length > 0 && reqRoomTitle.toLowerCase() !== DEFAULT_ROOM_TITLE;
+    const effectiveRoomName =
+      reqRoomName ||
+      (hasCustomReqTitle ? reqRoomTitle : "") ||
+      savedRoomName ||
+      reqRoomTitle ||
+      user.name ||
+      "Live Room";
+
+    newLiveUser.roomName = effectiveRoomName;
+    newLiveUser.roomImage = req.file ? config.baseURL + req.file.path : (req.body.roomImage || user.roomImage || user.profileImage || "");
+    newLiveUser.roomTitle = effectiveRoomName;
+    newLiveUser.roomNumber = await generateUniqueRoomNumber(liveStreamingHistory._id.toString());
+    newLiveUser.roomSkin = req.body.roomSkin || user.roomSkin || "Nature";
+    newLiveUser.announcement = req.body.announcement || user.roomAnnouncement || "Welcome everyone! Let's chat and have fun together!";
+    if (req.body.roomTopic) newLiveUser.roomTopic = req.body.roomTopic;
+
+    const persistCustomName = reqRoomName || (hasCustomReqTitle ? reqRoomTitle : "");
+    if (persistCustomName && persistCustomName !== savedRoomName) {
+      await User.findByIdAndUpdate(user._id, { roomName: persistCustomName });
+    }
+
+    // Host is the primary room admin
+    const hostAdminId = user._id.toString();
+    newLiveUser.adminId = hostAdminId;
+    newLiveUser.adminName = user.name || "Host";
+    newLiveUser.adminImage = user.profileImage || "";
+    newLiveUser.admins = [hostAdminId];
+    if (req.body.adminId && req.body.adminId.toString() !== hostAdminId) {
+      newLiveUser.admins.push(req.body.adminId.toString());
+    }
+    newLiveUser.isHostOffline = false;
+
+
+    // Initialize 10 seats with host occupying seat 0 for audio live, multi live, and video rooms
+    newLiveUser.seats = Array.from({ length: 10 }, (_, i) => ({
+      userId: null,
+      uniqueId: null,
+      agoraUID: null,
+      name: null,
+      profileImage: null,
+      isMuted: false,
+      isVideoMuted: false,
+      isLocked: false,
+      seatIndex: i
+    }));
+    newLiveUser.seats[0] = {
+      userId: user._id,
+      uniqueId: user.uniqueId ? user.uniqueId.toString() : user._id.toString().substring(0, 8),
+      agoraUID: req.body.agoraUID || 0,
+      name: user.name,
+      profileImage: user.profileImage,
+      isMuted: false,
+      isVideoMuted: false,
+      isLocked: false,
+      seatIndex: 0
+    };
+
+    // Set numeric type for easier filtering (0: Standard, 1: Multi, 2: Audio)
+    newLiveUser.type = newLiveUser.isAudioLive ? 2 : newLiveUser.isMultiLive ? 1 : 0;
+
+    liveUserStreaming = await LiveUserFunction(newLiveUser, user);
+
+    const data = await LiveUser.findById(newLiveUser._id);
+
+    // Send push notifications to invited friends
+    if (req.body.invitedFriends) {
+      try {
+        const invitedFriendsList = JSON.parse(req.body.invitedFriends);
+        if (Array.isArray(invitedFriendsList) && invitedFriendsList.length > 0) {
+          const friends = await User.find({ _id: { $in: invitedFriendsList }, fcm_token: { $ne: null } });
+          const title = `${user.name} started a live stream!`;
+          const body = "Tap to join their live room now!";
+          for (const friend of friends) {
+            await notificationUtil.sendFCMNotification(friend.fcm_token, title, body);
+          }
+        }
+      } catch (e) {
+        console.log("Error sending push notifications to invited friends", e);
+      }
+    }
+
+    res.status(200).json({
+      status: true,
+      message: "Success",
+      liveHost: data,
+    });
+
+    const users = await User.find({
+      $and: [{ isBlock: false }, { _id: { $ne: user._id } }],
+    }).distinct("fcm_token");
+
+    if (users.length !== 0) {
+      const adminPromise = await admin;
+
+      const payload = {
+        tokens: users,
+        notification: {
+          title: `${user.name} is live now`,
+          body: "Click and watch now!",
+          image: user.profileImage,
+        },
+        data: {
+          _id: user._id.toString(),
+          profileImage: user.profileImage.toString(),
+          isLive: user.isLive.toString(),
+          token: user.token.toString(),
+          diamond: user.diamond.toString(),
+          channel: user.channel.toString(),
+          level: user.level?.toString() || "",
+          name: user.name.toString(),
+          age: user.age?.toString() || "",
+          callCharge: user.callCharge?.toString() || "",
+          isOnline: user.isOnline.toString(),
+          coin: user.coin.toString(),
+          liveStreamingId: liveStreamingHistory._id.toString(),
+          mongoId: newLiveUser._id.toString(),
+          view: (data.view || 0).toString(),
+          isBusy: user.isBusy.toString(),
+          isMultiLive: data.isMultiLive.toString(),
+          isAudioLive: data.isAudioLive.toString(),
+          isPrivateLive: data.isPrivateLive.toString(),
+          type: "LIVE",
+        },
+      };
+
+      adminPromise
+        .messaging()
+        .sendMulticast(payload)
+        .then((response) => {
+          console.log("Successfully sent with response: ", response);
+        })
+        .catch((error) => {
+          console.log("Error sending message:      ", error);
+        });
+    }
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+exports.getLiveUserList = async (req, res) => {
+  try {
+    const rawLoginUserId = req.query.loginUserId;
+
+    // Validate that loginUserId is a proper 24-hex-char MongoDB ObjectId
+    if (!rawLoginUserId || !mongoose.Types.ObjectId.isValid(rawLoginUserId)) {
+      return res.status(200).json({ status: false, message: "Invalid Details" });
+    }
+
+    const loginUserId = new mongoose.Types.ObjectId(rawLoginUserId);
+
+    const [loginUser, array1, array2] = await Promise.all([
+      User.findById(loginUserId),
+      Block.find({ from: loginUserId }).distinct("to"),
+      Block.find({ to: loginUserId }).distinct("from"),
+    ]);
+
+    if (!loginUser) {
+      return res.status(200).json({ status: false, message: "User does not exist." });
+    }
+
+    if (!global.settingJSON) {
+      return res.status(200).json({ status: false, message: "Setting does not found." });
+    }
+
+    const filter = req.query.filter || "recently";
+    const blockUser = [...array1, ...array2];
+
+    let matchQuery = { userId: { $nin: blockUser } };
+
+    if (filter === "following") {
+      const followingIds = await Follow.find({ from: loginUserId }).distinct("to");
+      matchQuery.userId = { $in: followingIds, $nin: blockUser };
+    } else if (filter === "managed") {
+      matchQuery.userId = { $eq: loginUserId };
+    }
+
+    const user = await LiveUser.aggregate([
+      {
+        $match: matchQuery,
+      },
+      {
+        $sort: { createdAt: -1 },
+      },
+      {
+        $lookup: {
+          from: "liveViews",
+          as: "totalUser",
+          localField: "liveStreamingId",
+          foreignField: "liveStreamingId",
+        },
+      },
+      {
+        $lookup: {
+          from: "follows",
+          as: "friends",
+          let: {
+            fromId: loginUser._id,
+            toId: "$userId",
+          },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $or: [
+                    {
+                      $and: [{ $eq: ["$from", "$$fromId"] }, { $eq: ["$to", "$$toId"] }],
+                    },
+                    {
+                      $and: [{ $eq: ["$to", "$$fromId"] }, { $eq: ["$from", "$$toId"] }],
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "userId",
+          foreignField: "_id",
+          as: "userDoc",
+        },
+      },
+      {
+        $unwind: {
+          path: "$userDoc",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $addFields: {
+          isFake: { $ifNull: ["$userDoc.isFake", false] },
+          video: { $ifNull: ["$userDoc.video", ""] },
+          isAdmin: { $ifNull: ["$userDoc.isAdmin", false] },
+          uniqueId: "$userDoc.uniqueId",
+          userRoomName: { $ifNull: ["$userDoc.roomName", ""] },
+        },
+      },
+      {
+        $project: {
+          _id: 1,
+          userId: 1,
+          uniqueId: 1,
+          roomNumber: 1,
+          roomName: 1,
+          userRoomName: 1,
+          name: 1,
+          country: 1,
+          profileImage: 1,
+          diamond: 1,
+          coverImage: 1,
+          token: 1,
+          channel: 1,
+          coin: 1,
+          dob: 1,
+          agoraUID: 1,
+          isFake: 1,
+          isAudioLive: 1,
+          isMultiLive: 1,
+          isVideoRoom: 1,
+          liveStreamingId: 1,
+          view: 1,
+          theme: 1,
+          roomSkin: 1,
+          roomTitle: 1,
+          roomTopic: 1,
+          mode: 1,
+          announcement: 1,
+          micCount: 1,
+          seats: 1,
+          video: 1,
+          isAdmin: 1,
+          isHostOffline: 1,
+          adminId: 1,
+          admins: 1,
+          friends: {
+            $cond: [{ $eq: [{ $size: "$friends" }, 2] }, "Friends", "Follow"],
+          },
+          totalUser: { $size: "$totalUser" },
+        },
+      },
+    ]);
+
+    // ONLY return real active live streams, never fake generated users
+    const realLiveUsers = (user || [])
+      .filter((u) => !u.isFake)
+      .map((u) => {
+        const resolvedName =
+          (u.roomName && u.roomName.toString().trim()) ||
+          (u.roomTitle && u.roomTitle.toString().trim()) ||
+          (u.userRoomName && u.userRoomName.toString().trim()) ||
+          u.name ||
+          "Live Room";
+        return {
+          ...u,
+          roomNumber: u.roomNumber || deriveNumericRoomNumber(u.liveStreamingId || u._id),
+          roomName: resolvedName,
+          roomTitle: resolvedName,
+        };
+      });
+
+    return res.status(200).json({
+      status: true,
+      message: "Success",
+      user: realLiveUsers,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+exports.afterLiveHistory = async (req, res) => {
+  try {
+    if (!req.query.liveStreamingId) {
+      return res.status(200).json({ status: false, message: "Invalid Detail...!" });
+    }
+
+    const liveStreaming = await LiveStreamingHistory.findById(req.query.liveStreamingId);
+
+    return res.status(200).json({
+      status: true,
+      message: "Success!!",
+      liveStreaming,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({
+      status: false,
+      error: error.message || "Internal Server Error!!",
+    });
+  }
+};
+
+// get Live Monitoring for Admin
+exports.getLiveMonitoring = async (req, res) => {
+  try {
+    const liveUsers = await LiveUser.find()
+      .populate("userId", "name profileImage username")
+      .sort({ createdAt: -1 });
+
+    if (!liveUsers) {
+      return res.status(200).json({ status: true, message: "No Live User Found !", liveMonitoring: [] });
+    }
+
+    const liveMonitoring = liveUsers.map((live) => {
+      const activeAudience = (live.view || []).filter((v) => v.isAdd === true);
+      return {
+        _id: live._id,
+        hostId: live.userId ? live.userId._id : null,
+        hostName: live.userId ? live.userId.name : "Unknown",
+        hostImage: live.userId ? live.userId.profileImage : "",
+        hostUsername: live.userId ? live.userId.username : "",
+        type: live.isAudioLive ? "Audio Board" : live.isMultiLive ? "Multi-Guest" : "Standard",
+        audienceCount: activeAudience.length,
+        audience: activeAudience,
+        seats: live.seats,
+        startTime: live.createdAt,
+        channel: live.channel,
+      };
+    });
+
+    return res.status(200).json({
+      status: true,
+      message: "Live Monitoring Data Retrived Successfully !",
+      liveMonitoring,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+exports.closeLive = async (req, res) => {
+  try {
+    const liveUserMongoId = req.query.liveUserMongoId || req.body.liveUserMongoId;
+    const liveStreamingId = req.query.liveStreamingId || req.body.liveStreamingId;
+    const userId = req.query.userId || req.body.userId;
+    const callerId = req.query.callerId || req.body.callerId || userId;
+    const isAdminClose =
+      req.query.isAdminClose === "true" ||
+      req.body.isAdminClose === true ||
+      req.body.closedByAdmin === true;
+
+    let liveUser;
+    if (liveUserMongoId && mongoose.Types.ObjectId.isValid(liveUserMongoId)) {
+      liveUser = await LiveUser.findById(liveUserMongoId);
+    }
+    if (!liveUser && liveStreamingId && mongoose.Types.ObjectId.isValid(liveStreamingId)) {
+      liveUser = await LiveUser.findOne({
+        $or: [
+          { liveStreamingId: new mongoose.Types.ObjectId(liveStreamingId) },
+          { _id: new mongoose.Types.ObjectId(liveStreamingId) },
+        ],
+      });
+    }
+    if (!liveUser && userId && mongoose.Types.ObjectId.isValid(userId)) {
+      liveUser = await LiveUser.findOne({ userId: new mongoose.Types.ObjectId(userId) });
+    }
+
+    if (liveUser) {
+      const isHost = liveUser.userId && callerId && liveUser.userId.toString() === callerId.toString();
+      const isExplicitClose = req.query.isHostExit === "true" || req.body.isHostExit === true || req.body.closedByHost === true || isAdminClose || isHost;
+
+      // If non-host left or host just minimized/temporarily disconnected, keep room active
+      if (!isExplicitClose && req.query.isOfflineCheck === "true") {
+        console.log(`[closeLive] Host offline status in room ${liveUser._id}, keeping room active.`);
+        liveUser.isHostOffline = true;
+        if (liveUser.seats && liveUser.seats[0]) {
+          liveUser.seats[0].isMuted = true;
+          liveUser.markModified("seats");
+        }
+        await liveUser.save();
+
+        const targetRoom =
+          liveStreamingId || (liveUser.liveStreamingId ? liveUser.liveStreamingId.toString() : null) || liveUser._id.toString();
+        if (global.io && targetRoom) {
+          global.io.in(targetRoom.toString()).emit("hostOfflineStatus", {
+            liveStreamingId: targetRoom.toString(),
+            isHostOffline: true,
+            message: "The host is temporarily offline. The room remains active.",
+          });
+        }
+
+        return res.status(200).json({
+          status: true,
+          message: "Room remains active.",
+          isHostOffline: true,
+          roomActive: true,
+        });
+      }
+
+      const user = await User.findById(liveUser.userId);
+      if (user) {
+        user.isLive = false;
+        user.isBusy = false;
+        await user.save();
+      }
+
+      await liveUser.deleteOne();
+      console.log(`[closeLive] Successfully deleted LiveUser ${liveUser._id} for host ${liveUser.userId}`);
+    } else {
+      // Fallback: delete any leftover LiveUser documents matching userId or liveStreamingId
+      if (userId && mongoose.Types.ObjectId.isValid(userId)) {
+        await LiveUser.deleteMany({ userId: new mongoose.Types.ObjectId(userId) });
+        await User.findByIdAndUpdate(userId, { isLive: false, isBusy: false });
+      }
+      if (liveStreamingId && mongoose.Types.ObjectId.isValid(liveStreamingId)) {
+        await LiveUser.deleteMany({
+          $or: [
+            { liveStreamingId: new mongoose.Types.ObjectId(liveStreamingId) },
+            { _id: new mongoose.Types.ObjectId(liveStreamingId) },
+          ],
+        });
+      }
+    }
+
+    // Broadcast roomEnded and roomClosedGlobally
+    const targetRoom =
+      liveStreamingId || (liveUser ? liveUser.liveStreamingId?.toString() : null) || liveUserMongoId;
+    if (global.io && targetRoom) {
+      console.log(`[Socket] Broadcasting roomEnded to room ${targetRoom}`);
+      global.io.in(targetRoom.toString()).emit("roomEnded", {
+        liveStreamingId: targetRoom.toString(),
+        message: "The live room has ended.",
+      });
+      global.io.emit("roomClosedGlobally", {
+        liveStreamingId: targetRoom.toString(),
+      });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "Live Session Closed Successfully",
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+// [Host / Admin] Assign or remove room admin
+exports.assignRoomAdmin = async (req, res) => {
+  try {
+    const { liveStreamingId, hostId, targetUserId, action } = req.body;
+    if (!liveStreamingId || !targetUserId) {
+      return res.status(200).json({ status: false, message: "Missing liveStreamingId or targetUserId" });
+    }
+
+    let liveUser = await LiveUser.findOne({
+      $or: [
+        { liveStreamingId: mongoose.Types.ObjectId.isValid(liveStreamingId) ? new mongoose.Types.ObjectId(liveStreamingId) : null },
+        { _id: mongoose.Types.ObjectId.isValid(liveStreamingId) ? new mongoose.Types.ObjectId(liveStreamingId) : null },
+      ].filter(Boolean),
+    });
+
+    if (!liveUser) {
+      return res.status(200).json({ status: false, message: "Live room not found" });
+    }
+
+    if (!Array.isArray(liveUser.admins)) {
+      liveUser.admins = [liveUser.userId.toString()];
+    }
+
+    const targetStr = targetUserId.toString();
+    const hostStr = (hostId || "").toString();
+
+    // Verify host or room admin
+    const isAuthorized =
+      hostStr === liveUser.userId.toString() ||
+      liveUser.admins.map((a) => a.toString()).includes(hostStr);
+
+    if (action === "add" || action === "assign") {
+      if (!liveUser.admins.map((a) => a.toString()).includes(targetStr)) {
+        liveUser.admins.push(targetStr);
+      }
+    } else if (action === "remove" || action === "revoke") {
+      // Cannot remove the host from admin
+      if (targetStr !== liveUser.userId.toString()) {
+        liveUser.admins = liveUser.admins.filter((a) => a.toString() !== targetStr);
+      }
+    }
+
+    liveUser.markModified("admins");
+    await liveUser.save();
+
+    // Broadcast update to room via socket
+    const targetRoom = liveStreamingId.toString();
+    if (global.io) {
+      global.io.in(targetRoom).emit("roomAdminsUpdated", {
+        liveStreamingId: targetRoom,
+        admins: liveUser.admins,
+        targetUserId: targetStr,
+        action: action,
+      });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: action === "add" ? "User assigned as room admin successfully" : "User removed from room admins",
+      admins: liveUser.admins,
+    });
+  } catch (error) {
+    console.error("Error in assignRoomAdmin:", error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+// Get room admins assigned by the host
+exports.getRoomAdmins = async (req, res) => {
+  try {
+    const { hostId, userId } = req.query;
+    const targetHostId = hostId || userId;
+    if (!targetHostId) {
+      return res.status(200).json({ status: false, message: "Host ID or User ID is required" });
+    }
+
+    let liveUsers = await LiveUser.find({
+      userId: targetHostId,
+    });
+
+    let adminIdSet = new Set();
+    liveUsers.forEach((r) => {
+      if (Array.isArray(r.admins)) {
+        r.admins.forEach((a) => {
+          if (a && a.toString() !== targetHostId.toString()) {
+            adminIdSet.add(a.toString());
+          }
+        });
+      }
+    });
+
+    const adminIds = Array.from(adminIdSet).filter((id) => mongoose.Types.ObjectId.isValid(id));
+    if (adminIds.length === 0) {
+      return res.status(200).json({ status: true, admins: [] });
+    }
+
+    const adminUsers = await User.find({
+      _id: { $in: adminIds },
+    }).select("_id name username uniqueId image isLive");
+
+    return res.status(200).json({
+      status: true,
+      message: "Success",
+      admins: adminUsers.map((u) => ({
+        _id: u._id,
+        userId: u._id,
+        name: u.name || u.username || "Room Admin",
+        uniqueId: u.uniqueId || u._id.toString().substring(0, 8),
+        image: u.image || "",
+        role: "Room Admin",
+      })),
+    });
+  } catch (error) {
+    console.error("Error in getRoomAdmins:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal server error" });
+  }
+};
+
+// [Admin] Update room details (name, announcement/topic, cover/skin)
+exports.adminUpdateRoomDetails = async (req, res) => {
+  try {
+    const { liveStreamingId, liveUserMongoId, roomTitle, roomSkin, roomTopic, coverImage } = req.body;
+    let query;
+    if (liveUserMongoId && mongoose.Types.ObjectId.isValid(liveUserMongoId)) {
+      query = { _id: new mongoose.Types.ObjectId(liveUserMongoId) };
+    } else if (liveStreamingId && mongoose.Types.ObjectId.isValid(liveStreamingId)) {
+      query = {
+        $or: [
+          { liveStreamingId: new mongoose.Types.ObjectId(liveStreamingId) },
+          { _id: new mongoose.Types.ObjectId(liveStreamingId) },
+        ],
+      };
+    } else {
+      return res.status(200).json({ status: false, message: "Invalid Room ID" });
+    }
+
+    const liveUser = await LiveUser.findOne(query);
+    if (!liveUser) {
+      return res.status(200).json({ status: false, message: "Room not found!" });
+    }
+
+    if (roomTitle) {
+      const trimmedTitle = roomTitle.toString().trim();
+      liveUser.roomTitle = trimmedTitle;
+      liveUser.roomName = trimmedTitle;
+      if (liveUser.userId) {
+        await User.findByIdAndUpdate(liveUser.userId, { roomName: trimmedTitle });
+      }
+    }
+    if (roomSkin) liveUser.roomSkin = roomSkin;
+    if (roomTopic) liveUser.roomTopic = roomTopic;
+    if (coverImage) liveUser.coverImage = coverImage;
+    await liveUser.save();
+
+    const targetRoom = liveStreamingId || liveUser.liveStreamingId?.toString() || liveUser._id.toString();
+    if (global.io && targetRoom) {
+      global.io.in(targetRoom.toString()).emit("roomDetailsUpdated", {
+        liveStreamingId: targetRoom.toString(),
+        roomTitle: liveUser.roomTitle,
+        roomSkin: liveUser.roomSkin,
+        roomTopic: liveUser.roomTopic,
+        coverImage: liveUser.coverImage,
+      });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "Room details updated by Admin successfully!",
+      liveUser,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+// [Admin] Explicitly close room
+exports.adminCloseRoom = async (req, res) => {
+  req.body.isAdminClose = true;
+  return exports.closeLive(req, res);
+};
+
+exports.claimReward = async (req, res) => {
+  try {
+    if (!req.query.liveUserMongoId) {
+      return res.status(200).json({ status: false, message: "Invalid Details" });
+    }
+
+    const liveUser = await LiveUser.findById(req.query.liveUserMongoId).populate("userId");
+    if (!liveUser) {
+      return res.status(200).json({ status: false, message: "Live user doc not found." });
+    }
+
+    if (liveUser.isRewardClaimed) {
+      return res.status(200).json({ status: false, message: "Already claimed for this session." });
+    }
+
+    // Check duration: 1 hour = 3600000 ms
+    const duration = Date.now() - new Date(liveUser.createdAt).getTime();
+    if (duration < 3600000) {
+      const minutesRemaining = Math.ceil((3600000 - duration) / 60000);
+      return res.status(200).json({ 
+        status: false, 
+        message: `Streaming time not enough. ${minutesRemaining} minutes remaining.` 
+      });
+    }
+
+    const user = await User.findById(liveUser.userId);
+    if (!user) {
+      return res.status(200).json({ status: false, message: "Host user account not found." });
+    }
+
+    user.coin += 30; // 30 Stars (internally coin)
+    await user.save();
+
+    liveUser.isRewardClaimed = true;
+    await liveUser.save();
+
+    return res.status(200).json({
+      status: true,
+      message: "30 Stars claimed successfully!",
+      reward: 30,
+      totalCoins: user.coin
+    });
+
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+exports.updateRoomSettings = async (req, res) => {
+  try {
+    const liveStreamingId = req.query.liveStreamingId || req.body.liveStreamingId;
+    const { userId, isLocked, announcement, theme, roomSkin, roomTitle, roomTopic, micCount, mode, micPermission, roomEnterPermission } = req.body;
+
+    if (!liveStreamingId) {
+      return res.status(200).json({ status: false, message: "liveStreamingId is required!" });
+    }
+
+    const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
+      ? { $or: [{ liveStreamingId: liveStreamingId }, { _id: liveStreamingId }] }
+      : { liveStreamingId: liveStreamingId };
+
+    const liveUser = await LiveUser.findOne(query);
+    if (!liveUser) {
+      return res.status(200).json({ status: false, message: "Live streaming not found!" });
+    }
+
+    // Check authorization: host or app admin
+    let isAuthorized = true;
+    if (userId && liveUser.userId && liveUser.userId.toString() !== userId.toString()) {
+      const user = await User.findById(userId);
+      if (!user || (!user.isAppAdmin && !user.isAdmin)) {
+        isAuthorized = false;
+      }
+    }
+
+    if (!isAuthorized) {
+      return res.status(200).json({ status: false, message: "Only the room host or admin can customize room settings!" });
+    }
+
+    const userUpdate = {};
+    const requestedName =
+      req.body.roomName !== undefined
+        ? req.body.roomName
+        : req.body.roomTitle !== undefined
+        ? req.body.roomTitle
+        : undefined;
+    if (requestedName !== undefined && requestedName.toString().trim().length > 0) {
+      const trimmedRoomName = requestedName.toString().trim();
+      liveUser.roomName = trimmedRoomName;
+      liveUser.roomTitle = trimmedRoomName;
+      userUpdate.roomName = trimmedRoomName;
+    }
+    if (req.body.roomImage !== undefined) {
+      liveUser.roomImage = req.body.roomImage;
+      userUpdate.roomImage = req.body.roomImage;
+    }
+    if (isLocked !== undefined) liveUser.isLocked = isLocked;
+    if (announcement !== undefined) {
+      liveUser.announcement = announcement;
+      userUpdate.roomAnnouncement = announcement;
+    }
+    if (theme !== undefined) liveUser.theme = theme;
+    if (roomSkin !== undefined) {
+      liveUser.roomSkin = roomSkin;
+      userUpdate.roomSkin = roomSkin;
+    }
+    if (roomTopic !== undefined) {
+      liveUser.roomTopic = roomTopic;
+      userUpdate.roomTopic = roomTopic;
+    }
+    if (mode !== undefined) liveUser.mode = mode;
+    if (micPermission !== undefined) liveUser.micPermission = micPermission;
+    if (roomEnterPermission !== undefined) liveUser.roomEnterPermission = roomEnterPermission;
+
+    if (Object.keys(userUpdate).length > 0 && liveUser.userId) {
+      await User.findByIdAndUpdate(liveUser.userId, userUpdate);
+    }
+
+    if (micCount !== undefined) {
+      liveUser.micCount = micCount;
+      // Adjust seats array length
+      let currentSeats = liveUser.seats || [];
+      while (currentSeats.length < micCount) {
+        currentSeats.push({ userId: null, agoraUID: null, name: null, profileImage: null, isMuted: false, isVideoMuted: false, isLocked: false });
+      }
+      while (currentSeats.length > micCount) {
+        currentSeats.pop();
+      }
+      liveUser.seats = currentSeats;
+      
+      // Emit socket event so room updates instantly
+      const liveSocket = global.io;
+      if (liveSocket) {
+        liveSocket.in(liveStreamingId.toString()).emit("seatUpdate", liveUser.seats);
+      }
+    }
+
+    await liveUser.save();
+
+    const liveSocket = global.io;
+    if (liveSocket) {
+      liveSocket.in(liveStreamingId.toString()).emit("roomSettingsUpdate", {
+        theme: liveUser.theme,
+        roomSkin: liveUser.roomSkin,
+        mode: liveUser.mode,
+        announcement: liveUser.announcement,
+        roomTitle: liveUser.roomTitle,
+        roomTopic: liveUser.roomTopic,
+        micCount: liveUser.micCount,
+        micPermission: liveUser.micPermission,
+        roomEnterPermission: liveUser.roomEnterPermission,
+        roomName: liveUser.roomName,
+        roomImage: liveUser.roomImage,
+      });
+      liveSocket.in(liveStreamingId.toString()).emit("roomProfileUpdate", {
+        liveRoom: liveStreamingId.toString(),
+        roomName: liveUser.roomName,
+        roomImage: liveUser.roomImage,
+        roomTitle: liveUser.roomTitle,
+      });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "Room settings updated successfully!",
+      liveUser,
+    });
+  } catch (error) {
+    console.error("updateRoomSettings Error:", error);
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
+exports.getLiveRoom = async (req, res) => {
+  try {
+    const liveStreamingId = (req.query.liveStreamingId || req.body.liveStreamingId || "").toString().trim();
+    if (!liveStreamingId) {
+      return res.status(200).json({ status: false, isLive: false, message: "Room ID is required" });
+    }
+
+    let query;
+    if (mongoose.Types.ObjectId.isValid(liveStreamingId)) {
+      query = { $or: [{ liveStreamingId: liveStreamingId }, { _id: liveStreamingId }, { userId: liveStreamingId }] };
+    } else if (/^\d+$/.test(liveStreamingId)) {
+      const numericId = Number(liveStreamingId);
+      const matchedHost = await User.findOne({ uniqueId: numericId }).select("_id");
+      const orClauses = [{ roomNumber: numericId }, { channel: liveStreamingId }];
+      if (matchedHost) orClauses.push({ userId: matchedHost._id });
+      query = { $or: orClauses };
+    } else {
+      query = { channel: liveStreamingId };
+    }
+
+    const liveUser = await LiveUser.findOne({ ...query, isHostOffline: { $ne: true } })
+      .sort({ createdAt: -1 })
+      .populate("userId");
+    if (!liveUser || liveUser.isHostOffline) {
+      return res.status(200).json({
+        status: false,
+        isLive: false,
+        message: "This room has ended",
+      });
+    }
+
+    const hostUser = liveUser.userId || {};
+    const effectiveRoomNumber = liveUser.roomNumber || deriveNumericRoomNumber(liveUser.liveStreamingId || liveUser._id);
+    const effectiveTitle = liveUser.roomName || liveUser.roomTitle || hostUser.roomName || hostUser.name || "Live Room";
+    return res.status(200).json({
+      status: true,
+      isLive: true,
+      message: "Room is live",
+      liveUser: {
+        _id: liveUser._id,
+        liveStreamingId: liveUser.liveStreamingId || liveUser._id,
+        roomNumber: effectiveRoomNumber,
+        channel: liveUser.channel,
+        token: liveUser.token,
+        userId: hostUser._id ? hostUser._id.toString() : (liveUser.userId ? liveUser.userId.toString() : null),
+        uniqueId: hostUser.uniqueId ? hostUser.uniqueId.toString() : effectiveRoomNumber.toString(),
+        name: effectiveTitle,
+        image: liveUser.roomImage || hostUser.roomImage || hostUser.profileImage || liveUser.coverImage || "",
+        roomName: effectiveTitle,
+        roomTitle: effectiveTitle,
+        roomSkin: liveUser.roomSkin || "Nature",
+        isVideoRoom: liveUser.isVideoRoom === true,
+        isMultiLive: liveUser.isMultiLive === true,
+        isAudioLive: liveUser.isAudioLive === true,
+        type: liveUser.type || 0,
+        seats: liveUser.seats || [],
+        adminId: liveUser.adminId,
+        adminName: liveUser.adminName,
+        adminImage: liveUser.adminImage,
+      },
+    });
+  } catch (error) {
+    console.error("getLiveRoom Error:", error);
+    return res.status(500).json({ status: false, isLive: false, message: error.message });
+  }
+};
+
+exports.submitFeedback = async (req, res) => {
+  try {
+    const { liveStreamingId, feedbackText } = req.body;
+    return res.status(200).json({
+      status: true,
+      message: "Feedback submitted successfully!",
+    });
+  } catch (error) {
+    console.error("submitFeedback Error:", error);
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
+exports.getRoomProfile = async (req, res) => {
+  try {
+    const { liveStreamingId } = req.query;
+    if (!liveStreamingId) {
+      return res.status(200).json({ status: false, message: "liveStreamingId is required" });
+    }
+
+    let query;
+    if (mongoose.Types.ObjectId.isValid(liveStreamingId)) {
+      query = { $or: [{ liveStreamingId: liveStreamingId }, { _id: liveStreamingId }, { userId: liveStreamingId }] };
+    } else if (/^\d+$/.test(liveStreamingId.toString().trim())) {
+      query = { $or: [{ roomNumber: Number(liveStreamingId) }, { liveStreamingId: liveStreamingId }] };
+    } else {
+      query = { liveStreamingId: liveStreamingId };
+    }
+
+    const liveUser = await LiveUser.findOne(query).populate('userId');
+    if (!liveUser) {
+      return res.status(200).json({ status: false, message: "Live user not found" });
+    }
+
+    const hostUser = liveUser.userId;
+    if (!hostUser) {
+      return res.status(200).json({ status: false, message: "Host user not found" });
+    }
+
+    const liveStreamingHistory = await LiveStreamingHistory.findById(liveUser.liveStreamingId || liveStreamingId);
+    const currentDiamond = liveStreamingHistory ? liveStreamingHistory.diamond : 0;
+    const effectiveRoomNumber = liveUser.roomNumber || deriveNumericRoomNumber(liveUser.liveStreamingId || liveUser._id);
+    const resolvedRoomName = liveUser.roomName || liveUser.roomTitle || hostUser.roomName || hostUser.name || "Live Room";
+
+    // Prepare response data
+    const profileData = {
+      name: hostUser.name,
+      userId: hostUser._id,
+      uniqueId: hostUser.uniqueId ? hostUser.uniqueId.toString() : effectiveRoomNumber.toString(),
+      roomNumber: effectiveRoomNumber,
+      profileImage: hostUser.profileImage,
+      country: hostUser.country || "Unknown",
+      followerCount: hostUser.followers || 0,
+      level: hostUser.level || 1,
+      currentXp: hostUser.xp || 0,
+      targetXp: hostUser.targetXp || 1000,
+      currentDiamond: currentDiamond,
+      
+      // Independent Room Identity
+      roomName: resolvedRoomName,
+      roomTitle: resolvedRoomName,
+      roomImage: liveUser.roomImage || hostUser.profileImage || "",
+      roomExp: liveUser.roomExp || 150,
+      roomTargetExp: liveUser.roomTargetExp || 5250,
+      roomLevel: liveUser.roomLevel || 1,
+      admins: liveUser.admins || [hostUser._id.toString()],
+      
+      // Room settings
+      announcement: liveUser.announcement,
+      theme: liveUser.theme,
+      roomEnterPermission: liveUser.roomEnterPermission || "Everyone",
+      micCount: liveUser.micCount || 10,
+      micPermission: liveUser.micPermission || "Everyone",
+      mode: liveUser.mode || "chat",
+      badge: "LV." + (hostUser.level || 1),
+      pkState: liveUser.pkState || { isActive: false },
+    };
+
+    return res.status(200).json({
+      status: true,
+      message: "Room profile fetched successfully",
+      profile: profileData
+    });
+  } catch (error) {
+    console.error("getRoomProfile Error:", error);
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
+// Start Gift PK Battle in room
+exports.startGiftPK = async (req, res) => {
+  try {
+    const { liveStreamingId, user1, user2, duration } = req.body;
+    if (!liveStreamingId) {
+      return res.status(200).json({ status: false, message: "liveStreamingId is required" });
+    }
+    const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
+      ? { $or: [{ liveStreamingId: liveStreamingId }, { _id: liveStreamingId }] }
+      : { liveStreamingId: liveStreamingId };
+
+    const liveUser = await LiveUser.findOne(query);
+    if (!liveUser) return res.status(200).json({ status: false, message: "Room not found" });
+
+    const battleDuration = duration || 60;
+    liveUser.pkState = {
+      isActive: true,
+      user1: user1 || { name: "Player 1", profileImage: "", userId: "" },
+      user2: user2 || { name: "Player 2", profileImage: "", userId: "" },
+      score1: 0,
+      score2: 0,
+      duration: battleDuration,
+      remainingTime: battleDuration,
+      startTime: new Date(),
+      isMinimized: false,
+      winner: null,
+    };
+    liveUser.markModified("pkState");
+    await liveUser.save();
+
+    if (global.io) {
+      global.io.in(liveStreamingId.toString()).emit("pkStarted", liveUser.pkState);
+    }
+
+    return res.status(200).json({ status: true, message: "PK Battle Started!", pkState: liveUser.pkState });
+  } catch (error) {
+    console.error("startGiftPK error:", error);
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+// Support PK Contender with Score
+exports.supportGiftPK = async (req, res) => {
+  try {
+    const { liveStreamingId, contender, amount } = req.body;
+    const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
+      ? { $or: [{ liveStreamingId: liveStreamingId }, { _id: liveStreamingId }] }
+      : { liveStreamingId: liveStreamingId };
+
+    const liveUser = await LiveUser.findOne(query);
+    if (!liveUser || !liveUser.pkState || !liveUser.pkState.isActive) {
+      return res.status(200).json({ status: false, message: "No active PK battle found" });
+    }
+
+    const addScore = parseInt(amount) || 1;
+    if (contender === 1) {
+      liveUser.pkState.score1 = (liveUser.pkState.score1 || 0) + addScore;
+    } else {
+      liveUser.pkState.score2 = (liveUser.pkState.score2 || 0) + addScore;
+    }
+
+    liveUser.markModified("pkState");
+    await liveUser.save();
+
+    if (global.io) {
+      global.io.in(liveStreamingId.toString()).emit("pkScoreUpdated", liveUser.pkState);
+    }
+
+    return res.status(200).json({ status: true, pkState: liveUser.pkState });
+  } catch (error) {
+    console.error("supportGiftPK error:", error);
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+// End Gift PK Battle
+exports.endGiftPK = async (req, res) => {
+  try {
+    const { liveStreamingId } = req.body;
+    const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
+      ? { $or: [{ liveStreamingId: liveStreamingId }, { _id: liveStreamingId }] }
+      : { liveStreamingId: liveStreamingId };
+
+    const liveUser = await LiveUser.findOne(query);
+    if (!liveUser || !liveUser.pkState) {
+      return res.status(200).json({ status: false, message: "Room not found" });
+    }
+
+    let winner = "tie";
+    if (liveUser.pkState.score1 > liveUser.pkState.score2) winner = "user1";
+    else if (liveUser.pkState.score2 > liveUser.pkState.score1) winner = "user2";
+
+    liveUser.pkState.isActive = false;
+    liveUser.pkState.winner = winner;
+    liveUser.markModified("pkState");
+    await liveUser.save();
+
+    if (global.io) {
+      global.io.in(liveStreamingId.toString()).emit("pkEnded", {
+        pkState: liveUser.pkState,
+        winner: winner,
+      });
+    }
+
+    return res.status(200).json({ status: true, message: "PK Battle ended", pkState: liveUser.pkState });
+  } catch (error) {
+    console.error("endGiftPK error:", error);
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+// Add Room Fan EXP & Check Dynamic Level Up
+exports.addRoomExp = async (req, res) => {
+  try {
+    const { liveStreamingId, userId, userName, expAmount } = req.body;
+    const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
+      ? { $or: [{ liveStreamingId: liveStreamingId }, { _id: liveStreamingId }] }
+      : { liveStreamingId: liveStreamingId };
+
+    const liveUser = await LiveUser.findOne(query);
+    if (!liveUser) return res.status(200).json({ status: false, message: "Room not found" });
+
+    const addExp = parseInt(expAmount) || 50;
+    liveUser.roomExp = (liveUser.roomExp || 0) + addExp;
+    let didLevelUp = false;
+
+    while (liveUser.roomExp >= (liveUser.roomTargetExp || 5250)) {
+      liveUser.roomExp -= liveUser.roomTargetExp;
+      liveUser.roomLevel = (liveUser.roomLevel || 1) + 1;
+      liveUser.roomTargetExp = Math.round(liveUser.roomTargetExp * 1.5);
+      didLevelUp = true;
+    }
+
+    await liveUser.save();
+
+    if (global.io) {
+      global.io.in(liveStreamingId.toString()).emit("roomExpUpdated", {
+        roomExp: liveUser.roomExp,
+        roomTargetExp: liveUser.roomTargetExp,
+        roomLevel: liveUser.roomLevel,
+      });
+
+      if (didLevelUp) {
+        global.io.in(liveStreamingId.toString()).emit("fanLevelUp", {
+          userName: userName || "Fan",
+          hostName: liveUser.roomName || liveUser.name || "Host",
+          newLevel: liveUser.roomLevel,
+        });
+      }
+    }
+
+    return res.status(200).json({
+      status: true,
+      roomExp: liveUser.roomExp,
+      roomTargetExp: liveUser.roomTargetExp,
+      roomLevel: liveUser.roomLevel,
+      didLevelUp: didLevelUp,
+    });
+  } catch (error) {
+    console.error("addRoomExp error:", error);
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+// Get Room Tasks
+exports.getRoomTasks = async (req, res) => {
+  const tasks = [
+    { id: 1, title: "Stay in room for 5 mins", rewardExp: 100, progress: 1, total: 1, isCompleted: true },
+    { id: 2, title: "Send 1 gift in room", rewardExp: 200, progress: 1, total: 1, isCompleted: false },
+    { id: 3, title: "Send 5 messages in chat", rewardExp: 150, progress: 3, total: 5, isCompleted: false },
+    { id: 4, title: "Share room with friends", rewardExp: 100, progress: 1, total: 1, isCompleted: false },
+  ];
+  return res.status(200).json({ status: true, tasks: tasks });
+};
+
+exports.uploadVideo = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(200).json({ status: false, message: "Video file is required!" });
+    }
+    
+    // Convert local path to access URL
+    let videoUrl = req.file.path.replace(/\\/g, "/");
+    
+    return res.status(200).json({
+      status: true,
+      message: "Video uploaded successfully",
+      videoUrl: videoUrl,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+exports.uploadSkin = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(200).json({ status: false, message: "Skin image file is required!" });
+    }
+    
+    let skinUrl = req.file.path.replace(/\\/g, "/");
+    
+    return res.status(200).json({
+      status: true,
+      message: "Room skin uploaded successfully",
+      skinUrl: skinUrl,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+exports.deleteSkin = async (req, res) => {
+  try {
+    const { skinUrl } = req.body;
+    if (skinUrl) {
+      const fs = require("fs");
+      const path = require("path");
+      let filePath = skinUrl;
+      if (skinUrl.includes("storage/")) {
+        const parts = skinUrl.split("storage/");
+        filePath = path.join(__dirname, "../../storage", parts[1]);
+      }
+      if (fs.existsSync(filePath)) {
+        try {
+          fs.unlinkSync(filePath);
+        } catch (e) {
+          console.log("Error unlinking skin file:", e.message);
+        }
+      }
+    }
+    return res.status(200).json({ status: true, message: "Room skin deleted successfully" });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+

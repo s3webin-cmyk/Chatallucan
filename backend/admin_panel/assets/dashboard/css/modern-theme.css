@@ -1,0 +1,198 @@
+/* =========================================
+   MODERN TIKTOK-INSPIRED ADMIN THEME
+   ========================================= */
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+
+:root {
+    --bg-main: #09090b;
+    --bg-surface: #18181b;
+    --bg-surface-hover: #27272a;
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --border-color: #27272a;
+    --accent-pink: #fe2c55;
+    --accent-pink-hover: #e0264b;
+    --accent-cyan: #25f4ee;
+    --accent-cyan-hover: #20d8d2;
+    --accent-purple: #8b5cf6;
+}
+
+body, .page-wrapper {
+    font-family: 'Poppins', sans-serif !important;
+    background-color: var(--bg-main) !important;
+    color: var(--text-primary) !important;
+}
+
+/* Typography */
+h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
+    font-family: 'Poppins', sans-serif !important;
+    color: var(--text-primary) !important;
+    font-weight: 600 !important;
+}
+
+/* Sidebar */
+.left-sidebar {
+    background-color: var(--bg-surface) !important;
+    border-right: 1px solid var(--border-color) !important;
+}
+.sidebar-nav > ul > li > a {
+    color: var(--text-secondary) !important;
+    font-weight: 500;
+    transition: all 0.3s ease;
+    border-radius: 8px;
+    margin: 4px 12px;
+}
+.sidebar-nav > ul > li > a:hover,
+.sidebar-nav > ul > li > a.active {
+    background-color: rgba(254, 44, 85, 0.1) !important;
+    color: var(--accent-pink) !important;
+}
+.sidebar-nav > ul > li > a i {
+    color: inherit !important;
+}
+
+/* Cards & Containers */
+.card, .box {
+    background-color: var(--bg-surface) !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2) !important;
+}
+
+/* Tables */
+.table {
+    color: var(--text-primary) !important;
+    border-color: var(--border-color) !important;
+}
+.table th, .table td {
+    border-color: var(--border-color) !important;
+    vertical-align: middle !important;
+}
+.table thead th, .table-bordered thead td, .table-bordered thead th {
+    background-color: var(--bg-main) !important;
+    color: var(--text-secondary) !important;
+    text-transform: uppercase;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+    border-bottom: 2px solid var(--border-color) !important;
+}
+.table-hover tbody tr:hover, .table-hover tbody tr:hover td {
+    background-color: var(--bg-surface-hover) !important;
+}
+.table-striped tbody tr:nth-of-type(odd) {
+    background-color: rgba(255,255,255,0.02) !important;
+}
+.dataTables_wrapper .dataTables_length, 
+.dataTables_wrapper .dataTables_filter, 
+.dataTables_wrapper .dataTables_info, 
+.dataTables_wrapper .dataTables_processing, 
+.dataTables_wrapper .dataTables_paginate {
+    color: var(--text-secondary) !important;
+}
+
+/* Headers & Topbar */
+.header {
+    background-color: var(--bg-surface) !important;
+    border-bottom: 1px solid var(--border-color);
+    box-shadow: none !important;
+}
+.header .top-navbar .navbar-header {
+    background-color: transparent !important;
+    border-right: 1px solid var(--border-color);
+}
+
+/* Buttons */
+.btn {
+    border-radius: 8px !important;
+    font-weight: 500 !important;
+    font-family: 'Poppins', sans-serif !important;
+    transition: all 0.3s ease !important;
+    border: none !important;
+}
+.btn-info, .badge-info, .btn-primary {
+    background: linear-gradient(45deg, var(--accent-cyan), #0b9b96) !important;
+    color: #000 !important;
+}
+.btn-info:hover, .badge-info:hover, .btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(37, 244, 238, 0.3) !important;
+}
+
+.btn-danger, .badge-danger {
+    background: linear-gradient(45deg, var(--accent-pink), #cc0033) !important;
+    color: #fff !important;
+}
+
+/* DataTables Export Buttons */
+.dt-button, .dt-buttons .dt-button, .dt-buttons a.dt-button {
+    background: var(--bg-surface-hover) !important;
+    color: var(--text-primary) !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: 6px !important;
+    margin-right: 8px !important;
+    padding: 6px 12px !important;
+    transition: all 0.2s;
+}
+.dt-buttons .dt-button:hover, .dt-buttons a.dt-button:hover {
+    background: var(--accent-pink) !important;
+    color: #fff !important;
+    border-color: var(--accent-pink) !important;
+}
+
+/* Badges */
+.badge {
+    padding: 6px 10px !important;
+    border-radius: 6px !important;
+    font-weight: 500 !important;
+}
+
+/* Inputs */
+.form-control, input[type="text"], input[type="search"], select, textarea {
+    background-color: var(--bg-main) !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--text-primary) !important;
+    border-radius: 8px !important;
+}
+.form-control:focus, input[type="text"]:focus, input[type="search"]:focus, select:focus, textarea:focus {
+    border-color: var(--accent-cyan) !important;
+    box-shadow: 0 0 0 2px rgba(37, 244, 238, 0.2) !important;
+}
+
+/* SweetAlert overrides if any */
+.sweet-alert {
+    background-color: var(--bg-surface) !important;
+    border-radius: 12px !important;
+}
+.sweet-alert h2, .sweet-alert p {
+    color: var(--text-primary) !important;
+}
+
+/* Pagination */
+.pagination > li > a, .pagination > li > span {
+    background-color: var(--bg-surface) !important;
+    border-color: var(--border-color) !important;
+    color: var(--text-primary) !important;
+    border-radius: 6px;
+    margin: 0 2px;
+}
+.pagination > li.active > a {
+    background-color: var(--accent-pink) !important;
+    border-color: var(--accent-pink) !important;
+    color: #fff !important;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+::-webkit-scrollbar-track {
+    background: var(--bg-main); 
+}
+::-webkit-scrollbar-thumb {
+    background: var(--border-color); 
+    border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #3f3f46; 
+}

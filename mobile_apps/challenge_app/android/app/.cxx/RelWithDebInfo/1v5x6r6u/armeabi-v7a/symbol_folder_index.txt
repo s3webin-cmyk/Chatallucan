@@ -1,0 +1,1 @@
+D:\challenge_app\android\app\build\intermediates\cxx\RelWithDebInfo\1v5x6r6u\obj\armeabi-v7a

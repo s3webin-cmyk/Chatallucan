@@ -1,0 +1,28 @@
+{
+  "buildFiles": [
+    "/opt/flutter/packages/flutter_tools/gradle/src/main/scripts/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/home/webintez-api-kklive/android-sdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/home/alivedream/htdocs/livestreaming.alivedream.in/public/challenge_app/android/app/.cxx/release/5r3k215c/x86_64",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/home/webintez-api-kklive/android-sdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/home/alivedream/htdocs/livestreaming.alivedream.in/public/challenge_app/android/app/.cxx/release/5r3k215c/x86_64",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {},
+  "toolchains": {
+    "toolchain": {
+      "cCompilerExecutable": "/home/webintez-api-kklive/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.lld",
+      "cppCompilerExecutable": "/home/webintez-api-kklive/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.lld"
+    }
+  },
+  "cFileExtensions": [],
+  "cppFileExtensions": []
+}

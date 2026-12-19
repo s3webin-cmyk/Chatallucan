@@ -1,0 +1,5932 @@
+import 'LuxuryGiftSheet.dart';
+import 'GiftAnimationOverlay.dart';
+import 'PkRewardDialog.dart';
+import 'LuxuryEmojiSheet.dart';
+import 'RoomTreasureChestBottomSheet.dart';
+import 'RoomInAppChatBottomSheet.dart';
+import 'package:chat_all_u_can/app/modules/Messages/controllers/messages_controller.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'dart:developer';
+import 'dart:io';
+import 'package:http/http.dart' as http;
+import 'package:permission_handler/permission_handler.dart';
+import 'package:chat_all_u_can/app/services/diag_log.dart';
+import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
+import 'package:chat_all_u_can/app/custom/seat_request_dialog.dart';
+
+import 'package:agora_rtc_engine/rtc_engine.dart' hide Rect;
+import 'package:cached_network_image/cached_network_image.dart';
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/RoomProfileBottomSheet.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/RoomModeBottomSheet.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LiveRoomOptionBottomSheets.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/RoomTasksBottomSheet.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/AdminRoomControlsBottomSheet.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/MemberGroupBottomSheet.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/RoomShareBottomSheet.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/GiftPkOverlay.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/RoomTasksDialog.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/RoomAnnouncementScreen.dart';
+import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/IntimacyTreasureBottomSheet.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/PKBattleBottomSheet.dart';
+import 'package:chat_all_u_can/app/modules/My_App/views/my_app_view.dart';
+import 'package:chat_all_u_can/app/modules/User_Profile/views/Backpack_View.dart';
+import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
+import 'package:video_player/video_player.dart';
+import 'package:file_picker/file_picker.dart';
+import 'YouTubeSearchBottomSheet.dart';
+import 'RoomYouTubePlayerWidget.dart';
+
+import 'package:get/get.dart';
+import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/Branch_IO/BranchIOController.dart';
+import 'package:fluttertoast/fluttertoast.dart';
+import 'package:chat_all_u_can/app/data/AppImages.dart';
+import 'package:chat_all_u_can/app/data/Colors.dart';
+import 'package:chat_all_u_can/app/modules/My_App/controllers/Live_User_controller.dart';
+import 'package:chat_all_u_can/app/modules/home/controllers/LiveStreaming_controller.dart';
+import 'package:socket_io_client/socket_io_client.dart' as io;
+import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
+import 'package:chat_all_u_can/app/data/Model/CenterTab_Model/HostComment_Model.dart';
+import 'package:chat_all_u_can/app/modules/My_App/views/UserliveProfileDailog.dart';
+import '../../../User_Profile/views/Refill_coin.dart';
+import 'dart:ui' as ui;
+import '../VerificationTick.dart';
+
+ImageProvider? safeNetworkImage(dynamic url) {
+  if (url == null) return null;
+  String s = url.toString().trim();
+  if (s.isEmpty || s == 'null') return null;
+  String resolved = Constant.resolveImage(s);
+  if (resolved.isEmpty || !resolved.startsWith('http')) return null;
+  return NetworkImage(resolved);
+}
+
+class AudioLiveScreen extends StatefulWidget {
+  final String channelName;
+  final String token;
+  final String liveHostId;
+  final String liveRoomId;
+  final ClientRole clientRole;
+  final String mongoID;
+  final String? backgroundSkin;
+  final String? liveHostImage;
+  final String? liveHostName;
+  final String? adminId;
+  final String? adminName;
+  final String? adminImage;
+  final String? roomTitle;
+  final String? roomNumber;
+
+  const AudioLiveScreen({
+    super.key,
+    required this.token,
+    required this.liveRoomId,
+    required this.clientRole,
+    required this.channelName,
+    required this.liveHostId,
+    required this.mongoID,
+    this.backgroundSkin,
+    this.liveHostImage,
+    this.liveHostName,
+    this.adminId,
+    this.adminName,
+    this.adminImage,
+    this.roomTitle,
+    this.roomNumber,
+  });
+
+  @override
+  State<AudioLiveScreen> createState() => _AudioLiveScreenState();
+}
+
+class _AudioLiveScreenState extends State<AudioLiveScreen>
+    with SingleTickerProviderStateMixin {
+  Widget? _activeGiftAnimation;
+  bool _isHostOffline = false;
+  String? _currentRoomTitle;
+  String? _currentSkin;
+  String? _roomNumber;
+  io.Socket? _mySocket;
+  final List<HostComment> _roomComments = [];
+
+  void _addRoomComment(HostComment comment) {
+    _roomComments.insert(0, comment);
+    if (_roomComments.length > 40) {
+      _roomComments.removeRange(40, _roomComments.length);
+    }
+  }
+
+  void _handleSendLuxuryGift(LuxuryGiftModel gift, String recipientId, String recipientName, String recipientImage, int multiplier) {
+    if (recipientId.isEmpty) {
+      Fluttertoast.showToast(msg: "Please select a recipient.");
+      return;
+    }
+    try {
+      liveSocket.emit("UserGift", {
+        "liveStreamingId": widget.liveRoomId,
+        "liveRoom": widget.liveRoomId,
+        "user": userName,
+        "image": userProfile.value,
+        "userID": userID,
+        "senderUserId": userID,
+        "senderUserName": userName,
+        "senderUserImage": userProfile.value,
+        "receiverId": recipientId,
+        "receiverUserId": recipientId,
+        "receiverUserName": recipientName,
+        "gift": {
+          "name": gift.name,
+          "image": gift.image,
+          "coin": gift.diamondPrice,
+        },
+        "coin": gift.diamondPrice * multiplier,
+        "count": multiplier,
+        "isDiamond": true,
+      });
+    } catch (e) {
+      log("Socket emit gift error: $e");
+    }
+
+    setState(() {
+      _activeGiftAnimation = GiftAnimationOverlay(
+        senderName: userName,
+        senderImage: userProfile.value,
+        recipientName: recipientName,
+        giftName: gift.name,
+        giftImage: gift.image,
+        isAsset: gift.isAsset,
+        multiplier: multiplier,
+        onDismiss: () {
+          if (mounted) setState(() => _activeGiftAnimation = null);
+        },
+      );
+    });
+
+    try {
+      setState(() {
+        _addRoomComment(HostComment(
+          user: userName,
+          message: "sent ${gift.name} x$multiplier to $recipientName 🎁💎",
+          image: userProfile.value,
+          userID: userID,
+        ));
+      });
+    } catch (_) {}
+
+    if (_pkActive) {
+      setState(() {
+        if (recipientId == _pkChallenger1Id) {
+          _pkScore1 += gift.diamondPrice * multiplier;
+        } else {
+          _pkScore2 += gift.diamondPrice * multiplier;
+        }
+      });
+    }
+
+    Fluttertoast.showToast(msg: "Sent ${gift.name} x$multiplier!");
+  }
+
+  LiveUsercontroller liveUserController = Get.put(LiveUsercontroller());
+  LiveStreamingController liveStreamingController =
+      Get.put(LiveStreamingController());
+  BranchIOController branchIOController = Get.put(BranchIOController());
+  late RtcEngine _engine;
+  int view = 0;
+  List seats = [];
+  List viewData = [];
+  String activeSkin = "Nature";
+  int activeMicCount = 10;
+  String currentHostName = "";
+  String currentHostImage = "";
+
+  String _getSkinImage(String skinName) {
+    switch (skinName) {
+      case "Nature": return "Images/skin_nature.jpg";
+      case "Party": return "Images/skin_party.jpg";
+      case "Beach": return "Images/skin_beach.jpg";
+      case "Jungle": return "Images/skin_jungle.jpg";
+      case "DJ": return "Images/skin_dj.jpg";
+      default: return "Images/skin_nature.jpg";
+    }
+  }
+
+  ImageProvider _getSkinImageProvider(String skinName) {
+    if (skinName.startsWith("http://") || skinName.startsWith("https://")) {
+      return CachedNetworkImageProvider(Constant.resolveImage(skinName));
+    } else if (skinName.startsWith("/") || skinName.startsWith("file://")) {
+      return FileImage(File(skinName.replaceFirst("file://", "")));
+    } else if (skinName.contains("uploads/") || skinName.contains("storage/")) {
+      return CachedNetworkImageProvider(Constant.resolveImage(skinName));
+    }
+    return AssetImage(_getSkinImage(skinName));
+  }
+  double thisLiveCoin = 0;
+  bool muted = false;
+  bool isMicMuted = false;
+  bool isSpeakerMuted = false;
+  bool _isEngineInitialized = false;
+  bool _hasEngineError = false;
+  final Set<String> _pendingSeatRequestUsers = {};
+  String _engineErrorMsg = "";
+  final _users = <int>[];
+  bool isGiftShowing = false;
+  String gift = "";
+  String count = "";
+  String senderUserName = "";
+  TextEditingController commentController = TextEditingController();
+  ScrollController scrollController = ScrollController();
+  final Map<int, String> _seatActiveEmoji = {};
+  final Map<int, Timer> _seatEmojiTimers = {};
+  final MessagesController _messagesController = Get.put(MessagesController());
+
+  // ── Intimacy Treasure ──────────────────────────────────────────────────────
+  bool _intimacyActive = false;
+  int _intimacySecondsLeft = 0;
+  Timer? _intimacyTimer;
+  int _pkPowerBar = 0; // 0-100
+
+  // ── PK Battle ──────────────────────────────────────────────────────────────
+  bool _pkActive = false;
+  bool _pkPendingApproval = false;
+  String _pkBattleId = '';
+  bool _pkInForfeit = false;
+  int _forfeitSecondsLeft = 60;
+  Timer? _forfeitTimer;
+  String _pkPunishmentDare = '';
+  String _pkWinnerName = '';
+  String _pkWinnerId = '';
+  String _pkChallenger1 = '';
+  String _pkChallenger1Id = '';
+  String _pkChallenger1Image = '';
+  String _pkChallenger2 = '';
+  String _pkChallenger2Id = '';
+  String _pkChallenger2Image = '';
+  int _pkScore1 = 0;
+  int _pkScore2 = 0;
+  int _pkSecondsLeft = 0;
+  Timer? _pkTimer;
+
+  // In-Room Gift PK & Fan Level States
+  bool _showGiftPkOverlay = false;
+  Map<String, dynamic>? _currentGiftPkState;
+  int _roomExp = 150;
+  int _roomTargetExp = 5250;
+  int _roomLevel = 1;
+  Map<String, dynamic>? _activeFanLevelUp;
+
+  String? _currentRoomImage;
+  String? _announcement = "Welcome everyone! Let's chat and have fun together!";
+  int _staySeconds = 0;
+  Timer? _stayTimer;
+  Timer? _fanLevelUpDismissTimer;
+  int _chatMessagesCount = 0;
+  int _giftCount = 0;
+  int _shareCount = 0;
+  bool _isVideoRoomMode = false;
+  VideoPlayerController? _videoPlayerController;
+  bool _isVideoPaused = false;
+  String _currentVideoUrl = "https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4";
+  String? _currentYoutubeVideoId;
+
+  String? _extractYouTubeVideoId(String url) {
+    if (url.isEmpty) return null;
+    final regExp = RegExp(
+      r'(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})',
+      caseSensitive: false,
+    );
+    final match = regExp.firstMatch(url);
+    if (match != null && match.groupCount >= 1) {
+      return match.group(1);
+    }
+    if (url.length == 11 && RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(url)) {
+      return url;
+    }
+    return null;
+  }
+
+  void _initVideoPlayer(String url, {bool isLocal = false, String? ytId}) {
+    final extractedYt = ytId ?? _extractYouTubeVideoId(url);
+    if (extractedYt != null) {
+      try {
+        if (_videoPlayerController != null) {
+          _videoPlayerController!.dispose().catchError((_) {});
+          _videoPlayerController = null;
+        }
+      } catch (_) {}
+      setState(() {
+        _currentVideoUrl = url;
+        _currentYoutubeVideoId = extractedYt;
+        _isVideoPaused = false;
+      });
+      return;
+    }
+
+    _currentYoutubeVideoId = null;
+    try {
+      if (_videoPlayerController != null) {
+        _videoPlayerController!.dispose().catchError((_) {});
+        _videoPlayerController = null;
+      }
+      _currentVideoUrl = url;
+      if (isLocal) {
+        _videoPlayerController = VideoPlayerController.file(File(url))
+          ..initialize().then((_) {
+            if (mounted) {
+              setState(() {
+                _videoPlayerController?.setLooping(true);
+                _videoPlayerController?.play();
+                _isVideoPaused = false;
+              });
+            }
+          }).catchError((e) {
+            log("Video file init error: $e");
+          });
+      } else {
+        Uri? parsedUri = Uri.tryParse(url);
+        if (parsedUri != null) {
+          _videoPlayerController = VideoPlayerController.networkUrl(parsedUri)
+            ..initialize().then((_) {
+              if (mounted) {
+                setState(() {
+                  _videoPlayerController?.setLooping(true);
+                  _videoPlayerController?.play();
+                  _isVideoPaused = false;
+                });
+              }
+            }).catchError((e) {
+              log("Video network init error: $e");
+            });
+        }
+      }
+    } catch (e) {
+      log("Video setup error: $e");
+    }
+  }
+
+  void _changeVideoUrlDialog() {
+    YouTubeSearchBottomSheet.show(
+      context,
+      onVideoSelected: (vUrl, ytId, title, thumb) {
+        _initVideoPlayer(vUrl, ytId: ytId);
+        try {
+          liveSocket.emit("changeVideoUrl", {
+            "liveRoom": widget.liveRoomId,
+            "videoUrl": vUrl,
+            "youtubeVideoId": ytId,
+            "title": title,
+            "thumbnail": thumb,
+          });
+        } catch (_) {}
+      },
+      onPickLocalFile: _pickVideo,
+    );
+  }
+
+  Future<void> _pickVideo() async {
+    try {
+      FilePickerResult? result = await FilePicker.platform.pickFiles(
+        type: FileType.video,
+      );
+      if (result != null && result.files.single.path != null) {
+        String path = result.files.single.path!;
+        _initVideoPlayer(path, isLocal: true);
+        Fluttertoast.showToast(msg: "Playing selected local video!");
+      }
+    } catch (e) {
+      log("Pick video error: $e");
+    }
+  }
+
+  void _switchRoomMode(String mode) {
+    if (mode == "videoRoom") {
+      setState(() {
+        _isVideoRoomMode = true;
+      });
+      _initVideoPlayer(_currentVideoUrl);
+      try {
+        liveSocket.emit("changeRoomMode", {
+          "mode": "videoRoom",
+          "videoUrl": _currentVideoUrl,
+          "liveRoom": widget.liveRoomId,
+        });
+      } catch (_) {}
+      Fluttertoast.showToast(
+        msg: "Switched to Cinema Video Room Mode!",
+        backgroundColor: Colors.purple,
+        textColor: Colors.white,
+      );
+    } else {
+      setState(() {
+        _isVideoRoomMode = false;
+      });
+      _videoPlayerController?.pause();
+      _videoPlayerController?.dispose();
+      _videoPlayerController = null;
+      try {
+        liveSocket.emit("changeRoomMode", {
+          "mode": "audio",
+          "liveRoom": widget.liveRoomId,
+        });
+      } catch (_) {}
+      Fluttertoast.showToast(msg: "Switched to Audio Room Mode");
+    }
+  }
+
+  Widget _buildCinemaVideoArea() {
+    if (_currentYoutubeVideoId != null && _currentYoutubeVideoId!.isNotEmpty) {
+      return RoomYouTubePlayerWidget(
+        youtubeVideoId: _currentYoutubeVideoId!,
+        isHost: (widget.liveHostId == userID || isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))),
+        onChangeVideo: _changeVideoUrlDialog,
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 0, vertical: 2),
+      height: 215,
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: Colors.black,
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // Video Player
+          if (_videoPlayerController != null && _videoPlayerController!.value.isInitialized)
+            GestureDetector(
+              onTap: () {
+                if (widget.liveHostId == userID || isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))) {
+                  setState(() {
+                    if (_videoPlayerController!.value.isPlaying) {
+                      _videoPlayerController!.pause();
+                      _isVideoPaused = true;
+                    } else {
+                      _videoPlayerController!.play();
+                      _isVideoPaused = false;
+                    }
+                  });
+                }
+              },
+              child: SizedBox.expand(
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  child: SizedBox(
+                    width: _videoPlayerController!.value.size.width,
+                    height: _videoPlayerController!.value.size.height,
+                    child: VideoPlayer(_videoPlayerController!),
+                  ),
+                ),
+              ),
+            )
+          else
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: const [
+                  CircularProgressIndicator(color: Colors.amber),
+                  SizedBox(height: 8),
+                  Text(
+                    "Loading HD Video...",
+                    style: TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+
+          // Top right Change Video button (Host only)
+          if (widget.liveHostId == userID || isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin")))
+            Positioned(
+              top: 8,
+              right: 8,
+              child: GestureDetector(
+                onTap: _changeVideoUrlDialog,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF6B48FF).withOpacity(0.85),
+                    borderRadius: BorderRadius.circular(15),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.4),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: const [
+                      Icon(Icons.video_library_rounded, color: Colors.white, size: 14),
+                      SizedBox(width: 4),
+                      Text("Change Video", style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+          // Bottom-left "HD VIDEO" tag
+          Positioned(
+            bottom: 6,
+            left: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.black54,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: const Text("HD VIDEO", style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 9)),
+            ),
+          ),
+
+          // Paused Indicator
+          if (_isVideoPaused)
+            Positioned(
+              top: 10,
+              left: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.pause_circle_filled, color: Colors.amber, size: 14),
+                    const SizedBox(width: 4),
+                    Text(
+                      "${userName.isNotEmpty ? userName : 'Host'} ... paused video",
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 10),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          // Video Progress Bar Indicator
+          if (_videoPlayerController != null &&
+              _videoPlayerController!.value.isInitialized &&
+              _videoPlayerController!.value.duration.inMilliseconds > 0)
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: VideoProgressIndicator(
+                _videoPlayerController!,
+                allowScrubbing: widget.liveHostId == userID || isAppAdmin.value,
+                colors: const VideoProgressColors(
+                  playedColor: Colors.redAccent,
+                  bufferedColor: Colors.white38,
+                  backgroundColor: Colors.black54,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRedChairSeat(int index) {
+    var seat = seats.length > index ? seats[index] : null;
+    bool isLocked = seat != null ? parseSafeBool(seat["isLocked"]) : false;
+    bool isEmpty = seat == null || seat["userId"] == null || seat["userId"].toString().isEmpty || seat["userId"].toString() == "null";
+    bool isMe = seat != null && seat["userId"] == userID;
+    bool isHost = widget.liveHostId == userID;
+
+    return GestureDetector(
+      onTap: () {
+        if (isLocked && !isHost) {
+          Fluttertoast.showToast(msg: "Seat ${index + 1} is locked by host");
+          return;
+        }
+        if (isEmpty) {
+          int currentSeat = seats.indexWhere((s) => s != null && s['userId'] != null && s['userId'].toString() == userID);
+          if (currentSeat != -1 && currentSeat != index) {
+            liveSocket.emit("leaveSeat", {"mongoId": widget.mongoID, "seatIndex": currentSeat});
+          }
+          liveSocket.emit("joinSeat", {
+            "liveRoom": widget.liveRoomId,
+            "mongoId": widget.mongoID,
+            "userId": userID,
+            "uniqueId": userUniqueId,
+            "name": userName,
+            "profileImage": userProfile.value,
+            "seatIndex": index,
+          });
+          try {
+            _engine?.enableAudio();
+            _engine?.setClientRole(ClientRole.Broadcaster);
+            enableAgoraSpeakerphone(_engine);
+          } catch (_) {}
+          Fluttertoast.showToast(msg: "Joined Seat ${index + 1}!");
+        } else if (isMe || isHost) {
+          Get.bottomSheet(
+            Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFF1F1F2C),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text("Seat ${index + 1} Options", style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 12),
+                  ListTile(
+                    leading: const Icon(Icons.exit_to_app, color: Colors.redAccent),
+                    title: const Text("Leave Seat", style: TextStyle(color: Colors.white)),
+                    onTap: () {
+                      Get.back();
+                      liveSocket.emit("leaveSeat", {"mongoId": widget.mongoID, "seatIndex": index});
+                      Fluttertoast.showToast(msg: "Left Seat ${index + 1}");
+                    },
+                  ),
+                  if (isHost)
+                    ListTile(
+                      leading: Icon(isLocked ? Icons.lock_open : Icons.lock, color: Colors.amber),
+                      title: Text(isLocked ? "Unlock Seat" : "Lock Seat", style: const TextStyle(color: Colors.white)),
+                      onTap: () {
+                        Get.back();
+                        liveSocket.emit("lockSeat", {
+                          "liveStreamingId": widget.mongoID,
+                          "seatIndex": index,
+                          "lock": !isLocked,
+                        });
+                        setState(() {
+                          if (seat != null) seat["isLocked"] = !isLocked;
+                        });
+                        Fluttertoast.showToast(msg: isLocked ? "Seat ${index + 1} unlocked" : "Seat ${index + 1} locked");
+                      },
+                    ),
+                ],
+              ),
+            ),
+          );
+        }
+      },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            height: 52,
+            width: 46,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFFEE2222),
+                  Color(0xFF880008),
+                ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.5),
+                  spreadRadius: 1,
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+              border: Border.all(
+                color: isLocked ? Colors.amber : const Color(0xFFFF4444),
+                width: isLocked ? 1.5 : 1,
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: 30,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF6B0005),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Center(
+                    child: isLocked
+                        ? const Icon(Icons.lock, color: Colors.amberAccent, size: 18)
+                        : (isEmpty
+                            ? const Icon(Icons.mic, color: Colors.white70, size: 18)
+                            : ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: (seat != null && seat["profileImage"] != null && seat["profileImage"].toString().trim().isNotEmpty && seat["profileImage"].toString() != "null")
+                                    ? CachedNetworkImage(
+                                        imageUrl: Constant.resolveImage(seat["profileImage"].toString()),
+                                        fit: BoxFit.cover,
+                                        width: 30,
+                                        height: 36,
+                                        errorWidget: (c, u, e) => const Icon(Icons.person, color: Colors.white, size: 18),
+                                      )
+                                    : const Icon(Icons.person, color: Colors.white, size: 18),
+                              )),
+                  ),
+                ),
+                Positioned(
+                  left: 2,
+                  top: 13,
+                  bottom: 13,
+                  child: Container(
+                    width: 3.5,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF5555),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 2,
+                  top: 13,
+                  bottom: 13,
+                  child: Container(
+                    width: 3.5,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF5555),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            isEmpty ? "◂ ${index + 1} ▸" : (seat?["name"] ?? "◂ ${index + 1} ▸"),
+            style: const TextStyle(color: Colors.white70, fontSize: 8.5, fontWeight: FontWeight.bold),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (!isEmpty)
+            Text(
+              () {
+                final uq = (seat?["uniqueId"] ?? "").toString().trim();
+                final uid = (seat?["userId"] ?? "").toString().trim();
+                if (uq.isEmpty && uid.isEmpty) return "";
+                return "ID:${formatNumericId(uid, preferredNumeric: uq)}";
+              }(),
+              style: const TextStyle(color: Colors.amberAccent, fontSize: 7.5, fontWeight: FontWeight.w600),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVideoRoomRightOverlays() {
+    return Positioned(
+      right: 0,
+      top: 0,
+      bottom: 0,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          // 1. Blue Chat Bubble
+          GestureDetector(
+            onTap: () => RoomInAppChatBottomSheet.show(context),
+            child: Container(
+              width: 38,
+              height: 38,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFF1E88E5),
+                boxShadow: [BoxShadow(color: Colors.blueAccent, blurRadius: 4)],
+              ),
+              child: const Icon(Icons.chat_bubble, color: Colors.white, size: 20),
+            ),
+          ),
+          // 2. PK Battle Button
+          GestureDetector(
+            onTap: () {
+              if (_pkActive) {
+                Fluttertoast.showToast(msg: "A PK Battle is already active!");
+              } else {
+                _showStartPKDialog();
+              }
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.amber, width: 1.5),
+                    boxShadow: [
+                      BoxShadow(color: Colors.deepPurple.withOpacity(0.5), blurRadius: 6),
+                    ],
+                  ),
+                  child: ClipOval(
+                    child: Image.asset("Images/icon_pk_3d.jpg", fit: BoxFit.cover),
+                  ),
+                ),
+                const SizedBox(height: 1),
+                const Text("PK Battle", style: TextStyle(color: Colors.white, fontSize: 7.5, fontWeight: FontWeight.bold)),
+              ],
+            ),
+          ),
+          // 3. Room Treasure Chest Button
+          GestureDetector(
+            onTap: () {
+              int powerBar = _pkPowerBar > 0 ? _pkPowerBar : ((_roomExp / (_roomTargetExp > 0 ? _roomTargetExp : 5250)) * 100).round().clamp(0, 100);
+              RoomTreasureChestBottomSheet.show(
+                context,
+                liveRoomId: widget.liveRoomId,
+                mongoID: widget.mongoID,
+                roomLevel: _roomLevel,
+                currentPowerBar: powerBar,
+                onRewardClaimed: (diamonds) {
+                  setState(() {
+                    thisLiveCoin += diamonds;
+                  });
+                },
+              );
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.amber, width: 1.5),
+                    boxShadow: [
+                      BoxShadow(color: Colors.amber.withOpacity(0.6), blurRadius: 6),
+                    ],
+                  ),
+                  child: ClipOval(
+                    child: Image.asset("Images/icon_chest_3d.jpg", fit: BoxFit.cover),
+                  ),
+                ),
+                const SizedBox(height: 1),
+                const Text("Treasure", style: TextStyle(color: Colors.white, fontSize: 7.5, fontWeight: FontWeight.bold)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _startIntimacyEvent(String gift, int durationMinutes) {
+    _intimacyTimer?.cancel();
+    setState(() {
+      _intimacyActive = true;
+      _intimacySecondsLeft = durationMinutes * 60;
+    });
+    _intimacyTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) { t.cancel(); return; }
+      setState(() {
+        _intimacySecondsLeft--;
+        if (_intimacySecondsLeft <= 0) {
+          _intimacyActive = false;
+          t.cancel();
+          Fluttertoast.showToast(msg: 'Intimacy Bond ended!');
+        }
+      });
+    });
+
+    // Notify others in room if host
+    if (userID == widget.liveHostId) {
+      try {
+        liveSocket.emit('intimacyEventStarted', {
+          'roomId': widget.liveRoomId,
+          'mongoId': widget.mongoID,
+          'gift': gift,
+          'duration': durationMinutes,
+        });
+      } catch (_) {}
+    }
+  }
+
+  void _showStartPKDialog() {
+    final List<Map<String, dynamic>> potentialOpponents = [];
+    final Set<String> addedUserIds = {userID};
+
+    // 1. Host (if not self)
+    if (widget.liveHostId != userID && widget.liveHostId.isNotEmpty) {
+      potentialOpponents.add({
+        'userId': widget.liveHostId,
+        'name': currentHostName.isNotEmpty ? currentHostName : 'Host',
+        'profileImage': currentHostImage,
+        'role': 'Host',
+        'liveStreamingId': widget.liveRoomId,
+      });
+      addedUserIds.add(widget.liveHostId);
+    }
+
+    // 2. Seated users on stage
+    for (var seat in seats) {
+      if (seat is Map && seat['userId'] != null && seat['userId'].toString().isNotEmpty) {
+        final uId = seat['userId'].toString();
+        if (!addedUserIds.contains(uId)) {
+          potentialOpponents.add({
+            'userId': uId,
+            'name': seat['name'] ?? 'User',
+            'profileImage': seat['profileImage'] ?? '',
+            'role': 'Stage',
+            'liveStreamingId': widget.liveRoomId,
+          });
+          addedUserIds.add(uId);
+        }
+      }
+    }
+
+    // 3. Viewers
+    for (var v in viewData) {
+      if (v is Map && v['userId'] != null && v['userId'].toString().isNotEmpty) {
+        final uId = v['userId'].toString();
+        if (!addedUserIds.contains(uId)) {
+          potentialOpponents.add({
+            'userId': uId,
+            'name': v['name'] ?? 'Viewer',
+            'profileImage': v['profileImage'] ?? '',
+            'role': 'Viewer',
+            'liveStreamingId': widget.liveRoomId,
+          });
+          addedUserIds.add(uId);
+        }
+      }
+    }
+
+    PKBattleBottomSheet.show(
+      context,
+      currentPower: _pkPowerBar,
+      canClaim: _pkPowerBar >= 100,
+      isBattleActive: _pkActive,
+      roomId: widget.liveRoomId,
+      hostId: widget.liveHostId,
+      hostName: currentHostName.isNotEmpty ? currentHostName : userName,
+      hostImage: currentHostImage.isNotEmpty ? currentHostImage : userProfile.value,
+      inRoomUsers: potentialOpponents,
+      onChallengeSelected: (opponent) {
+        _sendPKChallenge(
+          challengeeName: opponent['name'] ?? 'Opponent',
+          challengeeId: opponent['userId'] ?? '',
+          challengeeImage: opponent['profileImage'] ?? '',
+          challengeeRoomId: opponent['liveStreamingId'] ?? '',
+          durationSeconds: opponent['durationSeconds'] ?? 180,
+        );
+      },
+    );
+  }
+
+  void _sendPKChallenge({
+    required String challengeeName,
+    required String challengeeId,
+    required String challengeeImage,
+    String challengeeRoomId = '',
+    int durationSeconds = 180,
+  }) {
+    final bool isHost = userID == widget.liveHostId;
+    final String targetRoom = challengeeRoomId.isNotEmpty ? challengeeRoomId : widget.liveRoomId;
+
+    // Call backend API to initiate PK Battle
+    http.post(
+      Uri.parse("${Constant.BASE_URL}pkBattle/challenge"),
+      headers: {
+        "key": Constant.SECRET_KEY,
+        "Content-Type": "application/json",
+      },
+      body: jsonEncode({
+        "hostAId": userID,
+        "hostAName": userName,
+        "hostAImage": userProfile.value,
+        "hostALiveRoomId": widget.liveRoomId,
+        "hostBId": challengeeId,
+        "hostBName": challengeeName,
+        "hostBImage": challengeeImage,
+        "hostBLiveRoomId": targetRoom,
+        "durationSeconds": durationSeconds,
+      }),
+    ).then((res) {
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data['status'] == true && data['data'] != null) {
+          _pkBattleId = data['data']['_id']?.toString() ?? '';
+        }
+      }
+    }).catchError((_) {});
+
+    if (isHost && (challengeeRoomId.isEmpty || challengeeRoomId == widget.liveRoomId)) {
+      // Host starts in-room PK immediately
+      _startPKBattle(
+        p1Name: userName,
+        p1Id: userID,
+        p1Image: userProfile.value,
+        p2Name: challengeeName,
+        p2Id: challengeeId,
+        p2Image: challengeeImage,
+        durationSeconds: durationSeconds,
+      );
+      try {
+        liveSocket.emit('pkBattleStarted', {
+          'roomId': widget.liveRoomId,
+          'mongoId': widget.mongoID,
+          'battleId': _pkBattleId,
+          'durationSeconds': durationSeconds,
+          'p1Name': userName,
+          'p1Id': userID,
+          'p1Image': userProfile.value,
+          'p2Name': challengeeName,
+          'p2Id': challengeeId,
+          'p2Image': challengeeImage,
+        });
+      } catch (_) {}
+    } else {
+      // Non-host in-room or cross-room challenge
+      setState(() => _pkPendingApproval = true);
+      _pkChallenger1 = userName;
+      _pkChallenger1Id = userID;
+      _pkChallenger1Image = userProfile.value;
+      _pkChallenger2 = challengeeName;
+      _pkChallenger2Id = challengeeId;
+      _pkChallenger2Image = challengeeImage;
+
+      try {
+        liveSocket.emit('pkChallengeRequest', {
+          'roomId': widget.liveRoomId,
+          'targetRoomId': targetRoom,
+          'challenger': userName,
+          'challengerId': userID,
+          'challengerImage': userProfile.value,
+          'challengee': challengeeName,
+          'challengeeId': challengeeId,
+          'challengeeImage': challengeeImage,
+          'durationSeconds': durationSeconds,
+          'battleId': _pkBattleId,
+        });
+      } catch (_) {}
+      Fluttertoast.showToast(msg: '⚔️ PK Challenge sent! Waiting for response...');
+    }
+  }
+
+  void _showHostPKApprovalDialog(Map<String, dynamic> data) {
+    if (!mounted) return;
+    final challenger = data['challenger'] ?? 'Host';
+    final challengerId = data['challengerId'] ?? '';
+    final challengerImg = data['challengerImage'] ?? '';
+    final dur = int.tryParse(data['durationSeconds']?.toString() ?? '180') ?? 180;
+    final bId = data['battleId']?.toString() ?? '';
+
+    Get.dialog(
+      Dialog(
+        backgroundColor: const Color(0xFF1E0E04),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: const BorderSide(color: Color(0xFFFF9800), width: 1.5),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(colors: [Color(0xFFFF416C), Color(0xFFFF4B2B)]),
+                  boxShadow: [
+                    BoxShadow(color: const Color(0xFFFF416C).withOpacity(0.5), blurRadius: 15),
+                  ],
+                ),
+                child: const Center(child: Icon(Icons.sports_kabaddi, color: Colors.white, size: 32)),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                '⚔️ PK BATTLE CHALLENGE',
+                style: TextStyle(color: Color(0xFFFFD700), fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1.1),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '$challenger has challenged you to a ${dur ~/ 60}-minute PK face-off!',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      Get.back();
+                      try {
+                        liveSocket.emit('pkChallengeResponse', {
+                          'roomId': widget.liveRoomId,
+                          'battleId': bId,
+                          'accepted': false,
+                          'declinedBy': userName,
+                        });
+                      } catch (_) {}
+                      Fluttertoast.showToast(msg: 'PK challenge declined.');
+                    },
+                    child: const Text('Decline', style: TextStyle(color: Colors.white54, fontWeight: FontWeight.bold)),
+                  ),
+                  ElevatedButton(
+                    onPressed: () {
+                      Get.back();
+                      _startPKBattle(
+                        p1Name: challenger,
+                        p1Id: challengerId,
+                        p1Image: challengerImg,
+                        p2Name: userName,
+                        p2Id: userID,
+                        p2Image: userProfile.value,
+                        durationSeconds: dur,
+                        battleId: bId,
+                      );
+                      try {
+                        liveSocket.emit('pkChallengeResponse', {
+                          'roomId': widget.liveRoomId,
+                          'battleId': bId,
+                          'accepted': true,
+                          'p1Name': challenger,
+                          'p1Id': challengerId,
+                          'p1Image': challengerImg,
+                          'p2Name': userName,
+                          'p2Id': userID,
+                          'p2Image': userProfile.value,
+                          'durationSeconds': dur,
+                        });
+                      } catch (_) {}
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF416C),
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                    child: const Text('Accept ⚔️', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              )
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _startPKBattle({
+    required String p1Name, required String p1Id, required String p1Image,
+    required String p2Name, required String p2Id, required String p2Image,
+    int durationSeconds = 180,
+    String battleId = '',
+  }) {
+    _pkTimer?.cancel();
+    _forfeitTimer?.cancel();
+    setState(() {
+      _pkActive = true;
+      _pkPendingApproval = false;
+      _pkInForfeit = false;
+      _pkPunishmentDare = '';
+      _pkBattleId = battleId.isNotEmpty ? battleId : _pkBattleId;
+      _pkChallenger1 = p1Name;
+      _pkChallenger1Id = p1Id;
+      _pkChallenger1Image = p1Image;
+      _pkChallenger2 = p2Name;
+      _pkChallenger2Id = p2Id;
+      _pkChallenger2Image = p2Image;
+      _pkScore1 = 0;
+      _pkScore2 = 0;
+      _pkSecondsLeft = durationSeconds > 0 ? durationSeconds : 180;
+    });
+
+    _pkTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) { t.cancel(); return; }
+      setState(() {
+        _pkSecondsLeft--;
+        if (_pkSecondsLeft <= 0) {
+          t.cancel();
+          _endPKBattle();
+        }
+      });
+    });
+    Fluttertoast.showToast(msg: '🔥 PK Battle live! Send gifts to push the meter!');
+  }
+
+  void _endPKBattle() {
+    _pkTimer?.cancel();
+    final String winnerName;
+    final String winnerId;
+    final bool isDraw = _pkScore1 == _pkScore2;
+
+    if (_pkScore1 > _pkScore2) {
+      winnerName = _pkChallenger1;
+      winnerId = _pkChallenger1Id;
+    } else if (_pkScore2 > _pkScore1) {
+      winnerName = _pkChallenger2;
+      winnerId = _pkChallenger2Id;
+    } else {
+      winnerName = "Draw";
+      winnerId = "";
+    }
+
+    final totalGifts = _pkScore1 + _pkScore2;
+    setState(() {
+      _pkActive = true;
+      _pkInForfeit = true;
+      _forfeitSecondsLeft = 60;
+      _pkWinnerName = winnerName;
+      _pkWinnerId = winnerId;
+      _pkPowerBar = (_pkPowerBar + (totalGifts ~/ 10) + 15).clamp(0, 100);
+    });
+
+    // Notify backend completeBattle to credit Diamonds & PK EXP in real time
+    http.post(
+      Uri.parse("${Constant.BASE_URL}pkBattle/completeBattle"),
+      headers: {
+        "key": Constant.SECRET_KEY,
+        "Content-Type": "application/json",
+      },
+      body: jsonEncode({
+        "battleId": _pkBattleId,
+        "winnerId": winnerId,
+        "hostAScore": _pkScore1,
+        "hostBScore": _pkScore2,
+      }),
+    ).then((res) {
+      if (res.statusCode == 200) {
+        log("PK completeBattle: ${res.body}");
+      }
+    }).catchError((_) {});
+
+    Fluttertoast.showToast(
+      msg: isDraw ? "PK Battle Draw! 🤝" : "PK Ended! Winner: $winnerName 🏆",
+      toastLength: Toast.LENGTH_LONG,
+    );
+
+    // If current user won, pop up dare / punishment picker
+    if (userID == winnerId && !isDraw) {
+      _showPunishmentDarePicker();
+    }
+
+    // Start 60-second forfeit countdown
+    _forfeitTimer?.cancel();
+    _forfeitTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) { t.cancel(); return; }
+      setState(() {
+        _forfeitSecondsLeft--;
+        if (_forfeitSecondsLeft <= 0) {
+          t.cancel();
+          _pkActive = false;
+          _pkInForfeit = false;
+          if (userID == winnerId) {
+            PkRewardDialog.show(context, diamondCount: 15);
+          }
+          Fluttertoast.showToast(msg: "PK Battle & Forfeit finished! 🏁");
+        }
+      });
+    });
+  }
+
+  void _showPunishmentDarePicker() {
+    http.get(
+      Uri.parse("${Constant.BASE_URL}pkBattle/punishments"),
+      headers: {"key": Constant.SECRET_KEY},
+    ).then((res) {
+      List<String> dares = [
+        "Sing the chorus of a romantic song 🎤",
+        "Do 10 pushups on camera / microphone 💪",
+        "Speak in a cartoon voice for 60 seconds 🐥",
+        "Tell your most embarrassing dating story 🙈",
+        "Give 3 heartfelt compliments to the winner ❤️",
+        "Do an impression of your favorite celebrity 🌟",
+      ];
+      if (res.statusCode == 200) {
+        try {
+          final data = jsonDecode(res.body);
+          if (data['status'] == true && data['data'] != null) {
+            dares = List<String>.from(data['data']);
+          }
+        } catch (_) {}
+      }
+
+      if (!mounted) return;
+      showModalBottomSheet(
+        context: context,
+        backgroundColor: Colors.transparent,
+        isScrollControlled: true,
+        builder: (ctx) {
+          final TextEditingController customDareCtrl = TextEditingController();
+          return Container(
+            padding: const EdgeInsets.all(20),
+            decoration: const BoxDecoration(
+              color: Color(0xFF1E0E04),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              boxShadow: [
+                BoxShadow(color: Color(0xFFFF9800), blurRadius: 20, spreadRadius: 1),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 4,
+                    decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: const [
+                    Text("👑", style: TextStyle(fontSize: 22)),
+                    SizedBox(width: 8),
+                    Text(
+                      "CHOOSE FORFEIT / DARE",
+                      style: TextStyle(color: Color(0xFFFFD700), fontSize: 16, fontWeight: FontWeight.w900),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  "You won the PK Battle! Assign a dare for the loser:",
+                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 220,
+                  child: ListView.separated(
+                    itemCount: dares.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (c, i) {
+                      final d = dares[i];
+                      return InkWell(
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _assignPunishmentDare(d);
+                        },
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF2A1508),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFFF9800).withOpacity(0.3)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.bolt, color: Color(0xFFFF9800), size: 18),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(d, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                              ),
+                              const Icon(Icons.arrow_forward_ios, color: Colors.white38, size: 12),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: customDareCtrl,
+                        style: const TextStyle(color: Colors.white, fontSize: 13),
+                        decoration: InputDecoration(
+                          hintText: "Or type a custom dare...",
+                          hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
+                          filled: true,
+                          fillColor: const Color(0xFF2A1508),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: () {
+                        final text = customDareCtrl.text.trim();
+                        if (text.isNotEmpty) {
+                          Navigator.pop(ctx);
+                          _assignPunishmentDare(text);
+                        }
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF416C),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text("Assign", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+            ),
+          );
+        },
+      );
+    }).catchError((_) {});
+  }
+
+  void _assignPunishmentDare(String dare) {
+    setState(() => _pkPunishmentDare = dare);
+    http.post(
+      Uri.parse("${Constant.BASE_URL}pkBattle/selectPunishment"),
+      headers: {
+        "key": Constant.SECRET_KEY,
+        "Content-Type": "application/json",
+      },
+      body: jsonEncode({
+        "battleId": _pkBattleId,
+        "punishment": dare,
+      }),
+    ).catchError((_) {});
+
+    try {
+      liveSocket.emit('pkSelectPunishment', {
+        'roomId': widget.liveRoomId,
+        'battleId': _pkBattleId,
+        'punishment': dare,
+      });
+    } catch (_) {}
+    Fluttertoast.showToast(msg: "Dare assigned: $dare 🎭", toastLength: Toast.LENGTH_LONG);
+  }
+
+  void _triggerSeatEmoji({
+    required int seatIndex,
+    required String emoji,
+    String? senderName,
+    String? senderImage,
+    String? senderId,
+  }) {
+    if (!mounted) return;
+    if (seatIndex >= 0) {
+      _seatEmojiTimers[seatIndex]?.cancel();
+      setState(() {
+        _seatActiveEmoji[seatIndex] = emoji;
+      });
+      _seatEmojiTimers[seatIndex] = Timer(const Duration(milliseconds: 2800), () {
+        if (mounted) {
+          setState(() {
+            _seatActiveEmoji.remove(seatIndex);
+          });
+        }
+      });
+    }
+
+    if (senderName != null && senderName.isNotEmpty) {
+      setState(() {
+        dummyCommentList.add(HostComment(
+          image: senderImage ?? userProfile.value,
+          user: senderName,
+          message: emoji,
+          userID: senderId ?? userID,
+          totalViews: 0,
+        ));
+      });
+    }
+  }
+
+  void _handleIncomingEmoji(dynamic data) {
+    if (!mounted || data == null) return;
+    String emoji = data["emoji"]?.toString() ?? "";
+    if (emoji.isEmpty) return;
+    String sId = data["userID"]?.toString() ?? data["userId"]?.toString() ?? "";
+    String sName = data["userName"]?.toString() ?? data["name"]?.toString() ?? "";
+    String sImage = data["userImage"]?.toString() ?? data["profileImage"]?.toString() ?? "";
+
+    int sIndex = -1;
+    if (data["seatIndex"] != null && data["seatIndex"] is int) {
+      sIndex = data["seatIndex"];
+    } else if (sId.isNotEmpty) {
+      sIndex = seats.indexWhere((s) => s != null && s['userId'] != null && s['userId'].toString() == sId);
+      if (sIndex == -1 && (sId == widget.liveHostId || sId == widget.mongoID)) {
+        sIndex = 0;
+      }
+    }
+
+    _triggerSeatEmoji(
+      seatIndex: sIndex,
+      emoji: emoji,
+      senderName: sName,
+      senderImage: sImage,
+      senderId: sId,
+    );
+  }
+
+  Widget commentSection() {
+    return ShaderMask(
+      shaderCallback: (ui.Rect bounds) {
+        return const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, Colors.black],
+          stops: [0.0, 0.2],
+        ).createShader(bounds);
+      },
+      blendMode: BlendMode.dstIn,
+      child: Container(
+        height: 220,
+        child: ListView.builder(
+          reverse: true,
+          padding: const EdgeInsets.only(top: 40),
+          controller: scrollController,
+          itemCount: _roomComments.length,
+          itemBuilder: (context, index) {
+            var comment = _roomComments[index];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: BackdropFilter(
+                      filter: ui.ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: ThemeColor.white10),
+                        ),
+                        child: RichText(
+                          text: TextSpan(
+                            children: [
+                              TextSpan(
+                                  text: "${comment.user}: ",
+                                  style: TextStyle(
+                                      color: ThemeColor.pink, fontWeight: FontWeight.bold, fontSize: 13, shadows: [Shadow(color: ThemeColor.black38, blurRadius: 2)])),
+                              WidgetSpan(child: VerificationTick(totalViews: comment.totalViews, size: 14)),
+                              const TextSpan(text: " "),
+                              TextSpan(text: comment.message, style: const TextStyle(color: ThemeColor.white, fontSize: 13)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void connect() {
+    var obj = json.encode({
+      "liveUserRoom": widget.liveHostId,
+      "liveRoom": widget.liveRoomId,
+      "showUserRoom": userID,
+    }.map((key, value) => MapEntry(key, value.toString())));
+
+    liveSocket = io.io(
+        Constant.BASE_URL,
+        io.OptionBuilder()
+            .setTransports(['websocket']).setQuery({"obj": obj}).build());
+    _mySocket = liveSocket;
+    liveSocket.off("view");
+    liveSocket.off("comment");
+    liveSocket.off("chatCleared");
+    liveSocket.connect();
+
+    _stayTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (mounted) {
+        _staySeconds++;
+      }
+    });
+
+    void emitJoinView() {
+      try {
+        liveSocket.emit("addView", {
+          "liveStreamingId": widget.liveRoomId,
+          "mongoId": widget.mongoID,
+          "userId": userID,
+          "name": userName.isNotEmpty ? userName : "User",
+          "profileImage": userProfile.value,
+        });
+      } catch (_) {}
+    }
+
+    liveSocket.onConnect((data1) {
+      emitJoinView();
+
+      liveSocket.on("roomSettingsUpdate", (data) {
+        if (mounted) {
+          setState(() {
+            if (data['roomSkin'] != null || data['backgroundSkin'] != null) {
+              activeSkin = data['roomSkin'] ?? data['backgroundSkin'];
+            }
+            if (data['micCount'] != null) {
+              activeMicCount = int.parse(data['micCount'].toString());
+            }
+            final rawRoomName = data['roomName']?.toString().trim() ?? "";
+            final rawRoomTitle = data['roomTitle']?.toString().trim() ?? "";
+            final nextTitle = rawRoomName.isNotEmpty ? rawRoomName : rawRoomTitle;
+            if (nextTitle.isNotEmpty) {
+              _currentRoomTitle = nextTitle;
+              if (widget.liveHostId == userID && nextTitle.toLowerCase() != "hey!come and lets chat") {
+                getstorage.write("RoomName", nextTitle);
+              }
+            }
+          });
+        }
+      });
+
+      liveSocket.on("roomModeChanged", (data) {
+        if (mounted && data != null) {
+          final mode = data['mode']?.toString() ?? "";
+          final vUrl = data['videoUrl']?.toString();
+          if (mode == "video" || mode == "videoRoom") {
+            setState(() {
+              _isVideoRoomMode = true;
+              if (vUrl != null && vUrl.isNotEmpty) {
+                _currentVideoUrl = vUrl;
+              }
+            });
+            _initVideoPlayer(_currentVideoUrl);
+          } else if (mode == "audio") {
+            setState(() {
+              _isVideoRoomMode = false;
+            });
+            _videoPlayerController?.pause();
+          }
+        }
+      });
+
+      liveSocket.on("videoUrlChanged", (data) {
+        if (mounted && data != null) {
+          final vUrl = data['videoUrl']?.toString();
+          if (vUrl != null && vUrl.isNotEmpty) {
+            setState(() {
+              _currentVideoUrl = vUrl;
+            });
+            _initVideoPlayer(_currentVideoUrl);
+          }
+        }
+      });
+
+      liveSocket.on("pkStarted", (data) {
+        if (mounted && data != null) {
+          setState(() {
+            _currentGiftPkState = Map<String, dynamic>.from(data);
+            _showGiftPkOverlay = true;
+          });
+        }
+      });
+
+      liveSocket.on("pkScoreUpdated", (data) {
+        if (mounted && data != null) {
+          setState(() {
+            _currentGiftPkState = Map<String, dynamic>.from(data);
+          });
+        }
+      });
+
+      liveSocket.on("pkEnded", (data) {
+        if (mounted) {
+          setState(() {
+            if (data != null && data["pkState"] != null) {
+              _currentGiftPkState = Map<String, dynamic>.from(data["pkState"]);
+            }
+          });
+        }
+      });
+
+      liveSocket.on("roomExpUpdated", (data) {
+        if (mounted && data != null) {
+          setState(() {
+            _roomExp = data["roomExp"] ?? _roomExp;
+            _roomTargetExp = data["roomTargetExp"] ?? _roomTargetExp;
+            _roomLevel = data["roomLevel"] ?? _roomLevel;
+          });
+        }
+      });
+
+      liveSocket.on("fanLevelUp", (data) {
+        if (mounted && data != null) {
+          _fanLevelUpDismissTimer?.cancel();
+          setState(() {
+            _activeFanLevelUp = Map<String, dynamic>.from(data);
+          });
+          _fanLevelUpDismissTimer = Timer(const Duration(seconds: 4), () {
+            if (mounted) setState(() => _activeFanLevelUp = null);
+          });
+        }
+      });
+
+      liveSocket.on("hostOfflineStatus", (data) {
+        if (mounted && widget.liveHostId != userID) {
+          setState(() {
+            _isHostOffline = data != null && data["isHostOffline"] == true;
+          });
+          Fluttertoast.showToast(msg: "The host is offline. The room remains active under Admin supervision.");
+        }
+      });
+
+      liveSocket.on("roomDetailsUpdated", (data) {
+        if (mounted && data != null) {
+          setState(() {
+            final rt = data["roomTitle"]?.toString().trim() ?? "";
+            if (rt.isNotEmpty) {
+              _currentRoomTitle = rt;
+              if (widget.liveHostId == userID && rt.toLowerCase() != "hey!come and lets chat") {
+                getstorage.write("RoomName", rt);
+              }
+            }
+            if (data["roomSkin"] != null) activeSkin = data["roomSkin"].toString();
+          });
+        }
+      });
+
+      liveSocket.on("roomProfileUpdate", (data) {
+        if (mounted && data != null) {
+          setState(() {
+            final rn = data["roomName"]?.toString().trim() ?? "";
+            final rt = data["roomTitle"]?.toString().trim() ?? "";
+            final resolved = rn.isNotEmpty ? rn : rt;
+            if (resolved.isNotEmpty) {
+              _currentRoomTitle = resolved;
+              if (widget.liveHostId == userID && resolved.toLowerCase() != "hey!come and lets chat") {
+                getstorage.write("RoomName", resolved);
+              }
+            }
+            if (data["roomImage"] != null) _currentRoomImage = data["roomImage"].toString();
+            if (data["announcement"] != null) _announcement = data["announcement"].toString();
+          });
+        }
+      });
+
+      liveSocket.on("userKickedByAdmin", (data) {
+        if (mounted) {
+          Fluttertoast.showToast(msg: data?["message"] ?? "You were removed from this room by the Admin.");
+          Get.back();
+        }
+      });
+
+      liveSocket.on("view", (data) {
+        final active = filterActiveViewers(data);
+        viewData = active;
+        liveStreamingController.viewerList.assignAll(active);
+        if (mounted) {
+          setState(() {
+            view = active.length;
+          });
+        }
+      });
+    });
+    liveSocket.on("comment", (data) {
+      if (mounted && data is Map) {
+        final msgRoom = (data["liveStreamingId"] ?? data["liveRoom"] ?? "").toString();
+        if (msgRoom.isNotEmpty && msgRoom != widget.liveRoomId && msgRoom != widget.mongoID) {
+          return;
+        }
+        setState(() {
+          _addRoomComment(HostComment(
+            image: (data["image"] ?? "").toString(),
+            user: (data["user"] ?? "User").toString(),
+            message: (data["message"] ?? "").toString(),
+            userID: (data["userID"] ?? "").toString(),
+            totalViews: int.tryParse((data["totalViews"] ?? 0).toString()) ?? 0,
+          ));
+        });
+      }
+    });
+
+    liveSocket.on("chatCleared", (data) {
+      if (mounted) {
+        final msgRoom = data is Map ? (data["liveStreamingId"] ?? data["liveRoom"] ?? "").toString() : "";
+        if (msgRoom.isNotEmpty && msgRoom != widget.liveRoomId && msgRoom != widget.mongoID) {
+          return;
+        }
+        setState(() {
+          _roomComments.clear();
+        });
+      }
+    });
+
+    liveSocket.on("kickUser", (data) async {
+      if (!mounted) return;
+      if (data != null && data["userId"] != null) {
+        if (data["userId"].toString() == userID) {
+          try {
+            await _engine.muteLocalAudioStream(true);
+            await _engine.setClientRole(ClientRole.Audience);
+          } catch (_) {}
+          Fluttertoast.showToast(
+            msg: "You have been kicked from the room by the host.",
+            backgroundColor: Colors.red,
+            textColor: Colors.white,
+            toastLength: Toast.LENGTH_LONG,
+          );
+          Get.back();
+        } else {
+          Fluttertoast.showToast(msg: "${data["name"] ?? "A user"} was kicked from the room.");
+          setState(() {
+            for (var seat in seats) {
+              if (seat["userId"] != null && seat["userId"].toString() == data["userId"].toString()) {
+                seat["userId"] = null;
+                seat["name"] = null;
+                seat["profileImage"] = null;
+                seat["image"] = null;
+                seat["isMute"] = false;
+                seat["isMuted"] = false;
+              }
+            }
+          });
+        }
+      }
+    });
+
+    liveSocket.on("kickedFromRoom", (data) async {
+      if (!mounted) return;
+      if (data != null && data["userId"] != null && data["userId"].toString() == userID) {
+        try {
+          await _engine.muteLocalAudioStream(true);
+          await _engine.setClientRole(ClientRole.Audience);
+        } catch (_) {}
+        Fluttertoast.showToast(
+          msg: "You have been kicked from the room by the host.",
+          backgroundColor: Colors.red,
+          textColor: Colors.white,
+          toastLength: Toast.LENGTH_LONG,
+        );
+        Get.back();
+      }
+    });
+
+    liveSocket.on("blockUserFromRoom", (data) async {
+      if (!mounted) return;
+      if (data != null && data["userId"] != null) {
+        if (data["userId"].toString() == userID) {
+          try {
+            await _engine.muteLocalAudioStream(true);
+            await _engine.setClientRole(ClientRole.Audience);
+          } catch (_) {}
+          Fluttertoast.showToast(
+            msg: "You have been blocked from this room by the host.",
+            backgroundColor: Colors.red,
+            textColor: Colors.white,
+            toastLength: Toast.LENGTH_LONG,
+          );
+          Get.back();
+        } else {
+          Fluttertoast.showToast(msg: "${data["name"] ?? "A user"} was blocked and removed.");
+          setState(() {
+            for (var seat in seats) {
+              if (seat["userId"] != null && seat["userId"].toString() == data["userId"].toString()) {
+                seat["userId"] = null;
+                seat["name"] = null;
+                seat["profileImage"] = null;
+                seat["image"] = null;
+                seat["isMute"] = false;
+                seat["isMuted"] = false;
+              }
+            }
+          });
+        }
+      }
+    });
+
+    liveSocket.on("blockedFromRoom", (data) async {
+      if (!mounted) return;
+      if (data != null && data["userId"] != null && data["userId"].toString() == userID) {
+        try {
+          await _engine.muteLocalAudioStream(true);
+          await _engine.setClientRole(ClientRole.Audience);
+        } catch (_) {}
+        Fluttertoast.showToast(
+          msg: "You have been blocked from this room by the host.",
+          backgroundColor: Colors.red,
+          textColor: Colors.white,
+          toastLength: Toast.LENGTH_LONG,
+        );
+        Get.back();
+      }
+    });
+
+    liveSocket.on("roomEmoji", _handleIncomingEmoji);
+    liveSocket.on("reaction", _handleIncomingEmoji);
+    liveSocket.on("gift", (data) {
+      if (!mounted) return;
+      try {
+        Map<String, dynamic> giftPayload = {};
+        Map<String, dynamic> senderPayload = {};
+        Map<String, dynamic> receiverPayload = {};
+
+        if (data is List && data.isNotEmpty) {
+          if (data[0] is Map) giftPayload = Map<String, dynamic>.from(data[0]);
+          if (data.length > 1 && data[1] is Map) senderPayload = Map<String, dynamic>.from(data[1]);
+          if (data.length > 2 && data[2] is Map) receiverPayload = Map<String, dynamic>.from(data[2]);
+        } else if (data is Map) {
+          giftPayload = Map<String, dynamic>.from(data);
+        }
+
+        String sName = giftPayload["senderUserName"] ?? senderPayload["name"] ?? giftPayload["user"] ?? "User";
+        String sId = giftPayload["senderUserId"] ?? senderPayload["_id"]?.toString() ?? giftPayload["userID"] ?? "";
+        String sImage = giftPayload["senderUserImage"] ?? senderPayload["profileImage"] ?? giftPayload["image"] ?? "";
+        
+        String rName = giftPayload["receiverUserName"] ?? receiverPayload["name"] ?? "Host";
+        String rId = giftPayload["receiverUserId"] ?? receiverPayload["_id"]?.toString() ?? widget.liveHostId;
+        
+        var giftObj = giftPayload["gift"];
+        String gName = (giftObj is Map ? giftObj["name"] : null) ?? "Gift";
+        String gImage = (giftObj is Map ? giftObj["image"] : null) ?? "";
+        int gCoin = int.tryParse(giftPayload["coin"]?.toString() ?? "") ?? 10;
+        int multiplier = int.tryParse(giftPayload["count"]?.toString() ?? "") ?? 1;
+
+        setState(() {
+          thisLiveCoin += gCoin;
+
+          // If current user is the recipient, notify and update diamond balance
+          if (rId == userID) {
+            userDiamond.value = (userDiamond.value) + gCoin;
+            Fluttertoast.showToast(
+              msg: "🎁 You received $gName x$multiplier from $sName!",
+              backgroundColor: const Color(0xFF6B48FF),
+              textColor: Colors.white,
+            );
+          }
+
+          // Trigger luxury animation overlay for ALL participants in the room
+          _activeGiftAnimation = GiftAnimationOverlay(
+            senderName: sName,
+            senderImage: sImage,
+            recipientName: rName,
+            giftName: gName,
+            giftImage: gImage,
+            isAsset: gImage.startsWith("Images/") || gImage.startsWith("assets/") || !gImage.startsWith("http"),
+            multiplier: multiplier,
+            onDismiss: () {
+              if (mounted) setState(() => _activeGiftAnimation = null);
+            },
+          );
+
+          // Add to chat list consistently across all users
+          bool alreadyAdded = _roomComments.any((c) => 
+            c.userID == sId && c.message == "sent $gName x$multiplier to $rName 🎁💎");
+          if (!alreadyAdded) {
+            _addRoomComment(HostComment(
+              image: sImage,
+              user: sName,
+              message: "sent $gName x$multiplier to $rName 🎁💎",
+              userID: sId,
+              totalViews: 0,
+            ));
+          }
+
+          // PK Battle Integration
+          if (_pkActive) {
+            if (rId == _pkChallenger1Id || rId == widget.liveHostId) {
+              _pkScore1 += gCoin;
+            } else if (rId == _pkChallenger2Id) {
+              _pkScore2 += gCoin;
+            }
+          }
+        });
+      } catch (e) {
+        log("Error in AudioLiveScreen gift handler: $e");
+      }
+    });
+
+    liveSocket.on("roomEnded", (data) {
+      log("Received roomEnded in AudioLiveScreen: $data");
+      if (widget.liveHostId != userID && mounted) {
+        Fluttertoast.showToast(
+          msg: "The host has ended this live room.",
+          toastLength: Toast.LENGTH_LONG,
+          gravity: ToastGravity.CENTER,
+          backgroundColor: Colors.redAccent,
+          textColor: Colors.white,
+          fontSize: 15.0,
+        );
+        globalRoomManager.closeRoom();
+        Get.offAll(() => MyApp());
+      }
+    });
+
+    liveSocket.on("pkChallengeRequest", (data) {
+      if (mounted && (userID == widget.liveHostId || userID == data['challengeeId'])) {
+        _showHostPKApprovalDialog(Map<String, dynamic>.from(data));
+      }
+    });
+
+    liveSocket.on("pkBattleStarted", (data) {
+      if (mounted) {
+        _startPKBattle(
+          p1Name: data['p1Name'] ?? 'Host A',
+          p1Id: data['p1Id'] ?? '',
+          p1Image: data['p1Image'] ?? '',
+          p2Name: data['p2Name'] ?? 'Host B',
+          p2Id: data['p2Id'] ?? '',
+          p2Image: data['p2Image'] ?? '',
+          durationSeconds: int.tryParse(data['durationSeconds']?.toString() ?? '180') ?? 180,
+          battleId: data['battleId']?.toString() ?? '',
+        );
+      }
+    });
+
+    liveSocket.on("pkScoreUpdate", (data) {
+      if (mounted && _pkActive) {
+        setState(() {
+          if (data['hostAScore'] != null) _pkScore1 = int.tryParse(data['hostAScore'].toString()) ?? _pkScore1;
+          if (data['hostBScore'] != null) _pkScore2 = int.tryParse(data['hostBScore'].toString()) ?? _pkScore2;
+        });
+      }
+    });
+
+    liveSocket.on("pkPunishmentAssigned", (data) {
+      if (mounted) {
+        setState(() {
+          _pkPunishmentDare = data['punishment']?.toString() ?? '';
+        });
+        Fluttertoast.showToast(msg: "Dare assigned: $_pkPunishmentDare 🎭", toastLength: Toast.LENGTH_LONG);
+      }
+    });
+
+    liveSocket.on("pkBattleEnded", (data) {
+      if (mounted) {
+        if (data['winnerId'] == userID) {
+          PkRewardDialog.show(context, diamondCount: 15);
+        }
+      }
+    });
+
+    liveSocket.on("pkChallengeDeclined", (data) {
+      if (mounted) {
+        setState(() => _pkPendingApproval = false);
+        Fluttertoast.showToast(msg: "${data['declinedBy'] ?? 'Host'} declined the PK challenge.");
+      }
+    });
+
+    liveSocket.on("intimacyEventStarted", (data) {
+      if (mounted && userID != widget.liveHostId) {
+        _startIntimacyEvent(data['gift'], data['duration']);
+      }
+    });
+
+    liveSocket.off("requestSeat");
+    liveSocket.on("requestSeat", (data) {
+      log("Seat Request Received (AudioLiveScreen): $data");
+      if ((widget.clientRole == ClientRole.Broadcaster || widget.liveHostId == userID) && mounted) {
+        final requesterId = data['userId']?.toString() ?? "";
+        final requesterName = data['name']?.toString() ?? "A viewer";
+        int emptyIndex = (data['seatIndex'] != null && data['seatIndex'] is int && data['seatIndex'] > 0 && seats.length > data['seatIndex'] && seats[data['seatIndex']]['userId'] == null)
+            ? data['seatIndex']
+            : seats.indexWhere((element) => element['userId'] == null);
+        showSeatRequestDialog(
+          context: context,
+          pendingUsers: _pendingSeatRequestUsers,
+          requesterId: requesterId,
+          requesterName: requesterName,
+          seatLabel: emptyIndex >= 0 ? "Seat ${emptyIndex + 1}" : "the stage",
+          onAccept: () {
+            int targetIndex = (data['seatIndex'] != null && data['seatIndex'] is int && data['seatIndex'] > 0 && seats.length > data['seatIndex'] && seats[data['seatIndex']]['userId'] == null)
+                ? data['seatIndex']
+                : seats.indexWhere((element) => element['userId'] == null);
+            if (targetIndex != -1) {
+              liveSocket.emit("acceptSeat", {
+                "liveRoom": widget.liveRoomId,
+                "mongoId": widget.mongoID,
+                "userId": data['userId'],
+                "name": requesterName,
+                "profileImage": data['profileImage'],
+                "seatIndex": targetIndex,
+              });
+              liveSocket.emit("joinSeat", {
+                "mongoId": widget.mongoID,
+                "userId": data['userId'],
+                "agoraUID": 0,
+                "name": requesterName,
+                "profileImage": data['profileImage'] ?? "",
+                "seatIndex": targetIndex,
+              });
+            } else {
+              Fluttertoast.showToast(msg: "All seats are full");
+            }
+          },
+          onDecline: () {
+            liveSocket.emit("declineSeat", {
+              "liveRoom": widget.liveRoomId,
+              "userId": data['userId'],
+            });
+          },
+        );
+      }
+    });
+
+    liveSocket.on("seatUpdate", (data) {
+      if (mounted) {
+        setState(() {
+          seats = data;
+          if (seats.isNotEmpty && seats[0] != null) {
+            if (currentHostName.isEmpty && seats[0]['name'] != null && seats[0]['name'].toString().isNotEmpty) {
+              currentHostName = seats[0]['name'].toString();
+            }
+            if (currentHostImage.isEmpty && seats[0]['profileImage'] != null && seats[0]['profileImage'].toString().isNotEmpty) {
+              currentHostImage = seats[0]['profileImage'].toString();
+            }
+          }
+        });
+      }
+    });
+
+
+    liveSocket.off("acceptSeat");
+    liveSocket.on("acceptSeat", (data) async {
+      log("Seat Request Accepted: $data");
+      if (data['userId'] != null && data['userId'].toString() != userID) {
+        return;
+      }
+      try {
+        await _engine.enableAudio();
+        await _engine.setClientRole(ClientRole.Broadcaster);
+        await enableAgoraSpeakerphone(_engine);
+        await _engine.muteLocalAudioStream(false);
+      } catch (e) {
+        log("Agora error on acceptSeat: $e");
+      }
+      liveSocket.emit("joinSeat", {
+        "mongoId": widget.mongoID,
+        "userId": userID,
+        "uniqueId": userUniqueId,
+        "agoraUID": 0,
+        "name": userName.isNotEmpty ? userName : "User",
+        "profileImage": userProfile.value,
+        "seatIndex": data['seatIndex'],
+      });
+      Fluttertoast.showToast(msg: "You joined the stage! Mic is live 🎙️");
+    });
+
+    liveSocket.on("declineSeat", (data) {
+      Fluttertoast.showToast(msg: "Host declined your seat request");
+    });
+
+    liveSocket.on("removedFromSeat", (data) async {
+      await _engine.setClientRole(ClientRole.Audience);
+      Fluttertoast.showToast(msg: "You were removed from the seat");
+    });
+
+    liveSocket.on("muteUpdate", (data) {
+      bool mute = data['mute'];
+      _engine.muteLocalAudioStream(mute);
+      Fluttertoast.showToast(msg: mute ? "Host muted you" : "Host unmuted you");
+    });
+
+    liveSocket.off("inviteSeat");
+    liveSocket.on("inviteSeat", (data) {
+      if (!mounted) return;
+      showSeatRequestDialog(
+        context: context,
+        pendingUsers: _pendingSeatRequestUsers,
+        requesterId: "invite_${data['userId'] ?? ''}",
+        requesterName: "Host ${data['name'] ?? ''}",
+        seatLabel: "the stage",
+        onAccept: () async {
+          int emptyIndex =
+              seats.indexWhere((element) => element['userId'] == null);
+          if (emptyIndex != -1) {
+            await _engine.setClientRole(ClientRole.Broadcaster);
+            await enableAgoraSpeakerphone(_engine);
+            liveSocket.emit("joinSeat", {
+              "mongoId": widget.mongoID,
+              "userId": userID,
+              "uniqueId": userUniqueId,
+              "agoraUID": 0,
+              "name": userName,
+              "profileImage": userProfile.value,
+              "seatIndex": emptyIndex,
+            });
+          } else {
+            Fluttertoast.showToast(msg: "No empty seats available");
+          }
+        },
+        onDecline: () {},
+      );
+    });
+  }
+
+  Future<void> _fetchHostDetailsIfNeeded() async {
+    try {
+      final res = await http.get(
+        Uri.parse("${Constant.BASE_URL}liveUser/roomProfile?liveStreamingId=${widget.mongoID}"),
+        headers: {"key": Constant.SECRET_KEY},
+      );
+      if (res.statusCode == 200) {
+        final data = json.decode(res.body);
+        if (data['status'] == true && data['profile'] != null) {
+          final p = data['profile'];
+          if (mounted) {
+            setState(() {
+              final rNum = p['roomNumber']?.toString().trim() ?? "";
+              if (rNum.isNotEmpty && rNum != "null") {
+                _roomNumber = rNum;
+              }
+              final pName = p['roomName']?.toString().trim() ?? "";
+              final pTitle = p['roomTitle']?.toString().trim() ?? "";
+              final resolvedRoomTitle = pName.isNotEmpty ? pName : pTitle;
+              if (resolvedRoomTitle.isNotEmpty &&
+                  (resolvedRoomTitle.toLowerCase() != "hey!come and lets chat" ||
+                      _currentRoomTitle == null ||
+                      _currentRoomTitle!.trim().isEmpty)) {
+                _currentRoomTitle = resolvedRoomTitle;
+                if (widget.liveHostId == userID &&
+                    resolvedRoomTitle.toLowerCase() != "hey!come and lets chat") {
+                  getstorage.write("RoomName", resolvedRoomTitle);
+                }
+              }
+              if (p['roomImage'] != null && p['roomImage'].toString().isNotEmpty) {
+                _currentRoomImage = Constant.resolveImage(p['roomImage'].toString());
+              }
+              if (p['announcement'] != null && p['announcement'].toString().isNotEmpty) {
+                _announcement = p['announcement'].toString();
+              }
+              if (p['name'] != null && p['name'].toString().isNotEmpty) {
+                currentHostName = p['name'].toString();
+              }
+              if (p['profileImage'] != null && p['profileImage'].toString().isNotEmpty) {
+                currentHostImage = Constant.resolveImage(p['profileImage'].toString());
+              }
+            });
+          }
+        }
+      }
+    } catch (e) {
+      log("Error fetching room profile on start: $e");
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    DiagLog.send("AUDIO_LIVE", "initState start channel=${widget.channelName}");
+    _roomComments.clear();
+    dummyCommentList.clear();
+    if (widget.roomTitle != null && widget.roomTitle!.trim().isNotEmpty) {
+      _currentRoomTitle = widget.roomTitle!.trim();
+    } else if (widget.liveHostId == userID) {
+      final savedName = (getstorage.read("RoomName") ?? "").toString().trim();
+      if (savedName.isNotEmpty) _currentRoomTitle = savedName;
+    }
+    if (widget.roomNumber != null && widget.roomNumber!.trim().isNotEmpty) {
+      _roomNumber = widget.roomNumber!.trim();
+    }
+    if (widget.liveHostId == userID) {
+      _isHostOffline = false;
+      isMicMuted = false;
+      currentHostName = userName.isNotEmpty ? userName : (widget.liveHostName ?? "Host");
+      currentHostImage = userProfile.value.isNotEmpty ? userProfile.value : (widget.liveHostImage ?? "");
+    } else {
+      currentHostName = widget.liveHostName ?? "";
+      currentHostImage = widget.liveHostImage ?? "";
+    }
+    if (widget.backgroundSkin != null && widget.backgroundSkin!.isNotEmpty) {
+      activeSkin = widget.backgroundSkin!;
+    }
+    globalRoomManager.openRoom(
+      widget,
+      image: currentHostImage.isNotEmpty ? currentHostImage : (widget.liveHostImage ?? userProfile.value),
+      name: currentHostName.isNotEmpty ? currentHostName : (userName.isNotEmpty ? userName : "Live Room"),
+      onLeave: () {
+        try {
+          if (widget.liveHostId == userID) {
+            liveSocket.emit("endRoom", {
+              "liveRoom": widget.liveRoomId,
+              "liveStreamingId": widget.liveRoomId,
+              "userId": userID,
+            });
+            liveStreamingController.closeLive(
+              widget.liveRoomId,
+              liveUserMongoId: widget.mongoID,
+              userId: userID,
+            );
+          } else {
+            liveSocket.emit("lessView", {
+              "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+            });
+          }
+        } catch (e) {
+          log("Error in AudioLiveScreen onLeave: $e");
+        }
+        try {
+          _engine.leaveChannel();
+          _engine.destroy();
+        } catch (_) {}
+      },
+    );
+    _fetchHostDetailsIfNeeded();
+    initialize();
+    connect();
+  }
+
+  Future<void> initialize() async {
+    // Safety fallback so UI never gets stuck on Initializing Stream indefinitely
+    Future.delayed(const Duration(seconds: 4), () {
+      if (mounted && !_isEngineInitialized) {
+        log("[AudioLiveScreen] Agora init safety timer triggered");
+        setState(() => _isEngineInitialized = true);
+      }
+    });
+
+    if (appId.isEmpty) {
+      appId = getstorage.read("agoraKey") ?? "1157aaab348246c98c316680d6e8ebac";
+    }
+    
+    // Check if we are resuming an active stream that was minimized
+    if (globalRoomManager.activeEngine != null &&
+        globalRoomManager.activeChannelName == widget.channelName) {
+      _engine = globalRoomManager.activeEngine!;
+      addAgoraEventHandlers();
+      if (mounted) {
+        setState(() {
+          _isEngineInitialized = true;
+          _hasEngineError = false;
+        });
+      }
+      return;
+    }
+    
+    // If an old engine was active on another channel, cleanly dispose it first
+    if (globalRoomManager.activeEngine != null) {
+      try {
+        await globalRoomManager.activeEngine?.leaveChannel();
+        await globalRoomManager.activeEngine?.destroy();
+      } catch (_) {}
+      globalRoomManager.activeEngine = null;
+      globalRoomManager.activeChannelName = null;
+    }
+
+    try {
+      // Request permissions before accessing mic
+      DiagLog.send("AUDIO_LIVE", "before Permission.microphone");
+      await [Permission.microphone].request().timeout(const Duration(seconds: 3));
+      DiagLog.send("AUDIO_LIVE", "after Permission.microphone appIdLen=${appId.length}");
+      
+      if (appId.isNotEmpty) {
+        DiagLog.send("AUDIO_LIVE", "before RtcEngine.create");
+        _engine = await RtcEngine.create(appId);
+        DiagLog.send("AUDIO_LIVE", "after RtcEngine.create");
+        await _engine.enableAudio();
+        await _engine.enableLocalAudio(true);
+        await _engine.disableVideo();
+        await _engine.setChannelProfile(ChannelProfile.LiveBroadcasting);
+        await _engine.setClientRole(widget.clientRole);
+        await enableAgoraSpeakerphone(_engine);
+        addAgoraEventHandlers();
+        final String? safeToken = (widget.token.isEmpty || widget.token == "null") ? null : widget.token;
+        await _engine.joinChannel(safeToken, widget.channelName, null, 0);
+        await enableAgoraSpeakerphone(_engine);
+        DiagLog.send("AUDIO_LIVE", "after joinChannel");
+        
+        globalRoomManager.activeEngine = _engine;
+        globalRoomManager.activeChannelName = widget.channelName;
+      }
+    } catch (e) {
+      log("Error initializing Agora in AudioLiveScreen: $e");
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isEngineInitialized = true;
+          _hasEngineError = false;
+        });
+      }
+    }
+  }
+
+  void addAgoraEventHandlers() {
+    _engine.setEventHandler(RtcEngineEventHandler(error: (code) {
+      log("Agora Error: $code");
+    }, joinChannelSuccess: (channel, uid, elapsed) {
+      enableAgoraSpeakerphone(_engine);
+    }, userJoined: (uid, elapsed) {
+      if (mounted) {
+        setState(() {
+          _users.add(uid);
+        });
+      }
+    }, userOffline: (uid, elapsed) {
+      if (mounted) {
+        setState(() {
+          _users.remove(uid);
+        });
+      }
+    }));
+  }
+
+  @override
+  void dispose() {
+    _intimacyTimer?.cancel();
+    _pkTimer?.cancel();
+    for (var t in _seatEmojiTimers.values) {
+      t.cancel();
+    }
+    _seatEmojiTimers.clear();
+    if (!globalRoomManager.isMinimized.value) {
+      try {
+        (_mySocket ?? liveSocket).emit("lessView", {
+          "liveStreamingId": widget.liveRoomId,
+          "mongoId": widget.mongoID,
+          "userId": userID,
+        });
+      } catch (_) {}
+      if (globalRoomManager.activeEngine == null ||
+          identical(globalRoomManager.activeEngine, _engine) ||
+          identical(globalRoomManager.activeRoom.value, widget)) {
+        try {
+          _engine.leaveChannel();
+          _engine.destroy();
+        } catch (_) {}
+      }
+      try {
+        _mySocket?.disconnect();
+        _mySocket?.dispose();
+        _mySocket = null;
+      } catch (_) {}
+      globalRoomManager.closeRoom(callerWidget: widget);
+    }
+    _roomComments.clear();
+    dummyCommentList.clear();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_hasEngineError) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.error_outline, color: Colors.red, size: 50),
+              const SizedBox(height: 20),
+              const Text("Failed to initialize stream",
+                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 40),
+                child: Text(_engineErrorMsg,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 14)),
+              ),
+              const SizedBox(height: 30),
+              ElevatedButton(
+                onPressed: () => globalRoomManager.closeRoom(),
+                style: ElevatedButton.styleFrom(backgroundColor: ThemeColor.pink),
+                child: const Text("Go Back"),
+              )
+            ],
+          ),
+        ),
+      );
+    }
+    
+    if (!_isEngineInitialized) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const CircularProgressIndicator(color: ThemeColor.pink),
+              const SizedBox(height: 20),
+              Text("Initializing Stream...",
+                  style: TextStyle(
+                      color: Colors.white.withOpacity(0.7), fontSize: 16)),
+            ],
+          ),
+        ),
+      );
+    }
+    return WillPopScope(
+      onWillPop: () async {
+        if (_isVideoRoomMode) {
+          _switchRoomMode("audio");
+          return false;
+        }
+        showDialog(context: context, builder: (context) => backDialog());
+        return false;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+        children: [
+          // Room Theme / Skin Background
+          Positioned.fill(
+            child: _isVideoRoomMode
+                ? Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xFF5A0208), // Rich Dark Crimson Top
+                          Color(0xFF220104), // Dark Maroon Center
+                          Color(0xFF0D0002), // Deep Velvet Bottom
+                        ],
+                      ),
+                    ),
+                  )
+                : Container(
+                    decoration: BoxDecoration(
+                      image: DecorationImage(
+                        image: _getSkinImageProvider(activeSkin),
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+          ),
+
+          SafeArea(
+            child: Column(
+              children: [
+                // Top Header matching Image 2
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: GestureDetector(
+                              onTap: () {
+                                Get.bottomSheet(
+                                  RoomProfileBottomSheet(
+                                    hostName: (widget.liveHostId == userID && userName.isNotEmpty)
+                                        ? userName
+                                        : (currentHostName.isNotEmpty ? currentHostName : "Host"),
+                                    hostId: widget.liveHostId,
+                                    hostImage: (widget.liveHostId == userID && userProfile.value.isNotEmpty)
+                                        ? userProfile.value
+                                        : (currentHostImage.isNotEmpty ? currentHostImage : (widget.liveHostImage ?? userProfile.value)),
+                                    followerCount: viewData.length,
+                                    mongoID: widget.mongoID,
+                                    currentMics: activeMicCount,
+                                    viewers: viewData,
+                                    onRoomProfileUpdated: (newName, newImage) {
+                                      setState(() {
+                                        _currentRoomTitle = newName;
+                                        _currentRoomImage = newImage;
+                                      });
+                                    },
+                                    onAnnouncementUpdated: (newAnnounce) {
+                                      setState(() {
+                                        _announcement = newAnnounce;
+                                      });
+                                    },
+                                    onMicCountChanged: (val) {
+                                      setState(() {
+                                        activeMicCount = val;
+                                        while (seats.length < activeMicCount) {
+                                          seats.add({
+                                            "userId": null,
+                                            "seatIndex": seats.length,
+                                            "isMuted": false,
+                                            "isLocked": false,
+                                          });
+                                        }
+                                      });
+                                      try {
+                                        http.post(
+                                          Uri.parse("${Constant.BASE_URL}liveUser/updateRoomSettings?liveStreamingId=${widget.mongoID}"),
+                                          headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+                                          body: jsonEncode({"micCount": val}),
+                                        );
+                                      } catch (e) {
+                                        log("Failed to update mic count: $e");
+                                      }
+                                    },
+                                    onThemeChanged: (theme) async {
+                                      setState(() {
+                                        activeSkin = theme;
+                                      });
+                                      try {
+                                        await http.post(
+                                          Uri.parse("${Constant.BASE_URL}liveUser/updateRoomSettings?liveStreamingId=${widget.mongoID}"),
+                                          headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+                                          body: jsonEncode({"roomSkin": theme}),
+                                        );
+                                      } catch (e) {
+                                        log("Failed to update theme: $e");
+                                      }
+                                    },
+                                  ),
+                                  isScrollControlled: true,
+                                );
+                              },
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                alignment: Alignment.centerLeft,
+                                children: [
+                                  Container(
+                                    margin: const EdgeInsets.only(left: 18),
+                                    padding: const EdgeInsets.fromLTRB(24, 3, 8, 3),
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        colors: [Color(0xFFD4AF37), Color(0xFF996515)],
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                      ),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(color: const Color(0xFFFFD700), width: 1.2),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withOpacity(0.4),
+                                          blurRadius: 6,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Flexible(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                () {
+                                                  if (_currentRoomTitle != null && _currentRoomTitle!.isNotEmpty) {
+                                                    return _currentRoomTitle!;
+                                                  }
+                                                  String hName = (widget.liveHostId == userID && userName.isNotEmpty)
+                                                      ? userName
+                                                      : (currentHostName.isNotEmpty
+                                                          ? currentHostName
+                                                          : (widget.liveHostName ?? "Host"));
+                                                  return hName;
+                                                }(),
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.bold,
+                                                  fontStyle: FontStyle.italic,
+                                                  fontSize: 11,
+                                                  shadows: [Shadow(color: Colors.black54, blurRadius: 4, offset: Offset(1, 1))],
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                              Text(
+                                                "ID:${formatNumericId(widget.liveRoomId.isNotEmpty ? widget.liveRoomId : widget.mongoID, preferredNumeric: _roomNumber)}",
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.w600,
+                                                  fontSize: 9,
+                                                ),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Container(
+                                          padding: const EdgeInsets.all(2.5),
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            gradient: const LinearGradient(colors: [Color(0xFF00E676), Color(0xFF00B0FF)]),
+                                            border: Border.all(color: Colors.amber, width: 1),
+                                          ),
+                                          child: Text(
+                                            "${userLevel.value}",
+                                            style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 3),
+                                        const Icon(Icons.confirmation_num_rounded, color: Colors.amberAccent, size: 12),
+                                        const SizedBox(width: 1),
+                                        const Text("💎", style: TextStyle(fontSize: 9)),
+                                      ],
+                                    ),
+                                  ),
+                                  () {
+                                    String hImg = (_currentRoomImage != null && _currentRoomImage!.isNotEmpty)
+                                        ? _currentRoomImage!
+                                        : (currentHostImage.isNotEmpty
+                                            ? currentHostImage
+                                            : (widget.liveHostId == userID
+                                                ? userProfile.value
+                                                : (widget.liveHostImage != null && widget.liveHostImage!.isNotEmpty
+                                                    ? widget.liveHostImage!
+                                                    : userProfile.value)));
+                                    return AvatarFrameWidget(
+                                      imageUrl: Constant.resolveImage(hImg),
+                                      size: 32,
+                                      vipLevel: (widget.liveHostId == userID) ? userVipLevel.value : null,
+                                      frameId: (widget.liveHostId == userID) ? getstorage.read("currentFrame") : null,
+                                      placeholder: Image.asset(AppImages.profileImagePlaceHolder, width: 32, height: 32, fit: BoxFit.cover),
+                                    );
+                                  }(),
+                                  if (_seatActiveEmoji[0] != null && _seatActiveEmoji[0]!.isNotEmpty)
+                                    Positioned(
+                                      left: 0,
+                                      top: 0,
+                                      child: TweenAnimationBuilder<double>(
+                                        key: ValueKey('top_host_${_seatActiveEmoji[0]}'),
+                                        duration: const Duration(milliseconds: 350),
+                                        curve: Curves.elasticOut,
+                                        tween: Tween<double>(begin: 0.1, end: 1.0),
+                                        builder: (context, scale, child) {
+                                          return Transform.scale(
+                                            scale: scale,
+                                            child: Container(
+                                              width: 38,
+                                              height: 38,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: Colors.black.withOpacity(0.4),
+                                              ),
+                                              alignment: Alignment.center,
+                                              child: Text(
+                                                _seatActiveEmoji[0]!,
+                                                style: const TextStyle(fontSize: 24),
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(width: 4),
+
+                          // Top Action Icons (Image 3 & Image 5: Members, Share, 3-Dots Menu, Power/Exit)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_isVideoRoomMode)
+                                GestureDetector(
+                                  onTap: () => _switchRoomMode("audio"),
+                                  child: Container(
+                                    margin: const EdgeInsets.symmetric(horizontal: 1),
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withOpacity(0.2),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: Colors.white38, width: 0.8),
+                                    ),
+                                    child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 16),
+                                  ),
+                                ),
+                              GestureDetector(
+                                onTap: () {
+                                  Get.bottomSheet(
+                                    MemberGroupBottomSheet(
+                                      hostName: currentHostName.isNotEmpty ? currentHostName : (widget.liveHostId == userID ? userName : "Host"),
+                                      hostImage: currentHostImage.isNotEmpty ? currentHostImage : (widget.liveHostId == userID ? userProfile.value : (widget.liveHostImage ?? userProfile.value)),
+                                      members: viewData.length,
+                                      roomId: widget.liveRoomId,
+                                    ),
+                                    isScrollControlled: true,
+                                    backgroundColor: Colors.transparent,
+                                  );
+                                },
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(horizontal: 1),
+                                  width: 28,
+                                  height: 28,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.amber, width: 1),
+                                    boxShadow: [
+                                      BoxShadow(color: const Color(0xFF7C4DFF).withOpacity(0.4), blurRadius: 4),
+                                    ],
+                                  ),
+                                  child: ClipOval(
+                                    child: Image.asset("Images/icon_members_3d.jpg", fit: BoxFit.cover),
+                                  ),
+                                ),
+                              ),
+                              GestureDetector(
+                                onTap: () {
+                                  RoomShareBottomSheet.show(
+                                    context,
+                                    liveStreamingId: widget.liveRoomId,
+                                    roomName: _currentRoomTitle ?? (currentHostName.isNotEmpty ? currentHostName : "Live Room"),
+                                    hostName: currentHostName.isNotEmpty ? currentHostName : userName,
+                                    hostImage: currentHostImage.isNotEmpty ? currentHostImage : userProfile.value,
+                                  );
+                                },
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(horizontal: 1),
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: Colors.white38, width: 0.8),
+                                  ),
+                                  child: const Icon(Icons.reply_outlined, color: Colors.white, size: 16),
+                                ),
+                              ),
+                              _buildPopupMenu(),
+                              if ((isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))) && (widget.liveHostId.toString().trim() != userID.toString().trim()))
+                                GestureDetector(
+                                  onTap: () {
+                                    Get.bottomSheet(
+                                      AdminRoomControlsBottomSheet(
+                                        liveStreamingId: widget.liveRoomId,
+                                        mongoID: widget.mongoID,
+                                        currentRoomTitle: _currentRoomTitle ?? (currentHostName.isNotEmpty ? "$currentHostName's Party" : "Live Room"),
+                                        currentSkin: _currentSkin ?? (widget.backgroundSkin ?? "Nature"),
+                                        seats: seats,
+                                        viewers: viewData,
+                                        socket: liveSocket,
+                                        onTitleUpdated: (newTitle) {
+                                          setState(() => _currentRoomTitle = newTitle);
+                                        },
+                                        onSkinUpdated: (newSkin) {
+                                          setState(() => _currentSkin = newSkin);
+                                        },
+                                        onRoomClosed: () {
+                                          globalRoomManager.closeRoom();
+                                          Get.back();
+                                        },
+                                      ),
+                                      isScrollControlled: true,
+                                      backgroundColor: Colors.transparent,
+                                    );
+                                  },
+                                  child: Container(
+                                    margin: const EdgeInsets.symmetric(horizontal: 1),
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.amber.withOpacity(0.35),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: Colors.amber, width: 1),
+                                    ),
+                                    child: const Icon(Icons.admin_panel_settings, color: Colors.amber, size: 16),
+                                  ),
+                                ),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  globalRoomManager.minimizeRoom();
+                                  Get.back();
+                                },
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(horizontal: 2),
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: Colors.white38, width: 0.8),
+                                  ),
+                                  child: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white, size: 16),
+                                ),
+                              ),
+                              GestureDetector(
+                                onTap: () => showDialog(context: context, builder: (context) => backDialog()),
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(horizontal: 1),
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(colors: [Color(0xFFE53935), Color(0xFFB71C1C)]),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white70, width: 1),
+                                    boxShadow: [
+                                      BoxShadow(color: Colors.red.withOpacity(0.6), blurRadius: 6),
+                                    ],
+                                  ),
+                                  child: const Icon(Icons.power_settings_new, color: Colors.white, size: 16),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+
+                      // Subrow: Room EXP ★ 150/5,250 & Trophy & Click here to get room task!
+                      Row(
+                        children: [
+                          if (_isVideoRoomMode) ...[
+                            // Trophy < 0 >
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.black45,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: Colors.amber.withOpacity(0.5)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.emoji_events, color: Colors.amber, size: 12),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    "$_roomExp >",
+                                    style: const TextStyle(color: Colors.amber, fontSize: 9.5, fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Text("👑 🥇", style: TextStyle(fontSize: 10)),
+                            const SizedBox(width: 4),
+                            // Follow the room purple button
+                            GestureDetector(
+                              onTap: () {
+                                Fluttertoast.showToast(msg: "Following room!");
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [Color(0xFF7B3AF5), Color(0xFF9C27B0)],
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Text(
+                                  "Follow the room",
+                                  style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ),
+                          ] else ...[
+                            // ★ 150/5,250 Room EXP Badge
+                            GestureDetector(
+                              onTap: () {
+                                RoomTasksDialog.show(
+                                  context,
+                                  liveStreamingId: widget.liveRoomId,
+                                  stayDurationSeconds: _staySeconds,
+                                  messagesCount: _chatMessagesCount,
+                                  giftCount: _giftCount,
+                                  shareCount: _shareCount,
+                                  onExpClaimed: (exp) {
+                                    setState(() => _roomExp += exp);
+                                  },
+                                );
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF1B5E20).withOpacity(0.6),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: const Color(0xFF69F0AE), width: 0.8),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.star, color: Color(0xFF69F0AE), size: 12),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      "$_roomExp/$_roomTargetExp",
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+
+                            // Shield Badge
+                            Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: const LinearGradient(
+                                  colors: [Color(0xFFFFB300), Color(0xFFFF6D00)],
+                                ),
+                                boxShadow: [
+                                  BoxShadow(color: Colors.amber.withOpacity(0.5), blurRadius: 4),
+                                ],
+                              ),
+                              child: const Icon(Icons.shield, color: Colors.white, size: 10),
+                            ),
+                            const SizedBox(width: 6),
+
+                            // Click here to get room task! banner (Image 2)
+                            GestureDetector(
+                              onTap: () {
+                                RoomTasksDialog.show(
+                                  context,
+                                  liveStreamingId: widget.liveRoomId,
+                                  stayDurationSeconds: _staySeconds,
+                                  messagesCount: _chatMessagesCount,
+                                  giftCount: _giftCount,
+                                  shareCount: _shareCount,
+                                  onExpClaimed: (exp) {
+                                    setState(() => _roomExp += exp);
+                                  },
+                                );
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [Color(0xFFFF8F00), Color(0xFFFF6F00)],
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                  boxShadow: [
+                                    BoxShadow(color: Colors.amber.withOpacity(0.4), blurRadius: 6),
+                                  ],
+                                ),
+                                child: const Text(
+                                  "Click here to get room task!",
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+
+                          const Spacer(),
+
+                          // Viewer avatars and count (Image 4 reference)
+                          GestureDetector(
+                            onTap: () {
+                              Get.bottomSheet(
+                                Container(
+                                  height: 380,
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFF17182B),
+                                    borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        "Joined Users (${viewData.isNotEmpty ? viewData.length : 1})",
+                                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                                      ),
+                                      const Divider(color: Colors.white12),
+                                      Expanded(
+                                        child: viewData.isEmpty
+                                            ? const Center(child: Text("Host is active in room", style: TextStyle(color: Colors.white60)))
+                                            : ListView.builder(
+                                                itemCount: viewData.length,
+                                                itemBuilder: (_, idx) {
+                                                  final v = viewData[idx];
+                                                  final vName = (v is Map ? (v['name'] ?? 'User') : 'User').toString();
+                                                  final vImg = (v is Map ? (v['profileImage'] ?? v['image'] ?? '') : '').toString();
+                                                  final vId = (v is Map ? (v['userId'] ?? v['_id'] ?? '') : '').toString();
+                                                  return ListTile(
+                                                    leading: CircleAvatar(
+                                                      backgroundImage: safeNetworkImage(vImg),
+                                                      backgroundColor: Colors.purple,
+                                                      child: safeNetworkImage(vImg) == null ? const Icon(Icons.person, color: Colors.white) : null,
+                                                    ),
+                                                    title: Text(vName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                                                    subtitle: Text("ID: ${formatNumericId(vId)}", style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                                                  );
+                                                },
+                                              ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Row(
+                              children: [
+                                if (viewData.isNotEmpty)
+                                  for (int i = 0; i < math.min(3, viewData.length); i++)
+                                    Builder(
+                                      builder: (context) {
+                                        dynamic item = viewData[i];
+                                        dynamic rawImg;
+                                        if (item is Map) {
+                                          rawImg = item['profileImage'] ?? item['image'];
+                                        } else if (item != null) {
+                                          try {
+                                            rawImg = item.profileImage ?? item.image;
+                                          } catch (_) {}
+                                        }
+                                        final imgProvider = safeNetworkImage(rawImg);
+                                        return Align(
+                                          widthFactor: 0.7,
+                                          child: CircleAvatar(
+                                            radius: 10,
+                                            backgroundImage: imgProvider,
+                                            backgroundColor: Colors.purple,
+                                            child: imgProvider == null
+                                                ? const Icon(Icons.person, color: Colors.white, size: 10)
+                                                : null,
+                                          ),
+                                        );
+                                      },
+                                    )
+                                else
+                                  CircleAvatar(
+                                    radius: 10,
+                                    backgroundImage: safeNetworkImage(currentHostImage.isNotEmpty ? currentHostImage : userProfile.value),
+                                    backgroundColor: Colors.purple,
+                                    child: safeNetworkImage(currentHostImage.isNotEmpty ? currentHostImage : userProfile.value) == null
+                                        ? const Icon(Icons.person, color: Colors.white, size: 10)
+                                        : null,
+                                  ),
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withOpacity(0.45),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: Colors.white24, width: 0.7),
+                                  ),
+                                  child: Text(
+                                    "${viewData.isNotEmpty ? viewData.length : 1}",
+                                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                if (_isVideoRoomMode) ...[
+                  _buildCinemaVideoArea(),
+                  // Glowing red divider line
+                  Container(
+                    height: 1.5,
+                    margin: const EdgeInsets.only(bottom: 4),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Colors.transparent, Color(0xFFFF2222), Colors.transparent],
+                      ),
+                    ),
+                  ),
+                  // Red Armchair Seats (2 rows of 5) + Right Side Overlays matching Image 2
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Stack(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(right: 52),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Row 1: Seats 1 to 5
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                                children: List.generate(5, (colIdx) => _buildRedChairSeat(colIdx)),
+                              ),
+                              const SizedBox(height: 5),
+                              // Row 2: Seats 6 to 10
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                                children: List.generate(5, (colIdx) => _buildRedChairSeat(5 + colIdx)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _buildVideoRoomRightOverlays(),
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  // Normal Audio Room Seats
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: () {
+                        int seatsPerRow = 5;
+                        int totalRows = (activeMicCount / seatsPerRow).ceil();
+                        if (totalRows < 1) totalRows = 1;
+                        return List.generate(totalRows, (rowIndex) {
+                          int startIdx = rowIndex * seatsPerRow;
+                          int endIdx = math.min(startIdx + seatsPerRow, activeMicCount);
+                          return Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: activeMicCount >= 16 ? 3.0 : 5.0,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: List.generate(endIdx - startIdx, (colIndex) {
+                                return _getSeat(startIdx + colIndex);
+                              }),
+                            ),
+                          );
+                        });
+                      }(),
+                    ),
+                  ),
+                ],
+                
+                const SizedBox(height: 4),
+
+                // Pinned Room Announcement (Image 2)
+                if (_announcement != null && _announcement!.trim().isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.55),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.cyanAccent.withOpacity(0.4), width: 1),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.cyanAccent.withOpacity(0.1),
+                          blurRadius: 6,
+                          spreadRadius: 1,
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: const [
+                                Icon(Icons.campaign, color: Colors.cyanAccent, size: 16),
+                                SizedBox(width: 4),
+                                Text(
+                                  "Announcement",
+                                  style: TextStyle(
+                                    color: Colors.cyanAccent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (widget.liveHostId == userID || (isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))))
+                              GestureDetector(
+                                onTap: () {
+                                  Get.to(() => RoomAnnouncementScreen(
+                                        liveStreamingId: widget.liveRoomId,
+                                        currentAnnouncement: _announcement ?? "",
+                                        isHost: true,
+                                        onAnnouncementUpdated: (newAnnounce) {
+                                          setState(() => _announcement = newAnnounce);
+                                        },
+                                      ));
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      colors: [Color(0xFF7B3AF5), Color(0xFF9C27B0)],
+                                    ),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Text(
+                                    "Edit",
+                                    style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          _announcement!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            height: 1.25,
+                          ),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Purple Follow Room Banner (Image 2)
+                if (_isVideoRoomMode)
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF6A1B9A), Color(0xFF8E24AA)],
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.purple.withOpacity(0.3),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            "Follow the room to receive party news!",
+                            style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: () {
+                            Fluttertoast.showToast(msg: "Following room!");
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Text(
+                              "Follow",
+                              style: TextStyle(color: Color(0xFF6A1B9A), fontSize: 10, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Chat / Comment Section (Rendered with ample vertical space in BOTH modes)
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: commentSection(),
+                    ),
+                  ),
+                ),
+
+                // Floating Welcome Message
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.teal.withOpacity(0.6),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: const Text(
+                    "Welcome to Chat All U Can! Please respect each other and chat in a decent manner.",
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+
+                // Bottom UI
+                renderBottomUI(),
+              ],
+            ),
+          ),
+
+          // Right Floating Column — Chest & In-App Chat (Image 1)
+          if (!_isVideoRoomMode)
+            Positioned(
+              right: 12,
+              bottom: 140,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Chest / Intimacy Treasure & Room Tasks Reward tracker icon
+                  _floatingRightIconCustom(
+                    icon: Icons.emoji_events,
+                    color: const Color(0xFFCD853F),
+                    assetImage: "Images/icon_chest_3d.jpg",
+                    label: 'Chest',
+                    labelColor: Colors.white,
+                    badge: _pkPowerBar > 0 ? '$_pkPowerBar%' : null,
+                    badgeColor: Colors.amber,
+                    onTap: () {
+                      int powerBar = _pkPowerBar > 0 ? _pkPowerBar : ((_roomExp / (_roomTargetExp > 0 ? _roomTargetExp : 5250)) * 100).round().clamp(0, 100);
+                      RoomTreasureChestBottomSheet.show(
+                        context,
+                        liveRoomId: widget.liveRoomId,
+                        mongoID: widget.mongoID,
+                        roomLevel: _roomLevel,
+                        currentPowerBar: powerBar,
+                        onRewardClaimed: (added) {
+                          setState(() {
+                            thisLiveCoin += added;
+                          });
+                        },
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  // In-App Chat Floating Button (Image 1 & 2)
+                  _buildInAppChatFloatingButton(),
+                ],
+              ),
+            ),
+
+          // PK Battle live panel (shown between mics and chat when active)
+          if (_pkActive)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 230,
+              child: _buildPKBattlePanel(),
+            ),
+
+          // In-Room Gift PK Overlay (Full View or Minimized Floating View)
+          if (_showGiftPkOverlay && _currentGiftPkState != null)
+            GiftPkOverlay(
+              liveStreamingId: widget.liveRoomId,
+              isHost: widget.liveHostId == userID,
+              initialPkState: _currentGiftPkState,
+            ),
+
+          // Dynamic Fan Level Up Banner (Image 4 & 5)
+          if (_activeFanLevelUp != null) _buildFanLevelUpBanner(),
+
+          if (isGiftShowing) renderGiftOverlay(),
+          if (_activeGiftAnimation != null) _activeGiftAnimation!,
+        ],
+      ),
+    ),
+  );
+  }
+
+  Widget _buildInAppChatFloatingButton() {
+    return Obx(() {
+      int displayCount = _messagesController.unreadTotal.value;
+      if (displayCount == 0 && _messagesController.chatList.isNotEmpty) {
+        displayCount = _messagesController.chatList.length;
+      }
+      if (displayCount == 0) displayCount = 16;
+
+      return GestureDetector(
+        onTap: () {
+          RoomInAppChatBottomSheet.show(context);
+        },
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF2563EB).withOpacity(0.4),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: const Center(
+                child: Icon(
+                  Icons.chat_rounded,
+                  color: Colors.white,
+                  size: 24,
+                ),
+              ),
+            ),
+            if (displayCount > 0)
+              Positioned(
+                top: -4,
+                right: -4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF3B30),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                  constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                  child: Center(
+                    child: Text(
+                      displayCount > 99 ? '99+' : '$displayCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    });
+  }
+
+  Widget _getSeat(int index) {
+    double seatSize = 56.0;
+    double seatFontSize = 9.0;
+    if (activeMicCount >= 16) {
+      seatSize = 46.0;
+      seatFontSize = 8.5;
+    } else if (activeMicCount >= 12) {
+      seatSize = 50.0;
+      seatFontSize = 8.5;
+    }
+
+    if (index == 0) {
+      bool hostSeatedElsewhere = false;
+      for (int i = 1; i < seats.length; i++) {
+        if (seats[i] != null && seats[i]['userId'] != null && seats[i]['userId'].toString() == widget.liveHostId.toString()) {
+          hostSeatedElsewhere = true;
+          break;
+        }
+      }
+      Map<String, dynamic> hostSeatData;
+      if (seats.isNotEmpty && seats[0] != null && seats[0]['userId'] != null && seats[0]['userId'].toString().isNotEmpty) {
+        hostSeatData = Map<String, dynamic>.from(seats[0]);
+      } else if (!hostSeatedElsewhere) {
+        hostSeatData = {
+          "userId": widget.liveHostId,
+          "uniqueId": (widget.liveHostId == userID && userUniqueId.isNotEmpty) ? userUniqueId : "",
+          "agoraUID": null,
+          "name": currentHostName.isNotEmpty ? currentHostName : (widget.liveHostId == userID ? userName : "Host"),
+          "profileImage": currentHostImage.isNotEmpty ? currentHostImage : (widget.liveHostId == userID ? userProfile.value : (widget.liveHostImage ?? userProfile.value)),
+          "isMuted": false,
+          "isLocked": (seats.isNotEmpty && seats[0] != null && seats[0]['isLocked'] == true),
+        };
+      } else {
+        hostSeatData = {
+          "userId": null,
+          "agoraUID": null,
+          "name": null,
+          "profileImage": null,
+          "isMuted": false,
+          "isLocked": (seats.isNotEmpty && seats[0] != null && seats[0]['isLocked'] == true),
+        };
+      }
+      if (widget.liveHostId == userID) {
+        _isHostOffline = false;
+      }
+      if (widget.liveHostId == userID && hostSeatData["userId"] == userID) {
+        hostSeatData["isMuted"] = isMicMuted;
+      }
+      if (_isHostOffline && hostSeatData["userId"] != null && widget.liveHostId != userID) {
+        hostSeatData["name"] = "${hostSeatData["name"] ?? "Host"} (Offline)";
+        hostSeatData["isMuted"] = true;
+      }
+      return SeatWidget(
+        index: 0,
+        seat: hostSeatData,
+        seats: seats,
+        engine: _engine,
+        mongoId: widget.mongoID,
+        role: widget.clientRole,
+        liveRoomId: widget.liveRoomId,
+        onInvite: _showViewerList,
+        size: seatSize,
+        fontSize: seatFontSize,
+        activeEmoji: _seatActiveEmoji[0],
+      );
+    }
+    var seatData = seats.length > index
+        ? Map<String, dynamic>.from(seats[index])
+        : {
+            "userId": null,
+            "agoraUID": null,
+            "name": null,
+            "profileImage": null,
+            "isMuted": false,
+            "isLocked": false
+          };
+    if (seatData['userId'] != null && seatData['userId'].toString() == userID) {
+      seatData['isMuted'] = isMicMuted;
+    }
+    return SeatWidget(
+      index: index,
+      seat: seatData,
+      seats: seats,
+      engine: _engine,
+      mongoId: widget.mongoID,
+      role: widget.clientRole,
+      liveRoomId: widget.liveRoomId,
+      onInvite: _showViewerList,
+      size: seatSize,
+      fontSize: seatFontSize,
+      activeEmoji: _seatActiveEmoji[index],
+    );
+  }
+
+  Widget _infinityRow(int seatIndexA, int seatIndexB) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        _infinityShape(seatIndexA),
+        _infinityShape(seatIndexB),
+      ],
+    );
+  }
+
+  Widget _infinityShape(int startIndex) {
+    return SizedBox(
+      width: 170,
+      height: 90,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(
+            size: const Size(160, 80),
+            painter: InfinityPainter(),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _getSeat(startIndex),
+              const SizedBox(width: 15),
+              _getSeat(startIndex + 1),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sideButton(IconData icon, VoidCallback onTap, {Color? color}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 48,
+        width: 48,
+        decoration: BoxDecoration(
+          color: color ?? ThemeColor.black54,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.withOpacity(0.2), width: 1.5),
+          boxShadow: [
+            BoxShadow(
+                color: ThemeColor.black26,
+                blurRadius: 8,
+                offset: const Offset(0, 4)),
+          ],
+        ),
+        child: Icon(icon, color: ThemeColor.white, size: 24),
+      ),
+    );
+  }
+
+  Widget _actionButton(IconData icon, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.1), shape: BoxShape.circle),
+        child: Icon(icon, color: Colors.white, size: 20),
+      ),
+    );
+  }
+
+  Widget _buildPopupMenu() {
+    return PopupMenuButton<String>(
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(),
+      icon: const Icon(Icons.more_vert, color: Colors.white, size: 18),
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+      offset: const Offset(0, 40),
+      onSelected: (value) {
+        if (value == "Minimize") {
+          globalRoomManager.minimizeRoom();
+          Get.back();
+        } else if (value == "Clean chat") {
+          setState(() {
+            _roomComments.clear();
+            dummyCommentList.clear();
+          });
+          try {
+            liveSocket.emit("cleanChat", {
+              "liveStreamingId": widget.liveRoomId,
+              "userId": userID,
+            });
+          } catch (_) {}
+          Fluttertoast.showToast(msg: "Chat board cleared");
+        } else if (value == "Room skin") {
+          Get.bottomSheet(RoomSkinBottomSheet(mongoID: widget.mongoID),
+              isScrollControlled: true);
+        } else if (value == "Theme") {
+          Get.bottomSheet(RoomThemeBottomSheet(mongoID: widget.mongoID),
+              isScrollControlled: true);
+        } else if (value == "Effect settings") {
+          Get.bottomSheet(EffectSettingsBottomSheet(mongoID: widget.mongoID),
+              isScrollControlled: true);
+        } else if (value == "Room premium") {
+          Get.bottomSheet(const RoomPremiumBottomSheet(),
+              isScrollControlled: true);
+        } else if (value == "Room backpack") {
+          Get.to(() => const BackpackView());
+        } else {
+          Fluttertoast.showToast(msg: "$value coming soon");
+        }
+      },
+      itemBuilder: (BuildContext context) => [
+        _popupItem("Minimize", Icons.picture_in_picture_alt),
+        _popupItem("Room skin", Icons.bed),
+        _popupItem("Theme", Icons.format_paint),
+        _popupItem("Announcement", Icons.campaign),
+        _popupItem("Feedback", Icons.feedback),
+        _popupItem("Clean chat", Icons.cleaning_services),
+        _popupItem("Lock", Icons.lock),
+        _popupItem("Room premium", Icons.star_border),
+        _popupItem("Room backpack", Icons.backpack),
+        _popupItem("Effect settings", Icons.auto_awesome),
+      ],
+    );
+  }
+
+  PopupMenuItem<String> _popupItem(String text, IconData icon) {
+    return PopupMenuItem<String>(
+      value: text,
+      child: Row(
+        children: [
+          Icon(icon, color: Colors.black54, size: 20),
+          const SizedBox(width: 10),
+          Text(text,
+              style: const TextStyle(
+                  color: Colors.black87, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+
+  
+  Widget _topLuxuryButton(IconData icon, Color color, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 3),
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.25),
+          shape: BoxShape.circle,
+          border: Border.all(color: color.withOpacity(0.6), width: 1.2),
+          boxShadow: [
+            BoxShadow(color: color.withOpacity(0.3), blurRadius: 6),
+          ],
+        ),
+        child: Icon(icon, color: Colors.white, size: 18),
+      ),
+    );
+  }
+
+  Widget _topIcon(IconData icon, Color color, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: Colors.black.withOpacity(0.4),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, color: color, size: 18),
+      ),
+    );
+  }
+
+  Widget _floatingRightIcon(IconData icon, Color color,
+      {String? badge, String? label}) {
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white.withOpacity(0.5), width: 2),
+            boxShadow: [
+              BoxShadow(
+                  color: color.withOpacity(0.5),
+                  blurRadius: 10,
+                  spreadRadius: 2),
+            ],
+          ),
+          child: Icon(icon, color: Colors.white, size: 28),
+        ),
+        if (badge != null)
+          Positioned(
+            top: -5,
+            right: -5,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.red,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(badge,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold)),
+            ),
+          ),
+        if (label != null)
+          Positioned(
+            bottom: -15,
+            child: Text(label,
+                style: const TextStyle(
+                    color: Colors.yellow,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    shadows: [Shadow(color: Colors.black, blurRadius: 2)])),
+          ),
+      ],
+    );
+  }
+
+  Widget _floatingRightIconCustom({
+    required IconData icon,
+    required Color color,
+    String? label,
+    Color? labelColor,
+    String? badge,
+    Color? badgeColor,
+    String? assetImage,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              if (assetImage != null)
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.amber.withOpacity(0.8), width: 1.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.5),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: ClipOval(
+                    child: Image.asset(assetImage, fit: BoxFit.cover),
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withOpacity(0.5), width: 2),
+                    boxShadow: [
+                      BoxShadow(
+                          color: color.withOpacity(0.5),
+                          blurRadius: 10,
+                          spreadRadius: 2),
+                    ],
+                  ),
+                  child: Icon(icon, color: Colors.white, size: 28),
+                ),
+              if (badge != null)
+                Positioned(
+                  top: -5,
+                  right: -5,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: badgeColor ?? Colors.red,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(badge,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold)),
+                  ),
+                ),
+            ],
+          ),
+          if (label != null) ...[
+            const SizedBox(height: 3),
+            Text(label,
+                style: TextStyle(
+                    color: labelColor ?? Colors.yellow,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    shadows: const [Shadow(color: Colors.black, blurRadius: 2)])),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPKBattlePanel() {
+    if (_pkInForfeit) {
+      // ── Forfeit / Punishment Phase (60-second dare banner) ──
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF2E0854), Color(0xFF1B053A)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFFFF9800), width: 1.8),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFFF9800).withOpacity(0.45),
+              blurRadius: 18,
+              spreadRadius: 2,
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [Color(0xFFFF416C), Color(0xFFFF4B2B)]),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.timer, color: Colors.white, size: 13),
+                      const SizedBox(width: 4),
+                      Text("FORFEIT TIME: ${_forfeitSecondsLeft}s",
+                          style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withOpacity(0.25),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.amber, width: 1),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text("🏆", style: TextStyle(fontSize: 11)),
+                      const SizedBox(width: 4),
+                      Text("Winner: $_pkWinnerName",
+                          style: const TextStyle(color: Color(0xFFFFD700), fontSize: 10, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.black.withOpacity(0.4),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.white12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text("🎭", style: TextStyle(fontSize: 14)),
+                      const SizedBox(width: 6),
+                      const Text("PUNISHMENT DARE:",
+                          style: TextStyle(color: Color(0xFFFFB300), fontSize: 10, fontWeight: FontWeight.w800)),
+                      const Spacer(),
+                      if (userID == _pkWinnerId)
+                        GestureDetector(
+                          onTap: _showPunishmentDarePicker,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFF416C),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Text("Change Dare",
+                                style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _pkPunishmentDare.isNotEmpty
+                        ? _pkPunishmentDare
+                        : (userID == _pkWinnerId ? "Tap 'Choose Dare' to assign a dare to loser!" : "Winner is choosing a forfeit dare..."),
+                    style: TextStyle(
+                      color: _pkPunishmentDare.isNotEmpty ? Colors.white : Colors.white60,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      fontStyle: _pkPunishmentDare.isNotEmpty ? FontStyle.normal : FontStyle.italic,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // ── Active Battle Phase (Dual progress bar & side-by-side avatars) ──
+    final total = _pkScore1 + _pkScore2;
+    final int mins = _pkSecondsLeft ~/ 60;
+    final int secs = _pkSecondsLeft % 60;
+    final String timerStr = "${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}";
+
+    return GestureDetector(
+      onTap: () {
+        PkRewardDialog.show(context, diamondCount: 4);
+      },
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 14),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1B142B).withOpacity(0.94),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFF9C27B0), width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF6A1B9A).withOpacity(0.55),
+              blurRadius: 16,
+              spreadRadius: 2,
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [Color(0xFF7B1FA2), Color(0xFF512DA8)]),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: const [
+                      Icon(Icons.calculate_outlined, color: Colors.white, size: 12),
+                      SizedBox(width: 4),
+                      Text("PK LIVE DUEL", style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [Color(0xFFFF416C), Color(0xFFFF4B2B)]),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text("⏱ $timerStr", style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+
+            // Avatars facing each other: Orange Flaming Ring vs Cyan Glowing Ring with VS in center
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                // Challenger 1 (Left) with flaming orange border
+                Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFFFF6D00), width: 2.5),
+                        boxShadow: [
+                          BoxShadow(color: const Color(0xFFFF6D00).withOpacity(0.6), blurRadius: 10, spreadRadius: 1),
+                        ],
+                      ),
+                      child: CircleAvatar(
+                        radius: 22,
+                        backgroundImage: safeNetworkImage(_pkChallenger1Image),
+                        backgroundColor: Colors.purple,
+                        child: safeNetworkImage(_pkChallenger1Image) == null ? const Icon(Icons.person, color: Colors.white) : null,
+                      ),
+                    ),
+                    Positioned(
+                      top: -6,
+                      left: -6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFD600),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text("+20%", style: TextStyle(color: Colors.black, fontSize: 8, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ],
+                ),
+
+                // Center glowing VS
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [Color(0xFFFFD54F), Color(0xFFFF6F00)]),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(color: Colors.amber.withOpacity(0.6), blurRadius: 8),
+                    ],
+                  ),
+                  child: const Text(
+                    "VS",
+                    style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 13, fontStyle: FontStyle.italic),
+                  ),
+                ),
+
+                // Challenger 2 (Right) with cyan glowing border
+                Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFF00E5FF), width: 2.5),
+                        boxShadow: [
+                          BoxShadow(color: const Color(0xFF00E5FF).withOpacity(0.6), blurRadius: 10, spreadRadius: 1),
+                        ],
+                      ),
+                      child: CircleAvatar(
+                        radius: 22,
+                        backgroundImage: safeNetworkImage(_pkChallenger2Image),
+                        backgroundColor: Colors.blueAccent,
+                        child: safeNetworkImage(_pkChallenger2Image) == null ? const Icon(Icons.person, color: Colors.white) : null,
+                      ),
+                    ),
+                    Positioned(
+                      top: -6,
+                      right: -6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFD600),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text("+20%", style: TextStyle(color: Colors.black, fontSize: 8, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+
+            // Progress Bar with dynamic shifting scores
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                height: 14,
+                color: Colors.black38,
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: total <= 0 ? 1 : math.max(1, _pkScore1),
+                      child: Container(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(colors: [Color(0xFF1E88E5), Color(0xFF3949AB)]),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          "PK ${_pkScore1 >= 1000 ? '${(_pkScore1 / 1000).toStringAsFixed(1)}K' : '$_pkScore1'}",
+                          style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                    Container(width: 2, color: Colors.white),
+                    Expanded(
+                      flex: total <= 0 ? 1 : math.max(1, _pkScore2),
+                      child: Container(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(colors: [Color(0xFF00BCD4), Color(0xFF0097A7)]),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          "${_pkScore2 >= 1000 ? '${(_pkScore2 / 1000).toStringAsFixed(1)}K' : '$_pkScore2'} PK",
+                          style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+  Widget _bottomControl(IconData icon, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.black.withOpacity(0.55),
+          border: Border.all(color: Colors.white.withOpacity(0.25), width: 1.2),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.3),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Center(child: Icon(icon, color: Colors.white, size: 22)),
+      ),
+    );
+  }
+
+  Widget renderBottomUI() {
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _bottomControl(isSpeakerMuted ? Icons.volume_off : Icons.volume_up, () {
+              setState(() {
+                isSpeakerMuted = !isSpeakerMuted;
+              });
+              _engine.muteAllRemoteAudioStreams(isSpeakerMuted);
+              Fluttertoast.showToast(msg: isSpeakerMuted ? "Speaker muted" : "Speaker unmuted");
+            }),
+            _bottomControl(isMicMuted ? Icons.mic_off : Icons.mic, () {
+              setState(() {
+                isMicMuted = !isMicMuted;
+              });
+              _engine.muteLocalAudioStream(isMicMuted);
+              Fluttertoast.showToast(msg: isMicMuted ? "Mic muted" : "Mic unmuted");
+            }),
+            _bottomControl(Icons.emoji_emotions, () {
+              LuxuryEmojiSheet.show(context, onSelectEmoji: (emoji) {
+                int mySeat = seats.indexWhere((s) => s != null && s['userId'] != null && s['userId'].toString() == userID);
+                if (mySeat == -1 && (widget.liveHostId == userID || widget.clientRole == ClientRole.Broadcaster)) {
+                  mySeat = 0;
+                }
+                _triggerSeatEmoji(
+                  seatIndex: mySeat,
+                  emoji: emoji,
+                  senderName: userName,
+                  senderImage: userProfile.value,
+                  senderId: userID,
+                );
+                try {
+                  liveSocket.emit("roomEmoji", {
+                    "liveRoom": widget.liveRoomId,
+                    "liveStreamingId": widget.liveRoomId,
+                    "emoji": emoji,
+                    "userID": userID,
+                    "userName": userName,
+                    "userImage": userProfile.value,
+                    "seatIndex": mySeat,
+                  });
+                  liveSocket.emit("reaction", {
+                    "liveRoom": widget.liveRoomId,
+                    "liveStreamingId": widget.liveRoomId,
+                    "emoji": emoji,
+                    "userID": userID,
+                    "userName": userName,
+                    "userImage": userProfile.value,
+                    "seatIndex": mySeat,
+                  });
+                } catch (_) {}
+              });
+            }),
+            _bottomControl(Icons.chat_bubble_outline, () {
+              Get.bottomSheet(
+                Container(
+                  padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+                  color: Colors.black.withOpacity(0.9),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Material(
+                            color: Colors.transparent,
+                            child: TextField(
+                              controller: commentController,
+                              autofocus: true,
+                              style: const TextStyle(color: Colors.white),
+                              decoration: InputDecoration(
+                                hintText: "Say something...",
+                                hintStyle: const TextStyle(color: Colors.white54),
+                                filled: true,
+                                fillColor: Colors.white.withOpacity(0.1),
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        IconButton(
+                          icon: const Icon(Icons.send, color: ThemeColor.pink),
+                          onPressed: () {
+                            if (commentController.text.isNotEmpty) {
+                              liveSocket.emit("comment", {
+                                "liveStreamingId": widget.liveRoomId,
+                                "message": commentController.text,
+                                "user": userName,
+                                "image": userProfile.value,
+                                'userID': userID,
+                              });
+                              commentController.clear();
+                              Get.back();
+                            }
+                          },
+                        )
+                      ],
+                    ),
+                  ),
+                ),
+                isScrollControlled: false,
+                backgroundColor: Colors.transparent,
+              );
+            }),
+
+            // 3D Luxury Gift Button (Image 3)
+            GestureDetector(
+              onTap: () {
+                Get.bottomSheet(
+                  LuxuryGiftSheet(
+                    hostName: currentHostName.isNotEmpty ? currentHostName : (widget.liveHostId == userID ? userName : "Host"),
+                    hostImage: currentHostImage.isNotEmpty ? currentHostImage : (widget.liveHostId == userID ? userProfile.value : (widget.liveHostImage ?? userProfile.value)),
+                    hostId: widget.liveHostId,
+                    seats: seats,
+                    viewers: viewData,
+                    onSendGift: (gift, recipientId, recipientName, recipientImage, multiplier) {
+                      _handleSendLuxuryGift(gift, recipientId, recipientName, recipientImage, multiplier);
+                    },
+                  ),
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                );
+              },
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.amber, width: 1.5),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF7C4DFF).withOpacity(0.6),
+                          blurRadius: 10,
+                          spreadRadius: 2,
+                        ),
+                      ],
+                    ),
+                    child: ClipOval(
+                      child: Image.asset("Images/icon_gift_emerald_box.jpg", fit: BoxFit.cover),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text("Gift",
+                      style: TextStyle(color: Colors.amber, fontSize: 9, fontWeight: FontWeight.bold)),
+                ],
+              ),
+            ),
+
+            _bottomControl(Icons.grid_view_rounded, () {
+                Get.bottomSheet(
+                  RoomModeBottomSheet(
+                    token: widget.token,
+                    channelName: widget.channelName,
+                    mongoID: widget.mongoID,
+                    clientRole: widget.clientRole,
+                    liveRoomId: widget.liveRoomId,
+                    liveHostId: widget.liveHostId,
+                    liveHostName: widget.liveHostName ?? currentHostName,
+                    liveHostImage: widget.liveHostImage ?? currentHostImage,
+                    adminId: widget.adminId,
+                    adminName: widget.adminName,
+                    adminImage: widget.adminImage,
+                    roomTitle: widget.roomTitle,
+                    backgroundSkin: widget.backgroundSkin,
+                    onStartPK: _showStartPKDialog,
+                    onSwitchMode: _switchRoomMode,
+                  ),
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                );
+              }),
+            ],
+          ),
+        ),
+      );
+    }
+
+    void _showEmojiPicker() {
+      final List<String> emojis = [
+        "❤️",
+        "🔥",
+        "👏",
+        "😂",
+        "🚀",
+        "👑",
+        "🌹",
+        "💎",
+        "💯",
+        "🎉",
+        "🎈",
+        "✨"
+      ];
+      Get.bottomSheet(
+        barrierColor: Colors.transparent,
+        Container(
+          height: 250,
+          padding: const EdgeInsets.all(20),
+          decoration: const BoxDecoration(
+            color: Colors.black,
+            borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(25), topRight: Radius.circular(25)),
+          ),
+          child: Column(
+            children: [
+              Container(
+                  height: 5,
+                  width: 40,
+                  decoration: BoxDecoration(
+                      color: Colors.white24,
+                      borderRadius: BorderRadius.circular(5))),
+              const SizedBox(height: 20),
+              const Text("Quick Emojis",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18)),
+              const SizedBox(height: 20),
+              Expanded(
+                child: GridView.builder(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 6,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10),
+                  itemCount: emojis.length,
+                  itemBuilder: (context, index) {
+                    return GestureDetector(
+                      onTap: () {
+                        liveSocket.emit("reaction", {
+                          "liveRoom": widget.liveRoomId,
+                          "liveStreamingId": widget.liveRoomId,
+                          "emoji": emojis[index],
+                          'userID': userID,
+                        });
+                        Get.back();
+                      },
+                      child: Center(
+                          child: Text(emojis[index],
+                              style: const TextStyle(fontSize: 30))),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    void _showViewerList(int? seatIndex) {
+      Get.bottomSheet(
+        Container(
+          padding: const EdgeInsets.only(top: 10),
+          decoration: const BoxDecoration(
+            color: Colors.black,
+            borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(20), topRight: Radius.circular(20)),
+          ),
+          height: Get.height * 0.6,
+          child: Column(
+            children: [
+              Container(
+                height: 5,
+                width: 50,
+                decoration: BoxDecoration(
+                    color: ThemeColor.white24,
+                    borderRadius: BorderRadius.circular(5)),
+              ),
+              const SizedBox(height: 15),
+              const Text("Invite to Stage",
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                      color: ThemeColor.white)),
+              const Divider(),
+              Expanded(
+                child: Obx(() {
+                  var viewers = liveStreamingController.viewerList
+                      .where((u) => u['userId'] != userID)
+                      .toList();
+                  if (viewers.isEmpty) {
+                    return const Center(
+                        child: Text("No viewers to invite",
+                            style: TextStyle(color: ThemeColor.white54)));
+                  }
+                  return ListView.builder(
+                    itemCount: viewers.length,
+                    itemBuilder: (context, index) {
+                      var user = viewers[index];
+                      bool alreadyOnSeat =
+                          seats.any((s) => s['userId'] == user['userId']);
+                      return ListTile(
+                        leading: GestureDetector(
+                          onTap: () {
+                            Get.bottomSheet(
+                              ProfileDailog(
+                                userId: user['userId'],
+                                isBroadcaster: (widget.clientRole == ClientRole.Broadcaster || widget.liveHostId == userID),
+                                liveRoomId: widget.liveRoomId,
+                                onKick: () {
+                                  liveSocket.emit("kickUser", {
+                                    "userId": user['userId'],
+                                    "name": user['name'] ?? "User",
+                                    "liveRoom": widget.liveRoomId,
+                                  });
+                                },
+                              ),
+                              isScrollControlled: true,
+                            );
+                          },
+                          child: CircleAvatar(
+                            backgroundImage: (user['profileImage'] != null &&
+                                    user['profileImage'].toString().isNotEmpty)
+                                ? NetworkImage(user['profileImage']
+                                        .toString()
+                                        .startsWith("http")
+                                    ? user['profileImage']
+                                    : Constant.BASE_URL + user['profileImage'])
+                                : null,
+                          ),
+                        ),
+                        title: Text(user['name'] ?? "Unknown",
+                            style: const TextStyle(color: ThemeColor.white)),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (alreadyOnSeat)
+                              const Padding(
+                                padding: EdgeInsets.only(right: 8),
+                                child: Text("On Stage",
+                                    style: TextStyle(color: ThemeColor.white54)),
+                              )
+                            else
+                              ElevatedButton(
+                                onPressed: () {
+                                  liveSocket.emit("inviteSeat", {
+                                    "userId": user['userId'],
+                                    "name": userName,
+                                    "seatIndex": seatIndex ??
+                                        seats.indexWhere(
+                                            (s) => s['userId'] == null),
+                                  });
+                                  Get.back();
+                                  Fluttertoast.showToast(
+                                      msg:
+                                          "Invitation sent to ${user['name']}");
+                                },
+                                style: ElevatedButton.styleFrom(
+                                    backgroundColor: ThemeColor.pink),
+                                child: const Text("Invite"),
+                              ),
+                            if ((widget.clientRole == ClientRole.Broadcaster || widget.liveHostId == userID) && user['userId'] != userID) ...[
+                              const SizedBox(width: 8),
+                              ElevatedButton(
+                                onPressed: () {
+                                  Get.defaultDialog(
+                                    title: "Kick User",
+                                    titleStyle: const TextStyle(
+                                        fontWeight: FontWeight.bold, fontSize: 16),
+                                    middleText:
+                                        "Kick ${user['name'] ?? 'User'} from the room?",
+                                    textConfirm: "Kick",
+                                    textCancel: "Cancel",
+                                    confirmTextColor: Colors.white,
+                                    buttonColor: Colors.red,
+                                    onConfirm: () {
+                                      Get.back();
+                                      liveSocket.emit("kickUser", {
+                                        "userId": user['userId'],
+                                        "name": user['name'] ?? "User",
+                                        "liveRoom": widget.liveRoomId,
+                                      });
+                                      Fluttertoast.showToast(
+                                          msg: "Kicked ${user['name']}");
+                                    },
+                                  );
+                                },
+                                style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.redAccent,
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 0)),
+                                child: const Text("Kick",
+                                    style: TextStyle(
+                                        color: Colors.white, fontSize: 12)),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  );
+                }),
+              ),
+            ],
+          ),
+        ),
+        isScrollControlled: true,
+      );
+    }
+
+    void _showRecipientDialog(var giftItem) {
+      var validSeats = seats.where((s) => s['userId'] != null).toList();
+      if (validSeats.isEmpty) {
+        Fluttertoast.showToast(msg: "No users on stage to gift");
+        return;
+      }
+      Get.defaultDialog(
+        title: "Send to...",
+        content: SizedBox(
+          height: 200,
+          width: 300,
+          child: ListView.builder(
+              itemCount: validSeats.length,
+              itemBuilder: (context, index) {
+                var s = validSeats[index];
+                return ListTile(
+                  leading: CircleAvatar(
+                    backgroundImage: safeNetworkImage(s['profileImage']),
+                    backgroundColor: Colors.purple,
+                    child: safeNetworkImage(s['profileImage']) == null
+                        ? const Icon(Icons.person, color: Colors.white)
+                        : null,
+                  ),
+                  title: Text(s['name'] ?? "User"),
+                  onTap: () {
+                    if (userCoins.value >= giftItem.coin!) {
+                      liveSocket.emit("UserGift", {
+                        "senderUserId": userID,
+                        "receiverUserId": s['userId'],
+                        "gift": giftItem.toJson(),
+                        "liveStreamingId": widget.liveRoomId,
+                        "coin": giftItem.coin,
+                        "count": 1,
+                      });
+                      userCoins.value =
+                          (userCoins.value - (giftItem.coin ?? 0)).toInt();
+                      getstorage.write("UserCoins", userCoins.value);
+                      Get.back(); // close dialog
+                      Get.back(); // close gift sheet
+                      Fluttertoast.showToast(msg: "Gift sent successfully!");
+                    } else {
+                      Fluttertoast.showToast(msg: "Insufficient coins");
+                    }
+                  },
+                );
+              }),
+        ),
+      );
+    }
+
+    Widget giftsheet() {
+      return ClipRRect(
+        borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(30), topRight: Radius.circular(30)),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: Container(
+            height: Get.height * 0.55,
+            decoration: BoxDecoration(
+              color: Colors.black.withOpacity(0.85),
+              borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(30), topRight: Radius.circular(30)),
+              border: Border.all(color: ThemeColor.white10),
+            ),
+            child: Column(
+              children: [
+                const SizedBox(height: 12),
+                Container(
+                    height: 5,
+                    width: 45,
+                    decoration: BoxDecoration(
+                        color: ThemeColor.white24,
+                        borderRadius: BorderRadius.circular(5))),
+                Container(
+                  height: 40,
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    children: [
+                      Obx(() => Row(
+                            children: [
+                              Image.asset(AppImages.coinImages, height: 22),
+                              const SizedBox(width: 8),
+                              Text(
+                                "${userCoins.value} Coins",
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold),
+                              ),
+                            ],
+                          )),
+                      const Spacer(),
+                      GestureDetector(
+                        onTap: () {
+                          Get.to(() => const RefillCoin());
+                        },
+                        child: Container(
+                          height: 28,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                              border: Border.all(
+                                  color: Colors.amber, width: 1.2),
+                              borderRadius: BorderRadius.circular(100)),
+                          alignment: Alignment.center,
+                          child: const Text(
+                            "+ Recharge 💎",
+                            style: TextStyle(
+                              color: Colors.amber,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  child: Divider(color: ThemeColor.white10, thickness: 1),
+                ),
+                Expanded(
+                  child: Obx(() => GridView.builder(
+                        padding: const EdgeInsets.all(20),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 4,
+                          mainAxisSpacing: 15,
+                          crossAxisSpacing: 15,
+                          childAspectRatio: 0.8,
+                        ),
+                        itemCount: liveStreamingController.getGiftList.length,
+                        itemBuilder: (context, index) {
+                          var giftItem =
+                              liveStreamingController.getGiftList[index];
+                          return GestureDetector(
+                            onTap: () {
+                              _showRecipientDialog(giftItem);
+                            },
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.05),
+                                borderRadius: BorderRadius.circular(15),
+                                border: Border.all(
+                                    color: Colors.white.withOpacity(0.05)),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  CachedNetworkImage(
+                                      imageUrl:
+                                          Constant.resolveImage(giftItem.image),
+                                      height: 55),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Image.asset(AppImages.coinImages,
+                                          height: 12),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        "${giftItem.coin}",
+                                        style: const TextStyle(
+                                            color: Colors.amber,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      )),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget backDialog() {
+      return Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          width: 320,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
+          decoration: BoxDecoration(
+            color: const Color(0xFF161622),
+            borderRadius: BorderRadius.circular(25),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      // Minimize to floating overlay
+                      Navigator.of(context).pop();
+                      globalRoomManager.minimizeRoom();
+                      Get.back();
+                    },
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF821CED),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white, size: 35),
+                        ),
+                        const SizedBox(height: 15),
+                        const Text("Minimize", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                      ],
+                    ),
+                  ),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () async {
+                      // Exit
+                      Navigator.of(context).pop(); // close the dialog
+                      try {
+                        bool isCurrentUserAdmin = isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
+                        if (widget.liveHostId == userID || isCurrentUserAdmin) {
+                          liveSocket.emit("endRoom", {
+                            "liveRoom": widget.liveRoomId,
+                            "liveStreamingId": widget.liveRoomId,
+                            "userId": userID,
+                            "callerId": userID,
+                            "isAdminClose": isCurrentUserAdmin,
+                          });
+                          await liveStreamingController.closeLive(
+                            widget.liveRoomId,
+                            liveUserMongoId: widget.mongoID,
+                            userId: userID,
+                            isAdminClose: isCurrentUserAdmin,
+                          );
+                        } else {
+                          liveSocket.emit("lessView", {
+                            "liveStreamingId": widget.liveRoomId,
+                            "mongoId": widget.mongoID,
+                            "userId": userID,
+                          });
+                        }
+                      } catch (e) {
+                        log("Error closing live: $e");
+                      }
+                      globalRoomManager.closeRoom();
+                      if (Navigator.of(context).canPop()) {
+                        Navigator.of(context).pop();
+                      } else {
+                        Get.back();
+                      }
+                    },
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF821CED),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.power_settings_new, color: Colors.white, size: 35),
+                        ),
+                        const SizedBox(height: 15),
+                        const Text("Exit", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                "Follow the user, join next time!",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 14),
+
+              // Users List with Avatar Frames & Follow Buttons (Image 4)
+              Container(
+                constraints: const BoxConstraints(maxHeight: 220),
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      // Deduplicated list of other in-room users (EXCLUDING self)
+                      ...(() {
+                        final List<Widget> userWidgets = [];
+                        final Set<String> seenUserIds = {};
+                        // Always exclude the logged-in user
+                        if (userID.isNotEmpty) {
+                          seenUserIds.add(userID);
+                        }
+
+                        // Host (only if user is NOT the host)
+                        final hostId = widget.liveHostId;
+                        if (hostId.isNotEmpty && hostId != userID) {
+                          seenUserIds.add(hostId);
+                          userWidgets.add(_buildExitUserTile(
+                            name: (widget.liveHostName != null && widget.liveHostName!.isNotEmpty) ? widget.liveHostName! : "Host",
+                            image: widget.liveHostImage,
+                            isVip: true,
+                            frameId: "frame_royal_gold",
+                          ));
+                        }
+
+                        // Other seated users
+                        for (var s in seats) {
+                          if (s is Map && s['userId'] != null && s['userId'].toString().isNotEmpty) {
+                            final uid = s['userId'].toString();
+                            if (!seenUserIds.contains(uid)) {
+                              seenUserIds.add(uid);
+                              userWidgets.add(_buildExitUserTile(
+                                name: (s['name'] ?? 'User').toString(),
+                                image: (s['image'] ?? s['profileImage'])?.toString(),
+                                isVip: s['isVIP'] == true,
+                                frameId: s['currentFrame']?.toString() ?? "frame_royal_gold",
+                              ));
+                            }
+                          }
+                        }
+
+                        // Other connected viewers
+                        for (var v in viewData) {
+                          if (v is Map && v['userId'] != null && v['userId'].toString().isNotEmpty) {
+                            final uid = v['userId'].toString();
+                            if (!seenUserIds.contains(uid)) {
+                              seenUserIds.add(uid);
+                              userWidgets.add(_buildExitUserTile(
+                                name: (v['name'] ?? 'Viewer').toString(),
+                                image: (v['image'] ?? v['profileImage'])?.toString(),
+                                isVip: v['isVIP'] == true,
+                                frameId: v['currentFrame']?.toString(),
+                              ));
+                            }
+                          }
+                        }
+
+                        if (userWidgets.isEmpty) {
+                          userWidgets.add(
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: Text(
+                                "No other users in this room right now.",
+                                style: TextStyle(color: Colors.white54, fontSize: 13),
+                              ),
+                            ),
+                          );
+                        }
+
+                        return userWidgets;
+                      }()),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // "Follow All" Blue Pill Button (Matching Image 4)
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Fluttertoast.showToast(msg: "✨ Following all room members!");
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2979FF),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                  ),
+                  child: const Text(
+                    "Follow All",
+                    style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    Widget _buildExitUserTile({
+      required String name,
+      String? image,
+      bool isVip = false,
+      String? frameId,
+    }) {
+      bool isFollowed = false;
+      return StatefulBuilder(
+        builder: (ctx, setTileState) {
+          return Container(
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                AvatarFrameWidget(
+                  imageUrl: image != null ? Constant.resolveImage(image) : null,
+                  size: 38,
+                  frameId: frameId ?? 'frame_royal_gold',
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Row(
+                    children: [
+                      if (isVip)
+                        Container(
+                          margin: const EdgeInsets.only(right: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: Colors.purple,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text("VIP", style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold)),
+                        ),
+                      Expanded(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 30,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      setTileState(() => isFollowed = !isFollowed);
+                      Fluttertoast.showToast(msg: isFollowed ? "Followed $name" : "Unfollowed");
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isFollowed ? Colors.white24 : const Color(0xFF2979FF),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                    ),
+                    icon: Icon(isFollowed ? Icons.check : Icons.person_add, color: Colors.white, size: 14),
+                    label: Text(
+                      isFollowed ? "Following" : "Follow",
+                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    }
+
+    Widget _buildFanLevelUpBanner() {
+      final userName = _activeFanLevelUp?["userName"] ?? "Fan";
+      final hostName = _activeFanLevelUp?["hostName"] ?? "Host";
+      final newLevel = _activeFanLevelUp?["newLevel"] ?? 4;
+
+      return Positioned(
+        left: 15,
+        bottom: 230,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFF4DB6AC).withOpacity(0.92),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF80CBC4), width: 1),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.4),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                "$userName fan Level in the room\n$hostName has been\nupgraded to level $newLevel.",
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  height: 1.2,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF26A69A), Color(0xFF00695C)],
+                  ),
+                ),
+                child: Text(
+                  "$newLevel",
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    Widget renderGiftOverlay() {
+      return TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0.0, end: 1.0),
+        duration: const Duration(milliseconds: 600),
+        curve: Curves.easeOutBack,
+        builder: (context, value, child) {
+          return Positioned.fill(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Semi-transparent sparkle background
+                Container(
+                  color: Colors.black.withOpacity(0.3 * value),
+                ),
+
+                // Sender Banner (Top Left)
+                Positioned(
+                  top: Get.height * 0.38,
+                  left: 20,
+                  child: Transform.scale(
+                    scale: value,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E1B2E).withOpacity(0.85),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0xFF7C4DFF), width: 1),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircleAvatar(
+                            radius: 16,
+                            backgroundImage: userProfile.value.isNotEmpty ? NetworkImage(userProfile.value) : null,
+                            child: userProfile.value.isEmpty ? const Icon(Icons.person, size: 16) : null,
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                senderUserName.isNotEmpty ? senderUserName : userName,
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                              ),
+                              Row(
+                                children: [
+                                  const Text("Send ", style: TextStyle(color: Color(0xFFFFB300), fontSize: 11)),
+                                  Text(currentHostName.isNotEmpty ? currentHostName : "Host", style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(width: 8),
+                          Text("x$count", style: const TextStyle(color: Color(0xFFFFD54F), fontWeight: FontWeight.w900, fontSize: 18, fontStyle: FontStyle.italic)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Center Luxury Animated Graphic (Tiara / Crown / Gift)
+                Center(
+                  child: Transform.scale(
+                    scale: value,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        gift.isNotEmpty && gift.startsWith('http')
+                            ? CachedNetworkImage(
+                                imageUrl: gift,
+                                height: 180,
+                                width: 180,
+                                fit: BoxFit.contain,
+                              )
+                            : Image.asset(
+                                "Images/icon_gift_crown.png",
+                                height: 180,
+                                width: 220,
+                                fit: BoxFit.contain,
+                                errorBuilder: (ctx, e, st) => const Icon(
+                                  Icons.diamond,
+                                  color: Color(0xFF00E5FF),
+                                  size: 140,
+                                ),
+                              ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Receiver Got Diamonds Banner (Bottom Left)
+                Positioned(
+                  bottom: 230,
+                  left: 20,
+                  child: Transform.scale(
+                    scale: value,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1F1D36).withOpacity(0.88),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFF8C7BFF).withOpacity(0.6)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.double_arrow, color: Color(0xFFFFB300), size: 14),
+                              const SizedBox(width: 4),
+                              Text(
+                                currentHostName.isNotEmpty ? currentHostName : "Host",
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text("x$count", style: const TextStyle(color: Color(0xFFFFD54F), fontWeight: FontWeight.bold, fontSize: 14)),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF7C4DFF),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Icon(Icons.card_giftcard, color: Colors.white, size: 14),
+                              ),
+                              const SizedBox(width: 6),
+                              const Text(
+                                "Receiver got diamonds",
+                                style: TextStyle(color: Colors.white70, fontSize: 11),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    }
+}
+
+class HostSeatWidget extends StatelessWidget {
+  const HostSeatWidget({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Colors.orange, Color(0xFFFFD700), Colors.amber],
+            ),
+            boxShadow: [
+              BoxShadow(
+                  color: Colors.orange.withOpacity(0.5),
+                  blurRadius: 15,
+                  spreadRadius: 2),
+            ],
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(2),
+            decoration: const BoxDecoration(
+                color: Colors.black, shape: BoxShape.circle),
+            child: CircleAvatar(
+              radius: 42,
+              backgroundImage: safeNetworkImage(userProfile.value),
+              backgroundColor: ThemeColor.white10,
+              child: safeNetworkImage(userProfile.value) == null
+                  ? const Icon(Icons.person, color: Colors.white, size: 40)
+                  : null,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: ThemeColor.black45,
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: ThemeColor.white10),
+          ),
+          child: const Text(
+            "HOST",
+            style: TextStyle(
+              color: ThemeColor.white,
+              fontWeight: FontWeight.w900,
+              fontSize: 11,
+              letterSpacing: 2,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class SeatWidget extends StatelessWidget {
+  final int index;
+  final dynamic seat;
+  final List<dynamic> seats;
+  final RtcEngine engine;
+  final String mongoId;
+  final ClientRole role;
+  final String? liveRoomId;
+  final Function(int?)? onInvite;
+
+  final double size;
+  final double fontSize;
+  final String? activeEmoji;
+
+  const SeatWidget({
+    super.key,
+    required this.index,
+    required this.seat,
+    required this.seats,
+    required this.engine,
+    required this.mongoId,
+    required this.role,
+    this.liveRoomId,
+    this.onInvite,
+    this.size = 56.0,
+    this.fontSize = 9.0,
+    this.activeEmoji,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    bool isMe = seat['userId'] == userID;
+    bool isEmpty = seat['userId'] == null;
+    bool isLocked = seat['isLocked'] == true;
+    bool isMeHost = role == ClientRole.Broadcaster || 
+                    (seats.isNotEmpty && seats[0] != null && seats[0]['userId'] != null && seats[0]['userId'].toString() == userID);
+    bool isHost = isMeHost;
+
+    return GestureDetector(
+      onTap: () {
+        if (isLocked && !isHost) {
+          Fluttertoast.showToast(msg: "This seat is locked by admin");
+          return;
+        }
+        if (isEmpty) {
+          if (isHost) {
+            Get.bottomSheet(
+              Container(
+                decoration: const BoxDecoration(
+                  color: Color(0xFF1F1F2C),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                    ),
+                    Text("Seat ${index + 1} Management",
+                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 12),
+                    ListTile(
+                      leading: const Icon(Icons.mic, color: Colors.purpleAccent),
+                      title: Text("Take Seat ${index + 1}", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                      onTap: () {
+                        Get.back();
+                        int currentSeat = seats.indexWhere((s) => s != null && s['userId'] != null && s['userId'].toString() == userID);
+                        if (currentSeat != -1 && currentSeat != index) {
+                          liveSocket.emit("leaveSeat", {"mongoId": mongoId, "seatIndex": currentSeat});
+                        }
+                        liveSocket.emit("joinSeat", {
+                          "liveRoom": liveRoomId,
+                          "mongoId": mongoId,
+                          "userId": userID,
+                          "uniqueId": userUniqueId,
+                          "name": userName,
+                          "profileImage": userProfile.value,
+                          "seatIndex": index,
+                        });
+                        Fluttertoast.showToast(msg: "Moved to Seat ${index + 1}");
+                      },
+                    ),
+                    ListTile(
+                      leading: Icon(isLocked ? Icons.lock_open : Icons.lock, color: Colors.orangeAccent),
+                      title: Text(isLocked ? "Unlock Seat ${index + 1}" : "Lock Seat ${index + 1}",
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                      onTap: () {
+                        Get.back();
+                        liveSocket.emit("lockSeat", {
+                          "liveStreamingId": mongoId,
+                          "seatIndex": index,
+                          "lock": !isLocked,
+                        });
+                        Fluttertoast.showToast(msg: isLocked ? "Seat ${index + 1} unlocked" : "Seat ${index + 1} locked");
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.person_add, color: Colors.greenAccent),
+                      title: Text("Invite User to Seat ${index + 1}", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                      onTap: () {
+                        Get.back();
+                        onInvite?.call(index);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          } else {
+            // Regular user joins seat directly without admin approval
+            int currentSeat = seats.indexWhere((s) => s != null && s['userId'] != null && s['userId'].toString() == userID);
+            if (currentSeat != -1 && currentSeat != index) {
+              liveSocket.emit("leaveSeat", {"mongoId": mongoId, "seatIndex": currentSeat});
+            }
+            liveSocket.emit("joinSeat", {
+              "liveRoom": liveRoomId,
+              "mongoId": mongoId,
+              "userId": userID,
+              "uniqueId": userUniqueId,
+              "name": userName,
+              "profileImage": userProfile.value,
+              "seatIndex": index,
+            });
+            try {
+              engine.enableAudio();
+              engine.setClientRole(ClientRole.Broadcaster);
+              enableAgoraSpeakerphone(engine);
+            } catch (_) {}
+            Fluttertoast.showToast(msg: "Joined Seat ${index + 1}!");
+          }
+        } else if (isMe) {
+          Get.defaultDialog(
+            title: "Leave Stage",
+            titleStyle: const TextStyle(
+                color: Colors.white, fontWeight: FontWeight.bold),
+            content: const Text("Leave the stage?",
+                style: TextStyle(color: ThemeColor.offwhite)),
+            backgroundColor: const Color(0xFF1A1A2E),
+            onConfirm: () {
+              liveSocket
+                  .emit("leaveSeat", {"mongoId": mongoId, "seatIndex": index});
+              engine.setClientRole(ClientRole.Audience);
+              Get.back();
+            },
+          );
+        } else {
+          // Open profile dialog when tapping someone else on the seat
+          Get.bottomSheet(
+            ProfileDailog(
+              userId: seat['userId'],
+              isBroadcaster: isHost,
+              liveRoomId: liveRoomId,
+              onKick: () {
+                liveSocket.emit("kickUser", {
+                  "userId": seat['userId'],
+                  "name": seat['name'] ?? "User",
+                  "liveRoom": liveRoomId,
+                });
+              },
+              onBlock: () {
+                liveSocket.emit("blockUserFromRoom", {
+                  "userId": seat['userId'],
+                  "hostId": userID,
+                  "name": seat['name'] ?? "User",
+                  "liveRoom": liveRoomId,
+                });
+              },
+            ),
+            isScrollControlled: true,
+          );
+        }
+      },
+      onLongPress: isHost
+          ? () {
+              liveSocket.emit("lockSeat", {
+                "liveStreamingId": mongoId,
+                "seatIndex": index,
+                "lock": !isLocked,
+              });
+              Fluttertoast.showToast(
+                  msg: isLocked ? "Seat unlocked" : "Seat locked");
+            }
+          : null,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              if (!isEmpty)
+                AvatarFrameWidget(
+                  imageUrl: (seat['profileImage'] != null && seat['profileImage'].toString().isNotEmpty)
+                      ? Constant.resolveImage(seat['profileImage'].toString())
+                      : null,
+                  size: size * 0.82,
+                  frameId: seat['currentFrame'] ?? seat['frame'] ?? (isMe ? getstorage.read("currentFrame") : null),
+                  vipLevel: seat['vipLevel'] is int ? seat['vipLevel'] : (isMe ? userVipLevel.value : null),
+                  placeholder: Container(
+                    width: size * 0.82,
+                    height: size * 0.82,
+                    color: const Color(0xFF151525),
+                    child: const Icon(Icons.person, color: ThemeColor.white54, size: 24),
+                  ),
+                )
+              else
+                Container(
+                  height: size,
+                  width: size,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.rectangle,
+                    borderRadius: BorderRadius.circular(size / 2),
+                    color: const Color(0xFF151525),
+                    border: Border.all(
+                      color: isLocked ? Colors.redAccent : ThemeColor.white24,
+                      width: 1.5,
+                    ),
+                    boxShadow: isLocked
+                        ? [
+                            BoxShadow(
+                                color: Colors.redAccent.withOpacity(0.2),
+                                blurRadius: 5)
+                          ]
+                        : null,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(size / 2),
+                    child: isLocked
+                        ? Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            key: const ValueKey('lock'),
+                            children: [
+                              Icon(Icons.lock_rounded,
+                                  color: Colors.redAccent, size: size * 0.45),
+                              Text("LOCKED",
+                                  style: TextStyle(
+                                      color: Colors.redAccent,
+                                      fontSize: size * 0.12,
+                                      fontWeight: FontWeight.bold)),
+                            ],
+                          )
+                        : Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            key: const ValueKey('join'),
+                            children: [
+                              Icon(Icons.mic_none,
+                                  color: ThemeColor.pink.withOpacity(0.8),
+                                  size: size * 0.42),
+                            ],
+                          ),
+                  ),
+                ),
+              if (!isEmpty && seat['isMuted'] == true)
+                Positioned(
+                  bottom: 0,
+                  right: 0,
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: const BoxDecoration(
+                        color: Colors.red, shape: BoxShape.circle),
+                    child: const Icon(Icons.mic_off,
+                        color: Colors.white, size: 10),
+                  ),
+                ),
+              if (activeEmoji != null && activeEmoji!.isNotEmpty)
+                Positioned.fill(
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey('${index}_$activeEmoji'),
+                    duration: const Duration(milliseconds: 350),
+                    curve: Curves.elasticOut,
+                    tween: Tween<double>(begin: 0.1, end: 1.0),
+                    builder: (context, scale, child) {
+                      return Transform.scale(
+                        scale: scale,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.black.withOpacity(0.4),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.amber.withOpacity(0.4),
+                                blurRadius: 10,
+                                spreadRadius: 1,
+                              ),
+                            ],
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            activeEmoji!,
+                            style: TextStyle(
+                              fontSize: size * 0.72,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          if (!isEmpty) ...[
+            SizedBox(
+              width: size + 14,
+              child: Text(
+                seat['name'] ?? "User",
+                style: TextStyle(
+                    color: ThemeColor.white,
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.w500),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            SizedBox(
+              width: size + 16,
+              child: Text(
+                () {
+                  final uq = (seat['uniqueId'] ?? "").toString().trim();
+                  if (uq.isNotEmpty && uq != "null") return "ID:$uq";
+                  final uid = (seat['userId'] ?? "").toString().trim();
+                  return uid.isNotEmpty ? "ID:${uid.length > 7 ? uid.substring(0, 7) : uid}" : "";
+                }(),
+                style: TextStyle(
+                  color: Colors.amberAccent,
+                  fontSize: (fontSize - 1.5).clamp(6.5, 9.0),
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class ReactionItem extends StatefulWidget {
+  final String emoji;
+  final VoidCallback? onComplete;
+  const ReactionItem({super.key, required this.emoji, this.onComplete});
+  @override
+  State<ReactionItem> createState() => _ReactionItemState();
+}
+
+class _ReactionItemState extends State<ReactionItem>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _yAnimation;
+  late Animation<double> _xAnimation;
+  late Animation<double> _fadeAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller =
+        AnimationController(vsync: this, duration: const Duration(seconds: 3));
+    _yAnimation = Tween<double>(begin: 0, end: -600).animate(
+        CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
+
+    final random = math.Random();
+    double endX = (random.nextDouble() * 300) - 150;
+
+    _xAnimation = Tween<double>(begin: 0, end: endX)
+        .animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+    _fadeAnimation = Tween<double>(begin: 1.0, end: 0.0).animate(
+        CurvedAnimation(parent: _controller, curve: const Interval(0.6, 1.0)));
+
+    _controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        widget.onComplete?.call();
+      }
+    });
+
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        return Positioned(
+          bottom: 100, // Fixed bottom anchor
+          left: (MediaQuery.of(context).size.width / 2 -
+              25), // Fixed center anchor
+          child: Transform.translate(
+            offset: Offset(_xAnimation.value, _yAnimation.value),
+            child: Opacity(
+              opacity: _fadeAnimation.value,
+              child: Text(widget.emoji, style: const TextStyle(fontSize: 45)),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class HeartPainterView extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    Paint paint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Colors.pinkAccent, Colors.pink, Colors.redAccent],
+      ).createShader(ui.Rect.fromLTWH(0, 0, size.width, size.height))
+      ..style = PaintingStyle.fill
+      ..maskFilter = const MaskFilter.blur(BlurStyle.solid, 2);
+
+    Path path = Path();
+    double width = size.width;
+    double height = size.height;
+
+    path.moveTo(width / 2, height * 0.35);
+    path.cubicTo(width * 0.2, height * 0.05, -width * 0.25, height * 0.6,
+        width * 0.5, height * 0.95);
+    path.cubicTo(width * 1.25, height * 0.6, width * 0.8, height * 0.05,
+        width / 2, height * 0.35);
+
+    canvas.drawShadow(path.shift(const Offset(0, 4)),
+        Colors.pinkAccent.withOpacity(0.5), 10, true);
+    canvas.drawPath(path, paint);
+
+    Paint borderPaint = Paint()
+      ..shader = const LinearGradient(
+        colors: [Colors.white70, Colors.pinkAccent, Colors.white70],
+      ).createShader(ui.Rect.fromLTWH(0, 0, size.width, size.height))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+    canvas.drawPath(path, borderPaint);
+  }
+
+  @override
+  bool shouldRepaint(CustomPainter oldDelegate) => false;
+}
+
+class InfinityPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    double w = size.width;
+    double h = size.height;
+
+    Paint paint = Paint()
+      ..shader = const LinearGradient(
+        colors: [Colors.blueAccent, Colors.purpleAccent, Colors.blueAccent],
+      ).createShader(ui.Rect.fromLTWH(0, 0, w, h))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+
+    Path infinityPath = Path();
+    double centerX = w / 2;
+    double centerY = h / 2;
+    double loopRadius = w / 4;
+
+    infinityPath.moveTo(centerX, centerY);
+    infinityPath.cubicTo(
+        centerX + loopRadius,
+        centerY - loopRadius,
+        centerX + loopRadius * 2,
+        centerY - loopRadius,
+        centerX + loopRadius * 2,
+        centerY);
+    infinityPath.cubicTo(centerX + loopRadius * 2, centerY + loopRadius,
+        centerX + loopRadius, centerY + loopRadius, centerX, centerY);
+    infinityPath.cubicTo(
+        centerX - loopRadius,
+        centerY - loopRadius,
+        centerX - loopRadius * 2,
+        centerY - loopRadius,
+        centerX - loopRadius * 2,
+        centerY);
+    infinityPath.cubicTo(centerX - loopRadius * 2, centerY + loopRadius,
+        centerX - loopRadius, centerY + loopRadius, centerX, centerY);
+
+    canvas.drawPath(
+        infinityPath,
+        Paint()
+          ..color = Colors.blueAccent.withOpacity(0.2)
+          ..style = PaintingStyle.fill
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
+
+    canvas.drawPath(infinityPath, paint);
+  }
+
+  @override
+  bool shouldRepaint(CustomPainter oldDelegate) => false;
+}

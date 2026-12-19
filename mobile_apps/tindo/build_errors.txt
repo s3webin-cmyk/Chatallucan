@@ -1,0 +1,48 @@
+   Woah! You appear to be trying to run flutter as root.
+   We strongly recommend running the flutter tool without superuser privileges.
+  /
+📎
+
+Running Gradle task 'assembleRelease'...                        
+7.0.2
+   Woah! You appear to be trying to run flutter as root.
+   We strongly recommend running the flutter tool without superuser privileges.
+  /
+📎
+lib/app/modules/Coins/views/MyWalletView.dart:76:24: Error: The getter 'controller' isn't defined for the class 'MyWalletView'.
+ - 'MyWalletView' is from 'package:alive_dream/app/modules/Coins/views/MyWalletView.dart' ('lib/app/modules/Coins/views/MyWalletView.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+                    "${controller.stars.value}",
+                       ^^^^^^^^^^
+lib/app/modules/Coins/views/MyWalletView.dart:97:49: Error: The getter 'controller' isn't defined for the class 'MyWalletView'.
+ - 'MyWalletView' is from 'package:alive_dream/app/modules/Coins/views/MyWalletView.dart' ('lib/app/modules/Coins/views/MyWalletView.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+              _buildSmallBalance("AD Diamonds", controller.diamonds),
+                                                ^^^^^^^^^^
+lib/app/modules/Coins/views/MyWalletView.dart:136:21: Error: The getter 'controller' isn't defined for the class 'MyWalletView'.
+ - 'MyWalletView' is from 'package:alive_dream/app/modules/Coins/views/MyWalletView.dart' ('lib/app/modules/Coins/views/MyWalletView.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'controller'.
+        controller: controller.tabController,
+                    ^^^^^^^^^^
+Target kernel_snapshot failed: Exception
+
+
+FAILURE: Build failed with an exception.
+
+* Where:
+Script '/home/webintez-api-kklive/flutter/packages/flutter_tools/gradle/src/main/groovy/flutter.groovy' line: 1350
+
+* What went wrong:
+Execution failed for task ':app:compileFlutterBuildRelease'.
+> Process 'command '/home/webintez-api-kklive/flutter/bin/flutter'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+
+* Get more help at https://help.gradle.org
+
+BUILD FAILED in 29s
+Running Gradle task 'assembleRelease'...                           29.5s
+Gradle task assembleRelease failed with exit code 1
