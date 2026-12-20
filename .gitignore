@@ -25,11 +25,9 @@ executionHistory.bin
 *.tgz
 *.tar.gz
 *.zip
-*.mp4
 *.symbols
 app.*.map.json
-backend/backend/storage/*
-!backend/backend/storage/.gitkeep
+backend/backend/storage/apk/
 
 # Secrets, signing keys, SSL certificates, and database dumps
 .env
