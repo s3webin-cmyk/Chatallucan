@@ -13,6 +13,7 @@ const initFirebase = async () => {
       return admin;
     } else {
       console.log("Firebase Admin SDK already initialized");
+      return admin;
     }
   } catch (error) {
     console.error("Failed to initialize Firebase Admin SDK:", error);
