@@ -18,6 +18,7 @@ import 'package:chat_all_u_can/app/modules/User_Profile/views/second_user_profil
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/data/Model/CenterTab_Model/HostComment_Model.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/Refill_coin.dart';
 import 'dart:ui' as ui;
 import 'GraphicalGameIcon.dart';
@@ -1354,7 +1355,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
             child: CircleAvatar(
               backgroundColor: Colors.transparent,
               radius: 20,
-              child: Image.asset("Images/IconsImage/gift.png", errorBuilder: (c,e,s) => const Icon(Icons.card_giftcard, color: Colors.amber)),
+              child: AppMediaImage("Images/IconsImage/gift.png", fallback: const Icon(Icons.card_giftcard, color: Colors.amber)),
             ),
           ),
           const SizedBox(width: 8),

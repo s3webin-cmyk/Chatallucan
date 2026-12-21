@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class IntimacyTreasureBottomSheet extends StatefulWidget {
   final bool isHost;
@@ -102,12 +103,12 @@ class _IntimacyTreasureBottomSheetState
                       ],
                     ),
                   ),
-                  child: Image.asset(
+                  child: AppMediaImage(
                     'Images/intimacy_chest.png',
                     width: 110,
                     height: 110,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => _buildFallbackChest(),
+                    fallback: _buildFallbackChest(),
                   ),
                 ),
                 // Help button

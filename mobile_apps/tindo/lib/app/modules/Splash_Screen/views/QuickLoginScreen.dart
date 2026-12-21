@@ -302,8 +302,8 @@ class _QuickLoginScreenState extends State<QuickLoginScreen> {
           Obx(() => quickLoginController.isLoading.value
               ? Container(
                   color: ThemeColor.black54,
-                  child: Center(
-                    child: Lottie.asset('lottie/loading.json', height: 150),
+                  child: const Center(
+                    child: CircularProgressIndicator(color: ThemeColor.pink),
                   ),
                 )
               : const SizedBox.shrink()),

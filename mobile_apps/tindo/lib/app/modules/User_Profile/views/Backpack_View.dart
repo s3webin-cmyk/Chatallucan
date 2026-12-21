@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/controllers/user_profile_controller.dart';
@@ -60,6 +61,7 @@ class _BackpackViewState extends State<BackpackView> {
   }
 
   Future<void> _fetchUserFrames() async {
+    await RemoteAssetService.instance.syncManifest();
     try {
       final res = await http.get(
         Uri.parse("${Constant.BASE_URL}user/profile?userId=$userID"),

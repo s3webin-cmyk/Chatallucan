@@ -70,13 +70,17 @@ class MyAppController extends GetxController {
 
         File file = await RemoteAssetService.instance.writeTempAvatarFile(googleLoginImage.first);
 
+        final safeGoogleName = (user.displayName != null && user.displayName!.trim().isNotEmpty)
+            ? user.displayName!.trim()
+            : user.email.split('@').first;
+
         LoginModel? data = await LoginServices().loginServices(
           identity: androidId,
           platformType: platform!,
           fcmToken: fcmToken,
           loginType: "1",
           email: user.email,
-          username: user.displayName!,
+          username: safeGoogleName,
           country: userCountry ?? "India",
           profileImage: file,
           gender: '',
@@ -87,7 +91,7 @@ class MyAppController extends GetxController {
             if (data.isRegistrationRequired == true) {
               QuickLoginController quickLoginController = Get.put(QuickLoginController());
               quickLoginController.isRegistrationRequired.value = true;
-              quickLoginController.nameController.text = user.displayName!;
+              quickLoginController.nameController.text = safeGoogleName;
               Get.to(() => const QuickLoginScreen());
             } else {
               Fluttertoast.showToast(

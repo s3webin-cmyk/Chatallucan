@@ -12,6 +12,7 @@ import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/modules/My_App/controllers/Golive_controller.dart';
 import 'package:chat_all_u_can/app/modules/My_App/controllers/Broadcast_Screen_controller.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 
 class RoomConfigBottomSheet extends StatefulWidget {
   final String userID;
@@ -58,6 +59,18 @@ class _RoomConfigBottomSheetState extends State<RoomConfigBottomSheet> {
   @override
   void initState() {
     super.initState();
+    final remoteSkins = RemoteAssetService.instance.getSkins();
+    if (remoteSkins.isNotEmpty) {
+      skins
+        ..clear()
+        ..addAll(remoteSkins.map((s) => {
+              "name": s["name"] ?? "Nature",
+              "image": s["image"] ?? "Images/skin_nature.jpg",
+              "locked": false,
+              "unlockText": "",
+              "isCustom": false,
+            }));
+    }
     final savedName = (getstorage.read("RoomName") ?? "").toString().trim();
     titleController = TextEditingController(
       text: savedName.isNotEmpty ? savedName : "hey!come and lets chat",
@@ -232,7 +245,7 @@ class _RoomConfigBottomSheetState extends State<RoomConfigBottomSheet> {
         return CachedNetworkImageProvider(Constant.resolveImage(img));
       }
     }
-    return AssetImage(skin["image"] as String);
+    return RemoteAssetService.instance.resolveImageProvider(skin["image"] as String);
   }
 
   @override

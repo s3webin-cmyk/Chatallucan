@@ -221,7 +221,7 @@ const AppAssetsTable = () => {
                 </Link>
               </li>
               <li className="active">
-                <a href={() => false}> App Assets </a>
+                <a href="#app-assets" onClick={(e) => e.preventDefault()}> App Assets </a>
               </li>
             </ul>
           </div>

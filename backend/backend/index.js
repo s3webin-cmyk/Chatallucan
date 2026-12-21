@@ -259,9 +259,16 @@ app.use("/roomBackpack", roomBackpackRoute);
 const payuRoute = require("./server/payu/payu.route");
 app.use("/payu", payuRoute);
 
-//public index.html file For React Server
+//public index.html file For React Server (skip missing storage/asset paths cleanly)
 app.get("/*", function (req, res) {
-  res.status(200).sendFile(path.join(__dirname, "public", "index.html"));
+  if (req.path.startsWith("/storage/") || req.path.startsWith("/assets/")) {
+    return res.status(404).json({ status: false, message: "Asset not found" });
+  }
+  const indexFile = path.join(__dirname, "public", "index.html");
+  if (fs.existsSync(indexFile)) {
+    return res.status(200).sendFile(indexFile);
+  }
+  return res.status(404).json({ status: false, message: "Not Found" });
 });
 
 const mongoose = require("mongoose");
@@ -275,8 +282,12 @@ mongoose.connect(config?.MONGODB_CONNECTION_STRING, {
 
 // Error handling middleware
 app.use((err, req, res, next) => {
+  const status = err.status || err.statusCode || 500;
+  if (status === 416) {
+    return res.status(416).end();
+  }
   console.error("Global Error Handler:", err);
-  res.status(500).json({
+  res.status(status).json({
     status: false,
     message: err.message || "Internal Server Error",
     error: process.env.NODE_ENV === "development" ? err : {}

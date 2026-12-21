@@ -19,6 +19,7 @@ import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/ShareRoomBo
 import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:chat_all_u_can/app/custom/seat_request_dialog.dart';
 
 import 'package:get/get.dart';
@@ -79,14 +80,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
   final Set<String> _pendingSeatRequestUsers = {};
 
   String _getSkinImage(String skinName) {
-    switch (skinName) {
-      case "Nature": return "Images/skin_nature.jpg";
-      case "Party": return "Images/skin_party.jpg";
-      case "Beach": return "Images/skin_beach.jpg";
-      case "Jungle": return "Images/skin_jungle.jpg";
-      case "DJ": return "Images/skin_dj.jpg";
-      default: return "Images/skin_nature.jpg";
-    }
+    return RemoteAssetService.instance.resolveSkinImage(skinName);
   }
 
   ImageProvider _getSkinImageProvider(String skinName) {
@@ -97,7 +91,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
     } else if (skinName.contains("uploads/") || skinName.contains("storage/")) {
       return CachedNetworkImageProvider(Constant.resolveImage(skinName));
     }
-    return AssetImage(_getSkinImage(skinName));
+    return RemoteAssetService.instance.resolveImageProvider(_getSkinImage(skinName));
   }
   double thisLiveCoin = 0;
   bool muted = false;

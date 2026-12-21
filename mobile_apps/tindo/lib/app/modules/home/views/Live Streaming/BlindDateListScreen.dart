@@ -8,6 +8,7 @@ import 'package:chat_all_u_can/app/modules/home/controllers/home_controller.dart
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/AudioLiveScreen.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/AudioStreamingScreen.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class BlindDateListScreen extends StatefulWidget {
   const BlindDateListScreen({Key? key}) : super(key: key);
@@ -58,9 +59,16 @@ class _BlindDateListScreenState extends State<BlindDateListScreen> {
         background: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset(
-              'Images/Banner/blind_date.jpg',
+            AppMediaImage(
+              'Images/Home/banner.jpg',
               fit: BoxFit.cover,
+              fallback: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Colors.purple.shade900, Colors.pink.shade800],
+                  ),
+                ),
+              ),
             ),
             // Gradient overlay
             Container(
