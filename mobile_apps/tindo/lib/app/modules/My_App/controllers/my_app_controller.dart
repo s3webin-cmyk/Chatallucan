@@ -18,6 +18,7 @@ import '../../ads/app_ads.dart';
 import '../../Splash_Screen/controllers/QuickLogincontrooler.dart';
 import '../../Splash_Screen/views/QuickLoginScreen.dart';
 import '../../../API_Models/login_model.dart';
+import '../../../services/remote_asset_service.dart';
 
 class MyAppController extends GetxController {
   //TODO: Implement MyAppController
@@ -67,10 +68,7 @@ class MyAppController extends GetxController {
 
         googleLoginImage.shuffle();
 
-        ByteData byteData = await rootBundle.load(googleLoginImage.first);
-        Uint8List uint8list = byteData.buffer.asUint8List();
-        Directory tempDir = await getTemporaryDirectory();
-        File file = await File('${tempDir.path}${DateTime.now().microsecondsSinceEpoch}.jpg').writeAsBytes(uint8list);
+        File file = await RemoteAssetService.instance.writeTempAvatarFile(googleLoginImage.first);
 
         LoginModel? data = await LoginServices().loginServices(
           identity: androidId,

@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import '../controllers/coins_controller.dart';
 import 'StarPlansGrid.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class MyWalletView extends GetView<CoinsController> {
   const MyWalletView({Key? key}) : super(key: key);
@@ -81,7 +82,7 @@ class MyWalletView extends GetView<CoinsController> {
                   color: Colors.white.withOpacity(0.15),
                   shape: BoxShape.circle,
                 ),
-                child: Image.asset("assets/images/stars.png", height: 35, width: 35, errorBuilder: (c, e, s) => Icon(Icons.stars, color: Colors.amber, size: 35)),
+                child: AppMediaImage("assets/images/stars.png", height: 35, width: 35, fallback: Icon(Icons.stars, color: Colors.amber, size: 35)),
               ),
             ],
           ),

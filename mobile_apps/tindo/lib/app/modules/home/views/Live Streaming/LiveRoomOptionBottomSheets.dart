@@ -9,6 +9,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/modules/Coins/views/MyWalletView.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 
 class RoomSkinBottomSheet extends StatefulWidget {
@@ -34,6 +35,17 @@ class _RoomSkinBottomSheetState extends State<RoomSkinBottomSheet> {
   @override
   void initState() {
     super.initState();
+    final remoteSkins = RemoteAssetService.instance.getSkins();
+    if (remoteSkins.isNotEmpty) {
+      skins
+        ..clear()
+        ..addAll(remoteSkins.map((s) => {
+              "name": s["name"] ?? "Nature",
+              "image": s["image"] ?? "Images/skin_nature.jpg",
+              "locked": false,
+              "isCustom": false,
+            }));
+    }
     _loadCustomSkins();
   }
 
@@ -172,7 +184,7 @@ class _RoomSkinBottomSheetState extends State<RoomSkinBottomSheet> {
         return CachedNetworkImageProvider(Constant.resolveImage(img));
       }
     }
-    return AssetImage(skin["image"] as String);
+    return RemoteAssetService.instance.resolveImageProvider(skin["image"] as String);
   }
 
   Future<void> _saveSkin() async {

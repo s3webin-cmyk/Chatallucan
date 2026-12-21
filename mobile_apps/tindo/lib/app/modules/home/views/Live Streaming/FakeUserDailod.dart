@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:chat_all_u_can/app/data/AppImages.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/modules/home/controllers/FakeuserprofileController.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class FakeUserDailod extends StatefulWidget {
   final String profileImage;
@@ -152,12 +153,10 @@ class _FakeUserDailodState extends State<FakeUserDailod> {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Image.asset(
-                              AppImages.coinImages,
+                            AppMediaImage(AppImages.coinImages,
                               color: Colors.white,
                               height: 10,
-                              width: 10,
-                            ),
+                              width: 10,),
                             Text(
                               "Earned",
                               style: TextStyle(

@@ -6,6 +6,7 @@ import 'dart:math';
 
 import '../../../../API_Services/app_url.dart';
 import '../../../../API_Services/setting_services.dart';
+import '../../../../custom/app_media_widgets.dart';
 
 class PKRewardsBottomSheet extends StatefulWidget {
   final String mongoID;
@@ -153,7 +154,7 @@ class _PKRewardsBottomSheetState extends State<PKRewardsBottomSheet> {
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(10),
-                          child: Image.asset(
+                          child: AppMediaImage(
                             _chests[index],
                             width: _selectedChest == index ? 70 : 50,
                             height: _selectedChest == index ? 70 : 50,
@@ -285,7 +286,7 @@ class _PKRewardsBottomSheetState extends State<PKRewardsBottomSheet> {
                                   children: [
                                     ClipRRect(
                                       borderRadius: BorderRadius.circular(10),
-                                      child: Image.asset(item['image'], width: 80, height: 80, fit: BoxFit.cover),
+                                      child: AppMediaImage(item['image'], width: 80, height: 80, fit: BoxFit.cover),
                                     ),
                                     const SizedBox(height: 10),
                                     Text(item['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),

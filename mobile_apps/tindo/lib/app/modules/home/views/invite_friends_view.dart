@@ -5,6 +5,7 @@ import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/data/AppImages.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class InviteFriendsView extends StatelessWidget {
   const InviteFriendsView({Key? key}) : super(key: key);
@@ -130,7 +131,7 @@ class InviteFriendsView extends StatelessWidget {
             Center(
               child: Opacity(
                 opacity: 0.5,
-                child: Image.asset(AppImages.coinImages, height: 100),
+                child: AppMediaImage(AppImages.coinImages, height: 100),
               ),
             ),
           ],

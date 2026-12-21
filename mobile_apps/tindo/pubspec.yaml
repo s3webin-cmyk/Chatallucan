@@ -1,5 +1,5 @@
 name: chat_all_u_can
-version: 1.0.43+43
+version: 1.0.44+44
 publish_to: none
 description: A new Flutter project.
 environment: 
@@ -89,24 +89,65 @@ flutter:
         - asset: Font/AvenirNextLTPro-Demi.otf
 
   assets:
-    - lottie/
-    - Images/
-    - Images/Home/
-    - Images/Message/
-    - Images/Center_Tab/
-    - Images/Profile/
-    - Images/Post_Screen/
-    - Images/User_Profile/
-    - Images/Video/
-    - Images/new_dis/
-    - Images/Gender/B&W/
-    - Images/Gender/Color/
-    - Images/IconsImage/
-    - assets/
-    - assets/brand/
-    - Images/quick_login_image/male/
+    - Images/Center_Tab/flairImage.png
+    - Images/Center_Tab/flipcamera.png
+    - Images/Center_Tab/gift.png
+    - Images/Center_Tab/video-camera.png
+    - Images/Home/btn_mute_pressed.png
+    - Images/Home/galary.png
+    - Images/Home/mic.png
+    - Images/Home/switchCamera.png
+    - Images/IconsImage/Coinfill2.png
+    - Images/IconsImage/Coinunfill2.png
+    - Images/IconsImage/FlipCamera.png
+    - Images/IconsImage/Homefill2.png
+    - Images/IconsImage/Massagefill2.png
+    - Images/IconsImage/Massageunfill2.png
+    - Images/IconsImage/Postfill2.png
+    - Images/IconsImage/Postunfill2.png
+    - Images/IconsImage/homeunfill2.png
+    - Images/IconsImage/liveStrimingMutemic.png
+    - Images/IconsImage/liveStrimingmic.png
+    - Images/IconsImage/placeHoder.png
+    - Images/Message/camera.png
+    - Images/Message/gallery2.png
+    - Images/Message/gift2.png
+    - Images/Message/sEND.png
+    - Images/Notification.mp3
+    - Images/Post_Screen/add.png
+    - Images/Post_Screen/blocked.png
+    - Images/Post_Screen/comment.png
+    - Images/Post_Screen/female_user.png
+    - Images/Post_Screen/love.png
+    - Images/Post_Screen/love_fill.png
+    - Images/Post_Screen/megaphone.png
+    - Images/Post_Screen/share_post.png
+    - Images/Post_Screen/trash.png
+    - Images/Profile/male_user.png
+    - Images/User_Profile/coin.png
+    - Images/User_Profile/danger.png
+    - Images/User_Profile/edit.png
+    - Images/User_Profile/information.png
+    - Images/User_Profile/log-out.png
+    - Images/User_Profile/rubber-ring.png
+    - Images/chatallucan_logo.png
+    - Images/coin2.png
+    - Images/coin3.png
+    - Images/coinplanBG.png
+    - Images/new_dis/back.png
+    - Images/new_dis/gift.png
+    - Images/new_dis/user.png
+    - Images/new_dis/video.png
+    - Images/rocket.png
+    - Images/splshBG.png
+    - assets/brand/chatallucan_logo.png
+    - assets/chatallucan_logo.png
     - assets/gpay.json
     - audio/call.mp3
+    - lottie/callwave.json
+    - lottie/dustbin_pink.json
+    - lottie/match_earth_anim.json
+    - lottie/wave.json
 
 dependency_overrides:
   flutter_plugin_android_lifecycle: ^2.0.24

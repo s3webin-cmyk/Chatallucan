@@ -63,6 +63,7 @@ import AppAdminTable from "../Components/table/AppAdminTable";
 import AppAgentTable from "../Components/table/AppAgentTable";
 import AppAdminLogsTable from "../Components/table/AppAdminLogsTable";
 import VipBadgeTable from "../Components/table/VipBadgeTable";
+import AppAssetsTable from "../Components/table/AppAssetsTable";
 import DiamondRequestTable from "../Components/table/DiamondRequestTable";
 import MusicTable from "../Components/table/MusicTable";
 import VipPlanTable from "../Components/table/VipPlanTable";
@@ -263,6 +264,11 @@ const Admin = () => {
                 path={`${location.path}/vip-badges`}
                 exact
                 component={VipBadgeTable}
+              />
+              <Route
+                path={`${location.path}/app-assets`}
+                exact
+                component={AppAssetsTable}
               />
               <Route
                 path={`${location.path}/salary`}

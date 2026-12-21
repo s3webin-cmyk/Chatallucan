@@ -18,6 +18,7 @@ import '../../home/controllers/LiveStreaming_controller.dart';
 import '../../home/views/VerificationTick.dart';
 import '../../Coins/views/CurrencyTransferDialog.dart';
 import '../controllers/my_app_controller.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class ProfileDailog extends StatefulWidget {
   final String userId;
@@ -325,13 +326,11 @@ class _ProfileDailogState extends State<ProfileDailog> {
                                 Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Image.asset(
-                                      AppImages.coinImages,
+                                    AppMediaImage(AppImages.coinImages,
                                       color:
                                       ThemeColor.white.withOpacity(0.6),
                                       height: 10,
-                                      width: 10,
-                                    ),
+                                      width: 10,),
                                     Text(
                                       "Earned",
                                       style: TextStyle(

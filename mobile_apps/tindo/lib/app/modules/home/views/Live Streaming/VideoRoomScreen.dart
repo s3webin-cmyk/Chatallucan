@@ -25,6 +25,8 @@ import 'package:agora_rtc_engine/rtc_engine.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
 import 'package:video_player/video_player.dart';
@@ -214,14 +216,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
   String activeSkin = "Nature";
 
   String _getSkinImage(String skinName) {
-    switch (skinName) {
-      case "Nature": return "Images/skin_nature.jpg";
-      case "Party": return "Images/skin_party.jpg";
-      case "Beach": return "Images/skin_beach.jpg";
-      case "Jungle": return "Images/skin_jungle.jpg";
-      case "DJ": return "Images/skin_dj.jpg";
-      default: return "Images/skin_nature.jpg";
-    }
+    return RemoteAssetService.instance.resolveSkinImage(skinName);
   }
 
   List seats = List.generate(20, (index) => {
@@ -1534,7 +1529,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                         size: 30,
                         vipLevel: (widget.liveHostId == userID) ? userVipLevel.value : null,
                         frameId: (widget.liveHostId == userID) ? getstorage.read("currentFrame") : null,
-                        placeholder: Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                        placeholder: AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                       ),
                     ],
                   ),
@@ -1572,7 +1567,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                         ],
                       ),
                       child: ClipOval(
-                        child: Image.asset("Images/icon_members_3d.jpg", fit: BoxFit.cover),
+                        child: AppMediaImage("Images/icon_members_3d.jpg", fit: BoxFit.cover),
                       ),
                     ),
                   ),
@@ -1597,7 +1592,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                         ],
                       ),
                       child: ClipOval(
-                        child: Image.asset("Images/icon_tasks_star_3d.jpg", fit: BoxFit.cover),
+                        child: AppMediaImage("Images/icon_tasks_star_3d.jpg", fit: BoxFit.cover),
                       ),
                     ),
                   ),
@@ -1866,7 +1861,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                 alignment: Alignment.center,
                 fit: StackFit.expand,
                 children: [
-                  Image.asset(
+                  AppMediaImage(
                     "Images/skin_nature.jpg",
                     fit: BoxFit.cover,
                   ),
@@ -1942,10 +1937,10 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                                 width: 20,
                                 height: 20,
                                 fit: BoxFit.cover,
-                                placeholder: (context, url) => Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
-                                errorWidget: (context, url, error) => Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                                placeholder: (context, url) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                                errorWidget: (context, url, error) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                               )
-                            : Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                            : AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -2292,7 +2287,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                     ],
                   ),
                   child: ClipOval(
-                    child: Image.asset("Images/icon_pk_3d.jpg", fit: BoxFit.cover),
+                    child: AppMediaImage("Images/icon_pk_3d.jpg", fit: BoxFit.cover),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -2335,7 +2330,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                     ],
                   ),
                   child: ClipOval(
-                    child: Image.asset("Images/icon_chest_3d.jpg", fit: BoxFit.cover),
+                    child: AppMediaImage("Images/icon_chest_3d.jpg", fit: BoxFit.cover),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -2367,7 +2362,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                     ],
                   ),
                   child: ClipOval(
-                    child: Image.asset("Images/icon_bond_3d.jpg", fit: BoxFit.cover),
+                    child: AppMediaImage("Images/icon_bond_3d.jpg", fit: BoxFit.cover),
                   ),
                 ),
                 Positioned(
@@ -3632,7 +3627,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                     ],
                   ),
                   child: ClipOval(
-                    child: Image.asset("Images/icon_gift_emerald_box.jpg", fit: BoxFit.cover),
+                    child: AppMediaImage("Images/icon_gift_emerald_box.jpg", fit: BoxFit.cover),
                   ),
                 ),
                 const SizedBox(height: 2),

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:chat_all_u_can/app/WebPages/contactSupportWeb.dart';
 import 'package:chat_all_u_can/app/WebPages/howToWithdrawWeb.dart';
 import 'package:chat_all_u_can/app/data/AppImages.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import '../../../data/APP_variables/AppVariable.dart' as app_vars;
 import 'package:chat_all_u_can/app/modules/My_App/views/Broadcast_Screen.dart';
@@ -132,7 +133,7 @@ class GetMoney extends StatelessWidget {
               height: 156,
               width: Get.width,
               decoration: BoxDecoration(
-                image: const DecorationImage(image: AssetImage("Images/withdraw_backgroud.png"), fit: BoxFit.cover),
+                image: appMediaDecorationImage("Images/withdraw_backgroud.png", fit: BoxFit.cover),
                 color: Colors.purple,
                 borderRadius: BorderRadius.circular(30),
               ),

@@ -38,6 +38,7 @@ import '../../My_App/controllers/my_app_controller.dart';
 import '../../ai/widgets/ai_caption_display.dart';
 import 'CommentScreen.dart';
 import '../../home/views/VerificationTick.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class ShowPostView extends StatefulWidget {
   final bool hideAppBar;
@@ -235,11 +236,9 @@ class _ShowPostViewState extends State<ShowPostView> with TickerProviderStateMix
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Image.asset(
-                                  AppImages.nodataImage,
+                                AppMediaImage(AppImages.nodataImage,
                                   height: 180,
-                                  width: 180,
-                                ),
+                                  width: 180,),
                                 const SizedBox(height: 20),
                                 const Text(
                                   "No posts found for you yet.",
@@ -415,12 +414,12 @@ class _ShowPostViewState extends State<ShowPostView> with TickerProviderStateMix
                           decoration: const BoxDecoration(shape: BoxShape.circle),
                           child: _resolveImage(currentPost["profileImage"]?.toString()).isNotEmpty
                               ? CachedNetworkImage(
-                                  placeholder: (context, url) => Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                                  placeholder: (context, url) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                                   fit: BoxFit.cover,
                                   imageUrl: _resolveImage(currentPost["profileImage"].toString()),
-                                  errorWidget: (context, url, error) => Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                                  errorWidget: (context, url, error) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                                 )
-                              : Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                              : AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                         ).paddingOnly(right: 10),
                         Expanded(
                           child: Column(
@@ -674,7 +673,7 @@ class _ShowPostViewState extends State<ShowPostView> with TickerProviderStateMix
                                   style: const TextStyle(color: Colors.white, fontSize: 14),
                                 ),
                                 const SizedBox(width: 15),
-                                Image.asset(AppImages.coinImages, height: 16),
+                                AppMediaImage(AppImages.coinImages, height: 16),
                                 const SizedBox(width: 4),
                                 Text("${currentPost['coin'] ?? 0}",
                                     style: const TextStyle(color: Colors.white, fontSize: 14)),
@@ -1115,7 +1114,7 @@ class _ShowPostViewState extends State<ShowPostView> with TickerProviderStateMix
                       Expanded(
                         child: Obx(() => Row(
                               children: [
-                                Image.asset(AppImages.coinImages, height: 22),
+                                AppMediaImage(AppImages.coinImages, height: 22),
                                 const SizedBox(width: 8),
                                 Text(
                                   "${userCoins.value} Stars",
@@ -1183,7 +1182,7 @@ class _ShowPostViewState extends State<ShowPostView> with TickerProviderStateMix
                         Expanded(
                           child: Obx(() => Row(
                                 children: [
-                                  Image.asset(AppImages.coinImages, height: 24),
+                                  AppMediaImage(AppImages.coinImages, height: 24),
                                   const SizedBox(width: 8),
                                   Text(
                                     "${userCoins.value} Stars",
@@ -1320,7 +1319,7 @@ class _ShowPostViewState extends State<ShowPostView> with TickerProviderStateMix
                       SizedBox(
                         height: 11,
                         width: 11,
-                        child: Image.asset(AppImages.coinImages),
+                        child: AppMediaImage(AppImages.coinImages),
                       ),
                       const SizedBox(
                         width: 4,

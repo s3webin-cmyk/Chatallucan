@@ -17,6 +17,7 @@ import 'package:chat_all_u_can/app/modules/User_Profile/views/second_user_profil
 import 'package:chat_all_u_can/app/modules/User_Profile/views/user_profile_view.dart';
 
 import 'CommentScreen.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class GetSinglePostScreen extends StatefulWidget {
   final String secounduserID;
@@ -852,8 +853,7 @@ class _GetSinglePostScreenState extends State<GetSinglePostScreen> {
                                         Positioned(
                                           bottom: 0,
                                           right: 0,
-                                          child: Image.asset(
-                                              AppImages.coinImages,
+                                          child: AppMediaImage(AppImages.coinImages,
                                               width: 10),
                                         ),
                                       ],
@@ -917,8 +917,7 @@ class _GetSinglePostScreenState extends State<GetSinglePostScreen> {
                                         Positioned(
                                           bottom: 0,
                                           right: 0,
-                                          child: Image.asset(
-                                              AppImages.coinImages,
+                                          child: AppMediaImage(AppImages.coinImages,
                                               width: 10),
                                         ),
                                       ],
@@ -1141,7 +1140,7 @@ class _GetSinglePostScreenState extends State<GetSinglePostScreen> {
                       SizedBox(
                         height: 18,
                         width: 18,
-                        child: Image.asset(AppImages.coinImages),
+                        child: AppMediaImage(AppImages.coinImages),
                       ),
                       const SizedBox(
                         width: 5,
@@ -1427,7 +1426,7 @@ class _GetSinglePostScreenState extends State<GetSinglePostScreen> {
                       SizedBox(
                         height: 11,
                         width: 11,
-                        child: Image.asset(AppImages.coinImages),
+                        child: AppMediaImage(AppImages.coinImages),
                       ),
                       const SizedBox(
                         width: 4,

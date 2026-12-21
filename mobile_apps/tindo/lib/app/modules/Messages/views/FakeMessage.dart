@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/data/AppImages.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/modules/Messages/controllers/FakeMessageShowController.dart';
 import 'package:chat_all_u_can/app/modules/Messages/views/FakeRandomMatching.dart';
@@ -13,6 +14,7 @@ import 'package:chat_all_u_can/app/modules/My_App/views/my_app_view.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/second_user_profile.dart';
 
 import 'FakeSendMessage.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class FakeMessageShow extends StatefulWidget {
   final String images;
@@ -131,10 +133,10 @@ class _FakeMessageShowState extends State<FakeMessageShow> with SingleTickerProv
           child: Container(
               height: Get.height,
               width: Get.width,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 image: DecorationImage(
                   opacity: 0.8,
-                  image: AssetImage("Images/Message/message_BG.png"),
+                  image: RemoteAssetService.instance.resolveImageProvider("Images/Message/message_BG.png"),
                   fit: BoxFit.cover,
                 ),
               ),
@@ -480,7 +482,7 @@ class _FakeMessageShowState extends State<FakeMessageShow> with SingleTickerProv
                       SizedBox(
                         height: 30,
                         width: 30,
-                        child: Image.asset(AppImages.coinImages),
+                        child: AppMediaImage(AppImages.coinImages),
                       ),
                       const SizedBox(
                         width: 5,
@@ -717,7 +719,7 @@ class _FakeMessageShowState extends State<FakeMessageShow> with SingleTickerProv
                       SizedBox(
                         height: 11,
                         width: 11,
-                        child: Image.asset(AppImages.coinImages),
+                        child: AppMediaImage(AppImages.coinImages),
                       ),
                       const SizedBox(
                         width: 4,

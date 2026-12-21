@@ -7,6 +7,8 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 class AdminRoomControlsBottomSheet extends StatefulWidget {
@@ -47,13 +49,7 @@ class _AdminRoomControlsBottomSheetState extends State<AdminRoomControlsBottomSh
   bool _isClosingRoom = false;
   String _selectedSkin = "Nature";
 
-  final List<Map<String, String>> _availableSkins = [
-    {"name": "Nature", "image": "Images/skin_nature.jpg"},
-    {"name": "Party", "image": "Images/skin_party.jpg"},
-    {"name": "Beach", "image": "Images/skin_beach.jpg"},
-    {"name": "Jungle", "image": "Images/skin_jungle.jpg"},
-    {"name": "DJ", "image": "Images/skin_dj.jpg"},
-  ];
+  List<Map<String, String>> get _availableSkins => RemoteAssetService.instance.getSkins();
 
   @override
   void initState() {
@@ -431,7 +427,7 @@ class _AdminRoomControlsBottomSheetState extends State<AdminRoomControlsBottomSh
           child: ListTile(
             leading: ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.asset(skin["image"]!, width: 50, height: 50, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.image, color: Colors.white54)),
+              child: AppMediaImage(skin["image"]!, width: 50, height: 50, fit: BoxFit.cover),
             ),
             title: Text(skin["name"]!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
             subtitle: Text(isSelected ? "Active Room Theme" : "Tap to switch skin", style: TextStyle(color: isSelected ? Colors.amber : Colors.white54, fontSize: 12)),

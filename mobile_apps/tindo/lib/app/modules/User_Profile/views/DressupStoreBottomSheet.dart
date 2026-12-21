@@ -6,6 +6,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/custom/Avatar3DDressupWidget.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/controllers/user_profile_controller.dart';
 
 class DressupStoreBottomSheet extends StatefulWidget {
@@ -272,11 +273,16 @@ class _DressupStoreBottomSheetState extends State<DressupStoreBottomSheet> {
                                   ),
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(10),
-                                    child: Image.asset(
-                                      Avatar3DDressupWidget.resolveAssetForOutfit(
-                                        id?.toString(),
-                                        userGender,
-                                      ),
+                                    child: AppMediaImage(
+                                      (userGender.toLowerCase().trim() == "female" &&
+                                              (item['femaleImageUrl'] ?? '').toString().trim().isNotEmpty)
+                                          ? item['femaleImageUrl'].toString()
+                                          : ((item['imageUrl'] ?? '').toString().trim().isNotEmpty
+                                              ? item['imageUrl'].toString()
+                                              : Avatar3DDressupWidget.resolveSourceForOutfit(
+                                                  id?.toString(),
+                                                  userGender,
+                                                )),
                                       fit: BoxFit.contain,
                                     ),
                                   ),

@@ -7,7 +7,9 @@ import 'dart:ui' as ui;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:chat_all_u_can/app/services/diag_log.dart';
 import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:chat_all_u_can/app/custom/seat_request_dialog.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 import 'package:agora_rtc_engine/rtc_engine.dart' hide Rect;
 import 'package:http/http.dart' as http;
@@ -212,14 +214,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
   }
 
   String _getSkinImage(String skinName) {
-    switch (skinName) {
-      case "Nature": return "Images/skin_nature.jpg";
-      case "Party": return "Images/skin_party.jpg";
-      case "Beach": return "Images/skin_beach.jpg";
-      case "Jungle": return "Images/skin_jungle.jpg";
-      case "DJ": return "Images/skin_dj.jpg";
-      default: return "Images/skin_nature.jpg";
-    }
+    return RemoteAssetService.instance.resolveSkinImage(skinName);
   }
 
   ImageProvider _getSkinImageProvider(String skinName) {
@@ -230,7 +225,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
     } else if (skinName.contains("uploads/") || skinName.contains("storage/")) {
       return CachedNetworkImageProvider(Constant.resolveImage(skinName));
     }
-    return AssetImage(_getSkinImage(skinName));
+    return RemoteAssetService.instance.resolveImageProvider(_getSkinImage(skinName));
   }
 
   List seats = List.generate(20, (index) => {
@@ -1579,7 +1574,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
                             ],
                           ),
                           child: ClipOval(
-                            child: Image.asset("Images/icon_gift_emerald_box.jpg", fit: BoxFit.cover),
+                            child: AppMediaImage("Images/icon_gift_emerald_box.jpg", fit: BoxFit.cover),
                           ),
                         ),
                       ),
@@ -1620,7 +1615,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
                           ],
                         ),
                         child: ClipOval(
-                          child: Image.asset("Images/icon_pk_3d.jpg", fit: BoxFit.cover),
+                          child: AppMediaImage("Images/icon_pk_3d.jpg", fit: BoxFit.cover),
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -1668,7 +1663,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
                           ],
                         ),
                         child: ClipOval(
-                          child: Image.asset("Images/icon_chest_3d.jpg", fit: BoxFit.cover),
+                          child: AppMediaImage("Images/icon_chest_3d.jpg", fit: BoxFit.cover),
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -2199,13 +2194,13 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
                             CircleAvatar(
                               backgroundImage: hostDisplayImage.isNotEmpty
                                   ? CachedNetworkImageProvider(Constant.resolveImage(hostDisplayImage))
-                                  : AssetImage(AppImages.profileImagePlaceHolder) as ImageProvider,
+                                  : RemoteAssetService.instance.resolveImageProvider(AppImages.profileImagePlaceHolder),
                               radius: 15,
                             ),
                             SizedBox(
                               width: 38,
                               height: 38,
-                              child: Image.asset(
+                              child: AppMediaImage(
                                 "Images/icon_profile_frame_gold.jpg",
                                 fit: BoxFit.contain,
                               ),
@@ -2307,7 +2302,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
                         ],
                       ),
                       child: ClipOval(
-                        child: Image.asset("Images/icon_members_3d.jpg", fit: BoxFit.cover),
+                        child: AppMediaImage("Images/icon_members_3d.jpg", fit: BoxFit.cover),
                       ),
                     ),
                   ),
@@ -2337,7 +2332,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
                         ],
                       ),
                       child: ClipOval(
-                        child: Image.asset("Images/icon_tasks_star_3d.jpg", fit: BoxFit.cover),
+                        child: AppMediaImage("Images/icon_tasks_star_3d.jpg", fit: BoxFit.cover),
                       ),
                     ),
                   ),

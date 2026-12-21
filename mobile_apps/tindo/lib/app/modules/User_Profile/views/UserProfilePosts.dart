@@ -15,6 +15,7 @@ import '../../Show_Post/views/CommentScreen.dart';
 import '../../Show_Post/views/show_post_view.dart';
 import 'package:flutter_parsed_text/flutter_parsed_text.dart';
 import '../../home/views/VerificationTick.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class UserProfilePostScreen extends StatefulWidget {
   const UserProfilePostScreen({Key? key}) : super(key: key);
@@ -84,11 +85,9 @@ class _UserProfilePostScreenState extends State<UserProfilePostScreen> {
                     : (userPostControllre.getAllPostModel!.userPost!.isEmpty)
                         ? Expanded(
                             child: Center(
-                              child: Image.asset(
-                                AppImages.nodataImage,
+                              child: AppMediaImage(AppImages.nodataImage,
                                 height: 200,
-                                width: 200,
-                              ),
+                                width: 200,),
                             ),
                           )
                         : Expanded(
@@ -142,7 +141,7 @@ class _UserProfilePostScreenState extends State<UserProfilePostScreen> {
                       clipBehavior: Clip.hardEdge,
                       decoration: BoxDecoration(shape: BoxShape.circle, color: ThemeColor.white54.withOpacity(0.2)),
                       child: CachedNetworkImage(
-                        placeholder: (context, url) => Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                        placeholder: (context, url) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                         fit: BoxFit.cover,
                         imageUrl: userPostControllre.postData[index]["profileImage"].toString(),
                       ),
@@ -471,7 +470,7 @@ class _UserProfilePostScreenState extends State<UserProfilePostScreen> {
                                         Positioned(
                                           bottom: 0,
                                           right: 0,
-                                          child: Image.asset(AppImages.coinImages, width: 10),
+                                          child: AppMediaImage(AppImages.coinImages, width: 10),
                                         ),
                                       ],
                                     ),
@@ -531,7 +530,7 @@ class _UserProfilePostScreenState extends State<UserProfilePostScreen> {
                                         Positioned(
                                           bottom: 0,
                                           right: 0,
-                                          child: Image.asset(AppImages.coinImages, width: 10),
+                                          child: AppMediaImage(AppImages.coinImages, width: 10),
                                         ),
                                       ],
                                     ),

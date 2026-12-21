@@ -13,6 +13,7 @@ import 'package:chat_all_u_can/app/modules/home/views/GameView.dart';
 import 'package:chat_all_u_can/app/modules/home/views/CreateRoomBottomSheet.dart';
 import 'package:agora_rtc_engine/rtc_engine.dart';
 import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/AudioLiveScreen.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/Live_UserScreen.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/VideoRoomScreen.dart';
@@ -173,7 +174,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                       right: 12,
                       top: 10,
                       bottom: 10,
-                      child: Image.asset("Images/icon_chest_3d.jpg", fit: BoxFit.contain),
+                      child: AppMediaImage("Images/icon_chest_3d.jpg", fit: BoxFit.contain),
                     ),
                     Padding(
                       padding: const EdgeInsets.all(16.0),
@@ -968,7 +969,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.asset(assetImage, fit: BoxFit.cover),
+                child: AppMediaImage(assetImage, fit: BoxFit.cover),
               ),
             ),
             const SizedBox(height: 8),
@@ -1067,15 +1068,13 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                     ? CachedNetworkImage(
                         imageUrl: imageUrl,
                         fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => Image.asset(
-                          isGame ? "Images/gift_emerald_box.jpg" : "Images/Post_Screen/female_user.png",
-                          fit: BoxFit.cover,
-                        ),
+                        errorWidget: (_, __, ___) => isGame
+                            ? AppMediaImage("Images/icon_gift_emerald_box.jpg", fit: BoxFit.cover)
+                            : Image.asset("Images/Post_Screen/female_user.png", fit: BoxFit.cover),
                       )
-                    : Image.asset(
-                        isGame ? "Images/gift_emerald_box.jpg" : "Images/Post_Screen/female_user.png",
-                        fit: BoxFit.cover,
-                      ),
+                    : (isGame
+                        ? AppMediaImage("Images/icon_gift_emerald_box.jpg", fit: BoxFit.cover)
+                        : Image.asset("Images/Post_Screen/female_user.png", fit: BoxFit.cover)),
               ),
             ),
             const SizedBox(width: 12),

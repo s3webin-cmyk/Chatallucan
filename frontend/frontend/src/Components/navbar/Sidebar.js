@@ -547,6 +547,20 @@ const Sidebar = () => {
                 </Link>
               </li>
             </Tooltip>
+              <Tooltip title="App Assets" placement="right">
+                <li className="menu" onClick={handleToggle}>
+                  <Link
+                    to="/admin/app-assets"
+                    className="dropdown-toggle navLink"
+                    data-toggle="collapse"
+                  >
+                    <div className="">
+                      <i className="bi bi-images"></i>
+                      <span>App Assets</span>
+                    </div>
+                  </Link>
+                </li>
+              </Tooltip>
             </>
           )}
 

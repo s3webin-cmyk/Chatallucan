@@ -8,6 +8,7 @@ import 'package:chat_all_u_can/app/data/APP_variables/VipConfig.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/modules/Coins/views/MyWalletView.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/controllers/user_profile_controller.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class VipCenterView extends StatefulWidget {
   const VipCenterView({Key? key}) : super(key: key);
@@ -271,10 +272,10 @@ class _VipCenterViewState extends State<VipCenterView> {
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(100),
-                          child: Image.asset(
+                          child: AppMediaImage(
                             levelConfig.badgeImage,
                             fit: BoxFit.cover,
-                            errorBuilder: (ctx, err, stack) => Icon(
+                            fallback: Icon(
                               Icons.workspace_premium,
                               color: isActive ? Colors.amber : Colors.grey,
                               size: isActive ? 80 : 60,
@@ -355,7 +356,7 @@ class _VipCenterViewState extends State<VipCenterView> {
               padding: const EdgeInsets.all(8.0),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: Image.asset(item.image, fit: BoxFit.cover, width: 62, height: 62),
+                child: AppMediaImage(item.image, fit: BoxFit.cover, width: 62, height: 62),
               ),
             ),
             if (item.hasPlay)
@@ -413,7 +414,7 @@ class _VipCenterViewState extends State<VipCenterView> {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(14),
-              child: Image.asset(item.image, height: 130, fit: BoxFit.contain),
+              child: AppMediaImage(item.image, height: 130, fit: BoxFit.contain),
             ),
           ),
           const SizedBox(height: 12),

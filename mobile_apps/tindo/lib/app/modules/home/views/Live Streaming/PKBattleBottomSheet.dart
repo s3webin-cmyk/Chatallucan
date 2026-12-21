@@ -7,6 +7,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 import '../../../../API_Services/app_url.dart';
 import '../../../../data/APP_variables/AppVariable.dart';
 import '../../../../custom/AvatarFrameWidget.dart';
+import '../../../../custom/app_media_widgets.dart';
 
 class ChestTier {
   final String name;
@@ -296,12 +297,12 @@ class _PKBattleBottomSheetState extends State<PKBattleBottomSheet>
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(8),
-                            child: Image.asset(
+                            child: AppMediaImage(
                               g["icon"],
                               width: 44,
                               height: 44,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const Icon(Icons.card_giftcard, color: Colors.amber, size: 36),
+                              fallback: const Icon(Icons.card_giftcard, color: Colors.amber, size: 36),
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -506,12 +507,12 @@ class _PKBattleBottomSheetState extends State<PKBattleBottomSheet>
                     child: Center(
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(6),
-                        child: Image.asset(
+                        child: AppMediaImage(
                           _selectedGift["icon"],
                           width: 36,
                           height: 36,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const Icon(Icons.layers, color: Colors.purpleAccent, size: 28),
+                          fallback: const Icon(Icons.layers, color: Colors.purpleAccent, size: 28),
                         ),
                       ),
                     ),
@@ -812,7 +813,7 @@ class _PKBattleBottomSheetState extends State<PKBattleBottomSheet>
                 ),
                 child: Column(
                   children: [
-                    Image.asset(tier.assetPath, width: 36, height: 36, fit: BoxFit.cover),
+                    AppMediaImage(tier.assetPath, width: 36, height: 36, fit: BoxFit.cover),
                     const SizedBox(height: 4),
                     Text(
                       tier.name,

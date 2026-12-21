@@ -22,6 +22,7 @@ import 'package:video_player/video_player.dart';
 import '../../../User_Profile/views/Refill_coin.dart';
 
 import '../../../../data/Model/CenterTab_Model/HostComment_Model.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class FakeLiveStreaming extends StatefulWidget {
   final String username;
@@ -592,7 +593,7 @@ class _FakeLiveStreamingState extends State<FakeLiveStreaming> {
                   children: [
                     Obx(() => Row(
                           children: [
-                            Image.asset(AppImages.coinImages, height: 22),
+                            AppMediaImage(AppImages.coinImages, height: 22),
                             const SizedBox(width: 8),
                             Text(
                               "${userCoins.value} Coins",
@@ -680,7 +681,7 @@ class _FakeLiveStreamingState extends State<FakeLiveStreaming> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Image.asset(AppImages.coinImages, height: 12),
+                                    AppMediaImage(AppImages.coinImages, height: 12),
                                     const SizedBox(width: 4),
                                     Text("${giftItem.coin}", style: const TextStyle(color: Colors.white, fontSize: 12)),
                                   ],

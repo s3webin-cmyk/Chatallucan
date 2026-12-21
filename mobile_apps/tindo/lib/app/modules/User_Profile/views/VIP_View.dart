@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/modules/Coins/views/MyWalletView.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/controllers/vip_controller.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class VIPView extends GetView<VipController> {
   VIPView({Key? key}) : super(key: key);
@@ -128,8 +129,8 @@ class VIPView extends GetView<VipController> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Image.asset("assets/images/stars.png", height: 16, width: 16,
-                                      errorBuilder: (c, e, s) => const Icon(Icons.stars, color: Colors.amber, size: 16)),
+                                  AppMediaImage("assets/images/stars.png", height: 16, width: 16,
+                                      fallback: const Icon(Icons.stars, color: Colors.amber, size: 16)),
                                   const SizedBox(width: 5),
                                   Text("${plan.coin}",
                                       style: const TextStyle(color: Colors.white, fontSize: 18, fontFamily: 'abold')),

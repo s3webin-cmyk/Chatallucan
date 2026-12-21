@@ -35,6 +35,7 @@ import 'package:lottie/lottie.dart';
 import '../../../User_Profile/views/LevelBadge.dart';
 import '../../../User_Profile/views/SVIP_Pendant_Widget.dart';
 import '../../../User_Profile/views/Refill_coin.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class LiveStreamingScreen extends StatefulWidget {
   final String token;
@@ -1672,7 +1673,7 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
                   children: [
                     Obx(() => Row(
                           children: [
-                            Image.asset(AppImages.coinImages, height: 22),
+                            AppMediaImage(AppImages.coinImages, height: 22),
                             const SizedBox(width: 8),
                             Text(
                               "${userCoins.value} Coins",
@@ -1764,7 +1765,7 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Image.asset(AppImages.coinImages,
+                                    AppMediaImage(AppImages.coinImages,
                                         height: 12),
                                     const SizedBox(width: 4),
                                     Text(

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/DressupStoreBottomSheet.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 
 class Avatar3DDressupWidget extends StatefulWidget {
   final String? currentDressup;
@@ -76,6 +78,22 @@ class Avatar3DDressupWidget extends StatefulWidget {
     }
   }
 
+  static String resolveSourceForOutfit(String? currentDressup, String? gender) {
+    final outfit = (currentDressup ?? "casual_tank").trim();
+    final isFemale = gender?.toLowerCase().trim() == "female";
+    final list = RemoteAssetService.instance.dressups;
+    for (final d in list) {
+      if ((d['key'] ?? d['id'] ?? '').toString().trim() == outfit) {
+        final meta = d['meta'] is Map ? d['meta'] as Map : const {};
+        final femaleUrl = (meta['femaleUrl'] ?? d['femaleImageUrl'] ?? '').toString().trim();
+        if (isFemale && femaleUrl.isNotEmpty) return femaleUrl;
+        final url = (d['url'] ?? d['imageUrl'] ?? '').toString().trim();
+        if (url.isNotEmpty) return url;
+      }
+    }
+    return resolveAssetForOutfit(currentDressup, gender);
+  }
+
   @override
   State<Avatar3DDressupWidget> createState() => _Avatar3DDressupWidgetState();
 }
@@ -101,7 +119,7 @@ class _Avatar3DDressupWidgetState extends State<Avatar3DDressupWidget>
 
   @override
   Widget build(BuildContext context) {
-    final assetPath = Avatar3DDressupWidget.resolveAssetForOutfit(
+    final assetSource = Avatar3DDressupWidget.resolveSourceForOutfit(
       widget.currentDressup,
       widget.gender,
     );
@@ -201,12 +219,13 @@ class _Avatar3DDressupWidgetState extends State<Avatar3DDressupWidget>
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(19),
-                            child: Image.asset(
-                              assetPath,
+                            child: AppMediaImage(
+                              assetSource,
                               fit: BoxFit.contain,
-                              errorBuilder: (context, error, stackTrace) {
-                                return Image.asset("Images/avatar_3d_casual.jpg", fit: BoxFit.contain);
-                              },
+                              fallback: AppMediaImage(
+                                "Images/avatar_3d_casual.jpg",
+                                fit: BoxFit.contain,
+                              ),
                             ),
                           ),
                         ),

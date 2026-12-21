@@ -17,6 +17,7 @@ import '../../Show_Post/views/show_post_view.dart';
 import '../../Show_Post/views/CommentScreen.dart';
 import 'package:flutter_parsed_text/flutter_parsed_text.dart';
 import '../../home/views/VerificationTick.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class SecondUserPost extends StatefulWidget {
   final String secounduserID;
@@ -719,7 +720,7 @@ class _SecondUserPostState extends State<SecondUserPost> {
                                         Positioned(
                                           bottom: 0,
                                           right: 0,
-                                          child: Image.asset(AppImages.coinImages, width: 10),
+                                          child: AppMediaImage(AppImages.coinImages, width: 10),
                                         ),
                                       ],
                                     ),
@@ -779,7 +780,7 @@ class _SecondUserPostState extends State<SecondUserPost> {
                                         Positioned(
                                           bottom: 0,
                                           right: 0,
-                                          child: Image.asset(AppImages.coinImages, width: 10),
+                                          child: AppMediaImage(AppImages.coinImages, width: 10),
                                         ),
                                       ],
                                     ),
@@ -990,7 +991,7 @@ class _SecondUserPostState extends State<SecondUserPost> {
                       SizedBox(
                         height: 18,
                         width: 18,
-                        child: Image.asset(AppImages.coinImages),
+                        child: AppMediaImage(AppImages.coinImages),
                       ),
                       const SizedBox(
                         width: 5,
@@ -1232,7 +1233,7 @@ class _SecondUserPostState extends State<SecondUserPost> {
                       SizedBox(
                         height: 11,
                         width: 11,
-                        child: Image.asset(AppImages.coinImages),
+                        child: AppMediaImage(AppImages.coinImages),
                       ),
                       const SizedBox(
                         width: 4,

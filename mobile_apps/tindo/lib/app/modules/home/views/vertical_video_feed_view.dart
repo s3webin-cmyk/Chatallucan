@@ -18,6 +18,7 @@ import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LuxuryGiftSheet.dart';
 import 'package:chat_all_u_can/app/modules/Show_Post/views/ReelCameraCreatorView.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class VerticalVideoFeedView extends StatefulWidget {
   final int initialIndex;
@@ -108,7 +109,7 @@ class _VerticalVideoFeedViewState extends State<VerticalVideoFeedView> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Image.asset(AppImages.nodataImage, height: 200, width: 200),
+                    AppMediaImage(AppImages.nodataImage, height: 200, width: 200),
                     const SizedBox(height: 20),
                     const Text("No videos found", style: TextStyle(color: ThemeColor.white, fontSize: 18)),
                   ],
@@ -635,7 +636,7 @@ class _VideoFeedItemState extends State<VideoFeedItem> {
                   padding: const EdgeInsets.only(left: 20, right: 20),
                   child: Row(
                     children: [
-                      SizedBox(height: 18, width: 18, child: Image.asset(AppImages.coinImages)),
+                      SizedBox(height: 18, width: 18, child: AppMediaImage(AppImages.coinImages)),
                       const SizedBox(width: 5),
                       Obx(() => Text("${userCoins.value}",
                           style: TextStyle(color: ThemeColor.white, fontSize: 16.5, fontFamily: 'amidum'))),
@@ -786,7 +787,7 @@ class _VideoFeedItemState extends State<VideoFeedItem> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Image.asset(AppImages.coinImages, height: 10, width: 10),
+                      AppMediaImage(AppImages.coinImages, height: 10, width: 10),
                       const SizedBox(width: 2),
                       Text("${widget.controller.getGiftList[i].coin}",
                           style: const TextStyle(color: ThemeColor.white, fontSize: 10)),

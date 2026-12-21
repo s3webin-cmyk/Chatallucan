@@ -9,6 +9,7 @@ import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/controllers/user_profile_controller.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/FramesStoreView.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class RoomTreasureChestBottomSheet extends StatefulWidget {
   final String liveRoomId;
@@ -291,7 +292,7 @@ class _RoomTreasureChestBottomSheetState
                   ],
                 ),
                 child: ClipOval(
-                  child: Image.asset(tierData["frameImage"], fit: BoxFit.cover),
+                  child: AppMediaImage(tierData["frameImage"], fit: BoxFit.cover),
                 ),
               ),
               const SizedBox(height: 12),
@@ -591,7 +592,7 @@ class _RoomTreasureChestBottomSheetState
                       : null,
                 ),
                 child: ClipOval(
-                  child: Image.asset(
+                  child: AppMediaImage(
                     tier["chestImage"],
                     fit: BoxFit.cover,
                   ),
@@ -689,10 +690,11 @@ class _RoomTreasureChestBottomSheetState
             ),
             const SizedBox(width: 10),
             // Glowing Key Icon
-            Image.asset(
+            AppMediaImage(
               activeTier["keyImage"],
               width: 26,
               height: 26,
+              fit: BoxFit.contain,
             ),
           ],
         ),
@@ -775,7 +777,7 @@ class _RoomTreasureChestBottomSheetState
                     // Frame Asset Image
                     Padding(
                       padding: const EdgeInsets.all(16.0),
-                      child: Image.asset(
+                      child: AppMediaImage(
                         activeTier["frameImage"],
                         fit: BoxFit.contain,
                       ),
@@ -898,7 +900,7 @@ class _RoomTreasureChestBottomSheetState
               ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8.0),
-              child: Image.asset(
+              child: AppMediaImage(
                 image,
                 width: isDiamond ? 28 : 32,
                 height: isDiamond ? 28 : 32,

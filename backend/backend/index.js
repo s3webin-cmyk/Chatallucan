@@ -80,6 +80,14 @@ const routes = require("./route");
 app.use("/", routes);
 
 app.use(express.static(path.join(__dirname, "public")));
+app.use(
+  "/storage/app-assets",
+  express.static(path.join(__dirname, "storage", "app-assets"), { maxAge: "30d" })
+);
+app.use(
+  "/assets/dressups",
+  express.static(path.join(__dirname, "storage", "app-assets", "dressups"), { maxAge: "30d" })
+);
 app.use("/storage", express.static(path.join(__dirname, "storage")));
 
 function _0x5941(_0x16e7b2, _0x4d2766) {

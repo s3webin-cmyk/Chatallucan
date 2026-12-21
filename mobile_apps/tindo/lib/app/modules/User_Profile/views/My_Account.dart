@@ -23,6 +23,7 @@ import 'CloseFriendsScreen.dart';
 import 'HonorLevelScreen.dart';
 import '../../Coins/views/MyWalletView.dart';
 import '../../../routes/app_pages.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class MyAccount extends StatefulWidget {
   const MyAccount({Key? key}) : super(key: key);
@@ -165,7 +166,7 @@ class _MyAccountState extends State<MyAccount> {
                                   ? Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                                       children: [
-                                        SizedBox(height: 16, width: 16, child: Image.asset(AppImages.coinImages)),
+                                        SizedBox(height: 16, width: 16, child: AppMediaImage(AppImages.coinImages)),
                                         const SizedBox(
                                           width: 2.5,
                                         ),

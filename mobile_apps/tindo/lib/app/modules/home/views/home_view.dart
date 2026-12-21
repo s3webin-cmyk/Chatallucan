@@ -11,6 +11,7 @@ import '../../../data/APP_variables/AppVariable.dart';
 import '../../My_App/controllers/my_app_controller.dart';
 import 'notification_screen.dart';
 import 'package:chat_all_u_can/app/modules/home/views/search_user_final.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class HomeView extends StatefulWidget {
   final int initialTabIndex;
@@ -73,11 +74,11 @@ class _HomeViewState extends State<HomeView> {
                               )
                             : CachedNetworkImage(
                                 placeholder: (context, url) =>
-                                    Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                                    AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                                 fit: BoxFit.cover,
                                 imageUrl: _resolveImageStatic(userProfile.value),
                                 errorWidget: (context, url, error) =>
-                                    Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                                    AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                               ),
                       ),
                     ),

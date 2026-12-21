@@ -145,4 +145,7 @@ app.use("/vipBadge", VipBadgeRoute);
 const YouTubeRoute = require("./server/youtube/youtube.route");
 app.use("/youtube", YouTubeRoute);
 
+const AppAssetRoute = require("./server/appAsset/appAsset.route");
+app.use("/appAssets", AppAssetRoute);
+
 module.exports = app;

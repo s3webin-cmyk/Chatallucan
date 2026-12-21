@@ -9,6 +9,7 @@ import 'package:chat_all_u_can/app/modules/User_Profile/views/second_user_profil
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shimmer/shimmer.dart';
 import '../../home/views/VerificationTick.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class FollowersScreen extends StatefulWidget {
   const FollowersScreen({Key? key}) : super(key: key);
@@ -219,11 +220,9 @@ class _FollowersScreenState extends State<FollowersScreen> {
                     },
                   )
                 : Center(
-                    child: Image.asset(
-                      AppImages.nodataImage,
+                    child: AppMediaImage(AppImages.nodataImage,
                       height: 200,
-                      width: 200,
-                    ),
+                      width: 200,),
                   ),
           ),
         ),

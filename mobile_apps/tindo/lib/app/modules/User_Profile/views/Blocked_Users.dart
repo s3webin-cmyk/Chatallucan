@@ -10,6 +10,7 @@ import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/controllers/BlockedUserController.dart';
 
 import '../controllers/BlockedUserController.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class BlockedUsers extends StatefulWidget {
   const BlockedUsers({Key? key}) : super(key: key);
@@ -73,11 +74,9 @@ class _BlockedUsersState extends State<BlockedUsers> {
                 : (blockedController.blockUserListModel!.block!.isEmpty)
                     ? Expanded(
                         child: Center(
-                          child: Image.asset(
-                            AppImages.nodataImage,
+                          child: AppMediaImage(AppImages.nodataImage,
                             height: 200,
-                            width: 200,
-                          ),
+                            width: 200,),
                         ),
                       )
                     : Expanded(

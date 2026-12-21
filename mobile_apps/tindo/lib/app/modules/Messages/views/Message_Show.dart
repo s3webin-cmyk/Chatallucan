@@ -26,6 +26,7 @@ import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LuxuryGiftSheet.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LuxuryEmojiSheet.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class MessageShow extends StatefulWidget {
   final String images;
@@ -1126,7 +1127,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                     children: [
                       Obx(() => Row(
                             children: [
-                              Image.asset(AppImages.coinImages, height: 28),
+                              AppMediaImage(AppImages.coinImages, height: 28),
                               const SizedBox(width: 8),
                               Text(
                                 "${userCoins.value} Stars",
@@ -1274,7 +1275,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                       SizedBox(
                         height: 11,
                         width: 11,
-                        child: Image.asset(AppImages.coinImages),
+                        child: AppMediaImage(AppImages.coinImages),
                       ),
                       const SizedBox(
                         width: 4,

@@ -8,6 +8,7 @@ import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import '../controllers/story_controller.dart';
 import 'create_story_view.dart';
 import 'story_view.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class InstagramStoryTray extends StatelessWidget {
   const InstagramStoryTray({Key? key}) : super(key: key);
@@ -140,11 +141,9 @@ class InstagramStoryTray extends StatelessWidget {
                             : CachedNetworkImage(
                                 imageUrl: _resolveImage(userProfile.value),
                                 fit: BoxFit.cover,
-                                placeholder: (c, u) => Image.asset(
-                                    AppImages.profileImagePlaceHolder,
+                                placeholder: (c, u) => AppMediaImage(AppImages.profileImagePlaceHolder,
                                     fit: BoxFit.cover),
-                                errorWidget: (c, u, e) => Image.asset(
-                                    AppImages.profileImagePlaceHolder,
+                                errorWidget: (c, u, e) => AppMediaImage(AppImages.profileImagePlaceHolder,
                                     fit: BoxFit.cover),
                               ),
                       ),
@@ -259,11 +258,9 @@ class InstagramStoryTray extends StatelessWidget {
                       : CachedNetworkImage(
                           imageUrl: _resolveImage(uStory.profileImage),
                           fit: BoxFit.cover,
-                          placeholder: (c, u) => Image.asset(
-                              AppImages.profileImagePlaceHolder,
+                          placeholder: (c, u) => AppMediaImage(AppImages.profileImagePlaceHolder,
                               fit: BoxFit.cover),
-                          errorWidget: (c, u, e) => Image.asset(
-                              AppImages.profileImagePlaceHolder,
+                          errorWidget: (c, u, e) => AppMediaImage(AppImages.profileImagePlaceHolder,
                               fit: BoxFit.cover),
                         ),
                 ),

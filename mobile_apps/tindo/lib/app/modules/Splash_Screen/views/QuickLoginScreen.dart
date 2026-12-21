@@ -5,6 +5,7 @@ import 'package:chat_all_u_can/app/data/AppImages.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/modules/Splash_Screen/controllers/QuickLogincontrooler.dart';
 import 'package:chat_all_u_can/app/modules/Splash_Screen/views/LocationScreen.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 
 class QuickLoginScreen extends StatefulWidget {
   const QuickLoginScreen({Key? key}) : super(key: key);
@@ -336,7 +337,7 @@ class _QuickLoginScreenState extends State<QuickLoginScreen> {
               child: CircleAvatar(
                 radius: 35,
                 backgroundColor: Colors.transparent,
-                backgroundImage: AssetImage(isSelected ? colorImg : bwImg),
+                backgroundImage: RemoteAssetService.instance.resolveImageProvider(isSelected ? colorImg : bwImg),
               ),
             ),
             const SizedBox(height: 8),

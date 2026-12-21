@@ -41,6 +41,7 @@ import 'Refill_coin.dart';
 import 'FamilyView.dart';
 import '../controllers/family_controller.dart';
 import '../../home/views/Family/FamilyHubScreen.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class UserProfileView extends StatefulWidget {
   const UserProfileView({Key? key}) : super(key: key);
@@ -862,9 +863,9 @@ class _UserProfileViewState extends State<UserProfileView> with SingleTickerProv
                                   ? CachedNetworkImage(
                                       imageUrl: _resolveImageStatic(family.image),
                                       fit: BoxFit.cover,
-                                      errorWidget: (_, __, ___) => Image.asset("Images/icon_family_3d.jpg", fit: BoxFit.cover),
+                                      errorWidget: (_, __, ___) => AppMediaImage("Images/icon_family_3d.jpg", fit: BoxFit.cover),
                                     )
-                                  : Image.asset("Images/icon_family_3d.jpg", fit: BoxFit.cover),
+                                  : AppMediaImage("Images/icon_family_3d.jpg", fit: BoxFit.cover),
                             ),
                           ),
                           const SizedBox(width: 14),

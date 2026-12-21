@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import '../../../../API_Services/app_url.dart';
+import '../../../../custom/app_media_widgets.dart';
 import 'dart:ui' as ui;
 
 import '../../../../data/APP_variables/AppVariable.dart';
@@ -577,7 +578,7 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                                   Expanded(
                                     child: Center(
                                       child: gift.isAsset
-                                          ? Image.asset(gift.image, fit: BoxFit.contain)
+                                          ? AppMediaImage(gift.image, fit: BoxFit.contain)
                                           : CachedNetworkImage(
                                               imageUrl: gift.image,
                                               fit: BoxFit.contain,

@@ -38,6 +38,7 @@ import '../../../User_Profile/views/Refill_coin.dart';
 import '../../../User_Profile/views/Backpack_View.dart';
 import 'dart:ui' as ui;
 import '../VerificationTick.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class VideoLiveScreen extends StatefulWidget {
   final String channelName;
@@ -1551,7 +1552,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                     children: [
                       Obx(() => Row(
                             children: [
-                              Image.asset(AppImages.coinImages, height: 22),
+                              AppMediaImage(AppImages.coinImages, height: 22),
                               const SizedBox(width: 8),
                               Text(
                                 "${userCoins.value} Coins",
@@ -1628,7 +1629,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      Image.asset(AppImages.coinImages,
+                                      AppMediaImage(AppImages.coinImages,
                                           height: 12),
                                       const SizedBox(width: 4),
                                       Text(

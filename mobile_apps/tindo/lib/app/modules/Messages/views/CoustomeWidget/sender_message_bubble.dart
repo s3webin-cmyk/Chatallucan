@@ -15,6 +15,7 @@ import 'package:get_storage/get_storage.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/AudioLiveScreen.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/VideoRoomScreen.dart';
 import 'package:chat_all_u_can/app/services/deep_link_room_service.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class SenderMessageBubble extends StatefulWidget {
   final String message;
@@ -140,7 +141,7 @@ class _SenderMessageBubbleState extends State<SenderMessageBubble> {
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Image.asset(AppImages.coinImages, height: 12),
+                                        AppMediaImage(AppImages.coinImages, height: 12),
                                         const SizedBox(width: 4),
                                         Text(
                                           "${widget.coin}",

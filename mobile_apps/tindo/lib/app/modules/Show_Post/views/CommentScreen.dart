@@ -10,6 +10,7 @@ import '../../../data/Model/RelateScreen_Model/RelateScreeen_Comment.dart';
 import 'package:flutter_parsed_text/flutter_parsed_text.dart';
 import 'dart:developer';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LuxuryEmojiSheet.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class CommentScreen extends StatefulWidget {
   final String postID;
@@ -106,12 +107,10 @@ class _CommentScreenState extends State<CommentScreen> {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Image.asset(
-                                AppImages.nodataImage,
+                              AppMediaImage(AppImages.nodataImage,
                                 height: 120,
                                 width: 120,
-                                color: ThemeColor.white24,
-                              ),
+                                color: ThemeColor.white24,),
                               const SizedBox(height: 10),
                               const Text("No comments yet", style: TextStyle(color: ThemeColor.white38)),
                             ],

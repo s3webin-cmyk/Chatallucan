@@ -31,6 +31,7 @@ import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
 import 'package:chat_all_u_can/app/modules/My_App/views/my_app_view.dart';
 import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
 import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class TruthDareAudioScreen extends StatefulWidget {
   final String channelName;
@@ -830,7 +831,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                     size: 38,
                     vipLevel: userVipLevel.value,
                     frameId: getstorage.read("currentFrame"),
-                    placeholder: Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                    placeholder: AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                   ),
                   Positioned(
                     bottom: -2,

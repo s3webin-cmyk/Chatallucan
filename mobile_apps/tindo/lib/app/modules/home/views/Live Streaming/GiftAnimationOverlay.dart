@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../../../API_Services/app_url.dart';
+import '../../../../custom/app_media_widgets.dart';
+import '../../../../services/remote_asset_service.dart';
 
 class GiftAnimationOverlay extends StatefulWidget {
   final String senderName;
@@ -53,24 +55,10 @@ class _GiftAnimationOverlayState extends State<GiftAnimationOverlay> with Single
   Widget _buildGiftArtwork() {
     final raw = widget.giftImage.trim();
     if (_isLocalAsset) {
-      return Image.asset(
+      return AppMediaImage(
         raw,
         fit: BoxFit.contain,
-        errorBuilder: (ctx, err, stack) {
-          if (widget.giftName.toLowerCase().contains("tomato") || raw.contains("tomato")) {
-            return Image.asset("Images/icon_gift_tomato.jpg", fit: BoxFit.contain);
-          }
-          if (raw.contains("emerald")) {
-            return Image.asset("Images/icon_gift_emerald_box.jpg", fit: BoxFit.contain);
-          }
-          if (raw.contains("cup")) {
-            return Image.asset("Images/icon_gift_golden_cup.jpg", fit: BoxFit.contain);
-          }
-          if (raw.contains("romance")) {
-            return Image.asset("Images/icon_gift_romance.jpg", fit: BoxFit.contain);
-          }
-          return const Icon(Icons.card_giftcard, size: 90, color: Colors.amber);
-        },
+        fallback: _fallbackGiftWidget(raw),
       );
     }
 
@@ -89,33 +77,35 @@ class _GiftAnimationOverlayState extends State<GiftAnimationOverlay> with Single
           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.amber),
         ),
       ),
-      errorWidget: (context, url, error) {
-        if (widget.giftName.toLowerCase().contains("tomato") || raw.contains("tomato")) {
-          return Image.asset("Images/icon_gift_tomato.jpg", fit: BoxFit.contain);
-        }
-        if (raw.contains("emerald")) {
-          return Image.asset("Images/icon_gift_emerald_box.jpg", fit: BoxFit.contain);
-        }
-        if (raw.contains("cup")) {
-          return Image.asset("Images/icon_gift_golden_cup.jpg", fit: BoxFit.contain);
-        }
-        if (raw.contains("romance")) {
-          return Image.asset("Images/icon_gift_romance.jpg", fit: BoxFit.contain);
-        }
-        return const Icon(Icons.card_giftcard, size: 90, color: Colors.amber);
-      },
+      errorWidget: (context, url, error) => _fallbackGiftWidget(raw),
     );
+  }
+
+  Widget _fallbackGiftWidget(String raw) {
+    if (widget.giftName.toLowerCase().contains("tomato") || raw.contains("tomato")) {
+      return AppMediaImage("Images/icon_gift_tomato.jpg", fit: BoxFit.contain, fallback: const Icon(Icons.card_giftcard, size: 90, color: Colors.amber));
+    }
+    if (raw.contains("emerald")) {
+      return AppMediaImage("Images/icon_gift_emerald_box.jpg", fit: BoxFit.contain, fallback: const Icon(Icons.card_giftcard, size: 90, color: Colors.amber));
+    }
+    if (raw.contains("cup")) {
+      return AppMediaImage("Images/icon_gift_golden_cup.jpg", fit: BoxFit.contain, fallback: const Icon(Icons.card_giftcard, size: 90, color: Colors.amber));
+    }
+    if (raw.contains("romance")) {
+      return AppMediaImage("Images/icon_gift_romance.jpg", fit: BoxFit.contain, fallback: const Icon(Icons.card_giftcard, size: 90, color: Colors.amber));
+    }
+    return const Icon(Icons.card_giftcard, size: 90, color: Colors.amber);
   }
 
   ImageProvider? _resolveSenderImageProvider(String img) {
     if (img.isEmpty) return null;
     if (img.startsWith("http://") || img.startsWith("https://")) {
-      return NetworkImage(img);
+      return CachedNetworkImageProvider(img);
     }
     if (img.startsWith("Images/") || img.startsWith("assets/")) {
-      return AssetImage(img);
+      return RemoteAssetService.instance.resolveImageProvider(img);
     }
-    return NetworkImage("${Constant.BASE_URL}$img");
+    return CachedNetworkImageProvider("${Constant.BASE_URL}$img");
   }
 
   @override

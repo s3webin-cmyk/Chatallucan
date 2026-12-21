@@ -7,6 +7,7 @@ import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/data/AppImages.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/services/deep_link_room_service.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 
 import '../controllers/splash_screen_controller.dart';
 
@@ -27,6 +28,7 @@ class _SplashScreenViewState extends State<SplashScreenView> with WidgetsBinding
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     DeepLinkRoomService.init();
+    RemoteAssetService.instance.init();
   }
 
   @override

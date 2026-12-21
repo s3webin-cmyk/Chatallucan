@@ -24,6 +24,7 @@ import 'package:chat_all_u_can/app/modules/home/views/VerificationTick.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/LevelBadge.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/SVIP_Pendant_Widget.dart';
 import '../../../User_Profile/views/Refill_coin.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class AudioStreamingScreen extends StatefulWidget {
   final String token;
@@ -1072,7 +1073,7 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
                   children: [
                     Obx(() => Row(
                           children: [
-                            Image.asset(AppImages.coinImages, height: 22),
+                            AppMediaImage(AppImages.coinImages, height: 22),
                             const SizedBox(width: 8),
                             Text(
                               "${userCoins.value} Coins",
@@ -1151,7 +1152,7 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Image.asset(AppImages.coinImages, height: 12),
+                                    AppMediaImage(AppImages.coinImages, height: 12),
                                     const SizedBox(width: 4),
                                     Text(
                                       "${giftItem.coin}",

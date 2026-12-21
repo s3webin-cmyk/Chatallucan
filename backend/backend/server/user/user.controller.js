@@ -25,6 +25,8 @@ const VerificationRequest = require("../verification/verification.model");
 const notificationUtil = require("../../util/notification");
 const VIPPlan = require("../vipPlan/vipplan.model");
 const BannedUser = require("../bannedUser/bannedUser.model");
+const AppAsset = require("../appAsset/appAsset.model");
+const { resolveAssetUrl, ensureSeeded } = require("../appAsset/appAsset.controller");
 
 //fs
 const fs = require("fs");
@@ -1724,23 +1726,52 @@ exports.resetLevel = async (req, res) => {
 // [App] Frame Store Logic
 // ─────────────────────────────────────────────────────────────────────────────
 
+const DEFAULT_STORE_FRAMES = [
+  { id: "frame_royal_gold", name: "Royal Golden Wings", category: "Royal", price: 5000, description: "Glorious golden wings and royal crown filigree", imageUrl: "https://api.chatallucan.com/storage/app-assets/frames/frame_royal_gold.png" },
+  { id: "frame_cyber_neon", name: "Cyber Neon VIP", category: "Futuristic", price: 3000, description: "Pulsing cyan and magenta neon tech aura", imageUrl: "https://api.chatallucan.com/storage/app-assets/frames/vip_frame_6.png" },
+  { id: "frame_dragon_fire", name: "Dragon Blaze", category: "Mythic", price: 4500, description: "Fierce dragon flames and burning embers", imageUrl: "https://api.chatallucan.com/storage/app-assets/frames/vip_frame_solar_7.png" },
+  { id: "frame_galaxy_nebula", name: "Galactic Astral", category: "Cosmic", price: 3500, description: "Twinkling star cluster with deep cosmic aura", imageUrl: "https://api.chatallucan.com/storage/app-assets/frames/vip_frame_galaxy_10.png" },
+  { id: "frame_rose_gold", name: "Romantic Rose", category: "Romantic", price: 2500, description: "Enchanting rose petals and pink crystal shine", imageUrl: "" },
+  { id: "frame_diamond_monarch", name: "Diamond Monarch", category: "Royal", price: 8000, description: "Sparkling diamond tier crown frame", imageUrl: "https://api.chatallucan.com/storage/app-assets/frames/vip_frame_diamond_5.png" },
+  { id: "frame_emerald_glory", name: "Emerald Grandee", category: "Noble", price: 4000, description: "Luminous emerald gemstone frame", imageUrl: "https://api.chatallucan.com/storage/app-assets/frames/vip_frame_4.png" },
+  { id: "frame_ruby_warlord", name: "Ruby Champion", category: "Battle", price: 4200, description: "Fiery ruby warlord battle frame", imageUrl: "https://api.chatallucan.com/storage/app-assets/frames/vip_frame_obsidian_14.png" },
+  { id: "frame_silver", name: "Silver Glow", category: "Classic", price: 500, description: "Subtle gleaming silver halo", imageUrl: "" },
+  { id: "frame_gold", name: "Golden Crown", category: "Classic", price: 2000, description: "Classic shimmering golden crown", imageUrl: "https://api.chatallucan.com/storage/app-assets/frames/vip_frame_2.png" },
+  { id: "frame_diamond", name: "Diamond Halo", category: "Classic", price: 10000, description: "Radiant high-tier diamond halo", imageUrl: "https://api.chatallucan.com/storage/app-assets/frames/vip_frame_diamond_5.png" },
+  { id: "frame_elite", name: "Elite SVIP", category: "VIP", price: 50000, description: "The ultimate SVIP status crest", imageUrl: "https://api.chatallucan.com/storage/app-assets/frames/vip_frame_god_16.png" },
+];
+
+async function loadStoreFrames() {
+  try {
+    await ensureSeeded();
+    const docs = await AppAsset.find({
+      category: "frame",
+      isActive: true,
+      key: { $not: /^vip_badge_/ },
+    }).sort({ sortOrder: 1, createdAt: 1 });
+    if (docs.length > 0) {
+      return docs.map((d) => ({
+        id: d.key,
+        name: d.name,
+        category: (d.meta && d.meta.subCategory) || "Standard",
+        price: Number(d.meta && d.meta.price) || 0,
+        description: d.description || "",
+        imageUrl: resolveAssetUrl(d),
+        primaryColor: (d.meta && d.meta.primaryColor) || "0xFFFFD700",
+        secondaryColor: (d.meta && d.meta.secondaryColor) || "0xFFFFA000",
+        unlockHint: (d.meta && d.meta.unlockHint) || "",
+      }));
+    }
+  } catch (e) {
+    console.warn("loadStoreFrames fallback:", e.message);
+  }
+  return DEFAULT_STORE_FRAMES;
+}
+
 // Get available frames (Extensible registry)
 exports.getFrames = async (req, res) => {
   try {
-    const frames = [
-      { id: "frame_royal_gold", name: "Royal Golden Wings", category: "Royal", price: 5000, description: "Glorious golden wings and royal crown filigree" },
-      { id: "frame_cyber_neon", name: "Cyber Neon VIP", category: "Futuristic", price: 3000, description: "Pulsing cyan and magenta neon tech aura" },
-      { id: "frame_dragon_fire", name: "Dragon Blaze", category: "Mythic", price: 4500, description: "Fierce dragon flames and burning embers" },
-      { id: "frame_galaxy_nebula", name: "Galactic Astral", category: "Cosmic", price: 3500, description: "Twinkling star cluster with deep cosmic aura" },
-      { id: "frame_rose_gold", name: "Romantic Rose", category: "Romantic", price: 2500, description: "Enchanting rose petals and pink crystal shine" },
-      { id: "frame_diamond_monarch", name: "Diamond Monarch", category: "Royal", price: 8000, description: "Sparkling diamond tier crown frame" },
-      { id: "frame_emerald_glory", name: "Emerald Grandee", category: "Noble", price: 4000, description: "Luminous emerald gemstone frame" },
-      { id: "frame_ruby_warlord", name: "Ruby Champion", category: "Battle", price: 4200, description: "Fiery ruby warlord battle frame" },
-      { id: "frame_silver", name: "Silver Glow", category: "Classic", price: 500, description: "Subtle gleaming silver halo" },
-      { id: "frame_gold", name: "Golden Crown", category: "Classic", price: 2000, description: "Classic shimmering golden crown" },
-      { id: "frame_diamond", name: "Diamond Halo", category: "Classic", price: 10000, description: "Radiant high-tier diamond halo" },
-      { id: "frame_elite", name: "Elite SVIP", category: "VIP", price: 50000, description: "The ultimate SVIP status crest" },
-    ];
+    const frames = await loadStoreFrames();
     return res.status(200).json({ status: true, message: "Frames retrieved", frames });
   } catch (error) {
     return res.status(500).json({ status: false, message: error.message });
@@ -1750,13 +1781,31 @@ exports.getFrames = async (req, res) => {
 // Get available entry animations
 exports.getAnimations = async (req, res) => {
   try {
-    const animations = [
-      { id: "anim_golden_phoenix", name: "Golden Phoenix Flight", category: "Mythic", description: "Blazing golden phoenix soaring through the room" },
-      { id: "anim_cyber_supercar", name: "Cyber Neon Supercar", category: "Luxury", description: "High-speed neon supercar driving into chat" },
-      { id: "anim_dragon_storm", name: "Thunder Dragon", category: "Elemental", description: "Lightning storm and thunderous dragon entrance" },
-      { id: "anim_royal_carriage", name: "Diamond Royal Carriage", category: "Royal", description: "Enchanted diamond royal horse carriage" },
-      { id: "anim_galaxy_spaceship", name: "Galactic Cruiser", category: "Cosmic", description: "Cosmic mothership warp-drive entry effect" },
-    ];
+    let animations = [];
+    try {
+      await ensureSeeded();
+      const docs = await AppAsset.find({ category: "entrance", isActive: true }).sort({ sortOrder: 1, createdAt: 1 });
+      if (docs.length > 0) {
+        animations = docs.map((d) => ({
+          id: d.key,
+          name: d.name,
+          category: (d.meta && d.meta.subCategory) || "Effect",
+          description: d.description || "",
+          imageUrl: resolveAssetUrl(d),
+        }));
+      }
+    } catch (e) {
+      console.warn("getAnimations fallback:", e.message);
+    }
+    if (animations.length === 0) {
+      animations = [
+        { id: "anim_golden_phoenix", name: "Golden Phoenix Flight", category: "Mythic", description: "Blazing golden phoenix soaring through the room" },
+        { id: "anim_cyber_supercar", name: "Cyber Neon Supercar", category: "Luxury", description: "High-speed neon supercar driving into chat" },
+        { id: "anim_dragon_storm", name: "Thunder Dragon", category: "Elemental", description: "Lightning storm and thunderous dragon entrance" },
+        { id: "anim_royal_carriage", name: "Diamond Royal Carriage", category: "Royal", description: "Enchanted diamond royal horse carriage" },
+        { id: "anim_galaxy_spaceship", name: "Galactic Cruiser", category: "Cosmic", description: "Cosmic mothership warp-drive entry effect" },
+      ];
+    }
     return res.status(200).json({ status: true, message: "Animations retrieved", animations });
   } catch (error) {
     return res.status(500).json({ status: false, message: error.message });
@@ -1774,22 +1823,8 @@ exports.buyFrame = async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
 
-    const allFrames = [
-      { id: "frame_royal_gold", price: 5000 },
-      { id: "frame_cyber_neon", price: 3000 },
-      { id: "frame_dragon_fire", price: 4500 },
-      { id: "frame_galaxy_nebula", price: 3500 },
-      { id: "frame_rose_gold", price: 2500 },
-      { id: "frame_diamond_monarch", price: 8000 },
-      { id: "frame_emerald_glory", price: 4000 },
-      { id: "frame_ruby_warlord", price: 4200 },
-      { id: "frame_silver", price: 500 },
-      { id: "frame_gold", price: 2000 },
-      { id: "frame_diamond", price: 10000 },
-      { id: "frame_elite", price: 50000 },
-    ];
-
-    const frame = allFrames.find(f => f.id === frameId);
+    const allFrames = await loadStoreFrames();
+    const frame = allFrames.find((f) => f.id === frameId);
     if (!frame) return res.status(200).json({ status: false, message: "Invalid frame selection" });
 
     if (!user.purchasedFrames) user.purchasedFrames = [];
@@ -2695,7 +2730,7 @@ const DRESSUP_CATALOG = [
     description: "Classic sporty athletic avatar look",
     price: 0,
     currency: "coin",
-    imageUrl: "https://api.chatallucan.com/assets/dressups/casual_tank.png",
+    imageUrl: "https://api.chatallucan.com/storage/app-assets/dressups/casual_tank.jpg",
     vipRequirement: 0,
   },
   {
@@ -2704,7 +2739,7 @@ const DRESSUP_CATALOG = [
     description: "Futuristic glowing cyberpunk attire",
     price: 2000,
     currency: "coin",
-    imageUrl: "https://api.chatallucan.com/assets/dressups/cyber_neon.png",
+    imageUrl: "https://api.chatallucan.com/storage/app-assets/dressups/cyber_neon.jpg",
     vipRequirement: 1,
   },
   {
@@ -2713,7 +2748,7 @@ const DRESSUP_CATALOG = [
     description: "Ultra luxury gold-embroidered velvet tuxedo",
     price: 5000,
     currency: "coin",
-    imageUrl: "https://api.chatallucan.com/assets/dressups/royal_tuxedo.png",
+    imageUrl: "https://api.chatallucan.com/storage/app-assets/dressups/royal_tuxedo.jpg",
     vipRequirement: 2,
   },
   {
@@ -2722,7 +2757,7 @@ const DRESSUP_CATALOG = [
     description: "Trendy tropical summer resort outfit",
     price: 1500,
     currency: "coin",
-    imageUrl: "https://api.chatallucan.com/assets/dressups/summer_beach.png",
+    imageUrl: "https://api.chatallucan.com/storage/app-assets/dressups/summer_beach.jpg",
     vipRequirement: 0,
   },
   {
@@ -2731,7 +2766,7 @@ const DRESSUP_CATALOG = [
     description: "Divine armor with radiant golden trim",
     price: 8000,
     currency: "coin",
-    imageUrl: "https://api.chatallucan.com/assets/dressups/warrior_gold.png",
+    imageUrl: "https://api.chatallucan.com/storage/app-assets/dressups/warrior_gold.jpg",
     vipRequirement: 3,
   },
   {
@@ -2740,14 +2775,38 @@ const DRESSUP_CATALOG = [
     description: "Ethereal white angel wings and celestial attire",
     price: 10000,
     currency: "coin",
-    imageUrl: "https://api.chatallucan.com/assets/dressups/angel_white.png",
+    imageUrl: "https://api.chatallucan.com/storage/app-assets/dressups/angel_white.jpg",
     vipRequirement: 4,
   },
 ];
 
+async function loadDressupCatalog() {
+  try {
+    await ensureSeeded();
+    const docs = await AppAsset.find({ category: "dressup", isActive: true }).sort({ sortOrder: 1, createdAt: 1 });
+    if (docs.length > 0) {
+      return docs.map((d) => ({
+        id: d.key,
+        name: d.name,
+        description: d.description || "",
+        price: Number(d.meta && d.meta.price) || 0,
+        currency: (d.meta && d.meta.currency) || "coin",
+        imageUrl: resolveAssetUrl(d),
+        femaleImageUrl: d.meta && d.meta.femaleFilePath ? resolveAssetUrl(d.meta.femaleFilePath) : "",
+        vipRequirement: Number(d.meta && d.meta.vipRequirement) || 0,
+        glowColors: (d.meta && d.meta.glowColors) || ["0xFF7C4DFF", "0xFF536DFE"],
+      }));
+    }
+  } catch (e) {
+    console.warn("loadDressupCatalog fallback:", e.message);
+  }
+  return DRESSUP_CATALOG;
+}
+
 exports.getDressups = async (req, res) => {
   try {
     const { userId } = req.query;
+    const catalog = await loadDressupCatalog();
     let unlocked = ["casual_tank"];
     let current = "casual_tank";
     if (userId) {
@@ -2759,7 +2818,7 @@ exports.getDressups = async (req, res) => {
     }
     return res.status(200).json({
       status: true,
-      catalog: DRESSUP_CATALOG,
+      catalog,
       unlockedDressups: unlocked,
       currentDressup: current,
     });
@@ -2774,7 +2833,8 @@ exports.buyDressup = async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
 
-    const item = DRESSUP_CATALOG.find((d) => d.id === dressupId);
+    const catalog = await loadDressupCatalog();
+    const item = catalog.find((d) => d.id === dressupId);
     if (!item) return res.status(200).json({ status: false, message: "Invalid dressup item" });
 
     if (!user.dressups) user.dressups = ["casual_tank"];

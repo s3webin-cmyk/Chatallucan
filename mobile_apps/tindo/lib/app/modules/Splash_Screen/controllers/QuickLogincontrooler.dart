@@ -15,6 +15,7 @@ import 'package:chat_all_u_can/app/custom/AgeVerificationDialog.dart';
 import '../../../data/APP_variables/AppVariable.dart';
 import '../../My_App/views/my_app_view.dart';
 import '../views/QuickLoginScreen.dart';
+import '../../../services/remote_asset_service.dart';
 
 class QuickLoginController extends GetxController {
   var maleUser = true.obs;
@@ -105,10 +106,8 @@ class QuickLoginController extends GetxController {
         quickLoginFemale.shuffle();
         quickLoginMale.shuffle();
 
-        ByteData byteData = await rootBundle.load(gender == "female" ? quickLoginFemale.first : quickLoginMale.first);
-        Uint8List uint8list = byteData.buffer.asUint8List();
-        Directory tempDir = await getTemporaryDirectory();
-        File file = await File('${tempDir.path}${DateTime.now().microsecondsSinceEpoch}.jpg').writeAsBytes(uint8list);
+        final chosen = gender == "female" ? quickLoginFemale.first : quickLoginMale.first;
+        File file = await RemoteAssetService.instance.writeTempAvatarFile(chosen);
 
         LoginModel? data;
         if (isRegistrationRequired.value) {

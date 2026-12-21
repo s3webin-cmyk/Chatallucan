@@ -15,6 +15,7 @@ import '../../../data/APP_variables/AppVariable.dart';
 import '../../../data/AppImages.dart';
 import '../../../API_Services/app_url.dart';
 import '../controllers/EditPofileController.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class EditeProfile extends StatefulWidget {
   const EditeProfile({Key? key}) : super(key: key);
@@ -319,10 +320,10 @@ class _EditeProfileState extends State<EditeProfile> {
                               ? CachedNetworkImage(
                                   imageUrl: currentUrl,
                                   fit: BoxFit.cover,
-                                  placeholder: (c, u) => Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
-                                  errorWidget: (c, u, e) => Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                                  placeholder: (c, u) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                                  errorWidget: (c, u, e) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                                 )
-                              : Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                              : AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                         );
                       }),
                       Positioned(

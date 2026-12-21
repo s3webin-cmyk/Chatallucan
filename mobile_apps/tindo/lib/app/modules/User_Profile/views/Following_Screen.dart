@@ -9,6 +9,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import '../../home/views/VerificationTick.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class FollowingScreen extends StatefulWidget {
   const FollowingScreen({Key? key}) : super(key: key);
@@ -49,11 +50,9 @@ class _FollowingScreenState extends State<FollowingScreen> {
                 ? shimmer()
                 : (followingController.listNull.value)
                     ? Center(
-                        child: Image.asset(
-                          AppImages.nodataImage,
+                        child: AppMediaImage(AppImages.nodataImage,
                           height: 200,
-                          width: 200,
-                        ),
+                          width: 200,),
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

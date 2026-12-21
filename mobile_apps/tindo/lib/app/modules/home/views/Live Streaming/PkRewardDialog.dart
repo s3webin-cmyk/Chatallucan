@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 
 import '../../../../data/APP_variables/AppVariable.dart';
+import '../../../../custom/app_media_widgets.dart';
 
 class PkRewardDialog extends StatelessWidget {
   final int diamondCount;
@@ -81,7 +82,7 @@ class PkRewardDialog extends StatelessWidget {
                   SizedBox(
                     width: 120,
                     height: 120,
-                    child: Image.asset(
+                    child: AppMediaImage(
                       "Images/icon_reward_diamonds.jpg",
                       fit: BoxFit.contain,
                     ),

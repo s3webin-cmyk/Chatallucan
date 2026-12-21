@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:get_storage/get_storage.dart';
 
 /// Extensible Avatar Frame definition
@@ -324,9 +325,13 @@ class AvatarFrameRegistry {
     ),
   };
 
-  static List<AvatarFrameItem> getAllFrames() => _frames.values.toList();
+  static List<AvatarFrameItem> getAllFrames() {
+    RemoteAssetService.instance.loadFromCacheSync();
+    return _frames.values.toList();
+  }
 
   static AvatarFrameItem? getFrame(dynamic rawFrameId) {
+    RemoteAssetService.instance.loadFromCacheSync();
     if (rawFrameId == null) return null;
     String id = rawFrameId.toString().trim();
     if (id.isEmpty || id == 'null' || id == 'none' || id == '0') return null;
@@ -538,27 +543,38 @@ class _AvatarFrameWidgetState extends State<AvatarFrameWidget>
                       ),
                     ),
 
-                  // 2. Real 3D Photorealistic Transparent Avatar Frame Asset
-                  if (frame != null && frame.assetPath != null && frame.assetPath!.isNotEmpty)
-                    Image.asset(
-                      frame.assetPath!,
-                      width: outerSize,
-                      height: outerSize,
-                      fit: BoxFit.contain,
-                      errorBuilder: (ctx, err, stack) => CustomPaint(
-                        painter: _AvatarFramePainter(
-                          frame: frame,
-                          frameId: targetId?.toString() ?? '',
-                        ),
-                      ),
-                    )
-                  else
-                    CustomPaint(
+                  // 2. Real 3D Photorealistic Transparent Avatar Frame Asset (Remote cached or fallback)
+                  Builder(builder: (context) {
+                    final remoteFrameUrl = (frame?.networkUrl != null && frame!.networkUrl!.isNotEmpty)
+                        ? frame.networkUrl
+                        : RemoteAssetService.instance.resolveUrl(frame?.assetPath);
+                    final fallbackPainter = CustomPaint(
                       painter: _AvatarFramePainter(
                         frame: frame,
                         frameId: targetId?.toString() ?? '',
                       ),
-                    ),
+                    );
+                    if (remoteFrameUrl != null && remoteFrameUrl.isNotEmpty) {
+                      return CachedNetworkImage(
+                        imageUrl: remoteFrameUrl,
+                        width: outerSize,
+                        height: outerSize,
+                        fit: BoxFit.contain,
+                        placeholder: (_, __) => fallbackPainter,
+                        errorWidget: (_, __, ___) => fallbackPainter,
+                      );
+                    }
+                    if (frame != null && frame.assetPath != null && frame.assetPath!.isNotEmpty) {
+                      return Image.asset(
+                        frame.assetPath!,
+                        width: outerSize,
+                        height: outerSize,
+                        fit: BoxFit.contain,
+                        errorBuilder: (ctx, err, stack) => fallbackPainter,
+                      );
+                    }
+                    return fallbackPainter;
+                  }),
 
                   // 3. Prominent Sparkling & Rotating Starlight Gem Particles
                   if (frame != null) ...[

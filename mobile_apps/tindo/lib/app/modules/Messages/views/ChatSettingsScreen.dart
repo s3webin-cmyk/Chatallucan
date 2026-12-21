@@ -7,6 +7,7 @@ import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class ChatSettingsScreen extends StatefulWidget {
   final String name;
@@ -104,7 +105,7 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(100),
                         child: CachedNetworkImage(
-                          placeholder: (context, url) => Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                          placeholder: (context, url) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                           fit: BoxFit.cover,
                           imageUrl: (() {
                             String url = widget.image.toString();

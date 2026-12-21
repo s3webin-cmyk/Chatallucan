@@ -13,7 +13,9 @@ import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:chat_all_u_can/app/services/diag_log.dart';
 import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:chat_all_u_can/app/custom/seat_request_dialog.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 import 'package:agora_rtc_engine/rtc_engine.dart' hide Rect;
 import 'package:cached_network_image/cached_network_image.dart';
@@ -204,14 +206,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   String currentHostImage = "";
 
   String _getSkinImage(String skinName) {
-    switch (skinName) {
-      case "Nature": return "Images/skin_nature.jpg";
-      case "Party": return "Images/skin_party.jpg";
-      case "Beach": return "Images/skin_beach.jpg";
-      case "Jungle": return "Images/skin_jungle.jpg";
-      case "DJ": return "Images/skin_dj.jpg";
-      default: return "Images/skin_nature.jpg";
-    }
+    return RemoteAssetService.instance.resolveSkinImage(skinName);
   }
 
   ImageProvider _getSkinImageProvider(String skinName) {
@@ -222,7 +217,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     } else if (skinName.contains("uploads/") || skinName.contains("storage/")) {
       return CachedNetworkImageProvider(Constant.resolveImage(skinName));
     }
-    return AssetImage(_getSkinImage(skinName));
+    return RemoteAssetService.instance.resolveImageProvider(_getSkinImage(skinName));
   }
   double thisLiveCoin = 0;
   bool muted = false;
@@ -823,7 +818,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                     ],
                   ),
                   child: ClipOval(
-                    child: Image.asset("Images/icon_pk_3d.jpg", fit: BoxFit.cover),
+                    child: AppMediaImage("Images/icon_pk_3d.jpg", fit: BoxFit.cover),
                   ),
                 ),
                 const SizedBox(height: 1),
@@ -862,7 +857,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                     ],
                   ),
                   child: ClipOval(
-                    child: Image.asset("Images/icon_chest_3d.jpg", fit: BoxFit.cover),
+                    child: AppMediaImage("Images/icon_chest_3d.jpg", fit: BoxFit.cover),
                   ),
                 ),
                 const SizedBox(height: 1),
@@ -2722,7 +2717,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                       size: 32,
                                       vipLevel: (widget.liveHostId == userID) ? userVipLevel.value : null,
                                       frameId: (widget.liveHostId == userID) ? getstorage.read("currentFrame") : null,
-                                      placeholder: Image.asset(AppImages.profileImagePlaceHolder, width: 32, height: 32, fit: BoxFit.cover),
+                                      placeholder: AppMediaImage(AppImages.profileImagePlaceHolder, width: 32, height: 32, fit: BoxFit.cover),
                                     );
                                   }(),
                                   if (_seatActiveEmoji[0] != null && _seatActiveEmoji[0]!.isNotEmpty)
@@ -2804,7 +2799,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                     ],
                                   ),
                                   child: ClipOval(
-                                    child: Image.asset("Images/icon_members_3d.jpg", fit: BoxFit.cover),
+                                    child: AppMediaImage("Images/icon_members_3d.jpg", fit: BoxFit.cover),
                                   ),
                                 ),
                               ),
@@ -3890,7 +3885,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                     ],
                   ),
                   child: ClipOval(
-                    child: Image.asset(assetImage, fit: BoxFit.cover),
+                    child: AppMediaImage(assetImage, fit: BoxFit.cover),
                   ),
                 )
               else
@@ -4427,7 +4422,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                       ],
                     ),
                     child: ClipOval(
-                      child: Image.asset("Images/icon_gift_emerald_box.jpg", fit: BoxFit.cover),
+                      child: AppMediaImage("Images/icon_gift_emerald_box.jpg", fit: BoxFit.cover),
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -4769,7 +4764,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                     children: [
                       Obx(() => Row(
                             children: [
-                              Image.asset(AppImages.coinImages, height: 22),
+                              AppMediaImage(AppImages.coinImages, height: 22),
                               const SizedBox(width: 8),
                               Text(
                                 "${userCoins.value} Coins",
@@ -4846,7 +4841,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      Image.asset(AppImages.coinImages,
+                                      AppMediaImage(AppImages.coinImages,
                                           height: 12),
                                       const SizedBox(width: 4),
                                       Text(
@@ -5288,12 +5283,12 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                 width: 180,
                                 fit: BoxFit.contain,
                               )
-                            : Image.asset(
+                            : AppMediaImage(
                                 "Images/icon_gift_crown.png",
                                 height: 180,
                                 width: 220,
                                 fit: BoxFit.contain,
-                                errorBuilder: (ctx, e, st) => const Icon(
+                                fallback: const Icon(
                                   Icons.diamond,
                                   color: Color(0xFF00E5FF),
                                   size: 140,

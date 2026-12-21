@@ -11,6 +11,7 @@ import 'package:chat_all_u_can/app/data/AppImages.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:http/http.dart' as http;
 import '../controllers/story_controller.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class StoryView extends StatefulWidget {
   final UserStory userStory;
@@ -412,8 +413,8 @@ class _StoryViewState extends State<StoryView> with SingleTickerProviderStateMix
                         : CachedNetworkImage(
                             imageUrl: _resolveImage(_currentUserStory.profileImage),
                             fit: BoxFit.cover,
-                            placeholder: (c, u) => Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
-                            errorWidget: (c, u, e) => Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                            placeholder: (c, u) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                            errorWidget: (c, u, e) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                           ),
                   ),
                   const SizedBox(width: 10),

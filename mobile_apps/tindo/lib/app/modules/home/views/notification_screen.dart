@@ -8,6 +8,7 @@ import 'package:chat_all_u_can/app/modules/home/controllers/NotificationControll
 import 'package:shimmer/shimmer.dart';
 
 import '../../../data/APP_variables/AppVariable.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class NotificationScreen extends StatefulWidget {
   const NotificationScreen({Key? key}) : super(key: key);
@@ -91,11 +92,9 @@ class _NotificationScreenState extends State<NotificationScreen> {
               ? shimmer()
               : (controller.isDataNull.value)
                   ? Center(
-                      child: Image.asset(
-                        AppImages.nodataImage,
+                      child: AppMediaImage(AppImages.nodataImage,
                         height: 200,
-                        width: 200,
-                      ),
+                        width: 200,),
                     )
                   : NotificationListener<OverscrollIndicatorNotification>(
                       onNotification: (overscroll) {

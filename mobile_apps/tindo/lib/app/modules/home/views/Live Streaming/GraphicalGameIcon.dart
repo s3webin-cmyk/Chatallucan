@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class GraphicalGameIcon extends StatelessWidget {
   final String title;
@@ -24,7 +25,7 @@ class GraphicalGameIcon extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(13),
-          child: Image.asset("Images/icon_pk_3d.jpg", fit: BoxFit.cover),
+          child: AppMediaImage("Images/icon_pk_3d.jpg", fit: BoxFit.cover),
         ),
       );
     }

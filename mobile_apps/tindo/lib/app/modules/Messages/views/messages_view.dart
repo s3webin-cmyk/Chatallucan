@@ -22,6 +22,7 @@ import 'package:chat_all_u_can/app/modules/home/views/GameView.dart';
 import 'package:chat_all_u_can/app/modules/My_App/views/RoomConfigBottomSheet.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
 class MessagesView extends StatefulWidget {
   const MessagesView({Key? key}) : super(key: key);
@@ -347,7 +348,7 @@ class _MessagesViewState extends State<MessagesView> {
                       : (chatItem.vipLevel != null && num.tryParse(chatItem.vipLevel.toString()) != null && num.parse(chatItem.vipLevel.toString()) > 0
                           ? "vip_badge_${chatItem.vipLevel}"
                           : null)),
-              placeholder: Image.asset(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+              placeholder: AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
             ),
             const SizedBox(width: 12),
             Expanded(
