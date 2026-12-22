@@ -1,3 +1,0 @@
-Command 'flutter' not found, did you mean:
-  command 'fluster' from deb fluster (1.0.1+git20231127.9c70053-1)
-Try: apt install <deb name>

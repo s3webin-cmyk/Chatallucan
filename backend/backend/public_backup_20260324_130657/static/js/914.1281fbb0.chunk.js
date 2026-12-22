@@ -1,2 +1,0 @@
-"use strict";(self.webpackChunktango_frontend=self.webpackChunktango_frontend||[]).push([[914],{4914:(n,t,e)=>{e.r(t),e.d(t,{default:()=>d});e(5043);var s=e(1688),r=e(2166),a=e(579);const d=(0,r.Ng)((n=>({isAuth:n.admin.isAuth})))((n=>{let{component:t,isAuth:e,...r}=n;return(0,a.jsx)(s.qh,{...r,render:n=>!0===e?(0,a.jsx)(s.rd,{to:"/admin/dashboard"}):(0,a.jsx)(t,{...n})})}))}}]);
-//# sourceMappingURL=914.1281fbb0.chunk.js.map
