@@ -99,6 +99,10 @@ class _BackpackViewState extends State<BackpackView> {
   }
 
   Future<void> _buyAndEquipFrame(AvatarFrameItem item) async {
+    final bool isFreeItem = item.isFree || (item.price <= 0 && item.minLevel <= 1 && item.vipRequirement <= 0);
+    final String costLabel = isFreeItem
+        ? "FREE"
+        : "${item.price} ${item.currency == 'diamond' ? 'Diamonds' : 'Coins'}";
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -113,11 +117,30 @@ class _BackpackViewState extends State<BackpackView> {
             const SizedBox(height: 12),
             Row(
               children: [
-                const Icon(Icons.monetization_on, color: Colors.amber, size: 18),
+                Icon(
+                  isFreeItem ? Icons.card_giftcard : (item.currency == 'diamond' ? Icons.diamond : Icons.monetization_on),
+                  color: isFreeItem ? Colors.greenAccent : Colors.amber,
+                  size: 18,
+                ),
                 const SizedBox(width: 6),
-                Text("${item.price} Coins", style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 15)),
+                Text(
+                  costLabel,
+                  style: TextStyle(
+                    color: isFreeItem ? Colors.greenAccent : Colors.amber,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
               ],
             ),
+            if (item.minLevel > 1) ...[
+              const SizedBox(height: 4),
+              Text("Min User Level: Lv. ${item.minLevel}", style: const TextStyle(color: Colors.cyanAccent, fontSize: 12)),
+            ],
+            if (item.vipRequirement > 0) ...[
+              const SizedBox(height: 4),
+              Text("Min VIP Level: VIP ${item.vipRequirement}", style: const TextStyle(color: Colors.amberAccent, fontSize: 12)),
+            ],
             const SizedBox(height: 6),
             Text("Unlock condition: ${item.unlockHint}", style: const TextStyle(color: Colors.white54, fontSize: 11)),
           ],
@@ -128,9 +151,9 @@ class _BackpackViewState extends State<BackpackView> {
             child: const Text("Cancel", style: TextStyle(color: Colors.white54)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFFD700)),
+            style: ElevatedButton.styleFrom(backgroundColor: isFreeItem ? Colors.greenAccent : const Color(0xFFFFD700)),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text("Buy & Equip", style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+            child: Text(isFreeItem ? "Claim & Equip" : "Buy & Equip", style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -200,7 +223,9 @@ class _BackpackViewState extends State<BackpackView> {
 
   @override
   Widget build(BuildContext context) {
-    final allFrames = AvatarFrameRegistry.getAllFrames();
+    final allFrames = AvatarFrameRegistry.getAllFrames()
+        .where((f) => f.inBackpack || _unlockedFrames.contains(f.id))
+        .toList();
     final visibleFrames = _showOwnedOnly
         ? allFrames.where((f) => _unlockedFrames.contains(f.id)).toList()
         : allFrames;
@@ -401,17 +426,29 @@ class _BackpackViewState extends State<BackpackView> {
                                       ? Colors.green.withOpacity(0.3)
                                       : (isUnlocked
                                           ? Colors.blue.withOpacity(0.2)
-                                          : Colors.amber.withOpacity(0.15)),
+                                          : (item.isFree || item.price <= 0)
+                                              ? Colors.green.withOpacity(0.2)
+                                              : Colors.amber.withOpacity(0.15)),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
                                   isSelected
                                       ? "Equipped"
-                                      : (isUnlocked ? "Owned" : "🔒 ${item.price} 🪙"),
+                                      : (isUnlocked
+                                          ? "Owned"
+                                          : (item.isFree || (item.price <= 0 && item.minLevel <= 1 && item.vipRequirement <= 0))
+                                              ? "FREE"
+                                              : item.minLevel > 1
+                                                  ? "🔒 Lv.${item.minLevel}"
+                                                  : item.vipRequirement > 0
+                                                      ? "👑 VIP ${item.vipRequirement}"
+                                                      : "🔒 ${item.price} ${item.currency == 'diamond' ? '💎' : '🪙'}"),
                                   style: TextStyle(
                                     color: isSelected
                                         ? Colors.greenAccent
-                                        : (isUnlocked ? Colors.blueAccent : Colors.amberAccent),
+                                        : (isUnlocked
+                                            ? Colors.blueAccent
+                                            : (item.isFree ? Colors.greenAccent : Colors.amberAccent)),
                                     fontSize: 9,
                                     fontWeight: FontWeight.bold,
                                   ),

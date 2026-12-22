@@ -519,6 +519,20 @@ const Sidebar = () => {
           )}
           {role === 0 && (
             <>
+              <Tooltip title="Emojis" placement="right">
+                <li className="menu" onClick={handleToggle}>
+                  <Link
+                    to="/admin/emojis"
+                    className="dropdown-toggle navLink"
+                    data-toggle="collapse"
+                  >
+                    <div className="">
+                      <i className="bi bi-emoji-smile"></i>
+                      <span>Emojis</span>
+                    </div>
+                  </Link>
+                </li>
+              </Tooltip>
               <Tooltip title="Banners" placement="right">
                 <li className="menu">
                   <Link

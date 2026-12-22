@@ -109,11 +109,11 @@ const ICON_3D_FILES = [
 ];
 
 const ENTRANCE_DEFS = [
-  { key: "anim_golden_phoenix", name: "Golden Phoenix Flight", subCat: "Mythic", file: "vip/vip_dress_banner.jpg", desc: "Blazing golden phoenix soaring through the room" },
-  { key: "anim_cyber_supercar", name: "Cyber Neon Supercar", subCat: "Luxury", file: "vip/vip_entrance_cyber.jpg", desc: "High-speed neon supercar driving into chat" },
-  { key: "anim_dragon_storm", name: "Thunder Dragon", subCat: "Elemental", file: "vip/vip_frame_titan_13.jpg", desc: "Lightning storm and thunderous dragon entrance" },
-  { key: "anim_royal_carriage", name: "Diamond Royal Carriage", subCat: "Royal", file: "vip/vip_frame_diamond_5.jpg", desc: "Enchanted diamond royal horse carriage" },
-  { key: "anim_galaxy_spaceship", name: "Galactic Cruiser", subCat: "Cosmic", file: "vip/vip_frame_galaxy_10.jpg", desc: "Cosmic mothership warp-drive entry effect" },
+  { key: "anim_golden_phoenix", name: "Golden Phoenix Flight", subCat: "Mythic", file: "vip/vip_dress_banner.jpg", desc: "Blazing golden phoenix soaring through the room", price: 0, isFree: true, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "free", hint: "Free for all users" },
+  { key: "anim_cyber_supercar", name: "Cyber Neon Supercar", subCat: "Luxury", file: "vip/vip_entrance_cyber.jpg", desc: "High-speed neon supercar driving into chat", price: 5000, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "coin", hint: "5,000 Coins" },
+  { key: "anim_dragon_storm", name: "Thunder Dragon", subCat: "Elemental", file: "vip/vip_frame_titan_13.jpg", desc: "Lightning storm and thunderous dragon entrance", price: 15000, isFree: false, currency: "coin", minLevel: 3, vipRequirement: 0, unlockType: "coin_level", hint: "15,000 Coins • Lv. 3+" },
+  { key: "anim_royal_carriage", name: "Diamond Royal Carriage", subCat: "Royal", file: "vip/vip_frame_diamond_5.jpg", desc: "Enchanted diamond royal horse carriage", price: 10000, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 1, unlockType: "vip", hint: "10,000 Coins or VIP 1" },
+  { key: "anim_galaxy_spaceship", name: "Galactic Cruiser", subCat: "Cosmic", file: "vip/vip_frame_galaxy_10.jpg", desc: "Cosmic mothership warp-drive entry effect", price: 25000, isFree: false, currency: "coin", minLevel: 5, vipRequirement: 2, unlockType: "coin_level", hint: "25,000 Coins • Lv. 5+" },
 ];
 
 const UI_GRAPHIC_DEFS = [
@@ -151,13 +151,27 @@ function buildDefaultSeedDocs() {
       name: f.name,
       description: f.desc,
       filePath: `storage/app-assets/${f.file}`,
-      meta: { subCategory: "VIP", primaryColor: f.c1, secondaryColor: f.c2, price: 0, unlockHint: f.hint, vipLevel: f.level },
+      meta: {
+        subCategory: "VIP",
+        primaryColor: f.c1,
+        secondaryColor: f.c2,
+        price: 0,
+        isFree: false,
+        currency: "coin",
+        minLevel: 1,
+        vipRequirement: f.level,
+        unlockType: "vip",
+        inBackpack: true,
+        unlockHint: f.hint,
+        vipLevel: f.level,
+      },
       sortOrder: idx + 1,
       isActive: true,
     });
   });
 
   STORE_FRAME_DEFS.forEach((f, idx) => {
+    const isStarterFree = f.key === "frame_silver";
     docs.push({
       key: f.key,
       legacyPaths: f.legacy,
@@ -165,7 +179,19 @@ function buildDefaultSeedDocs() {
       name: f.name,
       description: f.desc,
       filePath: f.file ? `storage/app-assets/${f.file}` : "",
-      meta: { subCategory: f.subCat, primaryColor: f.c1, secondaryColor: f.c2, price: f.price, unlockHint: f.hint },
+      meta: {
+        subCategory: f.subCat,
+        primaryColor: f.c1,
+        secondaryColor: f.c2,
+        price: isStarterFree ? 0 : f.price,
+        isFree: isStarterFree,
+        currency: "coin",
+        minLevel: 1,
+        vipRequirement: 0,
+        unlockType: isStarterFree ? "free" : "coin",
+        inBackpack: true,
+        unlockHint: isStarterFree ? "Free Starter Frame" : f.hint,
+      },
       sortOrder: 100 + idx + 1,
       isActive: true,
     });
@@ -269,7 +295,17 @@ function buildDefaultSeedDocs() {
       name: e.name,
       description: e.desc,
       filePath: `storage/app-assets/${e.file}`,
-      meta: { subCategory: e.subCat },
+      meta: {
+        subCategory: e.subCat,
+        price: e.price || 0,
+        isFree: e.isFree === true,
+        currency: e.currency || "coin",
+        minLevel: e.minLevel || 1,
+        vipRequirement: e.vipRequirement || 0,
+        unlockType: e.unlockType || "coin",
+        inBackpack: true,
+        unlockHint: e.hint || "",
+      },
       sortOrder: idx + 1,
       isActive: true,
     });

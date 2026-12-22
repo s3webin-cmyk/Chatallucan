@@ -1747,25 +1747,88 @@ async function loadStoreFrames() {
     const docs = await AppAsset.find({
       category: "frame",
       isActive: true,
-      key: { $not: /^vip_badge_/ },
     }).sort({ sortOrder: 1, createdAt: 1 });
     if (docs.length > 0) {
-      return docs.map((d) => ({
-        id: d.key,
-        name: d.name,
-        category: (d.meta && d.meta.subCategory) || "Standard",
-        price: Number(d.meta && d.meta.price) || 0,
-        description: d.description || "",
-        imageUrl: resolveAssetUrl(d),
-        primaryColor: (d.meta && d.meta.primaryColor) || "0xFFFFD700",
-        secondaryColor: (d.meta && d.meta.secondaryColor) || "0xFFFFA000",
-        unlockHint: (d.meta && d.meta.unlockHint) || "",
-      }));
+      return docs.map((d) => {
+        const m = d.meta || {};
+        const isVipDefault = /^vip_badge_/.test(d.key);
+        const price = m.isFree === true ? 0 : Number(m.price) || 0;
+        const vipReq = Number(m.vipRequirement ?? m.vipLevel ?? (isVipDefault ? 1 : 0)) || 0;
+        const minLvl = Math.max(1, Number(m.minLevel ?? m.unlockLevel ?? 1) || 1);
+        const isFree = m.isFree === true || (price === 0 && minLvl <= 1 && vipReq === 0 && !isVipDefault);
+        return {
+          id: d.key,
+          name: d.name,
+          category: m.subCategory || "Standard",
+          price,
+          isFree,
+          currency: m.currency === "diamond" ? "diamond" : "coin",
+          minLevel: minLvl,
+          vipRequirement: vipReq,
+          unlockType: m.unlockType || (isFree ? "free" : vipReq > 0 && price === 0 ? "vip" : "coin"),
+          inBackpack: m.inBackpack !== false,
+          description: d.description || "",
+          imageUrl: resolveAssetUrl(d),
+          primaryColor: m.primaryColor || "0xFFFFD700",
+          secondaryColor: m.secondaryColor || "0xFFFFA000",
+          unlockHint: m.unlockHint || (isFree ? "Free for all users" : ""),
+        };
+      });
     }
   } catch (e) {
     console.warn("loadStoreFrames fallback:", e.message);
   }
   return DEFAULT_STORE_FRAMES;
+}
+
+const DEFAULT_STORE_ANIMATIONS = [
+  { id: "anim_golden_phoenix", name: "Golden Phoenix Flight", category: "Mythic", price: 0, isFree: true, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "free", inBackpack: true, description: "Blazing golden phoenix soaring through the room" },
+  { id: "anim_cyber_supercar", name: "Cyber Neon Supercar", category: "Luxury", price: 5000, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "coin", inBackpack: true, description: "High-speed neon supercar driving into chat" },
+  { id: "anim_dragon_storm", name: "Thunder Dragon", category: "Elemental", price: 15000, isFree: false, currency: "coin", minLevel: 3, vipRequirement: 0, unlockType: "coin_level", inBackpack: true, description: "Lightning storm and thunderous dragon entrance" },
+  { id: "anim_royal_carriage", name: "Diamond Royal Carriage", category: "Royal", price: 10000, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 1, unlockType: "vip", inBackpack: true, description: "Enchanted diamond royal horse carriage" },
+  { id: "anim_galaxy_spaceship", name: "Galactic Cruiser", category: "Cosmic", price: 25000, isFree: false, currency: "coin", minLevel: 5, vipRequirement: 2, unlockType: "coin_level", inBackpack: true, description: "Cosmic mothership warp-drive entry effect" },
+  { id: "anim_supercar", name: "Supercar Phantom", category: "Luxury", price: 5000, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "coin", inBackpack: true, description: "Supercar Phantom entrance" },
+  { id: "anim_carriage", name: "Royal Carriage", category: "Royal", price: 10000, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "coin", inBackpack: true, description: "Royal Carriage entrance" },
+  { id: "anim_mecha_wings", name: "Mecha Wings", category: "Sci-Fi", price: 15000, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "coin", inBackpack: true, description: "Mecha Wings entrance" },
+  { id: "anim_phoenix", name: "Mythic Phoenix", category: "Mythic", price: 25000, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "coin", inBackpack: true, description: "Mythic Phoenix entrance" },
+  { id: "anim_dragon", name: "Supreme Dragon", category: "Mythic", price: 50000, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "coin", inBackpack: true, description: "Supreme Dragon entrance" },
+];
+
+async function loadStoreAnimations() {
+  try {
+    await ensureSeeded();
+    const docs = await AppAsset.find({ category: "entrance", isActive: true }).sort({ sortOrder: 1, createdAt: 1 });
+    if (docs.length > 0) {
+      return docs.map((d) => {
+        const m = d.meta || {};
+        const def = DEFAULT_STORE_ANIMATIONS.find((x) => x.id === d.key) || {};
+        const hasExplicitFree = m.isFree !== undefined;
+        const hasExplicitPrice = m.price !== undefined && m.price !== "";
+        const isFree = hasExplicitFree ? m.isFree === true : (hasExplicitPrice ? Number(m.price) === 0 : Boolean(def.isFree));
+        const price = isFree ? 0 : (hasExplicitPrice ? Number(m.price) || 0 : Number(def.price || 0));
+        const vipReq = m.vipRequirement !== undefined ? (Number(m.vipRequirement) || 0) : Number(def.vipRequirement || 0);
+        const minLvl = Math.max(1, Number(m.minLevel ?? m.unlockLevel ?? def.minLevel ?? 1) || 1);
+        return {
+          id: d.key,
+          name: d.name,
+          category: m.subCategory || def.category || "Effect",
+          price,
+          isFree: isFree || (price === 0 && minLvl <= 1 && vipReq === 0),
+          currency: m.currency === "diamond" ? "diamond" : (def.currency || "coin"),
+          minLevel: minLvl,
+          vipRequirement: vipReq,
+          unlockType: m.unlockType || def.unlockType || (isFree ? "free" : "coin"),
+          inBackpack: m.inBackpack !== false,
+          unlockHint: m.unlockHint || (isFree ? "Free for all users" : ""),
+          description: d.description || def.description || "",
+          imageUrl: resolveAssetUrl(d),
+        };
+      });
+    }
+  } catch (e) {
+    console.warn("loadStoreAnimations fallback:", e.message);
+  }
+  return DEFAULT_STORE_ANIMATIONS;
 }
 
 // Get available frames (Extensible registry)
@@ -1781,38 +1844,14 @@ exports.getFrames = async (req, res) => {
 // Get available entry animations
 exports.getAnimations = async (req, res) => {
   try {
-    let animations = [];
-    try {
-      await ensureSeeded();
-      const docs = await AppAsset.find({ category: "entrance", isActive: true }).sort({ sortOrder: 1, createdAt: 1 });
-      if (docs.length > 0) {
-        animations = docs.map((d) => ({
-          id: d.key,
-          name: d.name,
-          category: (d.meta && d.meta.subCategory) || "Effect",
-          description: d.description || "",
-          imageUrl: resolveAssetUrl(d),
-        }));
-      }
-    } catch (e) {
-      console.warn("getAnimations fallback:", e.message);
-    }
-    if (animations.length === 0) {
-      animations = [
-        { id: "anim_golden_phoenix", name: "Golden Phoenix Flight", category: "Mythic", description: "Blazing golden phoenix soaring through the room" },
-        { id: "anim_cyber_supercar", name: "Cyber Neon Supercar", category: "Luxury", description: "High-speed neon supercar driving into chat" },
-        { id: "anim_dragon_storm", name: "Thunder Dragon", category: "Elemental", description: "Lightning storm and thunderous dragon entrance" },
-        { id: "anim_royal_carriage", name: "Diamond Royal Carriage", category: "Royal", description: "Enchanted diamond royal horse carriage" },
-        { id: "anim_galaxy_spaceship", name: "Galactic Cruiser", category: "Cosmic", description: "Cosmic mothership warp-drive entry effect" },
-      ];
-    }
+    const animations = await loadStoreAnimations();
     return res.status(200).json({ status: true, message: "Animations retrieved", animations });
   } catch (error) {
     return res.status(500).json({ status: false, message: error.message });
   }
 };
 
-// Buy a frame
+// Buy / Claim a frame
 exports.buyFrame = async (req, res) => {
   try {
     const { userId, frameId } = req.body;
@@ -1830,22 +1869,50 @@ exports.buyFrame = async (req, res) => {
     if (!user.purchasedFrames) user.purchasedFrames = [];
 
     if (user.purchasedFrames.includes(frameId)) {
-      return res.status(200).json({ status: false, message: "You already own this frame" });
+      user.currentFrame = frameId;
+      user.currentPendant = frameId;
+      await user.save();
+      return res.status(200).json({ status: true, message: "Frame equipped!", user });
     }
 
-    if ((user.coin || 0) < frame.price) {
-      return res.status(200).json({ status: false, message: "Insufficient Coins in your wallet" });
+    const isPrivileged = Boolean(user.isAppAdmin || user.isAdmin);
+    const uLevel = Number(user.level || 1);
+    const uVip = Number(user.vipLevel || (user.isVip ? 1 : 0));
+
+    if (!isPrivileged && frame.minLevel > 1 && uLevel < frame.minLevel) {
+      return res.status(200).json({ status: false, message: `Reach User Level ${frame.minLevel} to unlock this frame` });
+    }
+    if (!isPrivileged && frame.vipRequirement > 0 && uVip < frame.vipRequirement) {
+      return res.status(200).json({ status: false, message: `Requires VIP Level ${frame.vipRequirement} to unlock this frame` });
     }
 
-    user.coin -= frame.price;
-    user.spentCoin = (user.spentCoin || 0) + frame.price;
+    const cost = frame.isFree ? 0 : Math.max(0, Number(frame.price || 0));
+    if (cost > 0 && !isPrivileged) {
+      if (frame.currency === "diamond") {
+        if ((user.diamond || 0) < cost) {
+          return res.status(200).json({ status: false, message: `Need ${cost} Diamonds to buy this frame` });
+        }
+        user.diamond -= cost;
+      } else {
+        if ((user.coin || 0) < cost) {
+          return res.status(200).json({ status: false, message: `Need ${cost} Coins in your wallet` });
+        }
+        user.coin -= cost;
+        user.spentCoin = (user.spentCoin || 0) + cost;
+      }
+    }
+
     user.purchasedFrames.push(frameId);
     user.currentFrame = frameId;
     user.currentPendant = frameId;
-    
+
     await user.save();
 
-    return res.status(200).json({ status: true, message: "Frame purchased and equipped!", user });
+    return res.status(200).json({
+      status: true,
+      message: cost === 0 ? "Free frame unlocked and equipped!" : "Frame purchased and equipped!",
+      user,
+    });
   } catch (error) {
     console.error("buyFrame error:", error);
     return res.status(500).json({ status: false, message: error.message || "Internal server error during purchase" });
@@ -1859,10 +1926,29 @@ exports.setFrame = async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
 
-    if (frameId && frameId !== "" && !(user.purchasedFrames || []).includes(frameId)) {
-      // Auto-unlock standard frame if user is equipping for the first time
-      user.purchasedFrames = user.purchasedFrames || [];
-      user.purchasedFrames.push(frameId);
+    if (frameId && frameId !== "") {
+      const owned = (user.purchasedFrames || []).includes(frameId);
+      const isPrivileged = Boolean(user.isAppAdmin || user.isAdmin);
+      if (!owned && !isPrivileged) {
+        const allFrames = await loadStoreFrames();
+        const frame = allFrames.find((f) => f.id === frameId);
+        const uLevel = Number(user.level || 1);
+        const uVip = Number(user.vipLevel || (user.isVip ? 1 : 0));
+        const vipMatch = frameId.match(/^vip_badge_(\d+)$/);
+        const vipUnlocked = vipMatch ? uVip >= parseInt(vipMatch[1], 10) : false;
+
+        if (!vipUnlocked && (!frame || (!frame.isFree && Number(frame.price || 0) > 0))) {
+          return res.status(200).json({ status: false, message: "Please purchase or unlock this frame first!" });
+        }
+        if (frame && frame.minLevel > 1 && uLevel < frame.minLevel) {
+          return res.status(200).json({ status: false, message: `Reach User Level ${frame.minLevel} to equip this frame` });
+        }
+        if (frame && frame.vipRequirement > 0 && uVip < frame.vipRequirement) {
+          return res.status(200).json({ status: false, message: `Requires VIP Level ${frame.vipRequirement} to equip this frame` });
+        }
+        user.purchasedFrames = user.purchasedFrames || [];
+        user.purchasedFrames.push(frameId);
+      }
     }
 
     user.currentFrame = frameId || "";
@@ -1875,7 +1961,7 @@ exports.setFrame = async (req, res) => {
   }
 };
 
-// Buy an entrance animation
+// Buy / Claim an entrance animation
 exports.buyAnimation = async (req, res) => {
   try {
     const { userId, animationId } = req.body;
@@ -1886,35 +1972,55 @@ exports.buyAnimation = async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
 
-    const allAnimations = [
-      { id: "anim_supercar", price: 5000 },
-      { id: "anim_carriage", price: 10000 },
-      { id: "anim_mecha_wings", price: 15000 },
-      { id: "anim_phoenix", price: 25000 },
-      { id: "anim_dragon", price: 50000 },
-    ];
-
-    const anim = allAnimations.find(a => a.id === animationId);
+    const storeCatalog = await loadStoreAnimations();
+    let anim = storeCatalog.find((a) => a.id === animationId) || DEFAULT_STORE_ANIMATIONS.find((a) => a.id === animationId);
     if (!anim) return res.status(200).json({ status: false, message: "Invalid animation selection" });
 
     if (!user.purchasedAnimations) user.purchasedAnimations = [];
 
     if (user.purchasedAnimations.includes(animationId)) {
-      return res.status(200).json({ status: false, message: "You already own this entrance animation" });
+      user.equippedEntryAnimation = animationId;
+      await user.save();
+      return res.status(200).json({ status: true, message: "Entrance animation equipped!", user });
     }
 
-    if ((user.coin || 0) < anim.price) {
-      return res.status(200).json({ status: false, message: "Insufficient Coins in your wallet" });
+    const isPrivileged = Boolean(user.isAppAdmin || user.isAdmin);
+    const uLevel = Number(user.level || 1);
+    const uVip = Number(user.vipLevel || (user.isVip ? 1 : 0));
+
+    if (!isPrivileged && anim.minLevel > 1 && uLevel < anim.minLevel) {
+      return res.status(200).json({ status: false, message: `Reach User Level ${anim.minLevel} to unlock this entrance` });
+    }
+    if (!isPrivileged && anim.vipRequirement > 0 && uVip < anim.vipRequirement) {
+      return res.status(200).json({ status: false, message: `Requires VIP Level ${anim.vipRequirement} to unlock this entrance` });
     }
 
-    user.coin -= anim.price;
-    user.spentCoin = (user.spentCoin || 0) + anim.price;
+    const cost = anim.isFree ? 0 : Math.max(0, Number(anim.price || 0));
+    if (cost > 0 && !isPrivileged) {
+      if (anim.currency === "diamond") {
+        if ((user.diamond || 0) < cost) {
+          return res.status(200).json({ status: false, message: `Need ${cost} Diamonds to buy this entrance` });
+        }
+        user.diamond -= cost;
+      } else {
+        if ((user.coin || 0) < cost) {
+          return res.status(200).json({ status: false, message: `Need ${cost} Coins in your wallet` });
+        }
+        user.coin -= cost;
+        user.spentCoin = (user.spentCoin || 0) + cost;
+      }
+    }
+
     user.purchasedAnimations.push(animationId);
     user.equippedEntryAnimation = animationId;
-    
+
     await user.save();
 
-    return res.status(200).json({ status: true, message: "Entrance animation purchased and equipped!", user });
+    return res.status(200).json({
+      status: true,
+      message: cost === 0 ? "Free entrance unlocked and equipped!" : "Entrance animation purchased and equipped!",
+      user,
+    });
   } catch (error) {
     console.error("buyAnimation error:", error);
     return res.status(500).json({ status: false, message: error.message || "Internal server error during purchase" });
@@ -1927,6 +2033,28 @@ exports.setAnimation = async (req, res) => {
     const { userId, animationId } = req.body;
     const user = await User.findById(userId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
+
+    if (animationId && animationId !== "") {
+      const owned = (user.purchasedAnimations || []).includes(animationId);
+      const isPrivileged = Boolean(user.isAppAdmin || user.isAdmin);
+      if (!owned && !isPrivileged) {
+        const storeCatalog = await loadStoreAnimations();
+        const anim = storeCatalog.find((a) => a.id === animationId) || DEFAULT_STORE_ANIMATIONS.find((a) => a.id === animationId);
+        const uLevel = Number(user.level || 1);
+        const uVip = Number(user.vipLevel || (user.isVip ? 1 : 0));
+        if (!anim || (!anim.isFree && Number(anim.price || 0) > 0)) {
+          return res.status(200).json({ status: false, message: "Please purchase or unlock this entrance animation first!" });
+        }
+        if (anim.minLevel > 1 && uLevel < anim.minLevel) {
+          return res.status(200).json({ status: false, message: `Reach User Level ${anim.minLevel} to equip this entrance` });
+        }
+        if (anim.vipRequirement > 0 && uVip < anim.vipRequirement) {
+          return res.status(200).json({ status: false, message: `Requires VIP Level ${anim.vipRequirement} to equip this entrance` });
+        }
+        user.purchasedAnimations = user.purchasedAnimations || [];
+        user.purchasedAnimations.push(animationId);
+      }
+    }
 
     user.equippedEntryAnimation = animationId || "";
     await user.save();
@@ -2866,15 +2994,17 @@ async function loadDressupCatalog(userStats = {}) {
             id: d.key,
             name: d.name,
             description: d.description || "",
-            price: Number(d.meta && d.meta.price) || 0,
+            price: d.meta && d.meta.isFree === true ? 0 : (Number(d.meta && d.meta.price) || 0),
+            isFree: d.meta && d.meta.isFree === true,
             currency: (d.meta && d.meta.currency) || "coin",
             imageUrl: resolveAssetUrl(d),
             femaleImageUrl: d.meta && d.meta.femaleFilePath ? resolveAssetUrl(d.meta.femaleFilePath) : "",
             vipRequirement: Number(d.meta && d.meta.vipRequirement) || 0,
+            minLevel: Number((d.meta && (d.meta.minLevel ?? d.meta.unlockLevel)) || 1),
             glowColors: (d.meta && d.meta.glowColors) || ["0xFF7C4DFF", "0xFF536DFE"],
-            unlockMethod: d.meta && d.meta.unlockMethod,
-            unlockLabel: d.meta && d.meta.unlockLabel,
-            unlockLevel: d.meta && d.meta.unlockLevel,
+            unlockMethod: (d.meta && (d.meta.unlockType || d.meta.unlockMethod)) || (d.meta && d.meta.isFree === true ? "free" : undefined),
+            unlockLabel: (d.meta && (d.meta.unlockHint || d.meta.unlockLabel)),
+            unlockLevel: Number((d.meta && (d.meta.minLevel ?? d.meta.unlockLevel)) || 1),
             unlockFollowers: d.meta && d.meta.unlockFollowers,
           },
           userStats
@@ -2982,7 +3112,15 @@ exports.buyDressup = async (req, res) => {
       return res.status(200).json({ status: true, message: "Dressup equipped!", currentDressup: dressupId, user });
     }
 
-    if (item.price > 0) {
+    const isPrivileged = Boolean(user.isAppAdmin || user.isAdmin);
+    if (!isPrivileged && item.minLevel > 1 && Number(user.level || 1) < item.minLevel) {
+      return res.status(200).json({ status: false, message: `Reach User Level ${item.minLevel} to unlock ${item.name}` });
+    }
+    if (!isPrivileged && item.vipRequirement > 0 && Number(user.vipLevel || 0) < item.vipRequirement) {
+      return res.status(200).json({ status: false, message: `Requires VIP Level ${item.vipRequirement} to unlock ${item.name}` });
+    }
+
+    if (item.price > 0 && !item.isFree && !isPrivileged) {
       if (item.currency === "coin") {
         if (user.coin < item.price) {
           return res.status(200).json({ status: false, message: "Insufficient coins" });

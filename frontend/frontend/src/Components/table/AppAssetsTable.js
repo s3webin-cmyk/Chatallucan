@@ -23,14 +23,29 @@ const CATEGORIES = [
   { value: "video", label: "Videos" },
 ];
 
+const UNLOCK_MODES = [
+  { value: "free", label: "Free for Users" },
+  { value: "coin", label: "Buy with Coins" },
+  { value: "diamond", label: "Buy with Diamonds" },
+  { value: "level", label: "Unlock by User Level" },
+  { value: "vip", label: "Unlock by VIP Level" },
+  { value: "coin_level", label: "Coins + Min User Level" },
+  { value: "event", label: "Event / Task Reward" },
+];
+
 const INITIAL_FORM = {
   _id: "",
   category: "frame",
   key: "",
   name: "",
   description: "",
+  isFree: false,
+  unlockType: "coin",
+  currency: "coin",
   price: "",
-  vipRequirement: "",
+  minLevel: "1",
+  vipRequirement: "0",
+  inBackpack: true,
   subCategory: "",
   primaryColor: "0xFFFFD700",
   secondaryColor: "0xFFFFA000",
@@ -84,14 +99,21 @@ const AppAssetsTable = () => {
 
   const openEdit = (item) => {
     const m = item.meta || {};
+    const priceNum = Number(m.price || 0);
+    const isFree = m.isFree === true || (m.unlockType === "free");
     setForm({
       _id: item._id,
       category: item.category || "frame",
       key: item.key || "",
       name: item.name || "",
       description: item.description || "",
-      price: m.price !== undefined ? String(m.price) : "",
-      vipRequirement: m.vipRequirement !== undefined ? String(m.vipRequirement) : "",
+      isFree,
+      unlockType: m.unlockType || (isFree ? "free" : priceNum > 0 ? (m.currency === "diamond" ? "diamond" : "coin") : (Number(m.vipRequirement || m.vipLevel || 0) > 0 ? "vip" : "free")),
+      currency: m.currency === "diamond" ? "diamond" : "coin",
+      price: m.price !== undefined ? String(m.price) : "0",
+      minLevel: String(m.minLevel || m.unlockLevel || 1),
+      vipRequirement: String(m.vipRequirement ?? m.vipLevel ?? 0),
+      inBackpack: m.inBackpack !== false,
       subCategory: m.subCategory || "",
       primaryColor: m.primaryColor || "0xFFFFD700",
       secondaryColor: m.secondaryColor || "0xFFFFA000",
@@ -134,8 +156,13 @@ const AppAssetsTable = () => {
       fd.append("description", form.description.trim());
       fd.append("sortOrder", form.sortOrder || "0");
       fd.append("isActive", String(form.isActive));
-      if (form.price !== "") fd.append("price", form.price);
-      if (form.vipRequirement !== "") fd.append("vipRequirement", form.vipRequirement);
+      fd.append("isFree", String(form.isFree));
+      fd.append("unlockType", form.isFree ? "free" : form.unlockType);
+      fd.append("currency", form.currency);
+      fd.append("price", form.isFree ? "0" : (form.price !== "" ? String(form.price) : "0"));
+      fd.append("minLevel", String(form.minLevel || "1"));
+      fd.append("vipRequirement", String(form.vipRequirement || "0"));
+      fd.append("inBackpack", String(form.inBackpack));
       if (form.subCategory.trim()) fd.append("subCategory", form.subCategory.trim());
       if (form.primaryColor.trim()) fd.append("primaryColor", form.primaryColor.trim());
       if (form.secondaryColor.trim()) fd.append("secondaryColor", form.secondaryColor.trim());
@@ -303,8 +330,31 @@ const AppAssetsTable = () => {
                             </div>
                           </td>
                           <td>
-                            {item.meta && item.meta.price ? `${item.meta.price} Coins` : "Free / Default"}
-                            {item.meta && item.meta.vipRequirement > 0 ? ` • VIP ${item.meta.vipRequirement}+` : ""}
+                            <div className="d-flex flex-wrap justify-content-center gap-1">
+                              {item.meta && (item.meta.isFree === true || item.meta.unlockType === "free") ? (
+                                <span className="badge badge-success">FREE</span>
+                              ) : item.meta && Number(item.meta.price || 0) > 0 ? (
+                                <span className="badge badge-warning">
+                                  {Number(item.meta.price).toLocaleString()}{" "}
+                                  {item.meta.currency === "diamond" ? "💎" : "Coins"}
+                                </span>
+                              ) : (
+                                <span className="badge badge-secondary">Reward / Unlock</span>
+                              )}
+                              {item.meta && Number(item.meta.minLevel || item.meta.unlockLevel || 1) > 1 && (
+                                <span className="badge badge-primary">
+                                  Lv. {item.meta.minLevel || item.meta.unlockLevel}+
+                                </span>
+                              )}
+                              {item.meta && Number(item.meta.vipRequirement || item.meta.vipLevel || 0) > 0 && (
+                                <span className="badge badge-danger">
+                                  VIP {item.meta.vipRequirement || item.meta.vipLevel}+
+                                </span>
+                              )}
+                              {item.meta && item.meta.inBackpack !== false && ["frame", "entrance", "dressup"].includes(item.category) && (
+                                <span className="badge badge-info">Backpack</span>
+                              )}
+                            </div>
                           </td>
                           <td>
                             <button
@@ -399,18 +449,68 @@ const AppAssetsTable = () => {
                       />
                     </div>
                     <div className="col-md-4 col-12 mb-2">
-                      <label>Coin Price</label>
+                      <label>Purchase / Unlock Mode</label>
+                      <select
+                        className="form-control"
+                        value={form.isFree ? "free" : form.unlockType}
+                        onChange={(e) => {
+                          const mode = e.target.value;
+                          const freeMode = mode === "free";
+                          setForm({
+                            ...form,
+                            unlockType: mode,
+                            isFree: freeMode,
+                            currency: mode === "diamond" ? "diamond" : "coin",
+                            price: freeMode ? "0" : form.price,
+                          });
+                        }}
+                      >
+                        {UNLOCK_MODES.map((m) => (
+                          <option key={m.value} value={m.value}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-md-4 col-6 mb-2">
+                      <label>Price ({form.currency === "diamond" ? "Diamonds" : "Coins"})</label>
                       <input
                         type="number"
+                        min="0"
+                        disabled={form.isFree}
                         className="form-control"
-                        value={form.price}
+                        value={form.isFree ? "0" : form.price}
                         onChange={(e) => setForm({ ...form, price: e.target.value })}
                       />
                     </div>
-                    <div className="col-md-4 col-12 mb-2">
+                    <div className="col-md-4 col-6 mb-2">
+                      <label>Currency</label>
+                      <select
+                        className="form-control"
+                        disabled={form.isFree}
+                        value={form.currency}
+                        onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                      >
+                        <option value="coin">Coins</option>
+                        <option value="diamond">Diamonds</option>
+                      </select>
+                    </div>
+
+                    <div className="col-md-4 col-6 mb-2">
+                      <label>Min User Level</label>
+                      <input
+                        type="number"
+                        min="1"
+                        className="form-control"
+                        value={form.minLevel}
+                        onChange={(e) => setForm({ ...form, minLevel: e.target.value })}
+                      />
+                    </div>
+                    <div className="col-md-4 col-6 mb-2">
                       <label>Min VIP Level</label>
                       <input
                         type="number"
+                        min="0"
                         className="form-control"
                         value={form.vipRequirement}
                         onChange={(e) => setForm({ ...form, vipRequirement: e.target.value })}
@@ -425,6 +525,50 @@ const AppAssetsTable = () => {
                         value={form.subCategory}
                         onChange={(e) => setForm({ ...form, subCategory: e.target.value })}
                       />
+                    </div>
+
+                    <div className="col-md-6 col-12 mb-2">
+                      <label>Unlock Requirement Text (Shown in App)</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="e.g. Free / Lv. 10 / 5,000 Coins"
+                        value={form.unlockHint}
+                        onChange={(e) => setForm({ ...form, unlockHint: e.target.value })}
+                      />
+                    </div>
+                    <div className="col-md-6 col-12 mb-2 d-flex align-items-end gap-3 pb-2">
+                      <div className="form-check">
+                        <input
+                          id="asset-free-check"
+                          type="checkbox"
+                          className="form-check-input"
+                          checked={form.isFree}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              isFree: e.target.checked,
+                              unlockType: e.target.checked ? "free" : (form.unlockType === "free" ? "coin" : form.unlockType),
+                              price: e.target.checked ? "0" : form.price,
+                            })
+                          }
+                        />
+                        <label htmlFor="asset-free-check" className="form-check-label">
+                          Free Item
+                        </label>
+                      </div>
+                      <div className="form-check">
+                        <input
+                          id="asset-backpack-check"
+                          type="checkbox"
+                          className="form-check-input"
+                          checked={form.inBackpack}
+                          onChange={(e) => setForm({ ...form, inBackpack: e.target.checked })}
+                        />
+                        <label htmlFor="asset-backpack-check" className="form-check-label">
+                          Show in Backpack
+                        </label>
+                      </div>
                     </div>
                     <div className="col-12 mb-2">
                       <label>Description</label>

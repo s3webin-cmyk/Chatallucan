@@ -833,6 +833,19 @@ global.io.on("connect", async (socket) => {
         return;
       }
 
+      const requiredLevel = Number(gift.unlockLevel || 1);
+      if (
+        requiredLevel > 1 &&
+        !senderUser.isAppAdmin &&
+        !senderUser.isAdmin &&
+        Number(senderUser.level || 1) < requiredLevel
+      ) {
+        if (targetLiveRoom) {
+          global.io.in(targetLiveRoom).emit("gift", null, `Requires User Level ${requiredLevel} to send this gift`);
+        }
+        return;
+      }
+
       const isDiamond = data.isDiamond === true;
 
       if (isDiamond) {

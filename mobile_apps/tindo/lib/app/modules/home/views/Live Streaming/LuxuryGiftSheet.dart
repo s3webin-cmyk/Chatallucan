@@ -21,6 +21,8 @@ class LuxuryGiftModel {
   final String animation;
   final String animationType;
   final String animationStyle;
+  final bool isFree;
+  final int unlockLevel;
 
   LuxuryGiftModel({
     required this.id,
@@ -33,6 +35,8 @@ class LuxuryGiftModel {
     this.animation = "",
     this.animationType = "none",
     this.animationStyle = "pulse_aura",
+    this.isFree = false,
+    this.unlockLevel = 1,
   });
 }
 
@@ -258,10 +262,11 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
         if (g.isActive == false) continue;
         final img = (g.image ?? "").trim();
         final badgeRaw = (g.badge ?? "").trim();
+        final isFreeGift = g.isFree == true || ((g.coin ?? 0) <= 0);
         all.add(LuxuryGiftModel(
           id: g.id ?? g.key ?? "g_${g.coin}",
           name: (g.name != null && g.name!.trim().isNotEmpty) ? g.name!.trim() : "Gift ${g.coin ?? 100}",
-          diamondPrice: (g.coin ?? 100).toInt(),
+          diamondPrice: isFreeGift ? 0 : (g.coin ?? 100).toInt(),
           image: img,
           isAsset: _isLocalPath(img),
           badge: badgeRaw.isNotEmpty ? badgeRaw : null,
@@ -269,6 +274,8 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
           animation: (g.animation ?? "").trim(),
           animationType: (g.animationType ?? "none").trim(),
           animationStyle: (g.animationStyle ?? "pulse_aura").trim(),
+          isFree: isFreeGift,
+          unlockLevel: (g.unlockLevel ?? 1).toInt(),
         ));
       }
     }
@@ -671,9 +678,18 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
 
                           final safeIdx = _selectedGiftIndex.clamp(0, gifts.length - 1);
                           var gift = gifts[safeIdx];
-                          int totalCost = gift.diamondPrice * _selectedMultiplier;
+                          final bool isPrivileged = isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
+                          if (!isPrivileged && gift.unlockLevel > 1 && userLevel.value < gift.unlockLevel) {
+                            Fluttertoast.showToast(
+                              msg: "Reach User Level ${gift.unlockLevel} to unlock ${gift.name}!",
+                              backgroundColor: Colors.deepOrange,
+                              textColor: Colors.white,
+                            );
+                            return;
+                          }
+                          int totalCost = gift.isFree ? 0 : (gift.diamondPrice * _selectedMultiplier);
 
-                          if (userDiamond.value < totalCost && userCoins.value < totalCost) {
+                          if (totalCost > 0 && userDiamond.value < totalCost && userCoins.value < totalCost) {
                             Get.to(() => const RefillCoin());
                             Get.snackbar(
                               "Insufficient Balance",
@@ -684,10 +700,12 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                             return;
                           }
 
-                          if (userDiamond.value >= totalCost) {
-                            userDiamond.value -= totalCost;
-                          } else {
-                            userCoins.value -= totalCost;
+                          if (totalCost > 0) {
+                            if (userDiamond.value >= totalCost) {
+                              userDiamond.value -= totalCost;
+                            } else {
+                              userCoins.value -= totalCost;
+                            }
                           }
 
                           widget.onSendGift(
@@ -796,17 +814,41 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text("💎", style: TextStyle(fontSize: 9)),
-                          const SizedBox(width: 2),
-                          Text(
-                            "${gift.diamondPrice}",
-                            style: const TextStyle(color: Color(0xFFE1BEE7), fontSize: 9, fontWeight: FontWeight.bold),
-                          ),
+                          if (gift.isFree || gift.diamondPrice <= 0)
+                            const Text(
+                              "FREE",
+                              style: TextStyle(color: Colors.greenAccent, fontSize: 9, fontWeight: FontWeight.bold),
+                            )
+                          else ...[
+                            const Text("💎", style: TextStyle(fontSize: 9)),
+                            const SizedBox(width: 2),
+                            Text(
+                              "${gift.diamondPrice}",
+                              style: const TextStyle(color: Color(0xFFE1BEE7), fontSize: 9, fontWeight: FontWeight.bold),
+                            ),
+                          ],
                         ],
                       ),
                     ],
                   ),
                 ),
+                if (!isAppAdmin.value && !parseSafeBool(getstorage.read("isAppAdmin")) && gift.unlockLevel > 1 && userLevel.value < gift.unlockLevel)
+                  Positioned(
+                    top: 4,
+                    left: 4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.75),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: Colors.amber, width: 0.6),
+                      ),
+                      child: Text(
+                        "🔒Lv.${gift.unlockLevel}",
+                        style: const TextStyle(color: Colors.amber, fontSize: 7, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
                 if (gift.badge != null || hasAnim)
                   Positioned(
                     top: 4,

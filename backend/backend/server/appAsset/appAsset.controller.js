@@ -263,12 +263,28 @@ exports.store = async (req, res) => {
 
     const filePath = req.file ? req.file.path.replace(/\\/g, "/") : "";
     const meta = parseMeta(req.body.meta);
-    if (req.body.price !== undefined && req.body.price !== "") meta.price = Number(req.body.price) || 0;
-    if (req.body.vipRequirement !== undefined && req.body.vipRequirement !== "") meta.vipRequirement = Number(req.body.vipRequirement) || 0;
+    if (req.body.isFree !== undefined) meta.isFree = req.body.isFree === true || String(req.body.isFree) === "true";
+    if (req.body.unlockType !== undefined && req.body.unlockType !== "") meta.unlockType = String(req.body.unlockType).trim();
+    if (req.body.currency !== undefined && req.body.currency !== "") meta.currency = String(req.body.currency).trim();
+    if (meta.isFree === true) {
+      meta.price = 0;
+    } else if (req.body.price !== undefined && req.body.price !== "") {
+      meta.price = Math.max(0, Number(req.body.price) || 0);
+    }
+    if (req.body.minLevel !== undefined && req.body.minLevel !== "") {
+      meta.minLevel = Math.max(1, Number(req.body.minLevel) || 1);
+      meta.unlockLevel = meta.minLevel;
+    }
+    if (req.body.vipRequirement !== undefined && req.body.vipRequirement !== "") {
+      meta.vipRequirement = Math.max(0, Number(req.body.vipRequirement) || 0);
+    }
+    if (req.body.inBackpack !== undefined) {
+      meta.inBackpack = req.body.inBackpack === true || String(req.body.inBackpack) !== "false";
+    }
     if (req.body.subCategory) meta.subCategory = String(req.body.subCategory).trim();
     if (req.body.primaryColor) meta.primaryColor = String(req.body.primaryColor).trim();
     if (req.body.secondaryColor) meta.secondaryColor = String(req.body.secondaryColor).trim();
-    if (req.body.unlockHint) meta.unlockHint = String(req.body.unlockHint).trim();
+    if (req.body.unlockHint !== undefined) meta.unlockHint = String(req.body.unlockHint).trim();
 
     const asset = await AppAsset.create({
       key: rawKey,
@@ -316,8 +332,24 @@ exports.update = async (req, res) => {
     }
 
     const nextMeta = { ...(asset.meta || {}), ...parseMeta(req.body.meta) };
-    if (req.body.price !== undefined && req.body.price !== "") nextMeta.price = Number(req.body.price) || 0;
-    if (req.body.vipRequirement !== undefined && req.body.vipRequirement !== "") nextMeta.vipRequirement = Number(req.body.vipRequirement) || 0;
+    if (req.body.isFree !== undefined) nextMeta.isFree = req.body.isFree === true || String(req.body.isFree) === "true";
+    if (req.body.unlockType !== undefined && req.body.unlockType !== "") nextMeta.unlockType = String(req.body.unlockType).trim();
+    if (req.body.currency !== undefined && req.body.currency !== "") nextMeta.currency = String(req.body.currency).trim();
+    if (nextMeta.isFree === true) {
+      nextMeta.price = 0;
+    } else if (req.body.price !== undefined && req.body.price !== "") {
+      nextMeta.price = Math.max(0, Number(req.body.price) || 0);
+    }
+    if (req.body.minLevel !== undefined && req.body.minLevel !== "") {
+      nextMeta.minLevel = Math.max(1, Number(req.body.minLevel) || 1);
+      nextMeta.unlockLevel = nextMeta.minLevel;
+    }
+    if (req.body.vipRequirement !== undefined && req.body.vipRequirement !== "") {
+      nextMeta.vipRequirement = Math.max(0, Number(req.body.vipRequirement) || 0);
+    }
+    if (req.body.inBackpack !== undefined) {
+      nextMeta.inBackpack = req.body.inBackpack === true || String(req.body.inBackpack) !== "false";
+    }
     if (req.body.subCategory !== undefined) nextMeta.subCategory = String(req.body.subCategory).trim();
     if (req.body.primaryColor !== undefined) nextMeta.primaryColor = String(req.body.primaryColor).trim();
     if (req.body.secondaryColor !== undefined) nextMeta.secondaryColor = String(req.body.secondaryColor).trim();

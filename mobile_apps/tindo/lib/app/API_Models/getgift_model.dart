@@ -72,6 +72,8 @@ class Gift {
     String? animationType,
     String? animationStyle,
     num? coin,
+    bool? isFree,
+    num? unlockLevel,
     num? sortOrder,
     bool? isActive,
     String? createdAt,
@@ -89,6 +91,8 @@ class Gift {
     _animationType = animationType;
     _animationStyle = animationStyle;
     _coin = coin;
+    _isFree = isFree;
+    _unlockLevel = unlockLevel;
     _sortOrder = sortOrder;
     _isActive = isActive;
     _createdAt = createdAt;
@@ -108,6 +112,8 @@ class Gift {
     _animationType = json['animationType']?.toString();
     _animationStyle = json['animationStyle']?.toString();
     _coin = json['coin'];
+    _isFree = json['isFree'] is bool ? json['isFree'] : false;
+    _unlockLevel = json['unlockLevel'] ?? 1;
     _sortOrder = json['sortOrder'];
     _isActive = json['isActive'] is bool ? json['isActive'] : true;
     _createdAt = json['createdAt']?.toString();
@@ -126,6 +132,8 @@ class Gift {
   String? _animationType;
   String? _animationStyle;
   num? _coin;
+  bool? _isFree;
+  num? _unlockLevel;
   num? _sortOrder;
   bool? _isActive;
   String? _createdAt;
@@ -144,6 +152,8 @@ class Gift {
     String? animationType,
     String? animationStyle,
     num? coin,
+    bool? isFree,
+    num? unlockLevel,
     num? sortOrder,
     bool? isActive,
     String? createdAt,
@@ -162,6 +172,8 @@ class Gift {
         animationType: animationType ?? _animationType,
         animationStyle: animationStyle ?? _animationStyle,
         coin: coin ?? _coin,
+        isFree: isFree ?? _isFree,
+        unlockLevel: unlockLevel ?? _unlockLevel,
         sortOrder: sortOrder ?? _sortOrder,
         isActive: isActive ?? _isActive,
         createdAt: createdAt ?? _createdAt,
@@ -180,6 +192,8 @@ class Gift {
   String? get animationType => _animationType;
   String? get animationStyle => _animationStyle;
   num? get coin => _coin;
+  bool? get isFree => _isFree;
+  num? get unlockLevel => _unlockLevel;
   num? get sortOrder => _sortOrder;
   bool? get isActive => _isActive;
   String? get createdAt => _createdAt;
@@ -199,6 +213,8 @@ class Gift {
     map['animationType'] = _animationType;
     map['animationStyle'] = _animationStyle;
     map['coin'] = _coin;
+    map['isFree'] = _isFree;
+    map['unlockLevel'] = _unlockLevel;
     map['sortOrder'] = _sortOrder;
     map['isActive'] = _isActive;
     map['createdAt'] = _createdAt;

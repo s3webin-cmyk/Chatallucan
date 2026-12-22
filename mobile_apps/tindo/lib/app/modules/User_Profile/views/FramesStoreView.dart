@@ -18,6 +18,10 @@ class StoreFrame {
   final ItemCategory category;
   final String requirementText;
   final String iconAsset;
+  final bool isFree;
+  final String currency;
+  final int minLevel;
+  final int vipRequirement;
 
   StoreFrame({
     required this.id,
@@ -27,6 +31,10 @@ class StoreFrame {
     this.category = ItemCategory.purchasable,
     this.requirementText = "",
     this.iconAsset = "",
+    this.isFree = false,
+    this.currency = "coin",
+    this.minLevel = 1,
+    this.vipRequirement = 0,
   });
 }
 
@@ -38,6 +46,10 @@ class StoreAnimation {
   final String icon;
   final ItemCategory category;
   final String requirementText;
+  final bool isFree;
+  final String currency;
+  final int minLevel;
+  final int vipRequirement;
 
   StoreAnimation({
     required this.id,
@@ -47,6 +59,10 @@ class StoreAnimation {
     required this.icon,
     this.category = ItemCategory.purchasable,
     this.requirementText = "",
+    this.isFree = false,
+    this.currency = "coin",
+    this.minLevel = 1,
+    this.vipRequirement = 0,
   });
 }
 
@@ -174,6 +190,99 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
     previewFrameId = selectedFrameId;
     selectedAnimationId = (profile["equippedEntryAnimation"] ?? "").toString();
     if (selectedAnimationId == "") selectedAnimationId = null;
+    _fetchLiveStoreCatalog();
+  }
+
+  Future<void> _fetchLiveStoreCatalog() async {
+    try {
+      final fRes = await http.get(Uri.parse("${Constant.BASE_URL}user/frames"), headers: {"key": Constant.SECRET_KEY});
+      final aRes = await http.get(Uri.parse("${Constant.BASE_URL}user/animations"), headers: {"key": Constant.SECRET_KEY});
+
+      if (fRes.statusCode == 200) {
+        final fJson = jsonDecode(fRes.body);
+        if (fJson["status"] == true && fJson["frames"] is List && (fJson["frames"] as List).isNotEmpty) {
+          final List<StoreFrame> remoteFrames = [];
+          for (final item in fJson["frames"]) {
+            if (item is! Map) continue;
+            final id = (item["id"] ?? "").toString();
+            if (id.isEmpty || id.startsWith("vip_badge_")) continue;
+            final int price = int.tryParse((item["price"] ?? 0).toString()) ?? 0;
+            final int minLvl = int.tryParse((item["minLevel"] ?? 1).toString()) ?? 1;
+            final int vipReq = int.tryParse((item["vipRequirement"] ?? 0).toString()) ?? 0;
+            final bool isFree = item["isFree"] == true || (price == 0 && minLvl <= 1 && vipReq == 0);
+            final String uType = (item["unlockType"] ?? "").toString();
+            final cat = uType == "vip" ? ItemCategory.vip : (uType == "event" ? ItemCategory.challenge : ItemCategory.purchasable);
+            remoteFrames.add(StoreFrame(
+              id: id,
+              name: (item["name"] ?? id).toString(),
+              price: price,
+              color: const Color(0xFFFFD700),
+              category: cat,
+              requirementText: (item["unlockHint"] ?? "").toString(),
+              isFree: isFree,
+              currency: (item["currency"] ?? "coin").toString(),
+              minLevel: minLvl,
+              vipRequirement: vipReq,
+            ));
+          }
+          if (remoteFrames.isNotEmpty && mounted) {
+            setState(() {
+              // Merge admin-configured items with achievement presets not already in DB
+              final existingIds = remoteFrames.map((e) => e.id).toSet();
+              final achievements = frames.where((f) => !existingIds.contains(f.id) && f.category != ItemCategory.purchasable).toList();
+              frames
+                ..clear()
+                ..addAll(remoteFrames)
+                ..addAll(achievements);
+            });
+          }
+        }
+      }
+
+      if (aRes.statusCode == 200) {
+        final aJson = jsonDecode(aRes.body);
+        if (aJson["status"] == true && aJson["animations"] is List && (aJson["animations"] as List).isNotEmpty) {
+          final List<StoreAnimation> remoteAnims = [];
+          const icons = ["🔥", "🏎️", "⚡", "👑", "🚀"];
+          int i = 0;
+          for (final item in aJson["animations"]) {
+            if (item is! Map) continue;
+            final id = (item["id"] ?? "").toString();
+            if (id.isEmpty) continue;
+            final int price = int.tryParse((item["price"] ?? 0).toString()) ?? 0;
+            final int minLvl = int.tryParse((item["minLevel"] ?? 1).toString()) ?? 1;
+            final int vipReq = int.tryParse((item["vipRequirement"] ?? 0).toString()) ?? 0;
+            final bool isFree = item["isFree"] == true || (price == 0 && minLvl <= 1 && vipReq == 0);
+            final String uType = (item["unlockType"] ?? "").toString();
+            final cat = uType == "vip" ? ItemCategory.vip : (uType == "event" ? ItemCategory.challenge : ItemCategory.purchasable);
+            remoteAnims.add(StoreAnimation(
+              id: id,
+              name: (item["name"] ?? id).toString(),
+              price: price,
+              color: const Color(0xFF00E5FF),
+              icon: icons[i % icons.length],
+              category: cat,
+              requirementText: (item["unlockHint"] ?? "").toString(),
+              isFree: isFree,
+              currency: (item["currency"] ?? "coin").toString(),
+              minLevel: minLvl,
+              vipRequirement: vipReq,
+            ));
+            i++;
+          }
+          if (remoteAnims.isNotEmpty && mounted) {
+            setState(() {
+              final existingIds = remoteAnims.map((e) => e.id).toSet();
+              final extra = entranceAnimations.where((a) => !existingIds.contains(a.id) && a.category != ItemCategory.purchasable).toList();
+              entranceAnimations
+                ..clear()
+                ..addAll(remoteAnims)
+                ..addAll(extra);
+            });
+          }
+        }
+      }
+    } catch (_) {}
   }
 
   @override
@@ -585,15 +694,40 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
 
                       // Price or Unlock Condition
                       if (frame.category == ItemCategory.purchasable)
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        Column(
                           children: [
-                            const Icon(Icons.stars_rounded, color: Colors.amber, size: 14),
-                            const SizedBox(width: 3),
-                            Text(
-                              "${frame.price} Coins",
-                              style: const TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (frame.isFree || (frame.price == 0 && frame.minLevel <= 1 && frame.vipRequirement == 0))
+                                  const Text(
+                                    "FREE",
+                                    style: TextStyle(color: Colors.greenAccent, fontSize: 11, fontWeight: FontWeight.bold),
+                                  )
+                                else ...[
+                                  Icon(
+                                    frame.currency == "diamond" ? Icons.diamond : Icons.stars_rounded,
+                                    color: frame.currency == "diamond" ? Colors.cyanAccent : Colors.amber,
+                                    size: 14,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    frame.price > 0
+                                        ? "${frame.price} ${frame.currency == 'diamond' ? 'Diamonds' : 'Coins'}"
+                                        : "Unlock Req",
+                                    style: const TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ],
                             ),
+                            if (frame.minLevel > 1 || frame.vipRequirement > 0)
+                              Text(
+                                [
+                                  if (frame.minLevel > 1) "Lv.${frame.minLevel}+",
+                                  if (frame.vipRequirement > 0) "VIP ${frame.vipRequirement}+",
+                                ].join(" • "),
+                                style: const TextStyle(color: Colors.cyanAccent, fontSize: 9.5, fontWeight: FontWeight.bold),
+                              ),
                           ],
                         )
                       else
@@ -747,11 +881,37 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
                     ),
                     const SizedBox(height: 4),
                     if (anim.category == ItemCategory.purchasable)
-                      Row(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.stars_rounded, color: Colors.amber, size: 14),
-                          const SizedBox(width: 3),
-                          Text("${anim.price} Coins", style: const TextStyle(color: Colors.amber, fontSize: 12, fontWeight: FontWeight.bold)),
+                          Row(
+                            children: [
+                              if (anim.isFree || (anim.price == 0 && anim.minLevel <= 1 && anim.vipRequirement == 0))
+                                const Text("FREE", style: TextStyle(color: Colors.greenAccent, fontSize: 12, fontWeight: FontWeight.bold))
+                              else ...[
+                                Icon(
+                                  anim.currency == "diamond" ? Icons.diamond : Icons.stars_rounded,
+                                  color: anim.currency == "diamond" ? Colors.cyanAccent : Colors.amber,
+                                  size: 14,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  anim.price > 0
+                                      ? "${anim.price} ${anim.currency == 'diamond' ? 'Diamonds' : 'Coins'}"
+                                      : "Unlock Requirement",
+                                  style: const TextStyle(color: Colors.amber, fontSize: 12, fontWeight: FontWeight.bold),
+                                ),
+                              ],
+                            ],
+                          ),
+                          if (anim.minLevel > 1 || anim.vipRequirement > 0)
+                            Text(
+                              [
+                                if (anim.minLevel > 1) "Min Lv.${anim.minLevel}",
+                                if (anim.vipRequirement > 0) "VIP ${anim.vipRequirement}+",
+                              ].join(" • "),
+                              style: const TextStyle(color: Colors.cyanAccent, fontSize: 10.5, fontWeight: FontWeight.bold),
+                            ),
                         ],
                       )
                     else

@@ -43,6 +43,9 @@ app.use("/post", PostRoute);
 const GiftRoute = require("./server/gift/gift.route");
 app.use("/gift", GiftRoute);
 
+const EmojiRoute = require("./server/emoji/emoji.route");
+app.use("/emoji", EmojiRoute);
+
 const UserGiftRoute = require("./server/userGift/userGift.route");
 app.use("/userGift", UserGiftRoute);
 

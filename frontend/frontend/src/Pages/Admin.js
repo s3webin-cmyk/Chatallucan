@@ -24,6 +24,7 @@ import "../assets/js/app";
 //component
 
 import Gift from "./Gift";
+import Emojis from "./Emojis";
 import CoinPlanTable from "../Components/table/CoinPlanTable";
 import CouponTable from "../Components/table/CouponTable";
 import MonthlyCardTable from "../Components/table/MonthlyCardTable";
@@ -264,6 +265,11 @@ const Admin = () => {
                 path={`${location.path}/vip-badges`}
                 exact
                 component={VipBadgeTable}
+              />
+              <Route
+                path={`${location.path}/emojis`}
+                exact
+                component={Emojis}
               />
               <Route
                 path={`${location.path}/app-assets`}

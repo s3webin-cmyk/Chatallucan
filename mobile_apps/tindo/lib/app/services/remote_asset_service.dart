@@ -280,6 +280,14 @@ class RemoteAssetService {
       final meta = (f['meta'] is Map) ? Map<String, dynamic>.from(f['meta']) : <String, dynamic>{};
       final url = (f['url'] ?? '').toString().trim();
       final existing = AvatarFrameRegistry.getFrame(id);
+      final isFree = meta['isFree'] == true || meta['unlockType'] == 'free';
+      final parsedPrice = isFree
+          ? 0
+          : ((meta['price'] is num)
+              ? (meta['price'] as num).toInt()
+              : (int.tryParse((meta['price'] ?? '').toString()) ?? existing?.price ?? 0));
+      final parsedMinLvl = int.tryParse((meta['minLevel'] ?? meta['unlockLevel'] ?? '1').toString()) ?? 1;
+      final parsedVipReq = int.tryParse((meta['vipRequirement'] ?? meta['vipLevel'] ?? '0').toString()) ?? 0;
       AvatarFrameRegistry.registerFrame(AvatarFrameItem(
         id: id,
         name: name,
@@ -289,8 +297,14 @@ class RemoteAssetService {
         primaryColor: _parseHexColor(meta['primaryColor'], existing?.primaryColor ?? const Color(0xFFFFD700)),
         secondaryColor: _parseHexColor(meta['secondaryColor'], existing?.secondaryColor ?? const Color(0xFFFFA000)),
         description: (f['description'] ?? existing?.description ?? '').toString(),
-        price: (meta['price'] is num) ? (meta['price'] as num).toInt() : (existing?.price ?? 0),
-        unlockHint: (meta['unlockHint'] ?? existing?.unlockHint ?? 'Store Purchase').toString(),
+        price: parsedPrice,
+        unlockHint: (meta['unlockHint'] ?? existing?.unlockHint ?? (isFree ? 'Free for all users' : 'Store Purchase')).toString(),
+        isFree: isFree,
+        currency: (meta['currency'] ?? 'coin').toString(),
+        minLevel: parsedMinLvl < 1 ? 1 : parsedMinLvl,
+        vipRequirement: parsedVipReq < 0 ? 0 : parsedVipReq,
+        unlockType: (meta['unlockType'] ?? (isFree ? 'free' : 'coin')).toString(),
+        inBackpack: meta['inBackpack'] is bool ? meta['inBackpack'] as bool : true,
       ));
     }
   }

@@ -30,6 +30,8 @@ const giftSchema = new mongoose.Schema(
       default: "pulse_aura",
     },
     coin: Number,
+    isFree: { type: Boolean, default: false },
+    unlockLevel: { type: Number, default: 1 },
     type: { type: Number, enum: [0, 1], default: 0 }, // 0 : image , 1 : gif
     platFormType: { type: Number, enum: [0, 1, 2], default: 2 }, // 0 : android , 1 : IOS, 2 : both
     isEmoji: { type: Boolean, default: false },

@@ -18,6 +18,12 @@ class AvatarFrameItem {
   final String description;
   final int price;
   final String unlockHint;
+  final bool isFree;
+  final String currency;
+  final int minLevel;
+  final int vipRequirement;
+  final String unlockType;
+  final bool inBackpack;
 
   const AvatarFrameItem({
     required this.id,
@@ -30,6 +36,12 @@ class AvatarFrameItem {
     this.description = '',
     this.price = 0,
     this.unlockHint = 'Store Purchase or VIP Level',
+    this.isFree = false,
+    this.currency = 'coin',
+    this.minLevel = 1,
+    this.vipRequirement = 0,
+    this.unlockType = 'coin',
+    this.inBackpack = true,
   });
 }
 

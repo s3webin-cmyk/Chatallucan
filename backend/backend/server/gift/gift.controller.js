@@ -212,16 +212,19 @@ exports.store = async (req, res) => {
         ? req.files.animation
         : [];
 
-    const coin = parseInt(req.body.coin, 10);
+    const isFree = String(req.body.isFree || "") === "true";
+    const parsedCoin = isFree ? 0 : parseInt(req.body.coin, 10);
+    const unlockLevel = Math.max(1, parseInt(req.body.unlockLevel, 10) || 1);
     const platFormType =
       req.body.platFormType !== undefined && req.body.platFormType !== ""
         ? parseInt(req.body.platFormType, 10)
         : 2;
 
-    if (!coin || coin < 0 || Number.isNaN(coin) || imageFiles.length === 0) {
+    if ((!isFree && (!parsedCoin || parsedCoin < 0 || Number.isNaN(parsedCoin))) || imageFiles.length === 0) {
       cleanupUploadedFiles(req);
-      return res.status(200).json({ status: false, message: "Coin and at least one Gift Image are required!" });
+      return res.status(200).json({ status: false, message: "Coin (or Free) and at least one Gift Image are required!" });
     }
+    const coin = Number.isNaN(parsedCoin) ? 0 : parsedCoin;
 
     const animFile = animFiles[0] || null;
     const animPath = animFile ? normalizeRelPath(animFile.path) : "";
@@ -250,6 +253,8 @@ exports.store = async (req, res) => {
         animationType: animPath ? animType : (isGif ? "gif" : "none"),
         animationStyle,
         coin,
+        isFree,
+        unlockLevel,
         platFormType: Number.isNaN(platFormType) ? 2 : platFormType,
         type: isGif ? 1 : 0,
         sortOrder: parseInt(req.body.sortOrder, 10) || 0,
@@ -344,9 +349,17 @@ exports.update = async (req, res) => {
       const allowedStyles = ["pulse_aura", "confetti_burst", "fireworks", "heart_shower", "rocket_launch", "golden_glow"];
       if (allowedStyles.includes(req.body.animationStyle)) gift.animationStyle = req.body.animationStyle;
     }
-    if (req.body.coin !== undefined && req.body.coin !== "") {
+    if (req.body.isFree !== undefined) {
+      gift.isFree = String(req.body.isFree) === "true";
+    }
+    if (gift.isFree) {
+      gift.coin = 0;
+    } else if (req.body.coin !== undefined && req.body.coin !== "") {
       const parsedCoin = parseInt(req.body.coin, 10);
       if (!Number.isNaN(parsedCoin) && parsedCoin >= 0) gift.coin = parsedCoin;
+    }
+    if (req.body.unlockLevel !== undefined && req.body.unlockLevel !== "") {
+      gift.unlockLevel = Math.max(1, parseInt(req.body.unlockLevel, 10) || 1);
     }
     if (req.body.platFormType !== undefined && req.body.platFormType !== "") {
       const parsedPlat = parseInt(req.body.platFormType, 10);

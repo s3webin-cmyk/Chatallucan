@@ -36,6 +36,8 @@ const INITIAL_FORM = {
   badge: "",
   category: "gift",
   coin: "",
+  isFree: false,
+  unlockLevel: "1",
   platFormType: "2",
   animationStyle: "pulse_aura",
   sortOrder: "0",
@@ -102,6 +104,8 @@ const Gift = (props) => {
       badge: item.badge || "",
       category: item.category || "gift",
       coin: item.coin !== undefined ? String(item.coin) : "",
+      isFree: Boolean(item.isFree) || Number(item.coin) === 0,
+      unlockLevel: String(item.unlockLevel || 1),
       platFormType:
         item.platFormType !== undefined ? String(item.platFormType) : "2",
       animationStyle: item.animationStyle || "pulse_aura",
@@ -158,8 +162,8 @@ const Gift = (props) => {
       setToast("error", "Gift name is required");
       return;
     }
-    if (!form.coin || Number(form.coin) < 0) {
-      setToast("error", "Valid diamond / coin price is required");
+    if (!form.isFree && (!form.coin || Number(form.coin) < 0)) {
+      setToast("error", "Valid diamond / coin price is required (or mark Free)");
       return;
     }
     if (!form._id && !imageFile) {
@@ -173,7 +177,9 @@ const Gift = (props) => {
       fd.append("name", form.name.trim());
       fd.append("badge", form.badge.trim().toUpperCase());
       fd.append("category", form.category);
-      fd.append("coin", String(form.coin));
+      fd.append("isFree", String(form.isFree));
+      fd.append("coin", form.isFree ? "0" : String(form.coin || 0));
+      fd.append("unlockLevel", String(form.unlockLevel || "1"));
       fd.append("platFormType", String(form.platFormType));
       fd.append("animationStyle", form.animationStyle);
       fd.append("sortOrder", String(form.sortOrder || "0"));
@@ -294,7 +300,7 @@ const Gift = (props) => {
                     <th>Animation</th>
                     <th>Name &amp; Badge</th>
                     <th>Category</th>
-                    <th>Diamonds / Coins</th>
+                    <th>Price &amp; Level</th>
                     <th>Platform</th>
                     <th>Status</th>
                     <th>Updated</th>
@@ -407,9 +413,16 @@ const Gift = (props) => {
                             </span>
                           </td>
                           <td>
-                            <strong>
-                              {Number(item.coin || 0).toLocaleString()}
-                            </strong>
+                            <div className="d-flex flex-column align-items-center gap-1">
+                              {item.isFree || Number(item.coin || 0) === 0 ? (
+                                <span className="badge badge-success">FREE</span>
+                              ) : (
+                                <strong>{Number(item.coin || 0).toLocaleString()}</strong>
+                              )}
+                              <span className="badge badge-primary">
+                                Lv. {item.unlockLevel || 1}+
+                              </span>
+                            </div>
                           </td>
                           <td>
                             {item.platFormType === 0 && "Android"}
@@ -537,9 +550,10 @@ const Gift = (props) => {
                       <label>Diamonds / Coins</label>
                       <input
                         type="number"
+                        disabled={form.isFree}
                         className="form-control"
                         placeholder="e.g. 14777"
-                        value={form.coin}
+                        value={form.isFree ? "0" : form.coin}
                         onChange={(e) =>
                           setForm({ ...form, coin: e.target.value })
                         }
@@ -560,7 +574,7 @@ const Gift = (props) => {
                       </select>
                     </div>
 
-                    <div className="col-md-6 col-12 mb-2">
+                    <div className="col-md-4 col-12 mb-2">
                       <label>Built-in Animation Effect</label>
                       <select
                         className="form-control"
@@ -577,6 +591,18 @@ const Gift = (props) => {
                       </select>
                     </div>
                     <div className="col-md-3 col-6 mb-2">
+                      <label>Unlock Level</label>
+                      <input
+                        type="number"
+                        min="1"
+                        className="form-control"
+                        value={form.unlockLevel}
+                        onChange={(e) =>
+                          setForm({ ...form, unlockLevel: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="col-md-2 col-6 mb-2">
                       <label>Sort Order</label>
                       <input
                         type="number"
@@ -587,7 +613,28 @@ const Gift = (props) => {
                         }
                       />
                     </div>
-                    <div className="col-md-3 col-6 mb-2 d-flex align-items-end pb-2">
+                    <div className="col-md-3 col-12 mb-2 d-flex align-items-end gap-3 pb-2">
+                      <div className="form-check">
+                        <input
+                          id="gift-free-check"
+                          type="checkbox"
+                          className="form-check-input"
+                          checked={form.isFree}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              isFree: e.target.checked,
+                              coin: e.target.checked ? "0" : form.coin,
+                            })
+                          }
+                        />
+                        <label
+                          htmlFor="gift-free-check"
+                          className="form-check-label"
+                        >
+                          Free Gift
+                        </label>
+                      </div>
                       <div className="form-check">
                         <input
                           id="gift-active-check"

@@ -43,7 +43,16 @@ class AvatarFramePickerSheet extends StatefulWidget {
 
 class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
   String _selectedAnimId = 'anim_golden_phoenix';
+  List<String> _ownedAnimations = [];
   bool _isLoading = false;
+
+  List<Map<String, dynamic>> _animations = [
+    {"id": "anim_golden_phoenix", "name": "Golden Phoenix Entrance", "description": "Majestic golden fire phoenix soaring through the live room", "price": 0, "isFree": true, "currency": "coin", "minLevel": 1, "vipRequirement": 0},
+    {"id": "anim_cyber_supercar", "name": "Cyber Neon Supercar", "description": "High-speed neon supercar driving into chat with tire smoke", "price": 5000, "isFree": false, "currency": "coin", "minLevel": 1, "vipRequirement": 0},
+    {"id": "anim_dragon_storm", "name": "Thunder Dragon Storm", "description": "Lightning tempest with mythical dragon roaring entrance", "price": 15000, "isFree": false, "currency": "coin", "minLevel": 3, "vipRequirement": 0},
+    {"id": "anim_royal_carriage", "name": "Diamond Royal Carriage", "description": "Enchanted diamond royal carriage with fireworks", "price": 10000, "isFree": false, "currency": "coin", "minLevel": 1, "vipRequirement": 1},
+    {"id": "anim_galaxy_spaceship", "name": "Galactic Cruiser Mothership", "description": "Cosmic hyperspace warp-jump entrance effect", "price": 25000, "isFree": false, "currency": "coin", "minLevel": 5, "vipRequirement": 2},
+  ];
 
   @override
   void initState() {
@@ -53,22 +62,34 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
 
   Future<void> _fetchUserDressUp() async {
     try {
-      final res = await http.get(
+      final profileFut = http.get(
         Uri.parse("${Constant.BASE_URL}user/profile?userId=$userID"),
         headers: {"key": Constant.SECRET_KEY},
       );
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        if (data["status"] == true && data["user"] != null) {
+      final animFut = http.get(
+        Uri.parse("${Constant.BASE_URL}user/animations"),
+        headers: {"key": Constant.SECRET_KEY},
+      );
+      final results = await Future.wait([profileFut, animFut]);
+      if (results[0].statusCode == 200) {
+        final data = jsonDecode(results[0].body);
+        if (data["status"] == true && data["user"] != null && mounted) {
           final u = data["user"];
-          if (mounted) {
-            setState(() {
-              if (u["equippedEntryAnimation"] != null &&
-                  u["equippedEntryAnimation"].toString().isNotEmpty) {
-                _selectedAnimId = u["equippedEntryAnimation"].toString();
-              }
-            });
-          }
+          setState(() {
+            _ownedAnimations = List<String>.from(u["purchasedAnimations"] ?? []);
+            if (u["equippedEntryAnimation"] != null &&
+                u["equippedEntryAnimation"].toString().isNotEmpty) {
+              _selectedAnimId = u["equippedEntryAnimation"].toString();
+            }
+          });
+        }
+      }
+      if (results[1].statusCode == 200) {
+        final aData = jsonDecode(results[1].body);
+        if (aData["status"] == true && aData["animations"] is List && (aData["animations"] as List).isNotEmpty && mounted) {
+          setState(() {
+            _animations = (aData["animations"] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          });
         }
       }
     } catch (e) {
@@ -76,11 +97,16 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
     }
   }
 
-  Future<void> _equipAnimation(String animId) async {
+  Future<void> _equipOrBuyAnimation(Map<String, dynamic> anim) async {
+    final String animId = (anim["id"] ?? "").toString();
+    final bool isOwned = _ownedAnimations.contains(animId);
+    final bool isFree = anim["isFree"] == true || ((int.tryParse((anim["price"] ?? 0).toString()) ?? 0) == 0 && (int.tryParse((anim["minLevel"] ?? 1).toString()) ?? 1) <= 1 && (int.tryParse((anim["vipRequirement"] ?? 0).toString()) ?? 0) == 0);
+
     setState(() => _isLoading = true);
     try {
+      final endpoint = (isOwned || isFree) ? "user/setAnimation" : "user/buyAnimation";
       final res = await http.post(
-        Uri.parse("${Constant.BASE_URL}user/setAnimation"),
+        Uri.parse("${Constant.BASE_URL}$endpoint"),
         headers: {
           "Content-Type": "application/json",
           "key": Constant.SECRET_KEY,
@@ -89,16 +115,32 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
       );
       final data = jsonDecode(res.body);
       if (data["status"] == true) {
-        Fluttertoast.showToast(msg: "🚀 Entrance Animation equipped!");
-        setState(() => _selectedAnimId = animId);
+        Fluttertoast.showToast(msg: data["message"] ?? "🚀 Entrance Animation equipped!");
+        setState(() {
+          _selectedAnimId = animId;
+          if (!_ownedAnimations.contains(animId)) _ownedAnimations.add(animId);
+        });
       } else {
-        Fluttertoast.showToast(msg: data["message"] ?? "Failed to equip animation");
+        Fluttertoast.showToast(msg: data["message"] ?? "Requirements not met");
       }
     } catch (e) {
-      Fluttertoast.showToast(msg: "Error equipping animation: $e");
+      Fluttertoast.showToast(msg: "Error updating animation: $e");
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  IconData _iconForAnim(String id) {
+    if (id.contains("car")) return Icons.directions_car;
+    if (id.contains("dragon") || id.contains("thunder")) return Icons.flash_on;
+    if (id.contains("carriage") || id.contains("royal")) return Icons.star;
+    if (id.contains("space") || id.contains("galaxy") || id.contains("rocket")) return Icons.rocket_launch;
+    return Icons.local_fire_department;
+  }
+
+  Color _colorForIdx(int idx) {
+    const palette = [Colors.amber, Colors.cyanAccent, Colors.deepOrangeAccent, Colors.purpleAccent, Colors.blueAccent];
+    return palette[idx % palette.length];
   }
 
   @override
@@ -111,7 +153,6 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
       ),
       child: Column(
         children: [
-          // Drag handle
           Center(
             child: Container(
               margin: const EdgeInsets.only(top: 10, bottom: 6),
@@ -124,7 +165,6 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
             ),
           ),
 
-          // Header
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
@@ -152,7 +192,6 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
             ),
           ),
 
-          // Shortcut to Backpack where Avatar Frames now live
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -238,47 +277,13 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
           ),
           const Divider(height: 1, color: Colors.white12),
 
-          // Entrance Effects List
           Expanded(
-            child: ListView(
+            child: ListView.builder(
               padding: const EdgeInsets.all(14),
-              children: [
-                _buildAnimationCard(
-                  id: "anim_golden_phoenix",
-                  name: "Golden Phoenix Entrance",
-                  description: "Majestic golden fire phoenix soaring through the live room",
-                  icon: Icons.local_fire_department,
-                  color: Colors.amber,
-                ),
-                _buildAnimationCard(
-                  id: "anim_cyber_supercar",
-                  name: "Cyber Neon Supercar",
-                  description: "High-speed neon supercar driving into chat with tire smoke",
-                  icon: Icons.directions_car,
-                  color: Colors.cyanAccent,
-                ),
-                _buildAnimationCard(
-                  id: "anim_dragon_storm",
-                  name: "Thunder Dragon Storm",
-                  description: "Lightning tempest with mythical dragon roaring entrance",
-                  icon: Icons.flash_on,
-                  color: Colors.deepOrangeAccent,
-                ),
-                _buildAnimationCard(
-                  id: "anim_royal_carriage",
-                  name: "Diamond Royal Carriage",
-                  description: "Enchanted diamond royal carriage with fireworks",
-                  icon: Icons.star,
-                  color: Colors.purpleAccent,
-                ),
-                _buildAnimationCard(
-                  id: "anim_galaxy_spaceship",
-                  name: "Galactic Cruiser Mothership",
-                  description: "Cosmic hyperspace warp-jump entrance effect",
-                  icon: Icons.rocket_launch,
-                  color: Colors.blueAccent,
-                ),
-              ],
+              itemCount: _animations.length,
+              itemBuilder: (ctx, i) {
+                return _buildAnimationCard(_animations[i], _colorForIdx(i));
+              },
             ),
           ),
         ],
@@ -286,14 +291,21 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
     );
   }
 
-  Widget _buildAnimationCard({
-    required String id,
-    required String name,
-    required String description,
-    required IconData icon,
-    required Color color,
-  }) {
-    final isSelected = _selectedAnimId == id;
+  Widget _buildAnimationCard(Map<String, dynamic> anim, Color color) {
+    final id = (anim["id"] ?? "").toString();
+    final name = (anim["name"] ?? "Entrance Effect").toString();
+    final desc = (anim["description"] ?? "").toString();
+    final int price = int.tryParse((anim["price"] ?? 0).toString()) ?? 0;
+    final bool isFree = anim["isFree"] == true || (price == 0 && (int.tryParse((anim["minLevel"] ?? 1).toString()) ?? 1) <= 1 && (int.tryParse((anim["vipRequirement"] ?? 0).toString()) ?? 0) == 0);
+    final int minLvl = int.tryParse((anim["minLevel"] ?? 1).toString()) ?? 1;
+    final int vipReq = int.tryParse((anim["vipRequirement"] ?? 0).toString()) ?? 0;
+    final String currency = (anim["currency"] ?? "coin").toString();
+    final bool isSelected = _selectedAnimId == id;
+    final bool isOwned = _ownedAnimations.contains(id);
+
+    String reqText = isFree ? "FREE" : (price > 0 ? "$price ${currency == 'diamond' ? '💎' : 'Coins'}" : "");
+    if (minLvl > 1) reqText = reqText.isEmpty ? "Lv. $minLvl+" : "$reqText • Lv.$minLvl+";
+    if (vipReq > 0) reqText = reqText.isEmpty ? "VIP $vipReq+" : "$reqText • VIP $vipReq+";
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -314,7 +326,7 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
               color: color.withOpacity(0.2),
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: color, size: 24),
+            child: Icon(_iconForAnim(id), color: color, size: 24),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -331,22 +343,35 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  description,
+                  desc,
                   style: const TextStyle(color: Colors.white60, fontSize: 11),
                 ),
+                if (reqText.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    reqText,
+                    style: TextStyle(
+                      color: isFree ? Colors.greenAccent : Colors.amberAccent,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
           const SizedBox(width: 8),
           ElevatedButton(
-            onPressed: () => _equipAnimation(id),
+            onPressed: () => _equipOrBuyAnimation(anim),
             style: ElevatedButton.styleFrom(
-              backgroundColor: isSelected ? Colors.green : color.withOpacity(0.8),
+              backgroundColor: isSelected
+                  ? Colors.green
+                  : (isOwned || isFree ? color.withOpacity(0.85) : const Color(0xFF7B3AF5)),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             child: Text(
-              isSelected ? "Active" : "Equip",
+              isSelected ? "Active" : (isOwned ? "Equip" : (isFree ? "Free" : "Buy")),
               style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
             ),
           ),
