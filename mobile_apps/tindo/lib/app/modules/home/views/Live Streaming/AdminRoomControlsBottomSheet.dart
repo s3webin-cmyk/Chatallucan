@@ -16,6 +16,7 @@ class AdminRoomControlsBottomSheet extends StatefulWidget {
   final String mongoID;
   final String currentRoomTitle;
   final String currentSkin;
+  final String hostId;
   final List<dynamic> seats;
   final List<dynamic> viewers;
   final io.Socket? socket;
@@ -29,6 +30,7 @@ class AdminRoomControlsBottomSheet extends StatefulWidget {
     required this.mongoID,
     required this.currentRoomTitle,
     required this.currentSkin,
+    this.hostId = "",
     required this.seats,
     required this.viewers,
     this.socket,
@@ -557,11 +559,12 @@ class _AdminRoomControlsBottomSheetState extends State<AdminRoomControlsBottomSh
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                 ),
               ),
-              IconButton(
-                icon: const Icon(Icons.gavel, color: Colors.redAccent, size: 20),
-                tooltip: "Kick User",
-                onPressed: () => _kickUserFromRoom(vUserId, vName),
-              ),
+              if (vUserId != widget.hostId && vUserId != userID)
+                IconButton(
+                  icon: const Icon(Icons.gavel, color: Colors.redAccent, size: 20),
+                  tooltip: "Kick User",
+                  onPressed: () => _kickUserFromRoom(vUserId, vName),
+                ),
             ],
           ),
         );

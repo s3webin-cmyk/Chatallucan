@@ -14,6 +14,11 @@ import 'ShareRoomBottomSheet.dart';
 import 'MemberGroupBottomSheet.dart';
 import 'RoomProfileBottomSheet.dart';
 import 'RoomAnnouncementScreen.dart';
+import 'RoomMusicBottomSheet.dart';
+import 'TruthDareAudioScreen.dart';
+import 'package:chat_all_u_can/app/custom/room_permission_helper.dart';
+import 'package:chat_all_u_can/app/data/APP_variables/RoomLevelRules.dart';
+import 'package:chat_all_u_can/app/API_Services/follow_request_services.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:developer';
@@ -46,8 +51,6 @@ import 'package:chat_all_u_can/app/modules/My_App/views/UserliveProfileDailog.da
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'AdminRoomControlsBottomSheet.dart';
-import 'LuxuryEmojiSheet.dart';
-import 'LuxuryGiftSheet.dart';
 import 'YouTubeSearchBottomSheet.dart';
 import 'RoomYouTubePlayerWidget.dart';
 
@@ -212,8 +215,18 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
   String? _currentYoutubeVideoId;
   
   // 10-20 Seats arranged as rows of 5 (All unlocked with mics by default)
-  int activeMicCount = 10;
+  int activeMicCount = 4;
   String activeSkin = "Nature";
+  int _roomLevel = 1;
+  String _roomMode = "videoRoom";
+  String _micPermission = "Everyone";
+  String _roomEnterPermission = "Everyone";
+  List<dynamic> _roomAdmins = [];
+  String _musicTrackName = "";
+  bool _isMusicPlaying = false;
+  bool _entryCheckRan = false;
+  String _roomFrame = "";
+  bool _isFollowingRoom = false;
 
   String _getSkinImage(String skinName) {
     return RemoteAssetService.instance.resolveSkinImage(skinName);
@@ -294,14 +307,8 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     // Play default video safely
     _initVideoPlayer(_currentVideoUrl);
     
-    // Add welcome message to clean room-scoped chat board
+    // Start with clean room-scoped chat board (no system spam)
     _roomComments.clear();
-    _addRoomComment(HostComment(
-      message: "Welcome to the Cinema Video Room! Grab a seat and enjoy the show!",
-      user: "System",
-      image: "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png",
-      userID: "system",
-    ));
 
     _stayTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) setState(() => _staySeconds++);
@@ -805,13 +812,14 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     } catch (_) {}
 
     liveSocket.on("roomSettingsUpdate", (data) {
-      if (mounted) {
+      if (mounted && data != null) {
         setState(() {
           if (data['roomSkin'] != null || data['backgroundSkin'] != null) {
             activeSkin = data['roomSkin'] ?? data['backgroundSkin'];
           }
           if (data['micCount'] != null) {
-            activeMicCount = int.parse(data['micCount'].toString());
+            final parsedMic = int.tryParse(data['micCount'].toString()) ?? activeMicCount;
+            activeMicCount = parsedMic.clamp(1, RoomLevelRules.maxSeatsCap);
             while (seats.length < activeMicCount) {
               seats.add({
                 "userId": null,
@@ -822,37 +830,20 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               });
             }
           }
-        });
-      }
-    });
-
-    liveSocket.on("videoUrlChanged", (data) {
-      if (mounted && data != null) {
-        final vUrl = data['videoUrl']?.toString() ?? "";
-        final ytId = data['youtubeVideoId']?.toString();
-        if (vUrl.isNotEmpty) {
-          _initVideoPlayer(vUrl, ytId: ytId);
-        }
-      }
-    });
-
-    liveSocket.on("hostOfflineStatus", (data) {
-      if (mounted) {
-        setState(() {
-          _isHostOffline = data != null && data["isHostOffline"] == true;
-        });
-        Fluttertoast.showToast(msg: "The host is offline. The room remains active under Admin supervision.");
-      }
-    });
-
-    liveSocket.on("roomSettingsUpdate", (data) {
-      if (mounted && data != null) {
-        setState(() {
-          if (data['roomSkin'] != null || data['backgroundSkin'] != null) {
-            activeSkin = data['roomSkin'] ?? data['backgroundSkin'];
+          if (data['micPermission'] != null) {
+            _micPermission = data['micPermission'].toString();
           }
-          if (data['micCount'] != null) {
-            activeMicCount = int.tryParse(data['micCount'].toString()) ?? activeMicCount;
+          if (data['roomEnterPermission'] != null) {
+            _roomEnterPermission = data['roomEnterPermission'].toString();
+          }
+          if (data['roomLevel'] != null) {
+            _roomLevel = int.tryParse(data['roomLevel'].toString()) ?? _roomLevel;
+          }
+          if (data['mode'] != null && data['mode'].toString().isNotEmpty) {
+            _roomMode = data['mode'].toString();
+          }
+          if (data['roomFrame'] != null) {
+            _roomFrame = data['roomFrame'].toString();
           }
           final rn = data['roomName']?.toString().trim() ?? "";
           final rt = data['roomTitle']?.toString().trim() ?? "";
@@ -864,6 +855,68 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
             }
           }
         });
+      }
+    });
+
+    liveSocket.on("roomExpUpdated", (data) {
+      if (mounted && data != null) {
+        setState(() {
+          _roomLevel = int.tryParse((data['roomLevel'] ?? _roomLevel).toString()) ?? _roomLevel;
+        });
+      }
+    });
+
+    liveSocket.on("roomModeChanged", (data) {
+      if (mounted && data != null) {
+        final mode = data['mode']?.toString() ?? "";
+        if (mode == "music") {
+          setState(() {
+            _roomMode = "music";
+            if (data['trackName'] != null) _musicTrackName = data['trackName'].toString();
+            _isMusicPlaying = data['isPlaying'] == true;
+          });
+        } else if (mode.isNotEmpty) {
+          setState(() => _roomMode = mode);
+        }
+      }
+    });
+
+    liveSocket.on("roomMusicState", (data) {
+      if (mounted && data != null) {
+        setState(() {
+          _roomMode = "music";
+          _musicTrackName = (data['trackName'] ?? _musicTrackName).toString();
+          _isMusicPlaying = data['isPlaying'] == true;
+        });
+      }
+    });
+
+    liveSocket.on("seatDenied", (data) {
+      if (mounted && data != null) {
+        Fluttertoast.showToast(
+          msg: (data['message'] ?? "Mic permission restricted").toString(),
+          backgroundColor: Colors.redAccent,
+          textColor: Colors.white,
+        );
+      }
+    });
+
+    liveSocket.on("videoUrlChanged", (data) {
+      if (mounted && data != null) {
+        final vUrl = data['videoUrl']?.toString() ?? "";
+        final ytId = data['youtubeVideoId']?.toString();
+        if (vUrl.isNotEmpty && vUrl != _currentVideoUrl) {
+          _initVideoPlayer(vUrl, ytId: ytId);
+        }
+      }
+    });
+
+    liveSocket.on("hostOfflineStatus", (data) {
+      if (mounted) {
+        setState(() {
+          _isHostOffline = data != null && data["isHostOffline"] == true;
+        });
+        Fluttertoast.showToast(msg: "The host is offline. The room remains active under Admin supervision.");
       }
     });
 
@@ -894,10 +947,14 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         if (msgRoom.isNotEmpty && msgRoom != widget.liveRoomId && msgRoom != widget.mongoID) {
           return;
         }
+        final senderName = (data["user"] ?? "").toString().trim();
+        if (senderName.isEmpty || senderName.toLowerCase() == "system") {
+          return;
+        }
         setState(() {
           _addRoomComment(HostComment(
             message: (data["message"] ?? "").toString(),
-            user: (data["user"] ?? "User").toString(),
+            user: senderName,
             image: (data["image"] ?? "").toString(),
             userID: (data["userID"] ?? "").toString(),
           ));
@@ -913,7 +970,19 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         }
         setState(() {
           _roomComments.clear();
+          dummyCommentList.clear();
+          _announcement = "";
         });
+      }
+    });
+
+    liveSocket.on("kickDenied", (data) {
+      if (mounted && data != null) {
+        Fluttertoast.showToast(
+          msg: (data["message"] ?? "Room owner cannot be kicked or blocked!").toString(),
+          backgroundColor: Colors.redAccent,
+          textColor: Colors.white,
+        );
       }
     });
 
@@ -1084,11 +1153,88 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               if (p['announcement'] != null && p['announcement'].toString().isNotEmpty) {
                 _announcement = p['announcement'].toString();
               }
+              if (p['roomLevel'] != null) {
+                _roomLevel = (p['roomLevel'] as num).toInt().clamp(1, 999);
+              }
+              if (p['micCount'] != null) {
+                final mc = int.tryParse(p['micCount'].toString()) ?? activeMicCount;
+                activeMicCount = mc.clamp(1, RoomLevelRules.maxSeatsCap);
+              } else {
+                activeMicCount = activeMicCount.clamp(1, RoomLevelRules.maxMicsForLevel(_roomLevel));
+              }
+              if (p['micPermission'] != null && p['micPermission'].toString().isNotEmpty) {
+                _micPermission = p['micPermission'].toString();
+              }
+              if (p['roomEnterPermission'] != null && p['roomEnterPermission'].toString().isNotEmpty) {
+                _roomEnterPermission = p['roomEnterPermission'].toString();
+              }
+              if (p['mode'] != null && p['mode'].toString().isNotEmpty) {
+                _roomMode = p['mode'].toString();
+              }
+              if (p['admins'] is List) {
+                _roomAdmins = List.from(p['admins']);
+              }
+              if (p['roomFrame'] != null) {
+                _roomFrame = p['roomFrame'].toString();
+              }
             });
+          }
+          if (!_entryCheckRan && mounted) {
+            _entryCheckRan = true;
+            final allowed = await RoomPermissionHelper.verifyRoomEntry(
+              liveStreamingId: widget.mongoID,
+              hostId: widget.liveHostId,
+              hostName: displayHostName,
+            );
+            if (!allowed && mounted) {
+              Get.back();
+            }
           }
         }
       }
     } catch (_) {}
+  }
+
+  void _handleRoomModeSwitch(String mode) {
+    final norm = mode.trim().toLowerCase();
+    setState(() => _roomMode = mode);
+    if (norm == "chat" || norm == "audio") {
+      Get.off(() => AudioLiveScreen(
+        token: widget.token,
+        liveRoomId: widget.liveRoomId,
+        channelName: widget.channelName,
+        liveHostId: widget.liveHostId,
+        clientRole: widget.clientRole,
+        mongoID: widget.mongoID,
+        liveHostName: widget.liveHostName,
+        liveHostImage: widget.liveHostImage,
+        adminId: widget.adminId,
+        adminName: widget.adminName,
+        adminImage: widget.adminImage,
+        roomTitle: _currentRoomTitle ?? widget.roomTitle,
+      ));
+    } else if (norm == "music") {
+      RoomMusicController.to.attachRoomContext(
+        engine: _engine,
+        liveRoomId: widget.liveRoomId,
+        socket: liveSocket,
+      );
+      liveSocket.emit("changeRoomMode", {"mode": "music", "liveRoom": widget.liveRoomId});
+      Get.bottomSheet(
+        const RoomMusicBottomSheet(),
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+      );
+    } else if (norm == "truthdare") {
+      Get.to(() => TruthDareAudioScreen(
+        token: widget.token,
+        channelName: widget.channelName,
+        mongoID: widget.mongoID,
+        clientRole: widget.clientRole,
+        liveRoomId: widget.liveRoomId,
+        liveHostId: widget.liveHostId,
+      ));
+    }
   }
 
   void _takeSeat(int index) async {
@@ -1100,6 +1246,28 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     final existingUser = seats[index]["userId"];
     if (existingUser != null && existingUser.toString().isNotEmpty && existingUser.toString() != "null") {
       Fluttertoast.showToast(msg: "Seat ${index + 1} is already occupied");
+      return;
+    }
+    final action = await RoomPermissionHelper.checkMicJoinAction(
+      liveStreamingId: widget.mongoID,
+      hostId: widget.liveHostId,
+      localMicPermission: _micPermission,
+      admins: _roomAdmins,
+    );
+    if (action == "deny") return;
+    if (action == "request") {
+      liveSocket.emit("requestSeat", {
+        "liveRoom": widget.liveRoomId,
+        "liveStreamingId": widget.liveRoomId,
+        "liveUserRoom": widget.liveHostId,
+        "userId": userID,
+        "uniqueId": userUniqueId,
+        "name": userName.isNotEmpty ? userName : "User",
+        "profileImage": userProfile.value,
+        "seatIndex": index,
+        "agoraUID": 0,
+      });
+      Fluttertoast.showToast(msg: "Seat request sent to host for Seat ${index + 1}");
       return;
     }
     // Prevent taking multiple seats: one user can join one seat only
@@ -1239,6 +1407,37 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                   
                   // 2. Video Player Area with play/pause and internet controls
                   _buildVideoArea(),
+
+                  if (_roomMode.toLowerCase() == "music")
+                    Obx(() {
+                      final ctrl = RoomMusicController.to;
+                      final title = ctrl.currentTrackTitle.value.isNotEmpty
+                          ? ctrl.currentTrackTitle.value
+                          : _musicTrackName;
+                      final playing = ctrl.isPlaying.value || _isMusicPlaying;
+                      final isHostUser = widget.liveHostId == userID ||
+                          isAppAdmin.value ||
+                          parseSafeBool(getstorage.read("isAppAdmin"));
+                      return LiveMusicModeBar(
+                        trackTitle: title,
+                        isPlaying: playing,
+                        isHost: isHostUser,
+                        onOpenPlaylist: () {
+                          ctrl.attachRoomContext(
+                            engine: _engine,
+                            liveRoomId: widget.liveRoomId,
+                            socket: liveSocket,
+                          );
+                          Get.bottomSheet(
+                            const RoomMusicBottomSheet(),
+                            isScrollControlled: true,
+                            backgroundColor: Colors.transparent,
+                          );
+                        },
+                        onTogglePlay: isHostUser ? () => ctrl.togglePlayPause() : null,
+                        onExitMusicMode: isHostUser ? () => _handleRoomModeSwitch("videoRoom") : null,
+                      );
+                    }),
                     
                   // PK Battle active panel
                   if (_pkActive) _buildPKBattlePanel(),
@@ -1392,7 +1591,12 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                         followerCount: _users.length,
                         mongoID: widget.mongoID,
                         currentMics: activeMicCount,
+                        currentMode: _roomMode,
                         viewers: _roomViewers,
+                        onModeChanged: (mode) => _handleRoomModeSwitch(mode),
+                        onMicPermissionChanged: (perm) => setState(() => _micPermission = perm),
+                        onRoomEnterPermissionChanged: (perm) => setState(() => _roomEnterPermission = perm),
+                        onRoomFrameChanged: (rf) => setState(() => _roomFrame = rf),
                         onRoomProfileUpdated: (newName, newImage) {
                           setState(() {
                             _currentRoomTitle = newName;
@@ -1519,16 +1723,15 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                         ),
                       ),
 
-                      // Host Avatar with dynamic VIP frame
+                      // Room DP with separate Room Frame
                       AvatarFrameWidget(
                         imageUrl: (displayHostImage.isNotEmpty && displayHostImage != "null")
                             ? (displayHostImage.startsWith("http")
                                 ? displayHostImage
                                 : Constant.resolveImage(displayHostImage))
                             : null,
-                        size: 30,
-                        vipLevel: (widget.liveHostId == userID) ? userVipLevel.value : null,
-                        frameId: (widget.liveHostId == userID) ? getstorage.read("currentFrame") : null,
+                        size: 32,
+                        frameId: _roomFrame.isNotEmpty ? _roomFrame : null,
                         placeholder: AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                       ),
                     ],
@@ -1542,8 +1745,8 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // 3D Members / Audience button
                   GestureDetector(
+                    behavior: HitTestBehavior.opaque,
                     onTap: () {
                       Get.bottomSheet(
                         MemberGroupBottomSheet(
@@ -1556,9 +1759,9 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                       );
                     },
                     child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                      width: 28,
-                      height: 28,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      width: 32,
+                      height: 32,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.amber, width: 1),
@@ -1574,6 +1777,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
 
                   // 3D Room Tasks / Star button
                   GestureDetector(
+                    behavior: HitTestBehavior.opaque,
                     onTap: () {
                       RoomTasksDialog.show(
                         context,
@@ -1581,9 +1785,9 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                       );
                     },
                     child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                      width: 28,
-                      height: 28,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      width: 32,
+                      height: 32,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.amber, width: 1),
@@ -1597,10 +1801,10 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                     ),
                   ),
 
-                  // Share button styled matching Image 2
+                  // Back to audio room button
                   GestureDetector(
+                    behavior: HitTestBehavior.opaque,
                     onTap: () {
-                      // Return directly back to standard audio room mode (Image 2)
                       Get.off(() => AudioLiveScreen(
                         token: widget.token,
                         liveRoomId: widget.liveRoomId,
@@ -1617,14 +1821,14 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                       ));
                     },
                     child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                      padding: const EdgeInsets.all(4),
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
                         color: Colors.black.withOpacity(0.4),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: Colors.white38, width: 0.8),
                       ),
-                      child: const Icon(Icons.reply_outlined, color: Colors.white, size: 16),
+                      child: const Icon(Icons.reply_outlined, color: Colors.white, size: 17),
                     ),
                   ),
 
@@ -1633,6 +1837,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                   // Admin Controls Button (Visible ONLY to Admin, NOT Host)
                   if ((isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))) && (widget.liveHostId.toString().trim() != userID.toString().trim()))
                     GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: () {
                         Get.bottomSheet(
                           AdminRoomControlsBottomSheet(
@@ -1640,6 +1845,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                             mongoID: widget.mongoID,
                             currentRoomTitle: _currentRoomTitle ?? (widget.liveHostName != null && widget.liveHostName!.isNotEmpty ? "${widget.liveHostName}'s Room" : "Live Room"),
                             currentSkin: activeSkin,
+                            hostId: widget.liveHostId,
                             seats: seats,
                             viewers: _roomViewers,
                             socket: liveSocket,
@@ -1659,23 +1865,24 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                         );
                       },
                       child: Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 1),
-                        padding: const EdgeInsets.all(4),
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
                           color: Colors.amber.withOpacity(0.35),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: Colors.amber, width: 1),
                         ),
-                        child: const Icon(Icons.admin_panel_settings, color: Colors.amber, size: 16),
+                        child: const Icon(Icons.admin_panel_settings, color: Colors.amber, size: 17),
                       ),
                     ),
 
-                  // Red-gold power exit button (Safely inset from screen edge)
+                  // Red-gold power exit button
                   GestureDetector(
+                    behavior: HitTestBehavior.opaque,
                     onTap: _onExitPressed,
                     child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                      padding: const EdgeInsets.all(4),
+                      margin: const EdgeInsets.only(left: 4),
+                      padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(colors: [Color(0xFFE53935), Color(0xFFB71C1C)]),
                         shape: BoxShape.circle,
@@ -1684,7 +1891,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                           BoxShadow(color: Colors.red.withOpacity(0.6), blurRadius: 6),
                         ],
                       ),
-                      child: const Icon(Icons.power_settings_new, color: Colors.white, size: 16),
+                      child: const Icon(Icons.power_settings_new, color: Colors.white, size: 17),
                     ),
                   ),
                 ],
@@ -1720,32 +1927,37 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               const Text("👑", style: TextStyle(fontSize: 12)),
               const SizedBox(width: 2),
               const Text("🥇", style: TextStyle(fontSize: 12)),
-              const SizedBox(width: 8),
-
-              // Purple Follow the room button
-              GestureDetector(
-                onTap: () {
-                  Fluttertoast.showToast(msg: "You are following this room!");
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF821CED),
-                    borderRadius: BorderRadius.circular(10),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF821CED).withOpacity(0.4),
-                        blurRadius: 4,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: const Text(
-                    "Follow the room",
-                    style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+              if (widget.liveHostId.toString().trim() != userID.toString().trim()) ...[
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: () async {
+                    if (_isFollowingRoom) return;
+                    setState(() => _isFollowingRoom = true);
+                    try {
+                      await FollowRequestServices().followRequestServices(widget.liveHostId);
+                    } catch (_) {}
+                    Fluttertoast.showToast(msg: "You are following this room!", backgroundColor: Colors.green);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: _isFollowingRoom ? Colors.green.shade700 : const Color(0xFF821CED),
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF821CED).withOpacity(0.4),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      _isFollowingRoom ? "✓ Following" : "Follow the room",
+                      style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ),
-              ),
+              ],
 
               const Spacer(),
               // Dynamic Real Audience Avatars and Count
@@ -1784,6 +1996,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
           setState(() {
             _roomComments.clear();
             dummyCommentList.clear();
+            _announcement = "";
           });
           try {
             liveSocket.emit("cleanChat", {
@@ -1851,9 +2064,11 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
           alignment: Alignment.center,
           children: [
             if (hasInitializedVideo)
-              AspectRatio(
-                aspectRatio: _videoPlayerController!.value.aspectRatio,
-                child: VideoPlayer(_videoPlayerController!),
+              RepaintBoundary(
+                child: AspectRatio(
+                  aspectRatio: _videoPlayerController!.value.aspectRatio,
+                  child: VideoPlayer(_videoPlayerController!),
+                ),
               )
             else
               // High-Definition Cinema Screen Placeholder (Image 5)
@@ -2304,7 +2519,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                 context,
                 liveRoomId: widget.liveRoomId,
                 mongoID: widget.mongoID,
-                roomLevel: 5,
+                roomLevel: _roomLevel,
                 currentPowerBar: _pkPowerBar > 0 ? _pkPowerBar : 60,
                 onRewardClaimed: (added) {
                   setState(() {
@@ -2423,90 +2638,110 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Purple prompt card matching Image 3: "Follow the room to receive party news! [Follow]"
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF821CED),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          "Follow the room to receive party news!",
-                          style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: () {
-                          Fluttertoast.showToast(msg: "Following room notifications enabled!");
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Text(
-                            "Follow",
-                            style: TextStyle(color: Color(0xFF821CED), fontSize: 11, fontWeight: FontWeight.bold),
+                // Purple prompt card (Only for non-host viewers who are not yet following)
+                if (widget.liveHostId.toString().trim() != userID.toString().trim() && !_isFollowingRoom)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF821CED),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            "Follow the room to receive party news!",
+                            style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
                           ),
                         ),
-                      ),
-                    ],
+                        GestureDetector(
+                          onTap: () async {
+                            setState(() => _isFollowingRoom = true);
+                            try {
+                              await FollowRequestServices().followRequestServices(widget.liveHostId);
+                            } catch (_) {}
+                            Fluttertoast.showToast(msg: "Following room notifications enabled!", backgroundColor: Colors.green);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Text(
+                              "Follow",
+                              style: TextStyle(color: Color(0xFF821CED), fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
 
                 const SizedBox(height: 6),
 
-                // Chat comment stream matching Image 3
+                // Chat comment stream with clear high-contrast bubbles
                 SizedBox(
-                  height: 65,
+                  height: 82,
                   child: ListView.builder(
                     reverse: true,
                     itemCount: _roomComments.length,
                     itemBuilder: (context, index) {
                       var comment = _roomComments[index];
+                      if ((comment.user ?? "").toString().trim().toLowerCase() == "system") {
+                        return const SizedBox.shrink();
+                      }
                       final cImg = (comment.image ?? "").toString().trim();
                       return Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
+                        padding: const EdgeInsets.only(bottom: 5),
                         child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            CircleAvatar(
-                              radius: 10,
-                              backgroundColor: const Color(0xFF2C2C3E),
-                              child: ClipOval(
-                                child: (cImg.isNotEmpty && cImg != "null")
-                                    ? CachedNetworkImage(
-                                        imageUrl: cImg.startsWith("http") ? cImg : Constant.resolveImage(cImg),
-                                        width: 20,
-                                        height: 20,
-                                        fit: BoxFit.cover,
-                                        placeholder: (context, url) => const Icon(Icons.person, size: 10, color: Colors.white70),
-                                        errorWidget: (context, url, error) => const Icon(Icons.person, size: 10, color: Colors.white70),
-                                      )
-                                    : const Icon(Icons.person, size: 10, color: Colors.white70),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            // Level tag
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: Colors.blueAccent,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: const Text("Lv.14", style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold)),
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                comment.message ?? "",
-                                style: const TextStyle(color: Colors.white, fontSize: 10),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withOpacity(0.68),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: Colors.white.withOpacity(0.2)),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 9,
+                                      backgroundColor: const Color(0xFF2C2C3E),
+                                      child: ClipOval(
+                                        child: (cImg.isNotEmpty && cImg != "null")
+                                            ? CachedNetworkImage(
+                                                imageUrl: cImg.startsWith("http") ? cImg : Constant.resolveImage(cImg),
+                                                width: 18,
+                                                height: 18,
+                                                fit: BoxFit.cover,
+                                                placeholder: (context, url) => const Icon(Icons.person, size: 9, color: Colors.white70),
+                                                errorWidget: (context, url, error) => const Icon(Icons.person, size: 9, color: Colors.white70),
+                                              )
+                                            : const Icon(Icons.person, size: 9, color: Colors.white70),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: RichText(
+                                        text: TextSpan(
+                                          children: [
+                                            TextSpan(
+                                              text: "${comment.user}: ",
+                                              style: const TextStyle(color: Color(0xFFFFD54F), fontWeight: FontWeight.bold, fontSize: 11),
+                                            ),
+                                            TextSpan(
+                                              text: comment.message ?? "",
+                                              style: const TextStyle(color: Colors.white, fontSize: 11),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ],
@@ -3117,7 +3352,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         "hostAScore": _pkScore1,
         "hostBScore": _pkScore2,
       }),
-    ).catchError((_) {});
+    ).then((_) {}, onError: (_) {});
 
     Fluttertoast.showToast(
       msg: isDraw ? "PK Battle Draw! 🤝" : "PK Ended! Winner: $winnerName 🏆",
@@ -3302,7 +3537,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         "battleId": _pkBattleId,
         "punishment": dare,
       }),
-    ).catchError((_) {});
+    ).then((_) {}, onError: (_) {});
 
     try {
       liveSocket.emit('pkSelectPunishment', {

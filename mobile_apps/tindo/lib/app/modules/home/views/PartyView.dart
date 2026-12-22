@@ -19,6 +19,7 @@ import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/Live_UserSc
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/VideoRoomScreen.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LiveRoomSwipeViewer.dart';
 import 'package:chat_all_u_can/app/custom/AgeVerificationDialog.dart';
+import 'package:chat_all_u_can/app/custom/refer_earn_event_card.dart';
 import 'package:chat_all_u_can/app/modules/My_App/views/RoomConfigBottomSheet.dart';
 
 class PartyView extends StatefulWidget {
@@ -418,9 +419,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
     );
   }
 
-  // ==========================================
-  // 2. EXPLORE TAB (Preserved + Dynamic Chips)
-  // Chips: Recommend | New | Game | Blind date
+  // Chips: Recommend | New | Game | Music
   // ==========================================
   Widget _buildExploreTabView() {
     return Obx(() {
@@ -441,12 +440,14 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
       } else if (selectedCat == "Game") {
         filteredRooms = filteredRooms.where((r) {
           String t = (r['roomTitle'] ?? r['name'] ?? "").toString().toLowerCase();
-          return t.contains("game") || t.contains("pk") || t.contains("dare") || r['game'] != null;
+          String m = (r['mode'] ?? "").toString().toLowerCase();
+          return t.contains("game") || t.contains("pk") || t.contains("dare") || m == "pk" || m == "truthdare" || r['game'] != null;
         }).toList();
-      } else if (selectedCat == "Blind date") {
+      } else if (selectedCat == "Music") {
         filteredRooms = filteredRooms.where((r) {
-          String t = (r['roomTitle'] ?? r['name'] ?? "").toString().toLowerCase();
-          return t.contains("date") || t.contains("love") || t.contains("couple") || r['blindDate'] == true;
+          String t = (r['roomTitle'] ?? r['roomTopic'] ?? r['name'] ?? "").toString().toLowerCase();
+          String m = (r['mode'] ?? "").toString().toLowerCase();
+          return m == "music" || t.contains("music") || t.contains("song") || t.contains("dj");
         }).toList();
       }
 
@@ -663,7 +664,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                 ),
                 const SizedBox(height: 20),
 
-                // 3. Category Filter Chips (Recommend, New, Game, Blind date)
+                // 3. Category Filter Chips (Recommend, New, Game, Music)
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -674,7 +675,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                       const SizedBox(width: 10),
                       _buildChip("Game"),
                       const SizedBox(width: 10),
-                      _buildChip("Blind date"),
+                      _buildChip("Music"),
                     ],
                   ),
                 ),
@@ -750,24 +751,47 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
   // 3. EVENT TAB & 4. DISCOVER TAB
   // ==========================================
   Widget _buildEventTabView() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: const Color(0xFF6B48FF).withOpacity(0.1),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.emoji_events_rounded, color: Color(0xFF6B48FF), size: 48),
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const ReferEarnEventCard(),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.purple.shade100),
+            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 8)],
           ),
-          const SizedBox(height: 16),
-          const Text("Live Events & Tournaments", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          const Text("Exciting events are coming soon! Stay tuned.", style: TextStyle(color: Colors.black54, fontSize: 13)),
-        ],
-      ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF6B48FF).withOpacity(0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.checkroom_rounded, color: Color(0xFF6B48FF), size: 28),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text("Dress Up Event Rewards", style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                    SizedBox(height: 4),
+                    Text(
+                      "Unlock free Dress Up outfits via Events, Level-ups, and Followers in your Profile Wardrobe!",
+                      style: TextStyle(color: Colors.black54, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 

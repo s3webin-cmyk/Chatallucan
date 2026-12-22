@@ -93,6 +93,10 @@ class GraphicalGameIcon extends StatelessWidget {
         gradientColors = [Colors.black87, Colors.black];
         emoji = "🎵";
         break;
+      case "Chat":
+        gradientColors = [const Color(0xFF7B3AF5), const Color(0xFF512DA8)];
+        emoji = "💬";
+        break;
       case "Lucky Wheel":
         gradientColors = [Colors.yellow, Colors.orange];
         emoji = "🎡";

@@ -23,6 +23,7 @@ import '../../../custom/Avatar3DDressupWidget.dart';
 import '../../../custom/OfficialBadgeWidget.dart';
 import '../../../custom/OfficialBadgesModalBottomSheet.dart';
 import '../../../custom/VipLuxuryProfileFrame.dart';
+import '../../../custom/follow_room_helper.dart';
 
 class SecondUserProfileView extends StatefulWidget {
   final String userID;
@@ -336,6 +337,18 @@ class _SecondUserProfileViewState extends State<SecondUserProfileView> with Sing
           centerTitle: true,
           actions: [
             IconButton(
+              tooltip: "Follow to Live Room",
+              icon: const Icon(Icons.sensors_rounded, color: Color(0xFF7C4DFF), size: 24),
+              onPressed: () {
+                final p = userProfileController.postData?["userProfile"];
+                FollowRoomHelper.joinFollowedUserRoom(
+                  context,
+                  targetUserId: widget.userID,
+                  targetUserName: p?["name"]?.toString() ?? "User",
+                );
+              },
+            ),
+            IconButton(
               icon: const Icon(Icons.more_vert_rounded, color: Colors.black, size: 26),
               onPressed: () {
                 var profile = userProfileController.postData?["userProfile"];
@@ -373,13 +386,13 @@ class _SecondUserProfileViewState extends State<SecondUserProfileView> with Sing
                     children: [
                       const SizedBox(height: 10),
 
-                      // 1. Top Section: 3D Character Avatar & Live Dressup
+                      // 1. Top Section: 3D Character Avatar & Live Dressup Full Back Card
                       Avatar3DDressupWidget(
                         currentDressup: (profile["currentDressup"] ?? "casual_tank").toString(),
                         gender: (profile["gender"] ?? "female").toString(),
                         isOwner: widget.userID == userID,
+                        height: 260,
                         targetUserId: widget.userID,
-                        height: 235,
                         onDressupChanged: () {
                           userProfileController.profileget(widget.userID);
                         },
@@ -1151,6 +1164,35 @@ class _SecondUserProfileViewState extends State<SecondUserProfileView> with Sing
                             ],
                           ),
                           child: const Icon(Icons.diamond, color: Colors.white, size: 18),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+
+                      // Join User's Active Live Room ("Follow Into Room")
+                      GestureDetector(
+                        onTap: () => FollowRoomHelper.joinFollowedUserRoom(
+                          context,
+                          targetUserId: widget.userID,
+                          targetUserName: profile["name"]?.toString() ?? "User",
+                        ),
+                        child: Container(
+                          height: 38,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(colors: [Color(0xFF7B3AF5), Color(0xFF9C27B0)]),
+                            borderRadius: BorderRadius.circular(19),
+                            boxShadow: [
+                              BoxShadow(color: const Color(0xFF7B3AF5).withOpacity(0.35), blurRadius: 6, offset: const Offset(0, 2)),
+                            ],
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.sensors_rounded, color: Colors.white, size: 15),
+                              SizedBox(width: 4),
+                              Text("Room", style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                            ],
+                          ),
                         ),
                       ),
                       const SizedBox(width: 6),

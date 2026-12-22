@@ -1,0 +1,253 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:fluttertoast/fluttertoast.dart';
+import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/follow_request_services.dart';
+import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
+
+class RoomPermissionHelper {
+  /// Verifies room entry permission against backend DB before letting a non-host enter.
+  static Future<bool> verifyRoomEntry({
+    required String liveStreamingId,
+    required String hostId,
+    String? hostName,
+  }) async {
+    if (liveStreamingId.isEmpty) return true;
+    if (hostId == userID || isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))) {
+      return true;
+    }
+    try {
+      final res = await http
+          .get(
+            Uri.parse("${Constant.BASE_URL}liveUser/checkRoomEntry?liveStreamingId=$liveStreamingId&userId=$userID&checkType=entry"),
+            headers: {"key": Constant.SECRET_KEY},
+          )
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data["allowed"] == false) {
+          final reason = (data["reason"] ?? "").toString();
+          final msg = (data["message"] ?? "Room entry is restricted").toString();
+          if (reason == "followers_only") {
+            final didFollow = await Get.dialog<bool>(
+              AlertDialog(
+                backgroundColor: const Color(0xFF1E1B2E),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                title: const Text("Followers Only Room", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                content: Text(msg, style: const TextStyle(color: Colors.white70)),
+                actions: [
+                  TextButton(
+                    onPressed: () => Get.back(result: false),
+                    child: const Text("Cancel", style: TextStyle(color: Colors.white54)),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7B3AF5)),
+                    onPressed: () async {
+                      try {
+                        await FollowRequestServices().followRequestServices(hostId);
+                        Fluttertoast.showToast(msg: "Followed ${hostName ?? 'Host'}!", backgroundColor: Colors.green);
+                        Get.back(result: true);
+                      } catch (_) {
+                        Get.back(result: false);
+                      }
+                    },
+                    child: const Text("Follow & Enter", style: TextStyle(color: Colors.white)),
+                  ),
+                ],
+              ),
+              barrierDismissible: false,
+            );
+            return didFollow == true;
+          } else {
+            await Get.dialog(
+              AlertDialog(
+                backgroundColor: const Color(0xFF1E1B2E),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                title: Text(
+                  reason == "vip_only" ? "VIP Only Room" : "Entry Restricted",
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+                content: Text(msg, style: const TextStyle(color: Colors.white70)),
+                actions: [
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7B3AF5)),
+                    onPressed: () => Get.back(),
+                    child: const Text("OK", style: TextStyle(color: Colors.white)),
+                  ),
+                ],
+              ),
+              barrierDismissible: false,
+            );
+            return false;
+          }
+        }
+      }
+    } catch (_) {}
+    return true;
+  }
+
+  /// Checks mic permission before joining an empty seat.
+  /// Returns "allow", "request", or "deny".
+  static Future<String> checkMicJoinAction({
+    required String liveStreamingId,
+    required String hostId,
+    required String localMicPermission,
+    List<dynamic> admins = const [],
+  }) async {
+    final isPriv = hostId.toString().trim() == userID.toString().trim() ||
+        isAppAdmin.value ||
+        parseSafeBool(getstorage.read("isAppAdmin")) ||
+        admins.any((a) => a.toString() == userID.toString());
+    if (isPriv) return "allow";
+
+    final permLower = localMicPermission.trim().toLowerCase();
+    if (permLower == "admin & host only") {
+      Fluttertoast.showToast(
+        msg: "Only Host & Room Admins can take a mic seat.",
+        backgroundColor: Colors.redAccent,
+        textColor: Colors.white,
+      );
+      return "deny";
+    }
+    if (permLower == "invite only") {
+      return "request";
+    }
+
+    try {
+      final res = await http
+          .get(
+            Uri.parse("${Constant.BASE_URL}liveUser/checkRoomEntry?liveStreamingId=$liveStreamingId&userId=$userID&checkType=mic"),
+            headers: {"key": Constant.SECRET_KEY},
+          )
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data["allowed"] == false) {
+          final reason = (data["reason"] ?? "").toString();
+          final msg = (data["message"] ?? "Mic permission restricted").toString();
+          if (reason == "invite_only") return "request";
+          Fluttertoast.showToast(msg: msg, backgroundColor: Colors.redAccent, textColor: Colors.white);
+          return "deny";
+        }
+      }
+    } catch (_) {}
+
+    return permLower == "invite only" ? "request" : "allow";
+  }
+}
+
+class LiveMusicModeBar extends StatelessWidget {
+  final String trackTitle;
+  final bool isPlaying;
+  final bool isHost;
+  final VoidCallback onOpenPlaylist;
+  final VoidCallback? onTogglePlay;
+  final VoidCallback? onExitMusicMode;
+
+  const LiveMusicModeBar({
+    Key? key,
+    required this.trackTitle,
+    required this.isPlaying,
+    required this.isHost,
+    required this.onOpenPlaylist,
+    this.onTogglePlay,
+    this.onExitMusicMode,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF4A148C), Color(0xFF880E4F)],
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.purpleAccent.withOpacity(0.55), width: 1.1),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF7B3AF5).withOpacity(0.35),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: const BoxDecoration(
+              color: Colors.white12,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              isPlaying ? Icons.equalizer_rounded : Icons.music_note_rounded,
+              color: Colors.amberAccent,
+              size: 18,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: GestureDetector(
+              onTap: isHost ? onOpenPlaylist : null,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    "MUSIC MODE",
+                    style: TextStyle(
+                      color: Colors.amberAccent,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.9,
+                    ),
+                  ),
+                  Text(
+                    trackTitle.isNotEmpty
+                        ? trackTitle
+                        : (isHost ? "Tap to pick a song to play in room" : "Host opened Music Mode 🎵"),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (isHost) ...[
+            if (onTogglePlay != null)
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                icon: Icon(
+                  isPlaying ? Icons.pause_circle_filled : Icons.play_circle_filled,
+                  color: Colors.white,
+                  size: 26,
+                ),
+                onPressed: onTogglePlay,
+              ),
+            IconButton(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              icon: const Icon(Icons.queue_music_rounded, color: Colors.white, size: 22),
+              onPressed: onOpenPlaylist,
+            ),
+            if (onExitMusicMode != null)
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                icon: const Icon(Icons.close, color: Colors.white70, size: 18),
+                onPressed: onExitMusicMode,
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}

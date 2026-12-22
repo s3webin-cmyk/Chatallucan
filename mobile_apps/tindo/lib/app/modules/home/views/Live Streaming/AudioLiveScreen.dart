@@ -16,6 +16,9 @@ import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
 import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:chat_all_u_can/app/custom/seat_request_dialog.dart';
 import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
+import 'package:chat_all_u_can/app/custom/room_permission_helper.dart';
+import 'package:chat_all_u_can/app/data/APP_variables/RoomLevelRules.dart';
+import 'package:chat_all_u_can/app/API_Services/follow_request_services.dart';
 
 import 'package:agora_rtc_engine/rtc_engine.dart' hide Rect;
 import 'package:cached_network_image/cached_network_image.dart';
@@ -23,6 +26,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/RoomProfileBottomSheet.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/RoomModeBottomSheet.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/RoomMusicBottomSheet.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LiveRoomOptionBottomSheets.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/RoomTasksBottomSheet.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/AdminRoomControlsBottomSheet.dart';
@@ -201,7 +205,17 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   List seats = [];
   List viewData = [];
   String activeSkin = "Nature";
-  int activeMicCount = 10;
+  int activeMicCount = 4;
+  String _roomMode = "chat";
+  String _micPermission = "Everyone";
+  String _roomEnterPermission = "Everyone";
+  List<dynamic> _roomAdmins = [];
+  String _musicTrackName = "";
+  bool _isMusicPlaying = false;
+  bool _entryCheckRan = false;
+  String _roomFrame = "";
+  bool _isFollowingRoom = false;
+  bool _hideWelcomeNotice = false;
   String currentHostName = "";
   String currentHostImage = "";
 
@@ -397,8 +411,10 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   }
 
   void _switchRoomMode(String mode) {
-    if (mode == "videoRoom") {
+    final normalized = mode.trim().isEmpty ? "chat" : mode.trim();
+    if (normalized == "videoRoom") {
       setState(() {
+        _roomMode = "videoRoom";
         _isVideoRoomMode = true;
       });
       _initVideoPlayer(_currentVideoUrl);
@@ -414,21 +430,80 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         backgroundColor: Colors.purple,
         textColor: Colors.white,
       );
-    } else {
+    } else if (normalized == "music") {
       setState(() {
+        _roomMode = "music";
         _isVideoRoomMode = false;
       });
       _videoPlayerController?.pause();
       _videoPlayerController?.dispose();
       _videoPlayerController = null;
+      if (_isEngineInitialized) {
+        RoomMusicController.to.attachRoomContext(
+          engine: _engine,
+          liveRoomId: widget.liveRoomId,
+          socket: liveSocket,
+        );
+      }
+      try {
+        liveSocket.emit("changeRoomMode", {
+          "mode": "music",
+          "liveRoom": widget.liveRoomId,
+          "trackName": RoomMusicController.to.currentTrackTitle.value,
+          "isPlaying": RoomMusicController.to.isPlaying.value,
+        });
+      } catch (_) {}
+      Fluttertoast.showToast(
+        msg: "Music Mode Activated!",
+        backgroundColor: const Color(0xFF7B3AF5),
+        textColor: Colors.white,
+      );
+      if (RoomMusicController.to.playlist.isEmpty &&
+          (widget.liveHostId == userID || isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin")))) {
+        Get.bottomSheet(
+          const RoomMusicBottomSheet(),
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+        );
+      }
+    } else if (normalized == "truthDare" || normalized == "pk") {
+      setState(() {
+        _roomMode = normalized;
+        _isVideoRoomMode = false;
+      });
+      try {
+        liveSocket.emit("changeRoomMode", {
+          "mode": normalized,
+          "liveRoom": widget.liveRoomId,
+        });
+      } catch (_) {}
+    } else {
+      setState(() {
+        _roomMode = "chat";
+        _isVideoRoomMode = false;
+      });
+      _videoPlayerController?.pause();
+      _videoPlayerController?.dispose();
+      _videoPlayerController = null;
+      if (_isMusicPlaying) {
+        RoomMusicController.to.stopMusic();
+        _isMusicPlaying = false;
+      }
       try {
         liveSocket.emit("changeRoomMode", {
           "mode": "audio",
           "liveRoom": widget.liveRoomId,
         });
       } catch (_) {}
-      Fluttertoast.showToast(msg: "Switched to Audio Room Mode");
+      Fluttertoast.showToast(msg: "Switched to Chat / Audio Room Mode");
     }
+    try {
+      http.post(
+        Uri.parse("${Constant.BASE_URL}liveUser/updateRoomSettings?liveStreamingId=${widget.mongoID}"),
+        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        body: jsonEncode({"mode": _roomMode}),
+      );
+    } catch (_) {}
   }
 
   Widget _buildCinemaVideoArea() {
@@ -472,7 +547,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                   child: SizedBox(
                     width: _videoPlayerController!.value.size.width,
                     height: _videoPlayerController!.value.size.height,
-                    child: VideoPlayer(_videoPlayerController!),
+                    child: RepaintBoundary(
+                      child: VideoPlayer(_videoPlayerController!),
+                    ),
                   ),
                 ),
               ),
@@ -1438,7 +1515,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         "battleId": _pkBattleId,
         "punishment": dare,
       }),
-    ).catchError((_) {});
+    ).then((_) {}, onError: (_) {});
 
     try {
       liveSocket.emit('pkSelectPunishment', {
@@ -1523,7 +1600,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         ).createShader(bounds);
       },
       blendMode: BlendMode.dstIn,
-      child: Container(
+      child: SizedBox(
         height: 220,
         child: ListView.builder(
           reverse: true,
@@ -1532,33 +1609,42 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           itemCount: _roomComments.length,
           itemBuilder: (context, index) {
             var comment = _roomComments[index];
+            if ((comment.user ?? "").toString().trim().toLowerCase() == "system") {
+              return const SizedBox.shrink();
+            }
             return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: 7),
               child: Row(
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(18),
-                    child: BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: ThemeColor.white10),
-                        ),
-                        child: RichText(
-                          text: TextSpan(
-                            children: [
-                              TextSpan(
-                                  text: "${comment.user}: ",
-                                  style: TextStyle(
-                                      color: ThemeColor.pink, fontWeight: FontWeight.bold, fontSize: 13, shadows: [Shadow(color: ThemeColor.black38, blurRadius: 2)])),
-                              WidgetSpan(child: VerificationTick(totalViews: comment.totalViews, size: 14)),
-                              const TextSpan(text: " "),
-                              TextSpan(text: comment.message, style: const TextStyle(color: ThemeColor.white, fontSize: 13)),
-                            ],
-                          ),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.68),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white.withOpacity(0.22), width: 0.9),
+                        boxShadow: [
+                          BoxShadow(color: Colors.black.withOpacity(0.3), blurRadius: 6, offset: const Offset(0, 2)),
+                        ],
+                      ),
+                      child: RichText(
+                        text: TextSpan(
+                          children: [
+                            TextSpan(
+                              text: "${comment.user}: ",
+                              style: const TextStyle(
+                                color: Color(0xFFFFD54F),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                            WidgetSpan(child: VerificationTick(totalViews: comment.totalViews, size: 13)),
+                            const TextSpan(text: " "),
+                            TextSpan(
+                              text: comment.message,
+                              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -1617,7 +1703,23 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               activeSkin = data['roomSkin'] ?? data['backgroundSkin'];
             }
             if (data['micCount'] != null) {
-              activeMicCount = int.parse(data['micCount'].toString());
+              final parsedMic = int.tryParse(data['micCount'].toString()) ?? activeMicCount;
+              activeMicCount = parsedMic.clamp(1, RoomLevelRules.maxSeatsCap);
+            }
+            if (data['micPermission'] != null) {
+              _micPermission = data['micPermission'].toString();
+            }
+            if (data['roomEnterPermission'] != null) {
+              _roomEnterPermission = data['roomEnterPermission'].toString();
+            }
+            if (data['roomLevel'] != null) {
+              _roomLevel = int.tryParse(data['roomLevel'].toString()) ?? _roomLevel;
+            }
+            if (data['mode'] != null && data['mode'].toString().isNotEmpty) {
+              _roomMode = data['mode'].toString();
+            }
+            if (data['roomFrame'] != null) {
+              _roomFrame = data['roomFrame'].toString();
             }
             final rawRoomName = data['roomName']?.toString().trim() ?? "";
             final rawRoomTitle = data['roomTitle']?.toString().trim() ?? "";
@@ -1638,25 +1740,63 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           final vUrl = data['videoUrl']?.toString();
           if (mode == "video" || mode == "videoRoom") {
             setState(() {
+              _roomMode = "videoRoom";
               _isVideoRoomMode = true;
               if (vUrl != null && vUrl.isNotEmpty) {
                 _currentVideoUrl = vUrl;
               }
             });
             _initVideoPlayer(_currentVideoUrl);
-          } else if (mode == "audio") {
+          } else if (mode == "music") {
             setState(() {
+              _roomMode = "music";
               _isVideoRoomMode = false;
+              if (data['trackName'] != null && data['trackName'].toString().isNotEmpty) {
+                _musicTrackName = data['trackName'].toString();
+              }
+              _isMusicPlaying = data['isPlaying'] == true;
             });
             _videoPlayerController?.pause();
+          } else if (mode == "audio" || mode == "chat") {
+            setState(() {
+              _roomMode = "chat";
+              _isVideoRoomMode = false;
+              _isMusicPlaying = false;
+            });
+            _videoPlayerController?.pause();
+          } else if (mode.isNotEmpty) {
+            setState(() {
+              _roomMode = mode;
+              _isVideoRoomMode = false;
+            });
           }
+        }
+      });
+
+      liveSocket.on("roomMusicState", (data) {
+        if (mounted && data != null) {
+          setState(() {
+            _roomMode = "music";
+            _musicTrackName = (data['trackName'] ?? _musicTrackName).toString();
+            _isMusicPlaying = data['isPlaying'] == true;
+          });
+        }
+      });
+
+      liveSocket.on("seatDenied", (data) {
+        if (mounted && data != null) {
+          Fluttertoast.showToast(
+            msg: (data['message'] ?? "Mic permission restricted").toString(),
+            backgroundColor: Colors.redAccent,
+            textColor: Colors.white,
+          );
         }
       });
 
       liveSocket.on("videoUrlChanged", (data) {
         if (mounted && data != null) {
           final vUrl = data['videoUrl']?.toString();
-          if (vUrl != null && vUrl.isNotEmpty) {
+          if (vUrl != null && vUrl.isNotEmpty && vUrl != _currentVideoUrl) {
             setState(() {
               _currentVideoUrl = vUrl;
             });
@@ -1780,10 +1920,14 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         if (msgRoom.isNotEmpty && msgRoom != widget.liveRoomId && msgRoom != widget.mongoID) {
           return;
         }
+        final senderName = (data["user"] ?? "").toString().trim();
+        if (senderName.isEmpty || senderName.toLowerCase() == "system") {
+          return;
+        }
         setState(() {
           _addRoomComment(HostComment(
             image: (data["image"] ?? "").toString(),
-            user: (data["user"] ?? "User").toString(),
+            user: senderName,
             message: (data["message"] ?? "").toString(),
             userID: (data["userID"] ?? "").toString(),
             totalViews: int.tryParse((data["totalViews"] ?? 0).toString()) ?? 0,
@@ -1800,7 +1944,20 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         }
         setState(() {
           _roomComments.clear();
+          dummyCommentList.clear();
+          _announcement = "";
+          _hideWelcomeNotice = true;
         });
+      }
+    });
+
+    liveSocket.on("kickDenied", (data) {
+      if (mounted && data != null) {
+        Fluttertoast.showToast(
+          msg: (data["message"] ?? "Room owner cannot be kicked or blocked!").toString(),
+          backgroundColor: Colors.redAccent,
+          textColor: Colors.white,
+        );
       }
     });
 
@@ -2246,7 +2403,49 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               if (p['profileImage'] != null && p['profileImage'].toString().isNotEmpty) {
                 currentHostImage = Constant.resolveImage(p['profileImage'].toString());
               }
+              if (p['roomLevel'] != null) {
+                _roomLevel = (p['roomLevel'] as num).toInt().clamp(1, 999);
+              }
+              if (p['roomExp'] != null) {
+                _roomExp = (p['roomExp'] as num).toInt();
+              }
+              if (p['roomTargetExp'] != null) {
+                _roomTargetExp = (p['roomTargetExp'] as num).toInt();
+              }
+              if (p['micCount'] != null) {
+                final mc = int.tryParse(p['micCount'].toString()) ?? activeMicCount;
+                activeMicCount = mc.clamp(1, RoomLevelRules.maxSeatsCap);
+              } else {
+                activeMicCount = activeMicCount.clamp(1, RoomLevelRules.maxMicsForLevel(_roomLevel));
+              }
+              if (p['micPermission'] != null && p['micPermission'].toString().isNotEmpty) {
+                _micPermission = p['micPermission'].toString();
+              }
+              if (p['roomEnterPermission'] != null && p['roomEnterPermission'].toString().isNotEmpty) {
+                _roomEnterPermission = p['roomEnterPermission'].toString();
+              }
+              if (p['mode'] != null && p['mode'].toString().isNotEmpty) {
+                _roomMode = p['mode'].toString();
+                _isVideoRoomMode = _roomMode == "videoRoom";
+              }
+              if (p['admins'] is List) {
+                _roomAdmins = List.from(p['admins']);
+              }
+              if (p['roomFrame'] != null) {
+                _roomFrame = p['roomFrame'].toString();
+              }
             });
+          }
+          if (!_entryCheckRan && mounted) {
+            _entryCheckRan = true;
+            final allowed = await RoomPermissionHelper.verifyRoomEntry(
+              liveStreamingId: widget.mongoID,
+              hostId: widget.liveHostId,
+              hostName: currentHostName,
+            );
+            if (!allowed && mounted) {
+              Get.back();
+            }
           }
         }
       }
@@ -2381,6 +2580,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         
         globalRoomManager.activeEngine = _engine;
         globalRoomManager.activeChannelName = widget.channelName;
+        RoomMusicController.to.attachRoomContext(
+          engine: _engine,
+          liveRoomId: widget.liveRoomId,
+          socket: liveSocket,
+        );
       }
     } catch (e) {
       log("Error initializing Agora in AudioLiveScreen: $e");
@@ -2565,7 +2769,18 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                     followerCount: viewData.length,
                                     mongoID: widget.mongoID,
                                     currentMics: activeMicCount,
+                                    currentMode: _roomMode,
                                     viewers: viewData,
+                                    onModeChanged: (mode) => _switchRoomMode(mode),
+                                    onMicPermissionChanged: (perm) {
+                                      setState(() => _micPermission = perm);
+                                    },
+                                    onRoomEnterPermissionChanged: (perm) {
+                                      setState(() => _roomEnterPermission = perm);
+                                    },
+                                    onRoomFrameChanged: (rf) {
+                                      setState(() => _roomFrame = rf);
+                                    },
                                     onRoomProfileUpdated: (newName, newImage) {
                                       setState(() {
                                         _currentRoomTitle = newName;
@@ -2715,8 +2930,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                     return AvatarFrameWidget(
                                       imageUrl: Constant.resolveImage(hImg),
                                       size: 32,
-                                      vipLevel: (widget.liveHostId == userID) ? userVipLevel.value : null,
-                                      frameId: (widget.liveHostId == userID) ? getstorage.read("currentFrame") : null,
+                                      frameId: _roomFrame.isNotEmpty ? _roomFrame : null,
                                       placeholder: AppMediaImage(AppImages.profileImagePlaceHolder, width: 32, height: 32, fit: BoxFit.cover),
                                     );
                                   }(),
@@ -2775,6 +2989,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                   ),
                                 ),
                               GestureDetector(
+                                behavior: HitTestBehavior.opaque,
                                 onTap: () {
                                   Get.bottomSheet(
                                     MemberGroupBottomSheet(
@@ -2788,9 +3003,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                   );
                                 },
                                 child: Container(
-                                  margin: const EdgeInsets.symmetric(horizontal: 1),
-                                  width: 28,
-                                  height: 28,
+                                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                                  width: 32,
+                                  height: 32,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     border: Border.all(color: Colors.amber, width: 1),
@@ -2804,6 +3019,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                 ),
                               ),
                               GestureDetector(
+                                behavior: HitTestBehavior.opaque,
                                 onTap: () {
                                   RoomShareBottomSheet.show(
                                     context,
@@ -2814,19 +3030,20 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                   );
                                 },
                                 child: Container(
-                                  margin: const EdgeInsets.symmetric(horizontal: 1),
-                                  padding: const EdgeInsets.all(4),
+                                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                                  padding: const EdgeInsets.all(6),
                                   decoration: BoxDecoration(
                                     color: Colors.white.withOpacity(0.2),
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(color: Colors.white38, width: 0.8),
                                   ),
-                                  child: const Icon(Icons.reply_outlined, color: Colors.white, size: 16),
+                                  child: const Icon(Icons.reply_outlined, color: Colors.white, size: 17),
                                 ),
                               ),
                               _buildPopupMenu(),
                               if ((isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))) && (widget.liveHostId.toString().trim() != userID.toString().trim()))
                                 GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
                                   onTap: () {
                                     Get.bottomSheet(
                                       AdminRoomControlsBottomSheet(
@@ -2834,6 +3051,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                         mongoID: widget.mongoID,
                                         currentRoomTitle: _currentRoomTitle ?? (currentHostName.isNotEmpty ? "$currentHostName's Party" : "Live Room"),
                                         currentSkin: _currentSkin ?? (widget.backgroundSkin ?? "Nature"),
+                                        hostId: widget.liveHostId,
                                         seats: seats,
                                         viewers: viewData,
                                         socket: liveSocket,
@@ -2853,14 +3071,14 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                     );
                                   },
                                   child: Container(
-                                    margin: const EdgeInsets.symmetric(horizontal: 1),
-                                    padding: const EdgeInsets.all(4),
+                                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                                    padding: const EdgeInsets.all(6),
                                     decoration: BoxDecoration(
                                       color: Colors.amber.withOpacity(0.35),
                                       borderRadius: BorderRadius.circular(10),
                                       border: Border.all(color: Colors.amber, width: 1),
                                     ),
-                                    child: const Icon(Icons.admin_panel_settings, color: Colors.amber, size: 16),
+                                    child: const Icon(Icons.admin_panel_settings, color: Colors.amber, size: 17),
                                   ),
                                 ),
                               GestureDetector(
@@ -2870,21 +3088,22 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                   Get.back();
                                 },
                                 child: Container(
-                                  margin: const EdgeInsets.symmetric(horizontal: 2),
-                                  padding: const EdgeInsets.all(4),
+                                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                                  padding: const EdgeInsets.all(6),
                                   decoration: BoxDecoration(
                                     color: Colors.white.withOpacity(0.2),
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(color: Colors.white38, width: 0.8),
                                   ),
-                                  child: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white, size: 16),
+                                  child: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white, size: 17),
                                 ),
                               ),
                               GestureDetector(
+                                behavior: HitTestBehavior.opaque,
                                 onTap: () => showDialog(context: context, builder: (context) => backDialog()),
                                 child: Container(
-                                  margin: const EdgeInsets.symmetric(horizontal: 1),
-                                  padding: const EdgeInsets.all(4),
+                                  margin: const EdgeInsets.only(left: 4),
+                                  padding: const EdgeInsets.all(6),
                                   decoration: BoxDecoration(
                                     gradient: const LinearGradient(colors: [Color(0xFFE53935), Color(0xFFB71C1C)]),
                                     shape: BoxShape.circle,
@@ -2893,7 +3112,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                       BoxShadow(color: Colors.red.withOpacity(0.6), blurRadius: 6),
                                     ],
                                   ),
-                                  child: const Icon(Icons.power_settings_new, color: Colors.white, size: 16),
+                                  child: const Icon(Icons.power_settings_new, color: Colors.white, size: 17),
                                 ),
                               ),
                             ],
@@ -2928,26 +3147,34 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                             ),
                             const SizedBox(width: 4),
                             const Text("👑 🥇", style: TextStyle(fontSize: 10)),
-                            const SizedBox(width: 4),
-                            // Follow the room purple button
-                            GestureDetector(
-                              onTap: () {
-                                Fluttertoast.showToast(msg: "Following room!");
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [Color(0xFF7B3AF5), Color(0xFF9C27B0)],
+                            if (widget.liveHostId.toString().trim() != userID.toString().trim()) ...[
+                              const SizedBox(width: 4),
+                              GestureDetector(
+                                onTap: () async {
+                                  if (_isFollowingRoom) return;
+                                  setState(() => _isFollowingRoom = true);
+                                  try {
+                                    await FollowRequestServices().followRequestServices(widget.liveHostId);
+                                  } catch (_) {}
+                                  Fluttertoast.showToast(msg: "Following room!", backgroundColor: Colors.green);
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: _isFollowingRoom
+                                          ? [Colors.green.shade600, Colors.teal.shade600]
+                                          : [const Color(0xFF7B3AF5), const Color(0xFF9C27B0)],
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Text(
-                                  "Follow the room",
-                                  style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                  child: Text(
+                                    _isFollowingRoom ? "✓ Following" : "+ Follow room",
+                                    style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ] else ...[
                             // ★ 150/5,250 Room EXP Badge
                             GestureDetector(
@@ -3042,6 +3269,34 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                 ),
                               ),
                             ),
+                            if (widget.liveHostId.toString().trim() != userID.toString().trim()) ...[
+                              const SizedBox(width: 6),
+                              GestureDetector(
+                                onTap: () async {
+                                  if (_isFollowingRoom) return;
+                                  setState(() => _isFollowingRoom = true);
+                                  try {
+                                    await FollowRequestServices().followRequestServices(widget.liveHostId);
+                                  } catch (_) {}
+                                  Fluttertoast.showToast(msg: "Following room!", backgroundColor: Colors.green);
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: _isFollowingRoom
+                                          ? [Colors.green.shade600, Colors.teal.shade600]
+                                          : [const Color(0xFF7B3AF5), const Color(0xFF9C27B0)],
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    _isFollowingRoom ? "✓ Following" : "+ Follow",
+                                    style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
 
                           const Spacer(),
@@ -3222,6 +3477,37 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                   ),
                 ],
                 
+                if (_roomMode.toLowerCase() == "music")
+                  Obx(() {
+                    final ctrl = RoomMusicController.to;
+                    final title = ctrl.currentTrackTitle.value.isNotEmpty
+                        ? ctrl.currentTrackTitle.value
+                        : _musicTrackName;
+                    final playing = ctrl.isPlaying.value || _isMusicPlaying;
+                    final isHostUser = widget.liveHostId == userID ||
+                        isAppAdmin.value ||
+                        parseSafeBool(getstorage.read("isAppAdmin"));
+                    return LiveMusicModeBar(
+                      trackTitle: title,
+                      isPlaying: playing,
+                      isHost: isHostUser,
+                      onOpenPlaylist: () {
+                        ctrl.attachRoomContext(
+                          engine: _engine,
+                          liveRoomId: widget.liveRoomId,
+                          socket: liveSocket,
+                        );
+                        Get.bottomSheet(
+                          const RoomMusicBottomSheet(),
+                          isScrollControlled: true,
+                          backgroundColor: Colors.transparent,
+                        );
+                      },
+                      onTogglePlay: isHostUser ? () => ctrl.togglePlayPause() : null,
+                      onExitMusicMode: isHostUser ? () => _switchRoomMode("chat") : null,
+                    );
+                  }),
+
                 const SizedBox(height: 4),
 
                 // Pinned Room Announcement (Image 2)
@@ -3306,8 +3592,8 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                     ),
                   ),
 
-                // Purple Follow Room Banner (Image 2)
-                if (_isVideoRoomMode)
+                // Purple Follow Room Banner (Viewers only - never shown to host)
+                if (_isVideoRoomMode && widget.liveHostId.toString().trim() != userID.toString().trim() && !_isFollowingRoom)
                   Container(
                     margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -3336,8 +3622,12 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                           ),
                         ),
                         GestureDetector(
-                          onTap: () {
-                            Fluttertoast.showToast(msg: "Following room!");
+                          onTap: () async {
+                            setState(() => _isFollowingRoom = true);
+                            try {
+                              await FollowRequestServices().followRequestServices(widget.liveHostId);
+                            } catch (_) {}
+                            Fluttertoast.showToast(msg: "Following room!", backgroundColor: Colors.green);
                           },
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
@@ -3366,23 +3656,24 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                   ),
                 ),
 
-                // Floating Welcome Message
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.teal.withOpacity(0.6),
-                    borderRadius: BorderRadius.circular(15),
+                // Floating Welcome Message (hidden when Clear Chat is used)
+                if (!_hideWelcomeNotice)
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.teal.withOpacity(0.6),
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: const Text(
+                      "Welcome to Chat All U Can! Please respect each other and chat in a decent manner.",
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500),
+                      textAlign: TextAlign.center,
+                    ),
                   ),
-                  child: const Text(
-                    "Welcome to Chat All U Can! Please respect each other and chat in a decent manner.",
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
 
                 // Bottom UI
                 renderBottomUI(),
@@ -3589,6 +3880,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         mongoId: widget.mongoID,
         role: widget.clientRole,
         liveRoomId: widget.liveRoomId,
+        hostId: widget.liveHostId,
+        micPermission: _micPermission,
+        roomAdmins: _roomAdmins,
         onInvite: _showViewerList,
         size: seatSize,
         fontSize: seatFontSize,
@@ -3616,6 +3910,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       mongoId: widget.mongoID,
       role: widget.clientRole,
       liveRoomId: widget.liveRoomId,
+      hostId: widget.liveHostId,
+      micPermission: _micPermission,
+      roomAdmins: _roomAdmins,
       onInvite: _showViewerList,
       size: seatSize,
       fontSize: seatFontSize,
@@ -3707,6 +4004,8 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           setState(() {
             _roomComments.clear();
             dummyCommentList.clear();
+            _announcement = "";
+            _hideWelcomeNotice = true;
           });
           try {
             liveSocket.emit("cleanChat", {
@@ -4448,6 +4747,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                     adminImage: widget.adminImage,
                     roomTitle: widget.roomTitle,
                     backgroundSkin: widget.backgroundSkin,
+                    currentMode: _roomMode,
                     onStartPK: _showStartPKDialog,
                     onSwitchMode: _switchRoomMode,
                   ),
@@ -4582,6 +4882,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                 userId: user['userId'],
                                 isBroadcaster: (widget.clientRole == ClientRole.Broadcaster || widget.liveHostId == userID),
                                 liveRoomId: widget.liveRoomId,
+                                hostId: widget.liveHostId,
                                 onKick: () {
                                   liveSocket.emit("kickUser", {
                                     "userId": user['userId'],
@@ -5429,6 +5730,9 @@ class SeatWidget extends StatelessWidget {
   final String mongoId;
   final ClientRole role;
   final String? liveRoomId;
+  final String hostId;
+  final String micPermission;
+  final List<dynamic> roomAdmins;
   final Function(int?)? onInvite;
 
   final double size;
@@ -5444,6 +5748,9 @@ class SeatWidget extends StatelessWidget {
     required this.mongoId,
     required this.role,
     this.liveRoomId,
+    this.hostId = "",
+    this.micPermission = "Everyone",
+    this.roomAdmins = const [],
     this.onInvite,
     this.size = 56.0,
     this.fontSize = 9.0,
@@ -5455,12 +5762,15 @@ class SeatWidget extends StatelessWidget {
     bool isMe = seat['userId'] == userID;
     bool isEmpty = seat['userId'] == null;
     bool isLocked = seat['isLocked'] == true;
-    bool isMeHost = role == ClientRole.Broadcaster || 
-                    (seats.isNotEmpty && seats[0] != null && seats[0]['userId'] != null && seats[0]['userId'].toString() == userID);
+    bool isMeHost = role == ClientRole.Broadcaster ||
+                    (hostId.isNotEmpty && hostId == userID) ||
+                    (seats.isNotEmpty && seats[0] != null && seats[0]['userId'] != null && seats[0]['userId'].toString() == userID) ||
+                    isAppAdmin.value ||
+                    parseSafeBool(getstorage.read("isAppAdmin"));
     bool isHost = isMeHost;
 
     return GestureDetector(
-      onTap: () {
+      onTap: () async {
         if (isLocked && !isHost) {
           Fluttertoast.showToast(msg: "This seat is locked by admin");
           return;
@@ -5534,7 +5844,28 @@ class SeatWidget extends StatelessWidget {
               ),
             );
           } else {
-            // Regular user joins seat directly without admin approval
+            final action = await RoomPermissionHelper.checkMicJoinAction(
+              liveStreamingId: mongoId,
+              hostId: hostId,
+              localMicPermission: micPermission,
+              admins: roomAdmins,
+            );
+            if (action == "deny") return;
+            if (action == "request") {
+              liveSocket.emit("requestSeat", {
+                "liveRoom": liveRoomId ?? mongoId,
+                "liveStreamingId": liveRoomId ?? mongoId,
+                "liveUserRoom": hostId,
+                "userId": userID,
+                "uniqueId": userUniqueId,
+                "name": userName.isNotEmpty ? userName : "User",
+                "profileImage": userProfile.value,
+                "seatIndex": index,
+                "agoraUID": 0,
+              });
+              Fluttertoast.showToast(msg: "Seat request sent to host for Seat ${index + 1}");
+              return;
+            }
             int currentSeat = seats.indexWhere((s) => s != null && s['userId'] != null && s['userId'].toString() == userID);
             if (currentSeat != -1 && currentSeat != index) {
               liveSocket.emit("leaveSeat", {"mongoId": mongoId, "seatIndex": currentSeat});
@@ -5577,6 +5908,7 @@ class SeatWidget extends StatelessWidget {
               userId: seat['userId'],
               isBroadcaster: isHost,
               liveRoomId: liveRoomId,
+              hostId: hostId,
               onKick: () {
                 liveSocket.emit("kickUser", {
                   "userId": seat['userId'],

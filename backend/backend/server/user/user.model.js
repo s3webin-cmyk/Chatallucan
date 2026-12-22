@@ -107,12 +107,19 @@ const userSchema = new mongoose.Schema(
     pkWins: { type: Number, default: 0 },
     pkBattles: { type: Number, default: 0 },
     pkChestsClaimed: { type: [String], default: [] },
-    // Persistent Room Identity
+    // Persistent Room Identity & Level Perks
     roomName: { type: String, default: "" },
     roomImage: { type: String, default: "" },
+    roomFrame: { type: String, default: "" },
     roomAnnouncement: { type: String, default: "Welcome everyone! Let's chat and have fun together!" },
     roomTopic: { type: String, default: "Chat" },
     roomSkin: { type: String, default: "Nature" },
+    roomLevel: { type: Number, default: 1 },
+    roomExp: { type: Number, default: 150 },
+    roomTargetExp: { type: Number, default: 5250 },
+    roomMicCount: { type: Number, default: 4 },
+    roomEnterPermission: { type: String, default: "Everyone" },
+    micPermission: { type: String, default: "Everyone" },
     // Gift Earnings Tracking
     receivedGiftCount: { type: Number, default: 0 },
     receivedGiftCoins: { type: Number, default: 0 },

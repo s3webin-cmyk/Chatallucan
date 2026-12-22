@@ -10,6 +10,20 @@ const config = require("../../config");
 const mongoose = require("mongoose");
 const admin = require("../../util/privateKey");
 const notificationUtil = require("../../util/notification");
+const {
+  MAX_SEATS_CAP,
+  ROOM_ENTER_PERMISSION_LEVELS,
+  MIC_PERMISSION_LEVELS,
+  getMaxMicsForLevel,
+  getMaxRoomAdminsForVip,
+  getRequiredLevelForMics,
+  matchPermissionKey,
+  getRequiredLevelForEnterPermission,
+  getRequiredLevelForMicPermission,
+  normalizeMicCount,
+  resizeSeatsArray,
+  syncUserRoomProgress,
+} = require("./roomLevelRules");
 
 const deriveNumericRoomNumber = (seed) => {
   const s = (seed || "").toString();
@@ -118,6 +132,7 @@ exports.userIsLive = async (req, res) => {
 
     newLiveUser.roomName = effectiveRoomName;
     newLiveUser.roomImage = req.file ? config.baseURL + req.file.path : (req.body.roomImage || user.roomImage || user.profileImage || "");
+    newLiveUser.roomFrame = req.body.roomFrame || user.roomFrame || "";
     newLiveUser.roomTitle = effectiveRoomName;
     newLiveUser.roomNumber = await generateUniqueRoomNumber(liveStreamingHistory._id.toString());
     newLiveUser.roomSkin = req.body.roomSkin || user.roomSkin || "Nature";
@@ -140,19 +155,32 @@ exports.userIsLive = async (req, res) => {
     }
     newLiveUser.isHostOffline = false;
 
+    // Carry over persistent Room Level & progress (so hosts never lose unlocked room perks)
+    const hostRoomLevel = Math.max(1, Number(user.roomLevel) || 1);
+    newLiveUser.roomLevel = hostRoomLevel;
+    newLiveUser.roomExp = Number.isFinite(Number(user.roomExp)) ? Number(user.roomExp) : 150;
+    newLiveUser.roomTargetExp = Number(user.roomTargetExp) || 5250;
 
-    // Initialize 10 seats with host occupying seat 0 for audio live, multi live, and video rooms
-    newLiveUser.seats = Array.from({ length: 10 }, (_, i) => ({
-      userId: null,
-      uniqueId: null,
-      agoraUID: null,
-      name: null,
-      profileImage: null,
-      isMuted: false,
-      isVideoMuted: false,
-      isLocked: false,
-      seatIndex: i
-    }));
+    // Level-gated seat count (Hard cap = 10; LV.1 = 4 seats, LV.2 = 6, LV.3 = 8, LV.4+ = 10)
+    const effectiveMicCount = normalizeMicCount(
+      req.body.micCount || user.roomMicCount || getMaxMicsForLevel(hostRoomLevel),
+      hostRoomLevel
+    );
+    newLiveUser.micCount = effectiveMicCount;
+
+    // Level-gated enter & mic permissions
+    const savedEnterPerm = matchPermissionKey(ROOM_ENTER_PERMISSION_LEVELS, user.roomEnterPermission) || "Everyone";
+    newLiveUser.roomEnterPermission =
+      getRequiredLevelForEnterPermission(savedEnterPerm) <= hostRoomLevel ? savedEnterPerm : "Everyone";
+
+    const savedMicPerm = matchPermissionKey(MIC_PERMISSION_LEVELS, user.roomMicPermission || user.micPermission) || "Everyone";
+    newLiveUser.micPermission =
+      getRequiredLevelForMicPermission(savedMicPerm) <= hostRoomLevel ? savedMicPerm : "Everyone";
+
+    newLiveUser.mode = req.body.mode || (newLiveUser.isVideoRoom ? "videoRoom" : "chat");
+
+    // Initialize seats matching effectiveMicCount (host occupies seat 0)
+    newLiveUser.seats = resizeSeatsArray([], effectiveMicCount);
     newLiveUser.seats[0] = {
       userId: user._id,
       uniqueId: user.uniqueId ? user.uniqueId.toString() : user._id.toString().substring(0, 8),
@@ -624,8 +652,20 @@ exports.assignRoomAdmin = async (req, res) => {
       hostStr === liveUser.userId.toString() ||
       liveUser.admins.map((a) => a.toString()).includes(hostStr);
 
+    const hostOwnerUser = await User.findById(liveUser.userId).select("vipLevel isVip");
+    const hostVipLevel = hostOwnerUser ? (hostOwnerUser.vipLevel || (hostOwnerUser.isVip ? 1 : 0)) : 0;
+    const maxAdmins = getMaxRoomAdminsForVip(hostVipLevel);
+
     if (action === "add" || action === "assign") {
-      if (!liveUser.admins.map((a) => a.toString()).includes(targetStr)) {
+      if (targetStr !== liveUser.userId.toString() && !liveUser.admins.map((a) => a.toString()).includes(targetStr)) {
+        const currentNonHostCount = liveUser.admins.filter((a) => a.toString() !== liveUser.userId.toString()).length;
+        if (currentNonHostCount >= maxAdmins) {
+          return res.status(200).json({
+            status: false,
+            message: `Admin limit reached (${currentNonHostCount}/${maxAdmins}). Upgrade VIP to unlock more admin slots!`,
+            maxAdmins,
+          });
+        }
         liveUser.admins.push(targetStr);
       }
     } else if (action === "remove" || action === "revoke") {
@@ -872,6 +912,10 @@ exports.updateRoomSettings = async (req, res) => {
       liveUser.roomImage = req.body.roomImage;
       userUpdate.roomImage = req.body.roomImage;
     }
+    if (req.body.roomFrame !== undefined) {
+      liveUser.roomFrame = req.body.roomFrame;
+      userUpdate.roomFrame = req.body.roomFrame;
+    }
     if (isLocked !== undefined) liveUser.isLocked = isLocked;
     if (announcement !== undefined) {
       liveUser.announcement = announcement;
@@ -886,31 +930,70 @@ exports.updateRoomSettings = async (req, res) => {
       liveUser.roomTopic = roomTopic;
       userUpdate.roomTopic = roomTopic;
     }
-    if (mode !== undefined) liveUser.mode = mode;
-    if (micPermission !== undefined) liveUser.micPermission = micPermission;
-    if (roomEnterPermission !== undefined) liveUser.roomEnterPermission = roomEnterPermission;
+    const roomLevel = Math.max(1, Number(liveUser.roomLevel) || 1);
 
-    if (Object.keys(userUpdate).length > 0 && liveUser.userId) {
-      await User.findByIdAndUpdate(liveUser.userId, userUpdate);
+    if (mode !== undefined) {
+      liveUser.mode = mode.toString().trim() || "chat";
+    }
+
+    if (micPermission !== undefined) {
+      const matchedMic = matchPermissionKey(MIC_PERMISSION_LEVELS, micPermission) || micPermission;
+      const reqLv = getRequiredLevelForMicPermission(matchedMic);
+      if (roomLevel < reqLv) {
+        return res.status(200).json({
+          status: false,
+          message: `Mic permission "${matchedMic}" unlocks at Room LV.${reqLv} (current LV.${roomLevel})!`,
+          requiredLevel: reqLv,
+        });
+      }
+      liveUser.micPermission = matchedMic;
+      userUpdate.micPermission = matchedMic;
+    }
+
+    if (roomEnterPermission !== undefined) {
+      const matchedEnter = matchPermissionKey(ROOM_ENTER_PERMISSION_LEVELS, roomEnterPermission) || roomEnterPermission;
+      const reqLv = getRequiredLevelForEnterPermission(matchedEnter);
+      if (roomLevel < reqLv) {
+        return res.status(200).json({
+          status: false,
+          message: `Room enter permission "${matchedEnter}" unlocks at Room LV.${reqLv} (current LV.${roomLevel})!`,
+          requiredLevel: reqLv,
+        });
+      }
+      liveUser.roomEnterPermission = matchedEnter;
+      userUpdate.roomEnterPermission = matchedEnter;
     }
 
     if (micCount !== undefined) {
-      liveUser.micCount = micCount;
-      // Adjust seats array length
-      let currentSeats = liveUser.seats || [];
-      while (currentSeats.length < micCount) {
-        currentSeats.push({ userId: null, agoraUID: null, name: null, profileImage: null, isMuted: false, isVideoMuted: false, isLocked: false });
+      const parsedMic = Math.floor(Number(micCount));
+      if (!Number.isFinite(parsedMic) || parsedMic < 1 || parsedMic > MAX_SEATS_CAP) {
+        return res.status(200).json({
+          status: false,
+          message: `Number of seats must be between 1 and ${MAX_SEATS_CAP}!`,
+        });
       }
-      while (currentSeats.length > micCount) {
-        currentSeats.pop();
+      const maxAllowed = getMaxMicsForLevel(roomLevel);
+      if (parsedMic > maxAllowed) {
+        const reqLv = getRequiredLevelForMics(parsedMic);
+        return res.status(200).json({
+          status: false,
+          message: `${parsedMic} seats unlock at Room LV.${reqLv} (max ${maxAllowed} at LV.${roomLevel})!`,
+          requiredLevel: reqLv,
+        });
       }
-      liveUser.seats = currentSeats;
-      
-      // Emit socket event so room updates instantly
+      liveUser.micCount = parsedMic;
+      userUpdate.roomMicCount = parsedMic;
+      liveUser.seats = resizeSeatsArray(liveUser.seats, parsedMic);
+      liveUser.markModified("seats");
+
       const liveSocket = global.io;
       if (liveSocket) {
         liveSocket.in(liveStreamingId.toString()).emit("seatUpdate", liveUser.seats);
       }
+    }
+
+    if (Object.keys(userUpdate).length > 0 && liveUser.userId) {
+      await User.findByIdAndUpdate(liveUser.userId, userUpdate);
     }
 
     await liveUser.save();
@@ -929,11 +1012,20 @@ exports.updateRoomSettings = async (req, res) => {
         roomEnterPermission: liveUser.roomEnterPermission,
         roomName: liveUser.roomName,
         roomImage: liveUser.roomImage,
+        roomFrame: liveUser.roomFrame || "",
+        roomLevel: liveUser.roomLevel,
       });
+      if (mode !== undefined) {
+        liveSocket.in(liveStreamingId.toString()).emit("roomModeChanged", {
+          liveRoom: liveStreamingId.toString(),
+          mode: liveUser.mode,
+        });
+      }
       liveSocket.in(liveStreamingId.toString()).emit("roomProfileUpdate", {
         liveRoom: liveStreamingId.toString(),
         roomName: liveUser.roomName,
         roomImage: liveUser.roomImage,
+        roomFrame: liveUser.roomFrame || "",
         roomTitle: liveUser.roomTitle,
       });
     }
@@ -1004,7 +1096,12 @@ exports.getLiveRoom = async (req, res) => {
         isMultiLive: liveUser.isMultiLive === true,
         isAudioLive: liveUser.isAudioLive === true,
         type: liveUser.type || 0,
-        seats: liveUser.seats || [],
+        seats: resizeSeatsArray(liveUser.seats || [], Math.min(MAX_SEATS_CAP, liveUser.micCount || getMaxMicsForLevel(liveUser.roomLevel || 1))),
+        micCount: Math.min(MAX_SEATS_CAP, liveUser.micCount || getMaxMicsForLevel(liveUser.roomLevel || 1)),
+        roomLevel: liveUser.roomLevel || 1,
+        roomEnterPermission: liveUser.roomEnterPermission || "Everyone",
+        micPermission: liveUser.micPermission || "Everyone",
+        mode: liveUser.mode || "chat",
         adminId: liveUser.adminId,
         adminName: liveUser.adminName,
         adminImage: liveUser.adminImage,
@@ -1078,6 +1175,9 @@ exports.getRoomProfile = async (req, res) => {
       roomName: resolvedRoomName,
       roomTitle: resolvedRoomName,
       roomImage: liveUser.roomImage || hostUser.profileImage || "",
+      roomFrame: liveUser.roomFrame || hostUser.roomFrame || "",
+      hostVipLevel: hostUser.vipLevel || (hostUser.isVip ? 1 : 0),
+      maxAdmins: getMaxRoomAdminsForVip(hostUser.vipLevel || (hostUser.isVip ? 1 : 0)),
       roomExp: liveUser.roomExp || 150,
       roomTargetExp: liveUser.roomTargetExp || 5250,
       roomLevel: liveUser.roomLevel || 1,
@@ -1086,8 +1186,10 @@ exports.getRoomProfile = async (req, res) => {
       // Room settings
       announcement: liveUser.announcement,
       theme: liveUser.theme,
+      roomTopic: liveUser.roomTopic || "Chat",
       roomEnterPermission: liveUser.roomEnterPermission || "Everyone",
-      micCount: liveUser.micCount || 10,
+      micCount: Math.min(MAX_SEATS_CAP, liveUser.micCount || getMaxMicsForLevel(liveUser.roomLevel || 1)),
+      maxAllowedMics: getMaxMicsForLevel(liveUser.roomLevel || 1),
       micPermission: liveUser.micPermission || "Everyone",
       mode: liveUser.mode || "chat",
       badge: "LV." + (hostUser.level || 1),
@@ -1102,6 +1204,214 @@ exports.getRoomProfile = async (req, res) => {
   } catch (error) {
     console.error("getRoomProfile Error:", error);
     return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
+exports.checkRoomEntry = async (req, res) => {
+  try {
+    const liveStreamingId = (req.query.liveStreamingId || req.body?.liveStreamingId || "").toString().trim();
+    const userId = (req.query.userId || req.body?.userId || "").toString().trim();
+    const checkType = (req.query.checkType || "entry").toString().trim().toLowerCase();
+
+    if (!liveStreamingId) {
+      return res.status(200).json({ status: true, allowed: true });
+    }
+
+    let query;
+    if (mongoose.Types.ObjectId.isValid(liveStreamingId)) {
+      query = { $or: [{ liveStreamingId: liveStreamingId }, { _id: liveStreamingId }, { userId: liveStreamingId }] };
+    } else if (/^\d+$/.test(liveStreamingId)) {
+      query = { roomNumber: Number(liveStreamingId) };
+    } else {
+      query = { channel: liveStreamingId };
+    }
+
+    const liveUser = await LiveUser.findOne(query);
+    if (!liveUser) {
+      return res.status(200).json({ status: true, allowed: true });
+    }
+
+    const hostId = liveUser.userId ? liveUser.userId.toString() : "";
+    const permission = (
+      checkType === "mic"
+        ? (liveUser.micPermission || "Everyone")
+        : (liveUser.roomEnterPermission || "Everyone")
+    ).toString().trim();
+
+    if (!userId || userId === hostId || permission.toLowerCase() === "everyone") {
+      return res.status(200).json({ status: true, allowed: true, permission, roomEnterPermission: liveUser.roomEnterPermission || "Everyone", micPermission: liveUser.micPermission || "Everyone" });
+    }
+
+    const adminList = Array.isArray(liveUser.admins) ? liveUser.admins.map((a) => a.toString()) : [];
+    if (adminList.includes(userId)) {
+      return res.status(200).json({ status: true, allowed: true, permission, roomEnterPermission: liveUser.roomEnterPermission || "Everyone", micPermission: liveUser.micPermission || "Everyone" });
+    }
+
+    const viewer = mongoose.Types.ObjectId.isValid(userId)
+      ? await User.findById(userId).select("isAppAdmin isAdmin isVip vipLevel name")
+      : null;
+
+    if (viewer && (viewer.isAppAdmin || viewer.isAdmin)) {
+      return res.status(200).json({ status: true, allowed: true, permission, roomEnterPermission: liveUser.roomEnterPermission || "Everyone", micPermission: liveUser.micPermission || "Everyone" });
+    }
+
+    if (checkType === "mic") {
+      if (permission.toLowerCase() === "admin & host only") {
+        return res.status(200).json({
+          status: true,
+          allowed: false,
+          reason: "admin_only",
+          hostId,
+          micPermission: permission,
+          message: "Only Host & Room Admins can take a mic seat.",
+        });
+      }
+      if (permission.toLowerCase() === "followers only") {
+        const isFollowing = mongoose.Types.ObjectId.isValid(hostId) && mongoose.Types.ObjectId.isValid(userId)
+          ? await Follow.exists({ from: userId, to: hostId })
+          : false;
+        if (!isFollowing) {
+          return res.status(200).json({
+            status: true,
+            allowed: false,
+            reason: "followers_only",
+            hostId,
+            micPermission: permission,
+            message: "Follow the host first to take a mic seat!",
+          });
+        }
+      }
+      if (permission.toLowerCase() === "invite only") {
+        return res.status(200).json({
+          status: true,
+          allowed: false,
+          reason: "invite_only",
+          hostId,
+          micPermission: permission,
+          message: "Host approval is required to take a mic seat.",
+        });
+      }
+      return res.status(200).json({ status: true, allowed: true, micPermission: permission });
+    }
+
+    if (permission.toLowerCase() === "followers only") {
+      const isFollowing = mongoose.Types.ObjectId.isValid(hostId) && mongoose.Types.ObjectId.isValid(userId)
+        ? await Follow.exists({ from: userId, to: hostId })
+        : false;
+      if (!isFollowing) {
+        return res.status(200).json({
+          status: true,
+          allowed: false,
+          reason: "followers_only",
+          hostId,
+          roomEnterPermission: permission,
+          message: "Follow the room host to enter this room (Followers Only).",
+        });
+      }
+    } else if (permission.toLowerCase() === "vip only") {
+      const isVipUser = viewer && (viewer.isVip === true || Number(viewer.vipLevel || 0) > 0);
+      if (!isVipUser) {
+        return res.status(200).json({
+          status: true,
+          allowed: false,
+          reason: "vip_only",
+          hostId,
+          roomEnterPermission: permission,
+          message: "This room is restricted to VIP members only!",
+        });
+      }
+    } else if (permission.toLowerCase() === "request to enter") {
+      return res.status(200).json({
+        status: true,
+        allowed: false,
+        reason: "request_required",
+        hostId,
+        roomEnterPermission: permission,
+        message: "This room requires Host approval to enter.",
+      });
+    }
+
+    return res.status(200).json({ status: true, allowed: true, roomEnterPermission: permission });
+  } catch (error) {
+    console.error("checkRoomEntry Error:", error);
+    return res.status(200).json({ status: true, allowed: true });
+  }
+};
+
+// Find any active live room where a target user is host, on stage, or currently visiting
+exports.findUserRoom = async (req, res) => {
+  try {
+    const rawUserId = (req.query.userId || "").toString().trim();
+    if (!rawUserId) {
+      return res.status(200).json({ status: false, isLive: false, message: "userId is required" });
+    }
+
+    let targetObjId = mongoose.Types.ObjectId.isValid(rawUserId)
+      ? new mongoose.Types.ObjectId(rawUserId)
+      : null;
+
+    if (!targetObjId && /^\d+$/.test(rawUserId)) {
+      const matched = await User.findOne({ uniqueId: Number(rawUserId) }).select("_id");
+      if (matched) targetObjId = matched._id;
+    }
+
+    const idCandidates = [rawUserId];
+    if (targetObjId) idCandidates.push(targetObjId);
+
+    const liveUser = await LiveUser.findOne({
+      isHostOffline: { $ne: true },
+      $or: [
+        ...(targetObjId ? [{ userId: targetObjId }] : []),
+        { "seats.userId": { $in: idCandidates } },
+        { "view.userId": { $in: idCandidates } },
+      ],
+    })
+      .sort({ createdAt: -1 })
+      .populate("userId");
+
+    if (!liveUser) {
+      return res.status(200).json({
+        status: true,
+        isLive: false,
+        message: "User is not in any live room right now",
+      });
+    }
+
+    const hostUser = liveUser.userId || {};
+    const effectiveRoomNumber = liveUser.roomNumber || deriveNumericRoomNumber(liveUser.liveStreamingId || liveUser._id);
+    const effectiveTitle = liveUser.roomName || liveUser.roomTitle || hostUser.roomName || hostUser.name || "Live Room";
+
+    return res.status(200).json({
+      status: true,
+      isLive: true,
+      liveUser: {
+        _id: liveUser._id,
+        liveStreamingId: liveUser.liveStreamingId || liveUser._id,
+        roomNumber: effectiveRoomNumber,
+        channel: liveUser.channel,
+        token: liveUser.token,
+        userId: hostUser._id ? hostUser._id.toString() : (liveUser.userId ? liveUser.userId.toString() : null),
+        uniqueId: hostUser.uniqueId ? hostUser.uniqueId.toString() : effectiveRoomNumber.toString(),
+        name: effectiveTitle,
+        image: liveUser.roomImage || hostUser.roomImage || hostUser.profileImage || liveUser.coverImage || "",
+        roomName: effectiveTitle,
+        roomTitle: effectiveTitle,
+        roomSkin: liveUser.roomSkin || "Nature",
+        isVideoRoom: liveUser.isVideoRoom === true,
+        isMultiLive: liveUser.isMultiLive === true,
+        isAudioLive: liveUser.isAudioLive === true,
+        type: liveUser.type || 0,
+        seats: resizeSeatsArray(liveUser.seats || [], Math.min(MAX_SEATS_CAP, liveUser.micCount || getMaxMicsForLevel(liveUser.roomLevel || 1))),
+        micCount: Math.min(MAX_SEATS_CAP, liveUser.micCount || getMaxMicsForLevel(liveUser.roomLevel || 1)),
+        roomLevel: liveUser.roomLevel || 1,
+        adminId: liveUser.adminId,
+        adminName: liveUser.adminName,
+        adminImage: liveUser.adminImage,
+      },
+    });
+  } catch (error) {
+    console.error("findUserRoom Error:", error);
+    return res.status(200).json({ status: false, isLive: false, message: error.message });
   }
 };
 
@@ -1239,6 +1549,7 @@ exports.addRoomExp = async (req, res) => {
     }
 
     await liveUser.save();
+    await syncUserRoomProgress(liveUser.userId, liveUser);
 
     if (global.io) {
       global.io.in(liveStreamingId.toString()).emit("roomExpUpdated", {

@@ -457,8 +457,9 @@ class _ProfileDailogState extends State<ProfileDailog> {
                     height: 15,
                   ),
 
-                  ///last Follow ,and Message
-                  Padding(
+                  ///last Follow ,and Message (Never show Follow on self)
+                  if (widget.userId != userID)
+                    Padding(
                     padding: const EdgeInsets.only(left: 15, right: 15),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -661,7 +662,12 @@ class _ProfileDailogState extends State<ProfileDailog> {
                       ),
                     ),
                   ],
-                  if (widget.userId != userID && (widget.isBroadcaster || widget.isAdmin || widget.onKick != null || widget.liveRoomId != null)) ...[
+                  if (widget.userId != userID &&
+                      widget.userId.toString().trim() != (widget.hostId ?? "").toString().trim() &&
+                      (widget.isBroadcaster ||
+                          widget.isAdmin ||
+                          isAppAdmin.value ||
+                          parseSafeBool(getstorage.read("isAppAdmin")))) ...[
                     const SizedBox(height: 10),
                     if (widget.isBroadcaster || widget.isAdmin || widget.liveRoomId != null)
                       Padding(

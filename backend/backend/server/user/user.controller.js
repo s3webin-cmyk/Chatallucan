@@ -2723,6 +2723,81 @@ exports.directTransfer = async (req, res) => {
   }
 };
 
+const DRESSUP_REWARDS_META = {
+  casual_tank: {
+    unlockMethod: "free",
+    unlockLabel: "Starter Outfit • Free",
+    unlockLevel: 1,
+    unlockFollowers: 0,
+  },
+  summer_beach: {
+    unlockMethod: "event",
+    unlockLabel: "Welcome Event Reward • Claim Free",
+    unlockLevel: 1,
+    unlockFollowers: 0,
+  },
+  cyber_neon: {
+    unlockMethod: "level",
+    unlockLabel: "Reach Lv.2 to Claim Free (or Coins)",
+    unlockLevel: 2,
+    unlockFollowers: 0,
+  },
+  royal_tuxedo: {
+    unlockMethod: "followers",
+    unlockLabel: "Get 3+ Followers to Claim Free (or Coins)",
+    unlockLevel: 1,
+    unlockFollowers: 3,
+  },
+  warrior_gold: {
+    unlockMethod: "activity",
+    unlockLabel: "Host / Join Live Event • Claim Free (or Coins)",
+    unlockLevel: 3,
+    unlockFollowers: 0,
+  },
+  angel_white: {
+    unlockMethod: "level",
+    unlockLabel: "Reach Lv.5 or VIP to Claim Free (or Coins)",
+    unlockLevel: 5,
+    unlockFollowers: 0,
+  },
+};
+
+function enrichDressupWithUnlock(item, stats = {}) {
+  const reward = DRESSUP_REWARDS_META[item.id] || {
+    unlockMethod: Number(item.price) > 0 ? "coin" : "free",
+    unlockLabel: Number(item.price) > 0 ? `${item.price} Coins` : "Free",
+    unlockLevel: 1,
+    unlockFollowers: 0,
+  };
+  const unlockMethod = item.unlockMethod || reward.unlockMethod;
+  const unlockLevel = Number(item.unlockLevel ?? reward.unlockLevel ?? 1);
+  const unlockFollowers = Number(item.unlockFollowers ?? reward.unlockFollowers ?? 0);
+  const userLevel = Number(stats.level || 1);
+  const userFollowers = Number(stats.followers || 0);
+  const userVip = Number(stats.vipLevel || 0);
+  const userViews = Number(stats.totalViews || 0);
+
+  let isClaimEligible = false;
+  if (unlockMethod === "free" || unlockMethod === "event") {
+    isClaimEligible = true;
+  } else if (unlockMethod === "level") {
+    isClaimEligible = userLevel >= unlockLevel || (item.id === "angel_white" && userVip >= 1);
+  } else if (unlockMethod === "followers") {
+    isClaimEligible = userFollowers >= unlockFollowers;
+  } else if (unlockMethod === "activity") {
+    isClaimEligible = userViews >= 1 || userFollowers >= 1 || userLevel >= unlockLevel;
+  }
+
+  return {
+    ...item,
+    unlockMethod,
+    unlockLabel: item.unlockLabel || reward.unlockLabel,
+    unlockLevel,
+    unlockFollowers,
+    isClaimEligible,
+  };
+}
+
 const DRESSUP_CATALOG = [
   {
     id: "casual_tank",
@@ -2737,25 +2812,25 @@ const DRESSUP_CATALOG = [
     id: "cyber_neon",
     name: "Cyber Neon Streetwear",
     description: "Futuristic glowing cyberpunk attire",
-    price: 2000,
+    price: 500,
     currency: "coin",
     imageUrl: "https://api.chatallucan.com/storage/app-assets/dressups/cyber_neon.jpg",
-    vipRequirement: 1,
+    vipRequirement: 0,
   },
   {
     id: "royal_tuxedo",
     name: "Royal Golden Tuxedo",
     description: "Ultra luxury gold-embroidered velvet tuxedo",
-    price: 5000,
+    price: 1200,
     currency: "coin",
     imageUrl: "https://api.chatallucan.com/storage/app-assets/dressups/royal_tuxedo.jpg",
-    vipRequirement: 2,
+    vipRequirement: 0,
   },
   {
     id: "summer_beach",
     name: "Summer Sunset Breeze",
     description: "Trendy tropical summer resort outfit",
-    price: 1500,
+    price: 0,
     currency: "coin",
     imageUrl: "https://api.chatallucan.com/storage/app-assets/dressups/summer_beach.jpg",
     vipRequirement: 0,
@@ -2764,63 +2839,126 @@ const DRESSUP_CATALOG = [
     id: "warrior_gold",
     name: "Golden Gladiator Armor",
     description: "Divine armor with radiant golden trim",
-    price: 8000,
+    price: 2500,
     currency: "coin",
     imageUrl: "https://api.chatallucan.com/storage/app-assets/dressups/warrior_gold.jpg",
-    vipRequirement: 3,
+    vipRequirement: 0,
   },
   {
     id: "angel_white",
     name: "Celestial Angel Wings",
     description: "Ethereal white angel wings and celestial attire",
-    price: 10000,
+    price: 5000,
     currency: "coin",
     imageUrl: "https://api.chatallucan.com/storage/app-assets/dressups/angel_white.jpg",
-    vipRequirement: 4,
+    vipRequirement: 1,
   },
 ];
 
-async function loadDressupCatalog() {
+async function loadDressupCatalog(userStats = {}) {
   try {
     await ensureSeeded();
     const docs = await AppAsset.find({ category: "dressup", isActive: true }).sort({ sortOrder: 1, createdAt: 1 });
     if (docs.length > 0) {
-      return docs.map((d) => ({
-        id: d.key,
-        name: d.name,
-        description: d.description || "",
-        price: Number(d.meta && d.meta.price) || 0,
-        currency: (d.meta && d.meta.currency) || "coin",
-        imageUrl: resolveAssetUrl(d),
-        femaleImageUrl: d.meta && d.meta.femaleFilePath ? resolveAssetUrl(d.meta.femaleFilePath) : "",
-        vipRequirement: Number(d.meta && d.meta.vipRequirement) || 0,
-        glowColors: (d.meta && d.meta.glowColors) || ["0xFF7C4DFF", "0xFF536DFE"],
-      }));
+      return docs.map((d) =>
+        enrichDressupWithUnlock(
+          {
+            id: d.key,
+            name: d.name,
+            description: d.description || "",
+            price: Number(d.meta && d.meta.price) || 0,
+            currency: (d.meta && d.meta.currency) || "coin",
+            imageUrl: resolveAssetUrl(d),
+            femaleImageUrl: d.meta && d.meta.femaleFilePath ? resolveAssetUrl(d.meta.femaleFilePath) : "",
+            vipRequirement: Number(d.meta && d.meta.vipRequirement) || 0,
+            glowColors: (d.meta && d.meta.glowColors) || ["0xFF7C4DFF", "0xFF536DFE"],
+            unlockMethod: d.meta && d.meta.unlockMethod,
+            unlockLabel: d.meta && d.meta.unlockLabel,
+            unlockLevel: d.meta && d.meta.unlockLevel,
+            unlockFollowers: d.meta && d.meta.unlockFollowers,
+          },
+          userStats
+        )
+      );
     }
   } catch (e) {
     console.warn("loadDressupCatalog fallback:", e.message);
   }
-  return DRESSUP_CATALOG;
+  return DRESSUP_CATALOG.map((d) => enrichDressupWithUnlock(d, userStats));
 }
 
 exports.getDressups = async (req, res) => {
   try {
     const { userId } = req.query;
-    const catalog = await loadDressupCatalog();
     let unlocked = ["casual_tank"];
     let current = "casual_tank";
+    let userStats = { level: 1, followers: 0, vipLevel: 0, totalViews: 0, coin: 0 };
     if (userId) {
       const user = await User.findById(userId);
       if (user) {
         unlocked = user.dressups && user.dressups.length > 0 ? user.dressups : ["casual_tank"];
         current = user.currentDressup || "casual_tank";
+        const realFollowers = await Follow.countDocuments({ to: user._id });
+        userStats = {
+          level: user.level || 1,
+          followers: Math.max(Number(user.followers || 0), realFollowers),
+          vipLevel: user.vipLevel || (user.isVip ? 1 : 0),
+          totalViews: user.totalViews || 0,
+          coin: user.coin || 0,
+        };
       }
     }
+    const catalog = await loadDressupCatalog(userStats);
     return res.status(200).json({
       status: true,
       catalog,
       unlockedDressups: unlocked,
       currentDressup: current,
+      userStats,
+    });
+  } catch (error) {
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+exports.claimDressup = async (req, res) => {
+  try {
+    const { userId, dressupId } = req.body;
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found" });
+
+    const realFollowers = await Follow.countDocuments({ to: user._id });
+    const userStats = {
+      level: user.level || 1,
+      followers: Math.max(Number(user.followers || 0), realFollowers),
+      vipLevel: user.vipLevel || (user.isVip ? 1 : 0),
+      totalViews: user.totalViews || 0,
+    };
+
+    const catalog = await loadDressupCatalog(userStats);
+    const item = catalog.find((d) => d.id === dressupId);
+    if (!item) return res.status(200).json({ status: false, message: "Invalid dressup item" });
+
+    if (!user.dressups) user.dressups = ["casual_tank"];
+    if (!user.dressups.includes(dressupId)) {
+      if (!item.isClaimEligible) {
+        return res.status(200).json({
+          status: false,
+          message: `Requirement not met yet: ${item.unlockLabel}`,
+        });
+      }
+      user.dressups.push(dressupId);
+    }
+
+    user.currentDressup = dressupId;
+    await user.save();
+
+    return res.status(200).json({
+      status: true,
+      message: `Unlocked & equipped ${item.name} from Event/Activity Rewards!`,
+      user,
+      currentDressup: user.currentDressup,
+      unlockedDressups: user.dressups,
     });
   } catch (error) {
     return res.status(500).json({ status: false, error: error.message });

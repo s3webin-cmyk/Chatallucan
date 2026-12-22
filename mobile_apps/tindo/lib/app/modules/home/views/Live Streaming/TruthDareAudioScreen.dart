@@ -22,7 +22,6 @@ import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/Refill_coin.dart';
 import 'dart:ui' as ui;
 import 'GraphicalGameIcon.dart';
-import 'BlindDateListScreen.dart';
 import 'LuxuryGiftSheet.dart';
 import 'LuxuryEmojiSheet.dart';
 import 'AudioLiveScreen.dart';
@@ -32,7 +31,7 @@ import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
 import 'package:chat_all_u_can/app/modules/My_App/views/my_app_view.dart';
 import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
 import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
-import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
+import 'package:chat_all_u_can/app/API_Services/follow_request_services.dart';
 
 class TruthDareAudioScreen extends StatefulWidget {
   final String channelName;
@@ -88,7 +87,9 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   int pointedSeat1 = -1;
   int pointedSeat2 = -1;
   late AnimationController _spinController;
+  late AnimationController _auraController;
   late Animation<double> _spinAnimation;
+  double _bottleAngle = 0.0;
 
   List<String> truthQuestions = [
     "What is the biggest secret you have never told anyone?",
@@ -109,7 +110,9 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   @override
   void initState() {
     super.initState();
-    _spinController = AnimationController(vsync: this, duration: const Duration(seconds: 3));
+    _spinController = AnimationController(vsync: this, duration: const Duration(milliseconds: 3400));
+    _auraController = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat(reverse: true);
+    _spinAnimation = AlwaysStoppedAnimation<double>(_bottleAngle);
     _initAgora();
     _initSocket();
     _fetchTruthDarePrompts();
@@ -186,16 +189,31 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
 
     liveSocket.on("truthDareStartSpin", (data) {
       if (!mounted) return;
-      _startSpinning();
+      final List<dynamic> occ = (data is Map && data['occupiedSeats'] is List) ? data['occupiedSeats'] : [];
+      int? target;
+      if (data is Map && data['targetSeat'] != null) {
+        target = int.tryParse(data['targetSeat'].toString());
+      } else if (occ.isNotEmpty) {
+        target = int.tryParse(occ.first.toString());
+      }
+      _startSpinning(targetSeat: target);
     });
 
     liveSocket.on("truthDareResult", (data) {
       if (!mounted) return;
+      final s1 = int.tryParse((data['seat1'] ?? -1).toString()) ?? -1;
+      final s2 = int.tryParse((data['seat2'] ?? -1).toString()) ?? -1;
       setState(() {
-        pointedSeat1 = data['seat1'];
-        pointedSeat2 = data['seat2'];
+        pointedSeat1 = s1;
+        pointedSeat2 = s2;
+        if (s1 >= 0) {
+          _bottleAngle = _seatAngleRad(s1);
+          _spinAnimation = AlwaysStoppedAnimation<double>(_bottleAngle);
+        }
       });
-      _showTruthDareDialog();
+      if (!isSpinning) {
+        _showTruthDareDialog();
+      }
     });
 
     liveSocket.on("truthDareCompleteDare", (data) {
@@ -218,6 +236,8 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
 
     liveSocket.on("comment", (data) {
       if (mounted) {
+        final cUser = (data["user"] ?? "").toString().trim();
+        if (cUser.isEmpty || cUser.toLowerCase() == "system") return;
         setState(() {
           dummyCommentList.add(HostComment(
             image: data["image"],
@@ -299,16 +319,55 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
     });
   }
 
-  void _startSpinning() {
+  double _seatAngleRad(int seatIndex) {
+    final double angleDeg = -126.0 + (seatIndex * 36.0);
+    // Bottle neck points upright (-90 deg); rotate clockwise to reach seat angleDeg
+    return (angleDeg + 90.0) * math.pi / 180.0;
+  }
+
+  void _startSpinning({int? targetSeat}) {
+    if (isSpinning) return;
+    final List<int> occupied = [];
+    for (int i = 0; i < seats.length; i++) {
+      if (seats[i]["userId"] != null) occupied.add(i);
+    }
+    final int resolvedTarget = (targetSeat != null && targetSeat >= 0 && targetSeat < 10)
+        ? targetSeat
+        : (occupied.isNotEmpty
+            ? occupied[math.Random().nextInt(occupied.length)]
+            : math.Random().nextInt(10));
+
+    final double baseTarget = _seatAngleRad(resolvedTarget);
+    // Keep advancing monotonically by 6 full spins + shortest forward delta to target
+    double normalizedCurrent = _bottleAngle % (math.pi * 2);
+    if (normalizedCurrent < 0) normalizedCurrent += math.pi * 2;
+    double normalizedTarget = baseTarget % (math.pi * 2);
+    if (normalizedTarget < 0) normalizedTarget += math.pi * 2;
+    double delta = normalizedTarget - normalizedCurrent;
+    if (delta <= 0) delta += math.pi * 2;
+    final double endAngle = _bottleAngle + (math.pi * 12) + delta;
+
     setState(() {
       isSpinning = true;
       pointedSeat1 = -1;
       pointedSeat2 = -1;
     });
-    
-    _spinAnimation = Tween<double>(begin: 0, end: math.pi * 10).animate(CurvedAnimation(parent: _spinController, curve: Curves.decelerate));
+
+    _spinAnimation = Tween<double>(begin: _bottleAngle, end: endAngle).animate(
+      CurvedAnimation(parent: _spinController, curve: Curves.easeOutQuart),
+    );
     _spinController.forward(from: 0).then((_) {
-      setState(() => isSpinning = false);
+      if (!mounted) return;
+      setState(() {
+        isSpinning = false;
+        _bottleAngle = endAngle % (math.pi * 2);
+        if (pointedSeat1 == -1 && occupied.isNotEmpty) {
+          pointedSeat1 = resolvedTarget;
+        }
+      });
+      if (pointedSeat1 != -1) {
+        _showTruthDareDialog();
+      }
     });
   }
 
@@ -716,6 +775,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   @override
   void dispose() {
     _spinController.dispose();
+    _auraController.dispose();
     _engine.leaveChannel();
     _engine.destroy();
     liveSocket.disconnect();
@@ -724,18 +784,27 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
 
   @override
   Widget build(BuildContext context) {
+    final screenW = MediaQuery.of(context).size.width;
+    final double tableSize = math.min(screenW * 0.88, 336.0);
+    final double seatOrbitRx = tableSize * 0.48;
+    final double seatOrbitRy = tableSize * 0.50;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF2E1A47), // Deep purple theme from screenshot
+      backgroundColor: const Color(0xFF140726),
       body: Stack(
         children: [
-          // Background grid effect
+          // Luxury neon club lounge backdrop (replaces plain graph grid)
           Positioned.fill(
-            child: Opacity(
-              opacity: 0.1,
-              child: CustomPaint(painter: GridPainter()),
+            child: AnimatedBuilder(
+              animation: _auraController,
+              builder: (context, _) {
+                return CustomPaint(
+                  painter: _LuxuryStageBackdropPainter(pulse: _auraController.value),
+                );
+              },
             ),
           ),
-          
+
           SafeArea(
             child: Column(
               children: [
@@ -745,11 +814,14 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      // Turntable center stage
-                      _buildTurntable(),
-                      
-                      // 10 Seats placed symmetrically around the turntable matching Image 2
-                      ...List.generate(10, (index) => _buildSeat(index)),
+                      // Enlarged Turntable + Spinning Bottle
+                      _buildTurntable(tableSize),
+
+                      // 10 Larger Seats placed cleanly on wider orbit
+                      ...List.generate(
+                        10,
+                        (index) => _buildSeat(index, rx: seatOrbitRx, ry: seatOrbitRy),
+                      ),
                     ],
                   ),
                 ),
@@ -864,33 +936,37 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                 ],
               ),
               const SizedBox(width: 8),
-              // Follow the room pill button
-              GestureDetector(
-                onTap: () {
-                  Fluttertoast.showToast(msg: "Following the room!");
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF7B1FA2),
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(color: const Color(0xFF7B1FA2).withOpacity(0.5), blurRadius: 6),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: const [
-                      Icon(Icons.add, color: Colors.white, size: 13),
-                      SizedBox(width: 3),
-                      Text(
-                        "Follow the room",
-                        style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.bold),
-                      ),
-                    ],
+              // Follow the room pill button (Hidden from room host)
+              if (widget.liveHostId.toString().trim() != userID.toString().trim())
+                GestureDetector(
+                  onTap: () async {
+                    try {
+                      await FollowRequestServices().followRequestServices(widget.liveHostId);
+                    } catch (_) {}
+                    Fluttertoast.showToast(msg: "Following the room!");
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF7B1FA2),
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(color: const Color(0xFF7B1FA2).withOpacity(0.5), blurRadius: 6),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: const [
+                        Icon(Icons.add, color: Colors.white, size: 13),
+                        SizedBox(width: 3),
+                        Text(
+                          "Follow the room",
+                          style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
               const Spacer(),
               // Viewers Row
               Container(
@@ -1008,135 +1084,158 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
 
   void _spinTurntable() {
     if (isSpinning) return;
-    List<int> occupied = [];
+    final List<int> occupied = [];
     for (int i = 0; i < seats.length; i++) {
       if (seats[i]["userId"] != null) occupied.add(i);
     }
+    final int targetSeat = occupied.isNotEmpty
+        ? occupied[math.Random().nextInt(occupied.length)]
+        : math.Random().nextInt(10);
     liveSocket.emit("truthDareStartSpin", {
       "liveRoom": widget.liveRoomId,
       "occupiedSeats": occupied,
+      "targetSeat": targetSeat,
     });
-    _startSpinning();
+    _startSpinning(targetSeat: targetSeat);
   }
 
-  Widget _buildTurntable() {
-    bool isReadyToSpin = occupiedSeatsCount >= 2 || widget.clientRole == ClientRole.Broadcaster;
+  Widget _buildTurntable(double tableSize) {
+    final bool isReadyToSpin = occupiedSeatsCount >= 1 || widget.clientRole == ClientRole.Broadcaster;
 
     return GestureDetector(
       onTap: () {
         if (isSpinning) return;
-        if (!isReadyToSpin && occupiedSeatsCount < 1) {
-          Fluttertoast.showToast(msg: "Waiting for users to join the seats before spinning!");
+        if (!isReadyToSpin) {
+          Fluttertoast.showToast(msg: "Waiting for players to take a seat!");
           return;
         }
         _spinTurntable();
       },
-      child: Container(
-        width: 250,
-        height: 250,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: const RadialGradient(
-            colors: [
-              Color(0xFF8E24AA),
-              Color(0xFF4A148C),
-              Color(0xFF1A062F),
-            ],
-            stops: [0.35, 0.7, 1.0],
-          ),
-          border: Border.all(color: const Color(0xFFCE93D8).withOpacity(0.5), width: 3.5),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFFAB47BC).withOpacity(0.5),
-              blurRadius: 36,
-              spreadRadius: 6,
-            ),
-          ],
-        ),
-        child: Center(
-          child: AnimatedBuilder(
-            animation: _spinController,
-            builder: (context, child) {
-              return Transform.rotate(
-                angle: isSpinning ? _spinAnimation.value : 0,
-                child: child,
-              );
-            },
-            child: Container(
-              width: 125,
-              height: 125,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: isReadyToSpin
-                    ? const RadialGradient(
-                        colors: [Color(0xFF80D8FF), Color(0xFF651FFF), Color(0xFF311B92)],
-                      )
-                    : const RadialGradient(
-                        colors: [Color(0xFFFFFFFF), Color(0xFFEDE7F6), Color(0xFFB39DDB)],
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_spinController, _auraController]),
+        builder: (context, _) {
+          final double pulse = _auraController.value;
+          final double angle = isSpinning ? _spinAnimation.value : _bottleAngle;
+
+          return SizedBox(
+            width: tableSize,
+            height: tableSize,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Outer glowing turntable wheel + radial divisions
+                Container(
+                  width: tableSize,
+                  height: tableSize,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const RadialGradient(
+                      colors: [
+                        Color(0xFF5E1B89),
+                        Color(0xFF2D0A4E),
+                        Color(0xFF120324),
+                      ],
+                      stops: [0.22, 0.72, 1.0],
+                    ),
+                    border: Border.all(
+                      color: Color.lerp(const Color(0xFFE040FB), const Color(0xFF00E5FF), pulse)!.withOpacity(0.75),
+                      width: 3.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFD500F9).withOpacity(0.28 + pulse * 0.16),
+                        blurRadius: 34,
+                        spreadRadius: 6,
                       ),
-                border: Border.all(
-                  color: isReadyToSpin ? const Color(0xFF00E5FF) : Colors.white70,
-                  width: 3,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: (isReadyToSpin ? Colors.cyanAccent : Colors.purple).withOpacity(0.6),
-                    blurRadius: 20,
-                    spreadRadius: 3,
+                      BoxShadow(
+                        color: const Color(0xFF00E5FF).withOpacity(0.15 + (1 - pulse) * 0.12),
+                        blurRadius: 22,
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              child: Center(
-                child: isSpinning
-                    ? const SizedBox(
-                        width: 32,
-                        height: 32,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3),
-                      )
-                    : Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            isReadyToSpin ? "Spin" : "Waiting",
-                            style: TextStyle(
-                              color: isReadyToSpin ? Colors.white : const Color(0xFF311B92),
-                              fontSize: 22,
-                              fontFamily: 'abold',
-                              fontWeight: FontWeight.w900,
-                              fontStyle: isReadyToSpin ? FontStyle.normal : FontStyle.italic,
-                              letterSpacing: isReadyToSpin ? 1.5 : 0.5,
-                              shadows: isReadyToSpin
-                                  ? [
-                                      const Shadow(color: Color(0xFF311B92), blurRadius: 10),
-                                    ]
-                                  : null,
-                            ),
-                          ),
-                          if (!isReadyToSpin)
-                            const Text(
-                              "Tap seat to join",
-                              style: TextStyle(
-                                color: Color(0xFF4A148C),
-                                fontSize: 9,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                        ],
+                  child: CustomPaint(
+                    painter: _TurntableRingPainter(
+                      activeSeat: pointedSeat1,
+                      pulse: pulse,
+                    ),
+                  ),
+                ),
+
+                // Inner glass disc pedestal
+                Container(
+                  width: tableSize * 0.46,
+                  height: tableSize * 0.46,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        const Color(0xFF7B1FA2).withOpacity(0.55),
+                        const Color(0xFF1A0736).withOpacity(0.92),
+                      ],
+                    ),
+                    border: Border.all(color: Colors.amberAccent.withOpacity(0.55), width: 1.8),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.purpleAccent.withOpacity(0.35),
+                        blurRadius: 18,
                       ),
-              ),
+                    ],
+                  ),
+                ),
+
+                // Rotating spotlight cone + 3D Neon Glass Spin Bottle
+                Transform.rotate(
+                  angle: angle,
+                  child: SizedBox(
+                    width: tableSize * 0.72,
+                    height: tableSize * 0.72,
+                    child: CustomPaint(
+                      painter: _SpinBottlePainter(
+                        isSpinning: isSpinning,
+                        pulse: pulse,
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Crisp status pill near bottom edge of bottle pedestal
+                Positioned(
+                  bottom: tableSize * 0.14,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.62),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isSpinning ? Colors.amberAccent : const Color(0xFF00E5FF).withOpacity(0.7),
+                        width: 1,
+                      ),
+                    ),
+                    child: Text(
+                      isSpinning
+                          ? "Spinning..."
+                          : (isReadyToSpin ? "Tap Bottle to Spin" : "Tap seat to join"),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildSeat(int index) {
-    // 10 seats matching Image 2 formation symmetrically
+  Widget _buildSeat(int index, {double rx = 152.0, double ry = 166.0}) {
+    // 10 seats spaced cleanly around the enlarged circular ring
     double angleDeg = -126.0 + (index * 36.0);
     double rad = angleDeg * math.pi / 180.0;
-    double rx = 138.0;
-    double ry = 162.0;
     double x = rx * math.cos(rad);
     double y = ry * math.sin(rad);
 
@@ -1185,43 +1284,64 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
               clipBehavior: Clip.none,
               alignment: Alignment.center,
               children: [
-                // Seat Circle with AvatarFrameWidget
+                if (isPointed)
+                  Container(
+                    width: 68,
+                    height: 68,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFFFD700).withOpacity(0.7),
+                          blurRadius: 20,
+                          spreadRadius: 4,
+                        ),
+                      ],
+                    ),
+                  ),
+                // Enlarged Seat Circle with AvatarFrameWidget
                 if (isOccupied)
                   AvatarFrameWidget(
                     imageUrl: Constant.resolveImage(seat["profile"]?.toString() ?? ""),
-                    size: 46,
+                    size: 56,
                     frameId: seat["currentFrame"] ?? seat["frame"] ?? (seat["userId"] == userID ? getstorage.read("currentFrame") : null),
                     placeholder: Container(
-                      width: 46,
-                      height: 46,
+                      width: 56,
+                      height: 56,
                       color: Colors.black54,
-                      child: const Icon(Icons.person, color: Colors.white, size: 24),
+                      child: const Icon(Icons.person, color: Colors.white, size: 28),
                     ),
                   )
                 else
                   Container(
-                    width: 50,
-                    height: 50,
+                    width: 58,
+                    height: 58,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.purple.shade900.withOpacity(0.35),
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF4A1B70), Color(0xFF230A3D)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
                       border: Border.all(
                         color: isPointed
                             ? const Color(0xFFFFD700)
-                            : Colors.white30,
-                        width: isPointed ? 3.0 : 1.8,
+                            : Colors.purpleAccent.withOpacity(0.55),
+                        width: isPointed ? 3.0 : 2.0,
                       ),
-                      boxShadow: isPointed
-                          ? [
-                              const BoxShadow(color: Color(0xFFFFD700), blurRadius: 16, spreadRadius: 4),
-                            ]
-                          : null,
+                      boxShadow: [
+                        BoxShadow(
+                          color: (isPointed ? const Color(0xFFFFD700) : const Color(0xFF7B1FA2)).withOpacity(0.35),
+                          blurRadius: 12,
+                          spreadRadius: isPointed ? 3 : 1,
+                        ),
+                      ],
                     ),
                     child: Center(
                       child: Icon(
                         Icons.event_seat_rounded,
-                        color: Colors.white.withOpacity(0.5),
-                        size: 24,
+                        color: Colors.white.withOpacity(0.78),
+                        size: 28,
                       ),
                     ),
                   ),
@@ -1598,9 +1718,6 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
               Get.back();
               // Already in Truth & Dare
               Fluttertoast.showToast(msg: "You are already in Truth & Dare");
-            } else if (items[index]['title'] == "Blind Pick") {
-              Get.back();
-              Get.to(() => BlindDateListScreen());
             } else {
               Get.back();
               Fluttertoast.showToast(msg: "Feature coming soon");
@@ -1865,23 +1982,245 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   }
 }
 
-class GridPainter extends CustomPainter {
+class _LuxuryStageBackdropPainter extends CustomPainter {
+  final double pulse;
+  _LuxuryStageBackdropPainter({required this.pulse});
+
   @override
   void paint(Canvas canvas, Size size) {
-    var paint = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 1.0;
-    
-    for (double i = 0; i < size.width; i += 50) {
-      canvas.drawLine(Offset(i, 0), Offset(i, size.height), paint);
-    }
-    for (double i = 0; i < size.height; i += 50) {
-      canvas.drawLine(Offset(0, i), Offset(size.width, i), paint);
+    final bgPaint = Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(0, -0.05),
+        radius: 0.9,
+        colors: [
+          Color(0xFF3E136B),
+          Color(0xFF1F083D),
+          Color(0xFF0E031E),
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
+
+    // Dual diagonal club spotlight beams
+    final beamLeft = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          const Color(0xFFE040FB).withOpacity(0.14 + pulse * 0.06),
+          Colors.transparent,
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    final pathL = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width * 0.35, 0)
+      ..lineTo(size.width * 0.85, size.height * 0.72)
+      ..lineTo(size.width * 0.15, size.height * 0.72)
+      ..close();
+    canvas.drawPath(pathL, beamLeft);
+
+    final beamRight = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topRight,
+        end: Alignment.bottomLeft,
+        colors: [
+          const Color(0xFF00E5FF).withOpacity(0.12 + (1 - pulse) * 0.06),
+          Colors.transparent,
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    final pathR = Path()
+      ..moveTo(size.width, 0)
+      ..lineTo(size.width * 0.65, 0)
+      ..lineTo(size.width * 0.85, size.height * 0.72)
+      ..lineTo(size.width * 0.15, size.height * 0.72)
+      ..close();
+    canvas.drawPath(pathR, beamRight);
+
+    // Ambient starry bokeh dots
+    final starPaint = Paint()..style = PaintingStyle.fill;
+    for (int i = 0; i < 24; i++) {
+      final dx = ((i * 73) % 100) / 100.0 * size.width;
+      final dy = ((i * 41 + 17) % 100) / 100.0 * size.height;
+      final r = 1.2 + (i % 3) * 0.8;
+      starPaint.color = (i.isEven ? Colors.amberAccent : Colors.cyanAccent)
+          .withOpacity(0.15 + ((pulse + i * 0.13) % 1.0) * 0.25);
+      canvas.drawCircle(Offset(dx, dy), r, starPaint);
     }
   }
 
   @override
-  bool shouldRepaint(CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_LuxuryStageBackdropPainter oldDelegate) => oldDelegate.pulse != pulse;
+}
+
+class _TurntableRingPainter extends CustomPainter {
+  final int activeSeat;
+  final double pulse;
+  _TurntableRingPainter({required this.activeSeat, required this.pulse});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerR = size.width / 2 - 8;
+    final innerR = size.width * 0.25;
+
+    final spokePaint = Paint()
+      ..color = Colors.white.withOpacity(0.12)
+      ..strokeWidth = 1.2;
+
+    final dotPaint = Paint()..style = PaintingStyle.fill;
+
+    for (int i = 0; i < 10; i++) {
+      final double angleDeg = -126.0 + (i * 36.0);
+      final double rad = angleDeg * math.pi / 180.0;
+      final p1 = Offset(center.dx + innerR * math.cos(rad), center.dy + innerR * math.sin(rad));
+      final p2 = Offset(center.dx + outerR * math.cos(rad), center.dy + outerR * math.sin(rad));
+      spokePaint.color = (i == activeSeat)
+          ? const Color(0xFFFFD700).withOpacity(0.85)
+          : Colors.purpleAccent.withOpacity(0.18);
+      spokePaint.strokeWidth = (i == activeSeat) ? 2.6 : 1.1;
+      canvas.drawLine(p1, p2, spokePaint);
+
+      dotPaint.color = (i == activeSeat)
+          ? const Color(0xFFFFD700)
+          : (i.isEven ? const Color(0xFF00E5FF) : const Color(0xFFFF4081)).withOpacity(0.5 + pulse * 0.35);
+      canvas.drawCircle(p2, (i == activeSeat) ? 4.5 : 2.6, dotPaint);
+    }
+
+    // Dashed ornamental track circle
+    final ringPaint = Paint()
+      ..color = Colors.amberAccent.withOpacity(0.28)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    canvas.drawCircle(center, outerR - 14, ringPaint);
+  }
+
+  @override
+  bool shouldRepaint(_TurntableRingPainter oldDelegate) =>
+      oldDelegate.activeSeat != activeSeat || oldDelegate.pulse != pulse;
+}
+
+class _SpinBottlePainter extends CustomPainter {
+  final bool isSpinning;
+  final double pulse;
+  _SpinBottlePainter({required this.isSpinning, required this.pulse});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final h = size.height;
+    final w = size.width;
+
+    // 1. Directional pointer beam from neck upward
+    final beamPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.bottomCenter,
+        end: Alignment.topCenter,
+        colors: [
+          (isSpinning ? Colors.amberAccent : const Color(0xFF00E5FF)).withOpacity(0.5),
+          Colors.transparent,
+        ],
+      ).createShader(Rect.fromLTWH(cx - w * 0.18, 0, w * 0.36, cy * 0.65));
+    final beamPath = Path()
+      ..moveTo(cx - 5, cy - h * 0.28)
+      ..lineTo(cx - w * 0.14, 2)
+      ..lineTo(cx + w * 0.14, 2)
+      ..lineTo(cx + 5, cy - h * 0.28)
+      ..close();
+    canvas.drawPath(beamPath, beamPaint);
+
+    // 2. Drop shadow underneath the bottle
+    final shadowPaint = Paint()
+      ..color = Colors.black.withOpacity(0.45)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(cx + 3, cy + 5), width: w * 0.22, height: h * 0.66),
+      shadowPaint,
+    );
+
+    // 3. Bottle silhouette (Neck pointing UP at 12 o'clock)
+    final neckW = w * 0.062;
+    final bodyW = w * 0.19;
+    final topY = cy - h * 0.33;
+    final shoulderY = cy - h * 0.13;
+    final baseY = cy + h * 0.31;
+
+    final bottlePath = Path()
+      ..moveTo(cx - neckW / 2, topY)
+      ..lineTo(cx + neckW / 2, topY)
+      ..lineTo(cx + neckW / 2, shoulderY - 12)
+      ..quadraticBezierTo(cx + bodyW / 2, shoulderY + 2, cx + bodyW / 2, shoulderY + 22)
+      ..lineTo(cx + bodyW / 2, baseY - 12)
+      ..quadraticBezierTo(cx + bodyW / 2, baseY, cx + bodyW / 2 - 12, baseY)
+      ..lineTo(cx - bodyW / 2 + 12, baseY)
+      ..quadraticBezierTo(cx - bodyW / 2, baseY, cx - bodyW / 2, baseY - 12)
+      ..lineTo(cx - bodyW / 2, shoulderY + 22)
+      ..quadraticBezierTo(cx - bodyW / 2, shoulderY + 2, cx - neckW / 2, shoulderY - 12)
+      ..close();
+
+    final bodyGradient = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color(0xFF80F9FF),
+          Color(0xFF7B2FF7),
+          Color(0xFFF107A3),
+          Color(0xFF36096D),
+        ],
+      ).createShader(Rect.fromLTWH(cx - bodyW / 2, topY, bodyW, baseY - topY));
+    canvas.drawPath(bottlePath, bodyGradient);
+
+    // Outer glass rim highlight
+    final borderPaint = Paint()
+      ..color = Colors.white.withOpacity(0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0;
+    canvas.drawPath(bottlePath, borderPaint);
+
+    // Specular glass streak on left edge
+    final shinePaint = Paint()
+      ..color = Colors.white.withOpacity(0.42)
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 3.2;
+    canvas.drawLine(
+      Offset(cx - bodyW * 0.28, shoulderY + 22),
+      Offset(cx - bodyW * 0.28, baseY - 16),
+      shinePaint,
+    );
+
+    // Golden cork & collar at the bottle tip
+    final capPaint = Paint()
+      ..shader = const LinearGradient(
+        colors: [Color(0xFFFFF176), Color(0xFFFFB300), Color(0xFFE65100)],
+      ).createShader(Rect.fromLTWH(cx - neckW * 0.7, topY - 7, neckW * 1.4, 14));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(cx, topY), width: neckW * 1.35, height: 11),
+        const Radius.circular(3),
+      ),
+      capPaint,
+    );
+
+    // Center gold medallion label on bottle body
+    final labelCenter = Offset(cx, cy + h * 0.08);
+    final labelPaint = Paint()
+      ..shader = const LinearGradient(
+        colors: [Color(0xFFFFE57F), Color(0xFFFF9100)],
+      ).createShader(Rect.fromCircle(center: labelCenter, radius: bodyW * 0.34));
+    canvas.drawCircle(labelCenter, bodyW * 0.34, labelPaint);
+    canvas.drawCircle(
+      labelCenter,
+      bodyW * 0.34,
+      Paint()
+        ..color = Colors.white.withOpacity(0.9)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SpinBottlePainter oldDelegate) =>
+      oldDelegate.isSpinning != isSpinning || oldDelegate.pulse != pulse;
 }
 
 class _ReactionItem extends StatefulWidget {

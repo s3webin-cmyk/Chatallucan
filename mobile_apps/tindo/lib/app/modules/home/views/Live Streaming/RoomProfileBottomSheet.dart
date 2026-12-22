@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:image_picker/image_picker.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
+import 'package:chat_all_u_can/app/data/APP_variables/RoomLevelRules.dart';
+import 'package:chat_all_u_can/app/custom/refer_earn_event_card.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/API_Services/edite_profile_service.dart';
 import 'RoomAnnouncementScreen.dart';
@@ -18,8 +20,13 @@ class RoomProfileBottomSheet extends StatefulWidget {
   final int followerCount;
   final String mongoID;
   final int currentMics;
+  final String? currentMode;
   final Function(int) onMicCountChanged;
   final Function(String)? onThemeChanged;
+  final Function(String mode)? onModeChanged;
+  final Function(String perm)? onMicPermissionChanged;
+  final Function(String perm)? onRoomEnterPermissionChanged;
+  final Function(String roomFrame)? onRoomFrameChanged;
   final Function(String newName, String newImage)? onRoomProfileUpdated;
   final Function(String newAnnouncement)? onAnnouncementUpdated;
   final List<dynamic>? viewers;
@@ -32,8 +39,13 @@ class RoomProfileBottomSheet extends StatefulWidget {
     required this.followerCount,
     required this.mongoID,
     required this.currentMics,
+    this.currentMode,
     required this.onMicCountChanged,
     this.onThemeChanged,
+    this.onModeChanged,
+    this.onMicPermissionChanged,
+    this.onRoomEnterPermissionChanged,
+    this.onRoomFrameChanged,
     this.onRoomProfileUpdated,
     this.onAnnouncementUpdated,
     this.viewers,
@@ -45,7 +57,7 @@ class RoomProfileBottomSheet extends StatefulWidget {
 
 class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  int micCount = 10;
+  int micCount = 4;
   String currentTheme = "Nature";
   final List<String> availableThemes = ["Nature", "Party", "Beach", "Jungle", "DJ"];
 
@@ -53,8 +65,9 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
   late String _hostImage;
   String _announcement = "Welcome everyone! Let's chat and have fun together!";
   int _level = 1;
-  int _currentExp = 0;
-  int _targetExp = 1000;
+  int _currentExp = 150;
+  int _targetExp = 5250;
+  String _mode = "chat";
   bool get isHost =>
       widget.hostId.toString().trim() == userID.toString().trim() ||
       widget.hostId.toString().isEmpty ||
@@ -69,13 +82,21 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
   final TextEditingController _followerSearchController = TextEditingController();
 
   String _tag = "Chat";
+  String _roomFrame = "";
+  int _maxAdmins = 5;
+  int _nonHostAdminCount = 0;
+  int _hostVipLevel = 0;
+  int _realFollowerCount = 0;
   String? _displayNumericId;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    micCount = widget.currentMics;
+    micCount = widget.currentMics.clamp(1, RoomLevelRules.maxSeatsCap);
+    if (widget.currentMode != null && widget.currentMode!.trim().isNotEmpty) {
+      _mode = widget.currentMode!.trim();
+    }
     _hostName = widget.hostName.isNotEmpty ? widget.hostName : "Host";
     _hostImage = widget.hostImage.isNotEmpty ? Constant.resolveImage(widget.hostImage) : "";
     _fetchRoomProfile();
@@ -118,15 +139,41 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
               if (p["theme"] != null && p["theme"].toString().isNotEmpty) {
                 currentTheme = p["theme"].toString();
               }
-              _level = (p["level"] ?? 1).toInt();
+              if (p["mode"] != null && p["mode"].toString().isNotEmpty) {
+                _mode = p["mode"].toString();
+              }
+              if (p["roomFrame"] != null) {
+                _roomFrame = p["roomFrame"].toString();
+              }
+              if (p["maxAdmins"] != null) {
+                _maxAdmins = (p["maxAdmins"] as num).toInt();
+              }
+              if (p["hostVipLevel"] != null) {
+                _hostVipLevel = (p["hostVipLevel"] as num).toInt();
+              }
+              if (p["admins"] is List) {
+                final list = p["admins"] as List;
+                _nonHostAdminCount = list.where((a) => a.toString() != widget.hostId.toString()).length;
+              }
+              if (p["followerCount"] != null) {
+                _realFollowerCount = (p["followerCount"] as num).toInt();
+              }
+              if (p["roomTopic"] != null && p["roomTopic"].toString().isNotEmpty && p["roomTopic"].toString().toLowerCase() != "blind date") {
+                _tag = p["roomTopic"].toString();
+              }
+              if (p["micCount"] != null) {
+                final parsedMic = int.tryParse(p["micCount"].toString()) ?? micCount;
+                micCount = parsedMic.clamp(1, RoomLevelRules.maxSeatsCap);
+              }
+              _level = ((p["roomLevel"] ?? p["level"] ?? 1) as num).toInt().clamp(1, 999);
               final pRoomNum = p["roomNumber"]?.toString().trim() ?? "";
               final pUnique = p["uniqueId"]?.toString().trim() ?? "";
               _displayNumericId = formatNumericId(
                 widget.mongoID.isNotEmpty ? widget.mongoID : widget.hostId,
                 preferredNumeric: pRoomNum.isNotEmpty ? pRoomNum : pUnique,
               );
-              _currentExp = (p["currentXp"] ?? 0).toInt();
-              _targetExp = (p["targetXp"] ?? 1000).toInt();
+              _currentExp = ((p["roomExp"] ?? p["currentXp"] ?? 150) as num).toInt();
+              _targetExp = ((p["roomTargetExp"] ?? p["targetXp"] ?? 5250) as num).toInt();
             });
           }
         }
@@ -141,7 +188,7 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
     setState(() => _isLoadingFollowers = true);
     try {
       final res = await http.get(
-        Uri.parse("${Constant.BASE_URL}follower/showFriends?userId=${widget.hostId}&type=followers"),
+        Uri.parse("${Constant.BASE_URL}${Constant.followListUrl}?userId=${widget.hostId}&type=followers"),
         headers: {"key": Constant.SECRET_KEY},
       );
       if (res.statusCode == 200) {
@@ -150,6 +197,7 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
           if (mounted) {
             setState(() {
               _followersList = data["userFollow"];
+              _realFollowerCount = _followersList.length;
               _filterFollowers(_followerSearchController.text);
             });
           }
@@ -455,7 +503,7 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
             indicatorColor: const Color(0xFF7B3AF5),
             tabs: [
               const Tab(text: "Profile"),
-              Tab(text: "Follower(${widget.followerCount})"),
+              Tab(text: "Follower(${_followersList.isNotEmpty ? _followersList.length : (_realFollowerCount > 0 ? _realFollowerCount : widget.followerCount)})"),
               const Tab(text: "Events"),
             ],
           ),
@@ -646,10 +694,24 @@ Widget _buildProfileTab() {
         const SizedBox(height: 10),
         const Divider(color: Colors.black12),
         
-        // Options List (Images 3 & 4)
-        _buildListTile("Blind date data", onTap: () {
-          Fluttertoast.showToast(msg: "Blind date data");
-        }),
+        // Options List
+        if (isHost)
+          _buildListTile(
+            "Room DP / Cover Photo",
+            trailingText: "Change DP",
+            onTap: _updateProfilePicture,
+          ),
+        _buildListTile(
+          "Room Frame",
+          trailingText: _roomFrame.isEmpty ? "None" : _roomFrame.replaceAll("_", " "),
+          onTap: () {
+            if (isHost) {
+              _showRoomFrameSelector();
+            } else {
+              Fluttertoast.showToast(msg: "Only the room host/admin can change room frame");
+            }
+          },
+        ),
         _buildListTile("Tag", trailingText: _tag, onTap: () {
           if (isHost) _showTopicSelector();
         }),
@@ -659,7 +721,7 @@ Widget _buildProfileTab() {
           trailingWidget: isHost ? const Icon(Icons.chevron_right, color: Colors.black26) : null,
           onTap: isHost ? _editAnnouncement : null,
         ),
-        _buildListTile("Follower", trailingText: "${widget.followerCount}"),
+        _buildListTile("Follower", trailingText: "${_followersList.isNotEmpty ? _followersList.length : (_realFollowerCount > 0 ? _realFollowerCount : widget.followerCount)}"),
         _buildListTile("Country", trailingText: "India"),
         _buildListTile(
           "Room enter permission",
@@ -693,18 +755,42 @@ Widget _buildProfileTab() {
             }
           },
         ),
-        _buildListTile("Mode", trailingWidget: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(color: Colors.purple.shade50, borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.purple.shade100)),
-          child: const Row(
+        _buildListTile(
+          "Mode",
+          trailingWidget: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.chat_bubble_outline, color: Color(0xFF7B3AF5), size: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.purple.shade50,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: Colors.purple.shade100),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(_modeIcon(_mode), color: const Color(0xFF7B3AF5), size: 14),
+                    const SizedBox(width: 4),
+                    Text(
+                      RoomLevelRules.modeLabel(_mode),
+                      style: const TextStyle(color: Color(0xFF7B3AF5), fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(width: 4),
-              Text("chat", style: TextStyle(color: Color(0xFF7B3AF5), fontSize: 12, fontWeight: FontWeight.bold)),
+              const Icon(Icons.chevron_right, color: Colors.black26),
             ],
           ),
-        )),
+          onTap: () {
+            if (isHost) {
+              _showModeSelector();
+            } else {
+              Fluttertoast.showToast(msg: "Only the room host/admin can change room mode");
+            }
+          },
+        ),
         _buildListTile(
           "Mic permission",
           trailingText: _micPermission,
@@ -724,33 +810,93 @@ Widget _buildProfileTab() {
         ),
         
         const SizedBox(height: 24),
-        
-        // Bottom Action (Unfollow / Follow button - Image 3 & 4)
-        Container(
-          width: double.infinity,
-          height: 48,
-          child: ElevatedButton(
-            onPressed: () {
-              Fluttertoast.showToast(msg: "Updated");
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.grey.shade100,
-              foregroundColor: Colors.black54,
-              elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-            ),
-            child: const Text(
-              "Unfollow",
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black54),
+
+        // Only show Follow/Unfollow action to non-host viewers (never let host follow themselves)
+        if (widget.hostId.toString().trim() != userID.toString().trim())
+          Container(
+            width: double.infinity,
+            height: 48,
+            child: ElevatedButton(
+              onPressed: () {
+                Fluttertoast.showToast(msg: "Updated");
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.grey.shade100,
+                foregroundColor: Colors.black54,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              ),
+              child: const Text(
+                "Unfollow",
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black54),
+              ),
             ),
           ),
-        ),
       ],
     );
   }
 
+  void _showRoomFrameSelector() {
+    final frames = [
+      {"key": "", "label": "None (No Room Frame)"},
+      {"key": "frame_royal_gold", "label": "Royal Gold Room Frame"},
+      {"key": "frame_cyber_neon", "label": "Cyber Neon Room Frame"},
+      {"key": "frame_galaxy_nebula", "label": "Galaxy Nebula Room Frame"},
+      {"key": "frame_silver", "label": "Silver Starlight Frame"},
+      {"key": "vip_badge_1", "label": "VIP Crimson Crest Frame"},
+    ];
+    Get.bottomSheet(
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Select Room Avatar Frame",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                "This frame decorates your Room DP only (separate from your personal ID frame)",
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+              const SizedBox(height: 12),
+              ...frames.map((f) {
+                final key = f["key"]!;
+                final label = f["label"]!;
+                final isSelected = _roomFrame == key;
+                return ListTile(
+                  title: Text(
+                    label,
+                    style: TextStyle(
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      color: isSelected ? const Color(0xFF7B3AF5) : Colors.black87,
+                    ),
+                  ),
+                  trailing: isSelected ? const Icon(Icons.check_circle, color: Color(0xFF7B3AF5)) : null,
+                  onTap: () {
+                    setState(() => _roomFrame = key);
+                    _updateRoomSettingAPI({"roomFrame": key});
+                    widget.onRoomFrameChanged?.call(key);
+                    Get.back();
+                  },
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showTopicSelector() {
-    final topics = ["Chat", "Music", "Friend", "Gaming", "Blind Date"];
+    final topics = ["Chat", "Music", "Friend", "Gaming"];
     Get.bottomSheet(
       Container(
         padding: const EdgeInsets.all(20),
@@ -796,12 +942,27 @@ Widget _buildProfileTab() {
                     style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w600, fontSize: 14),
                   ),
                   const SizedBox(width: 6),
-                  const Icon(Icons.help_outline, color: Colors.black38, size: 16),
+                  GestureDetector(
+                    onTap: () {
+                      Fluttertoast.showToast(
+                        msg: _hostVipLevel > 0
+                            ? "VIP $_hostVipLevel Host: up to $_maxAdmins Room Admins"
+                            : "Normal Host: $_maxAdmins Admins max. Upgrade VIP for up to 15!",
+                      );
+                    },
+                    child: const Icon(Icons.help_outline, color: Colors.black38, size: 16),
+                  ),
                 ],
               ),
-              const Text(
-                "Admin number: 0/8",
-                style: TextStyle(color: Colors.black45, fontSize: 13),
+              Text(
+                _hostVipLevel > 0
+                    ? "Admin: $_nonHostAdminCount/$_maxAdmins (VIP)"
+                    : "Admin: $_nonHostAdminCount/$_maxAdmins",
+                style: TextStyle(
+                  color: _hostVipLevel > 0 ? const Color(0xFF7B3AF5) : Colors.black54,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),
@@ -878,22 +1039,10 @@ Widget _buildProfileTab() {
   }
 
   Widget _buildEventsTab() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(Icons.inbox, size: 100, color: Colors.purple.shade100),
-        const SizedBox(height: 20),
-        const Text("No content here", style: TextStyle(color: Colors.black45, fontSize: 16)),
-        const SizedBox(height: 50),
-        ElevatedButton(
-          onPressed: () {},
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF7B3AF5),
-            padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 15),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-          ),
-          child: const Text("Create my event", style: TextStyle(color: Colors.white, fontSize: 16)),
-        ),
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: const [
+        ReferEarnEventCard(compact: true),
       ],
     );
   }
@@ -973,8 +1122,22 @@ Widget _buildProfileTab() {
     );
   }
 
-  void _showRoomEnterPermissionSelector() {
-    final options = ["Everyone", "Followers Only", "VIP Only", "Request to Enter"];
+  IconData _modeIcon(String mode) {
+    switch (mode.trim().toLowerCase()) {
+      case "music":
+        return Icons.music_note_rounded;
+      case "videoroom":
+        return Icons.ondemand_video_rounded;
+      case "truthdare":
+        return Icons.casino_rounded;
+      case "pk":
+        return Icons.flash_on_rounded;
+      default:
+        return Icons.chat_bubble_outline;
+    }
+  }
+
+  void _showModeSelector() {
     Get.bottomSheet(
       Container(
         padding: const EdgeInsets.all(20),
@@ -988,29 +1151,129 @@ Widget _buildProfileTab() {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                "Room Enter Permission",
+                "Select Room Mode",
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
               ),
               const SizedBox(height: 6),
               const Text(
-                "Select who has access to join your room",
+                "Switch the live room experience for everyone in the room",
+                style: TextStyle(fontSize: 13, color: Colors.black54),
+              ),
+              const SizedBox(height: 15),
+              ...RoomLevelRules.roomModes.map((m) {
+                final key = m["key"]!;
+                final label = m["label"]!;
+                final desc = m["description"]!;
+                final isSelected = _mode.toLowerCase() == key.toLowerCase();
+                return ListTile(
+                  leading: Icon(_modeIcon(key), color: isSelected ? const Color(0xFF7B3AF5) : Colors.black54),
+                  title: Text(
+                    label,
+                    style: TextStyle(
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                      color: isSelected ? const Color(0xFF7B3AF5) : Colors.black87,
+                    ),
+                  ),
+                  subtitle: Text(desc, style: const TextStyle(fontSize: 12, color: Colors.black45)),
+                  trailing: isSelected ? const Icon(Icons.check_circle, color: Color(0xFF7B3AF5)) : null,
+                  onTap: () async {
+                    setState(() => _mode = key);
+                    Get.back();
+                    await _updateRoomSettingAPI({"mode": key});
+                    if (widget.onModeChanged != null) {
+                      Get.back();
+                      widget.onModeChanged!(key);
+                    } else {
+                      try {
+                        liveSocket.emit("changeRoomMode", {
+                          "mode": key,
+                          "liveRoom": widget.mongoID,
+                        });
+                      } catch (_) {}
+                    }
+                  },
+                );
+              }).toList(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showRoomEnterPermissionSelector() {
+    final options = RoomLevelRules.roomEnterPermissionLevels.keys.toList();
+    Get.bottomSheet(
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "Room Enter Permission (Room LV.$_level)",
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                "Higher Room Levels unlock tighter room entry permissions",
                 style: TextStyle(fontSize: 13, color: Colors.black54),
               ),
               const SizedBox(height: 15),
               ...options.map((opt) {
+                final reqLv = RoomLevelRules.requiredLevelForEnterPermission(opt);
+                final isUnlocked = _level >= reqLv;
                 final isSelected = _roomEnterPermission.toLowerCase() == opt.toLowerCase();
                 return ListTile(
-                  title: Text(
-                    opt,
-                    style: TextStyle(
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                      color: isSelected ? const Color(0xFF7B3AF5) : Colors.black87,
-                    ),
+                  title: Row(
+                    children: [
+                      Text(
+                        opt,
+                        style: TextStyle(
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          color: !isUnlocked
+                              ? Colors.black38
+                              : (isSelected ? const Color(0xFF7B3AF5) : Colors.black87),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: isUnlocked ? Colors.green.shade50 : Colors.orange.shade50,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          "LV.$reqLv",
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: isUnlocked ? Colors.green.shade700 : Colors.deepOrange,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  trailing: isSelected ? const Icon(Icons.check_circle, color: Color(0xFF7B3AF5)) : null,
+                  trailing: !isUnlocked
+                      ? const Icon(Icons.lock_outline, color: Colors.orange, size: 20)
+                      : (isSelected ? const Icon(Icons.check_circle, color: Color(0xFF7B3AF5)) : null),
                   onTap: () {
+                    if (!isUnlocked) {
+                      Fluttertoast.showToast(
+                        msg: "$opt unlocks at Room LV.$reqLv! Level up your room to unlock.",
+                        backgroundColor: Colors.deepOrange,
+                        textColor: Colors.white,
+                      );
+                      return;
+                    }
                     setState(() => _roomEnterPermission = opt);
                     _updateRoomSettingAPI({"roomEnterPermission": opt});
+                    widget.onRoomEnterPermissionChanged?.call(opt);
                     Get.back();
                   },
                 );
@@ -1023,7 +1286,7 @@ Widget _buildProfileTab() {
   }
 
   void _showMicPermissionSelector() {
-    final options = ["Everyone", "Followers Only", "Admin & Host Only", "Invite Only"];
+    final options = RoomLevelRules.micPermissionLevels.keys.toList();
     Get.bottomSheet(
       Container(
         padding: const EdgeInsets.all(20),
@@ -1036,30 +1299,65 @@ Widget _buildProfileTab() {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                "Mic Permission",
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
+              Text(
+                "Mic Permission (Room LV.$_level)",
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
               ),
               const SizedBox(height: 6),
               const Text(
-                "Select who can take seats or speak on mic",
+                "Level up your room to unlock stricter mic controls",
                 style: TextStyle(fontSize: 13, color: Colors.black54),
               ),
               const SizedBox(height: 15),
               ...options.map((opt) {
+                final reqLv = RoomLevelRules.requiredLevelForMicPermission(opt);
+                final isUnlocked = _level >= reqLv;
                 final isSelected = _micPermission.toLowerCase() == opt.toLowerCase();
                 return ListTile(
-                  title: Text(
-                    opt,
-                    style: TextStyle(
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                      color: isSelected ? const Color(0xFF7B3AF5) : Colors.black87,
-                    ),
+                  title: Row(
+                    children: [
+                      Text(
+                        opt,
+                        style: TextStyle(
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          color: !isUnlocked
+                              ? Colors.black38
+                              : (isSelected ? const Color(0xFF7B3AF5) : Colors.black87),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: isUnlocked ? Colors.green.shade50 : Colors.orange.shade50,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          "LV.$reqLv",
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: isUnlocked ? Colors.green.shade700 : Colors.deepOrange,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  trailing: isSelected ? const Icon(Icons.check_circle, color: Color(0xFF7B3AF5)) : null,
+                  trailing: !isUnlocked
+                      ? const Icon(Icons.lock_outline, color: Colors.orange, size: 20)
+                      : (isSelected ? const Icon(Icons.check_circle, color: Color(0xFF7B3AF5)) : null),
                   onTap: () {
+                    if (!isUnlocked) {
+                      Fluttertoast.showToast(
+                        msg: "$opt unlocks at Room LV.$reqLv! Level up your room to unlock.",
+                        backgroundColor: Colors.deepOrange,
+                        textColor: Colors.white,
+                      );
+                      return;
+                    }
                     setState(() => _micPermission = opt);
                     _updateRoomSettingAPI({"micPermission": opt});
+                    widget.onMicPermissionChanged?.call(opt);
                     Get.back();
                   },
                 );
@@ -1087,38 +1385,91 @@ Widget _buildProfileTab() {
       Fluttertoast.showToast(msg: "Only the room host can customize room settings");
       return;
     }
+    final int maxUnlockedMics = RoomLevelRules.maxMicsForLevel(_level);
     Get.bottomSheet(
       Container(
-        height: 400,
+        height: 440,
         padding: const EdgeInsets.all(20),
         decoration: const BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
-        child: Column(
-          children: [
-            const Text("Select Number of Mics", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
-            const SizedBox(height: 20),
-            Expanded(
-              child: ListView.builder(
-                itemCount: 20,
-                itemBuilder: (context, index) {
-                  int mics = index + 1;
-                  return ListTile(
-                    title: Text("$mics Mics", style: TextStyle(fontWeight: micCount == mics ? FontWeight.bold : FontWeight.normal, color: Colors.black87)),
-                    trailing: micCount == mics ? const Icon(Icons.check, color: Color(0xFF7B3AF5)) : null,
-                    onTap: () {
-                      setState(() => micCount = mics);
-                      widget.onMicCountChanged(mics);
-                      Get.back();
-                    },
-                  );
-                },
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "Select Number of Seats (Max ${RoomLevelRules.maxSeatsCap})",
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                "Room LV.$_level unlocks up to $maxUnlockedMics seats. Increase Room Level to unlock up to 10 seats!",
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+              const SizedBox(height: 14),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: RoomLevelRules.maxSeatsCap,
+                  itemBuilder: (context, index) {
+                    final int mics = index + 1;
+                    final int reqLv = RoomLevelRules.requiredLevelForMics(mics);
+                    final bool isUnlocked = _level >= reqLv;
+                    final bool isSelected = micCount == mics;
+                    return ListTile(
+                      title: Row(
+                        children: [
+                          Text(
+                            "$mics ${mics == 1 ? 'Seat' : 'Seats'}",
+                            style: TextStyle(
+                              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                              color: !isUnlocked
+                                  ? Colors.black38
+                                  : (isSelected ? const Color(0xFF7B3AF5) : Colors.black87),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: isUnlocked ? Colors.green.shade50 : Colors.orange.shade50,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              "LV.$reqLv",
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: isUnlocked ? Colors.green.shade700 : Colors.deepOrange,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      trailing: !isUnlocked
+                          ? const Icon(Icons.lock_outline, color: Colors.orange, size: 20)
+                          : (isSelected ? const Icon(Icons.check_circle, color: Color(0xFF7B3AF5)) : null),
+                      onTap: () {
+                        if (!isUnlocked) {
+                          Fluttertoast.showToast(
+                            msg: "$mics seats unlock at Room LV.$reqLv! Current Room LV.$_level.",
+                            backgroundColor: Colors.deepOrange,
+                            textColor: Colors.white,
+                          );
+                          return;
+                        }
+                        setState(() => micCount = mics);
+                        widget.onMicCountChanged(mics);
+                        Get.back();
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
-      )
+      ),
     );
   }
 

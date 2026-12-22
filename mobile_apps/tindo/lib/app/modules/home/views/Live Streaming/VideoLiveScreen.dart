@@ -76,7 +76,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
   List seats = [];
   List viewData = [];
   String activeSkin = "Nature";
-  int activeMicCount = 10;
+  int activeMicCount = 4;
   final Set<String> _pendingSeatRequestUsers = {};
 
   String _getSkinImage(String skinName) {

@@ -298,6 +298,33 @@ class _UserProfileViewState extends State<UserProfileView> with SingleTickerProv
                     () => Get.to(() => const VipCenterView()),
                   ),
                   const Spacer(),
+                  // Edit Profile Button
+                  GestureDetector(
+                    onTap: () async {
+                      await Get.to(() => const EditeProfile());
+                      userProfileController.profileget();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        color: Colors.white,
+                        border: Border.all(color: Colors.grey.shade300),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.edit_outlined, color: Color(0xFF7C4DFF), size: 16),
+                          SizedBox(width: 4),
+                          Text(
+                            "Edit",
+                            style: TextStyle(color: Colors.black87, fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                   // Settings Icon (Image 2)
                   GestureDetector(
                     onTap: () => Get.to(() => const MyAccount()),
@@ -332,12 +359,12 @@ class _UserProfileViewState extends State<UserProfileView> with SingleTickerProv
               children: [
                 const SizedBox(height: 10),
 
-                // 1. Top Section: 3D Character Avatar & Dressup System (Matching Image 3)
+                // 1. Top Section: 3D Character Avatar & Full Back Card Dressup
                 Avatar3DDressupWidget(
                   currentDressup: profile != null ? (profile["currentDressup"] ?? "casual_tank") : "casual_tank",
                   gender: profile != null ? (profile["gender"] ?? "male") : "male",
                   isOwner: true,
-                  height: 230,
+                  height: 260,
                   onDressupChanged: () {
                     userProfileController.profileget();
                   },
@@ -447,7 +474,7 @@ class _UserProfileViewState extends State<UserProfileView> with SingleTickerProv
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                // Name & Verified Checkmark
+                                // Name, Verified Checkmark & Quick Edit Profile Action
                                 Row(
                                   children: [
                                     Flexible(
@@ -461,32 +488,55 @@ class _UserProfileViewState extends State<UserProfileView> with SingleTickerProv
                                     ),
                                     const SizedBox(width: 5),
                                     const Icon(Icons.verified, color: Color(0xFF29B6F6), size: 17),
+                                    const SizedBox(width: 6),
+                                    GestureDetector(
+                                      onTap: () async {
+                                        await Get.to(() => const EditeProfile());
+                                        userProfileController.profileget();
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFF3E8FF),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: const Icon(Icons.edit_rounded, color: Color(0xFF7C4DFF), size: 14),
+                                      ),
+                                    ),
                                   ],
                                 ),
                                 const SizedBox(height: 5),
 
-                                // Gender & Age Pill (Image 2 & 3: blue ♂ 26)
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF29B6F6),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Text("♂", style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.bold)),
-                                          const SizedBox(width: 3),
-                                          Text(
-                                            "${profile != null ? (profile["age"] ?? 26) : 26}",
-                                            style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.bold),
+                                // Gender & Age Pill (Dynamic male/female)
+                                Builder(
+                                  builder: (_) {
+                                    final isFemale = (profile != null ? (profile["gender"] ?? userGender) : userGender).toString().toLowerCase().trim() == "female";
+                                    return Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: isFemale ? const Color(0xFFE91E63) : const Color(0xFF29B6F6),
+                                            borderRadius: BorderRadius.circular(12),
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                isFemale ? "♀" : "♂",
+                                                style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.bold),
+                                              ),
+                                              const SizedBox(width: 3),
+                                              Text(
+                                                "${profile != null ? (profile["age"] ?? 26) : 26}",
+                                                style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.bold),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
                                 ),
                                 const SizedBox(height: 6),
 

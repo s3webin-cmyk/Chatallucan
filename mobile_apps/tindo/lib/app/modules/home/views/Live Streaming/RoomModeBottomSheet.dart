@@ -22,6 +22,7 @@ class RoomModeBottomSheet extends StatelessWidget {
   final String? adminImage;
   final String? roomTitle;
   final String? backgroundSkin;
+  final String currentMode;
   final VoidCallback? onStartPK;
   final Function(String mode)? onSwitchMode;
 
@@ -40,6 +41,7 @@ class RoomModeBottomSheet extends StatelessWidget {
     this.adminImage,
     this.roomTitle,
     this.backgroundSkin,
+    this.currentMode = "chat",
     this.onStartPK,
     this.onSwitchMode,
   }) : super(key: key);
@@ -89,13 +91,14 @@ class RoomModeBottomSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              Row(
+              Wrap(
+                spacing: 20,
+                runSpacing: 16,
                 children: [
-                  _buildModeItem(context, "Truth & Dare"),
-                  const SizedBox(width: 24),
-                  _buildModeItem(context, "Video Room"),
-                  const SizedBox(width: 24),
-                  _buildModeItem(context, "PK"),
+                  _buildModeItem(context, "Chat", modeKey: "chat"),
+                  _buildModeItem(context, "Truth & Dare", modeKey: "truthDare"),
+                  _buildModeItem(context, "Video Room", modeKey: "videoRoom"),
+                  _buildModeItem(context, "PK", modeKey: "pk"),
                 ],
               ),
 
@@ -111,7 +114,7 @@ class RoomModeBottomSheet extends StatelessWidget {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  _buildModeItem(context, "Music"),
+                  _buildModeItem(context, "Music", modeKey: "music"),
                 ],
               ),
               const SizedBox(height: 15),
@@ -122,11 +125,12 @@ class RoomModeBottomSheet extends StatelessWidget {
     );
   }
 
-  Widget _buildModeItem(BuildContext context, String title) {
+  Widget _buildModeItem(BuildContext context, String title, {String modeKey = ""}) {
+    final bool isActive = modeKey.isNotEmpty && currentMode.toLowerCase() == modeKey.toLowerCase();
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        if (!_isHost && (title == "Truth & Dare" || title == "Video Room" || title == "Video" || title == "PK" || title == "Room PK")) {
+        if (!_isHost) {
           Fluttertoast.showToast(
             msg: "Only the room host can change room modes",
             backgroundColor: Colors.redAccent,
@@ -136,7 +140,10 @@ class RoomModeBottomSheet extends StatelessWidget {
         }
 
         Navigator.of(context).pop();
-        if (title == "Truth & Dare") {
+        if (title == "Chat") {
+          onSwitchMode?.call("chat");
+        } else if (title == "Truth & Dare") {
+          onSwitchMode?.call("truthDare");
           WidgetsBinding.instance.addPostFrameCallback((_) {
             Get.to(() => TruthDareAudioScreen(
               token: token,
@@ -169,6 +176,7 @@ class RoomModeBottomSheet extends StatelessWidget {
             });
           }
         } else if (title == "Music") {
+          onSwitchMode?.call("music");
           WidgetsBinding.instance.addPostFrameCallback((_) {
             Get.bottomSheet(
               const RoomMusicBottomSheet(),
@@ -177,6 +185,7 @@ class RoomModeBottomSheet extends StatelessWidget {
             );
           });
         } else if (title == "PK" || title == "Room PK") {
+          onSwitchMode?.call("pk");
           onStartPK?.call();
         }
       },
@@ -190,19 +199,20 @@ class RoomModeBottomSheet extends StatelessWidget {
               width: 55,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(15),
+                border: isActive ? Border.all(color: Colors.amberAccent, width: 2) : null,
               ),
               child: GraphicalGameIcon(title: title),
             ),
             const SizedBox(height: 8),
             Text(
-              title,
+              isActive ? "$title •" : title,
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white70,
+              style: TextStyle(
+                color: isActive ? Colors.amberAccent : Colors.white70,
                 fontSize: 12,
-                fontWeight: FontWeight.w500,
+                fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
               ),
             ),
           ],

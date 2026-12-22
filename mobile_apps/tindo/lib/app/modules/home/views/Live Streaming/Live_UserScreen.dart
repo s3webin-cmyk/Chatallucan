@@ -46,6 +46,7 @@ import 'RoomTreasureChestBottomSheet.dart';
 import 'IntimacyTreasureBottomSheet.dart';
 import 'GiftAnimationOverlay.dart';
 import 'LuxuryEmojiSheet.dart';
+import 'package:chat_all_u_can/app/data/APP_variables/RoomLevelRules.dart';
 import 'RoomProfileBottomSheet.dart';
 import 'RoomInAppChatBottomSheet.dart';
 import '../../../Messages/controllers/messages_controller.dart';
@@ -110,7 +111,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
   int view = 0;
   final _users = <int>[];
     int localUid = 0;
-  int activeMicCount = 10;
+  int activeMicCount = 4;
   String activeSkin = "Nature";
   String? _customRoomName;
   String? _customRoomImage;
@@ -515,7 +516,8 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
               activeSkin = data['roomSkin'] ?? data['backgroundSkin'];
             }
             if (data['micCount'] != null) {
-              activeMicCount = int.parse(data['micCount'].toString());
+              final parsedMic = int.tryParse(data['micCount'].toString()) ?? activeMicCount;
+              activeMicCount = parsedMic.clamp(1, RoomLevelRules.maxSeatsCap);
               while (seats.length < activeMicCount) {
                 seats.add({
                   "userId": null,
@@ -2428,35 +2430,36 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
               const Text("🥇", style: TextStyle(fontSize: 12)),
               const SizedBox(width: 8),
 
-              // Purple Follow the room button
-              GestureDetector(
-                onTap: () async {
-                  try {
-                    await FollowRequestServices().followRequestServices(widget.liveHostId);
-                    Fluttertoast.showToast(msg: "Following ${hostDisplayName}!");
-                  } catch (e) {
-                    Fluttertoast.showToast(msg: "Follow request sent!");
-                  }
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF821CED),
-                    borderRadius: BorderRadius.circular(10),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF821CED).withOpacity(0.4),
-                        blurRadius: 4,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: const Text(
-                    "Follow the room",
-                    style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+              // Purple Follow the room button (Hidden from room host)
+              if (widget.liveHostId.toString().trim() != userID.toString().trim())
+                GestureDetector(
+                  onTap: () async {
+                    try {
+                      await FollowRequestServices().followRequestServices(widget.liveHostId);
+                      Fluttertoast.showToast(msg: "Following ${hostDisplayName}!");
+                    } catch (e) {
+                      Fluttertoast.showToast(msg: "Follow request sent!");
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF821CED),
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF821CED).withOpacity(0.4),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: const Text(
+                      "Follow the room",
+                      style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ),
-              ),
 
               const Spacer(),
 

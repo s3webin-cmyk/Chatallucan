@@ -10,6 +10,7 @@ import 'package:shimmer/shimmer.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import '../../home/views/VerificationTick.dart';
 import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
+import 'package:chat_all_u_can/app/custom/follow_room_helper.dart';
 
 class FollowingScreen extends StatefulWidget {
   const FollowingScreen({Key? key}) : super(key: key);
@@ -116,7 +117,37 @@ class _FollowingScreenState extends State<FollowingScreen> {
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: 8),
+                                GestureDetector(
+                                  onTap: () => FollowRoomHelper.joinFollowedUserRoom(
+                                    context,
+                                    targetUserId: "${item.id}",
+                                    targetUserName: item.name ?? "User",
+                                  ),
+                                  child: Container(
+                                    height: 34,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        colors: [Color(0xFF7B3AF5), Color(0xFF536DFE)],
+                                      ),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.sensors_rounded, color: Colors.white, size: 14),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          "Room",
+                                          style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
                                 GestureDetector(
                                   onTap: () => showDialog(
                                     context: context,

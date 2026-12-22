@@ -130,143 +130,201 @@ class _Avatar3DDressupWidgetState extends State<Avatar3DDressupWidget>
       widget.currentDressup,
     );
 
-    return SizedBox(
-      height: widget.height,
-      child: AnimatedBuilder(
-        animation: _animController,
-        builder: (context, child) {
-          final t = Curves.easeInOut.transform(_animController.value);
-          final floatOffset = (t - 0.5) * 8.0; // smooth vertical hover
-          final scale = 0.985 + (t * 0.03); // gentle breathing scale
-          final glowOpacity = 0.22 + (t * 0.22);
+    return GestureDetector(
+      onTap: () {
+        DressupStoreBottomSheet.show(
+          context,
+          onEquipped: () {
+            widget.onDressupChanged?.call();
+          },
+        );
+      },
+      child: Container(
+        width: double.infinity,
+        height: widget.height,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          gradient: LinearGradient(
+            colors: [
+              glowColors[0].withOpacity(0.24),
+              glowColors[1].withOpacity(0.16),
+              const Color(0xFF151428),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          border: Border.all(
+            color: glowColors[0].withOpacity(0.35),
+            width: 1.2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: glowColors[0].withOpacity(0.18),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(23),
+          child: AnimatedBuilder(
+            animation: _animController,
+            builder: (context, child) {
+              final t = Curves.easeInOut.transform(_animController.value);
+              final floatOffset = (t - 0.5) * 6.0;
+              final glowOpacity = 0.25 + (t * 0.2);
 
-          return Stack(
-            alignment: Alignment.topCenter,
-            children: [
-              // Animated live dressup aura
-              Positioned(
-                top: 10,
-                child: Container(
-                  width: 185,
-                  height: 185,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        glowColors[0].withOpacity(glowOpacity),
-                        glowColors[1].withOpacity(glowOpacity * 0.5),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-
-              // Floating animated sparkle accents
-              Positioned(
-                top: 16 + floatOffset * 0.5,
-                left: 64,
-                child: Icon(
-                  Icons.auto_awesome,
-                  size: 16,
-                  color: glowColors[0].withOpacity(0.55 + t * 0.4),
-                ),
-              ),
-              Positioned(
-                top: 38 - floatOffset * 0.5,
-                right: 64,
-                child: Icon(
-                  Icons.star_rounded,
-                  size: 15,
-                  color: glowColors[1].withOpacity(0.55 + (1 - t) * 0.4),
-                ),
-              ),
-
-              GestureDetector(
-                onTap: () {
-                  DressupStoreBottomSheet.show(
-                    context,
-                    onEquipped: () {
-                      widget.onDressupChanged?.call();
-                    },
-                  );
-                },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Transform.translate(
-                      offset: Offset(0, floatOffset),
-                      child: Transform.scale(
-                        scale: scale,
-                        child: Container(
-                          height: widget.height - 40,
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(22),
-                            gradient: LinearGradient(
-                              colors: [
-                                glowColors[0].withOpacity(0.55),
-                                glowColors[1].withOpacity(0.55),
-                              ],
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: glowColors[0].withOpacity(0.28),
-                                blurRadius: 16,
-                                spreadRadius: 1,
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(19),
-                            child: AppMediaImage(
-                              assetSource,
-                              fit: BoxFit.contain,
-                              fallback: AppMediaImage(
-                                "Images/avatar_3d_casual.jpg",
-                                fit: BoxFit.contain,
-                              ),
-                            ),
-                          ),
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Soft full-card studio radial backdrop
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(0, -0.15),
+                          radius: 0.95,
+                          colors: [
+                            glowColors[0].withOpacity(glowOpacity),
+                            glowColors[1].withOpacity(glowOpacity * 0.45),
+                            const Color(0xFF161529),
+                          ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3.5),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(colors: glowColors),
-                        borderRadius: BorderRadius.circular(14),
-                        boxShadow: [
-                          BoxShadow(
-                            color: glowColors[0].withOpacity(0.32),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
+                  ),
+
+                  // Ambient sparkles across the back card
+                  Positioned(
+                    top: 18 + floatOffset * 0.5,
+                    left: 24,
+                    child: Icon(
+                      Icons.auto_awesome,
+                      size: 18,
+                      color: glowColors[0].withOpacity(0.6 + t * 0.35),
+                    ),
+                  ),
+                  Positioned(
+                    top: 30 - floatOffset * 0.5,
+                    right: 24,
+                    child: Icon(
+                      Icons.star_rounded,
+                      size: 17,
+                      color: glowColors[1].withOpacity(0.6 + (1 - t) * 0.35),
+                    ),
+                  ),
+
+                  // Full-height character showcased cleanly on the back card (no head/legs cropping)
+                  Positioned.fill(
+                    top: 8,
+                    bottom: 36,
+                    child: Transform.translate(
+                      offset: Offset(0, floatOffset * 0.6),
+                      child: AppMediaImage(
+                        assetSource,
+                        fit: BoxFit.contain,
+                        alignment: Alignment.center,
+                        fallback: AppMediaImage(
+                          "Images/avatar_3d_casual.jpg",
+                          fit: BoxFit.contain,
+                        ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.checkroom_rounded, color: Colors.white, size: 12),
-                          const SizedBox(width: 4),
-                          Text(
-                            widget.isOwner ? "Dress Up • $outfitTitle" : "Live: $outfitTitle",
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  // Bottom scrim gradient for readability
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 68,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Colors.black.withOpacity(0.55),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // Bottom outfit pill + Change / Events hint
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 10,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(colors: glowColors),
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: glowColors[0].withOpacity(0.35),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.checkroom_rounded, color: Colors.white, size: 13),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    widget.isOwner ? "Dress Up • $outfitTitle" : "Look: $outfitTitle",
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (widget.isOwner) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: Colors.white38, width: 0.8),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.card_giftcard_rounded, color: Colors.amberAccent, size: 12),
+                                SizedBox(width: 4),
+                                Text(
+                                  "Events & Wardrobe",
+                                  style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                ),
+                              ],
                             ),
                           ),
                         ],
-                      ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }

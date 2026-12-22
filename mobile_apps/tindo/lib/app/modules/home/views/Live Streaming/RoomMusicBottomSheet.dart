@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:agora_rtc_engine/rtc_engine.dart';
 
 class RoomMusicController extends GetxController {
   static RoomMusicController get to => Get.isRegistered<RoomMusicController>()
@@ -18,6 +19,31 @@ class RoomMusicController extends GetxController {
   final Rx<Duration> currentPosition = Duration.zero.obs;
   final Rx<Duration> totalDuration = Duration.zero.obs;
   final RxDouble volume = 1.0.obs;
+  final RxString currentTrackTitle = "".obs;
+
+  RtcEngine? _agoraEngine;
+  String? _activeRoomId;
+  dynamic _activeSocket;
+  bool _usingAgoraMixing = false;
+
+  void attachRoomContext({RtcEngine? engine, String? liveRoomId, dynamic socket}) {
+    _agoraEngine = engine;
+    _activeRoomId = liveRoomId;
+    _activeSocket = socket;
+  }
+
+  void _emitMusicState(String trackName, bool playing) {
+    currentTrackTitle.value = trackName;
+    if (_activeSocket != null && _activeRoomId != null && _activeRoomId!.isNotEmpty) {
+      try {
+        _activeSocket.emit("roomMusicState", {
+          "liveRoom": _activeRoomId,
+          "trackName": trackName,
+          "isPlaying": playing,
+        });
+      } catch (_) {}
+    }
+  }
 
   @override
   void onInit() {
@@ -85,13 +111,30 @@ class RoomMusicController extends GetxController {
     if (index < 0 || index >= playlist.length) return;
     try {
       currentPlayingIndex.value = index;
-      String path = playlist[index]['path'];
+      final String path = playlist[index]['path'];
+      final String name = (playlist[index]['name'] ?? 'Audio Track').toString();
       await audioPlayer.stop();
+      if (_agoraEngine != null) {
+        try {
+          await _agoraEngine!.stopAudioMixing();
+          await _agoraEngine!.startAudioMixing(path, false, false, isLooping.value ? -1 : 1);
+          await _agoraEngine!.adjustAudioMixingVolume((volume.value * 100).round());
+          _usingAgoraMixing = true;
+          isPlaying.value = true;
+          _emitMusicState(name, true);
+          Fluttertoast.showToast(msg: "Playing in room: $name");
+          return;
+        } catch (_) {
+          _usingAgoraMixing = false;
+        }
+      }
+      _usingAgoraMixing = false;
       await audioPlayer.setFilePath(path);
       await audioPlayer.setVolume(volume.value);
       await audioPlayer.setLoopMode(isLooping.value ? LoopMode.one : LoopMode.off);
       await audioPlayer.play();
-      Fluttertoast.showToast(msg: "Playing: ${playlist[index]['name']}");
+      _emitMusicState(name, true);
+      Fluttertoast.showToast(msg: "Playing: $name");
     } catch (e) {
       Fluttertoast.showToast(msg: "Failed to play audio: $e");
     }
@@ -102,17 +145,41 @@ class RoomMusicController extends GetxController {
       playTrack(0);
       return;
     }
+    final name = (currentPlayingIndex.value >= 0 && currentPlayingIndex.value < playlist.length)
+        ? (playlist[currentPlayingIndex.value]['name'] ?? 'Audio Track').toString()
+        : currentTrackTitle.value;
+    if (_usingAgoraMixing && _agoraEngine != null) {
+      if (isPlaying.value) {
+        await _agoraEngine!.pauseAudioMixing();
+        isPlaying.value = false;
+        _emitMusicState(name, false);
+      } else {
+        await _agoraEngine!.resumeAudioMixing();
+        isPlaying.value = true;
+        _emitMusicState(name, true);
+      }
+      return;
+    }
     if (audioPlayer.playing) {
       await audioPlayer.pause();
+      _emitMusicState(name, false);
     } else {
       await audioPlayer.play();
+      _emitMusicState(name, true);
     }
   }
 
   Future<void> stopMusic() async {
+    if (_usingAgoraMixing && _agoraEngine != null) {
+      try {
+        await _agoraEngine!.stopAudioMixing();
+      } catch (_) {}
+      _usingAgoraMixing = false;
+    }
     await audioPlayer.stop();
     currentPosition.value = Duration.zero;
     isPlaying.value = false;
+    _emitMusicState("", false);
   }
 
   Future<void> playNext() async {

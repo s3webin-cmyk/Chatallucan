@@ -87,6 +87,12 @@ router.get("/getLiveRoom", checkAccessWithSecretKey(), LiveUserController.getLiv
 // Get Room Profile
 router.get("/roomProfile", checkAccessWithSecretKey(), LiveUserController.getRoomProfile);
 
+// Check Room Entry Permission
+router.get("/checkRoomEntry", checkAccessWithSecretKey(), LiveUserController.checkRoomEntry);
+
+// Find active live room where a user is host, on stage, or visiting
+router.get("/findUserRoom", checkAccessWithSecretKey(), LiveUserController.findUserRoom);
+
 // Assign or Remove Room Admin
 router.post("/assignRoomAdmin", checkAccessWithSecretKey(), LiveUserController.assignRoomAdmin);
 router.get("/getRoomAdmins", checkAccessWithSecretKey(), LiveUserController.getRoomAdmins);

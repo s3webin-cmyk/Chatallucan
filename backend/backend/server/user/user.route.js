@@ -94,6 +94,7 @@ route.get("/relationshipRanking", checkAccessWithSecretKey(), UserController.get
 
 // [App] 3D Avatar Dressup Store & Equipment
 route.get("/dressups", checkAccessWithSecretKey(), UserController.getDressups);
+route.post("/claimDressup", checkAccessWithSecretKey(), UserController.claimDressup);
 route.post("/buyDressup", checkAccessWithSecretKey(), UserController.buyDressup);
 route.post("/equipDressup", checkAccessWithSecretKey(), UserController.equipDressup);
 route.post("/equipOfficialBadge", checkAccessWithSecretKey(), UserController.equipOfficialBadge);
