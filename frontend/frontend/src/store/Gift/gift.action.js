@@ -4,79 +4,95 @@ import { setToast } from "../../util/toast";
 import * as ActionType from "./gift.type";
 import { apiInstanceFetch } from "../../util/api";
 
-const GiftClick = localStorage.getItem("giftClick");
+// get gifts (including hidden gifts for superadmin catalog)
+export const getGift = (category = "all") => (dispatch) => {
+  const params = new URLSearchParams({ includeInactive: "true" });
+  if (category && category !== "all") params.set("category", category);
 
-// get gift category
-export const getGift = () => (dispatch) => {
-  apiInstanceFetch
-    .get("gift")
+  return apiInstanceFetch
+    .get(`gift?${params.toString()}`)
     .then((res) => {
-    
       dispatch({
         type: ActionType.GET_GIFT,
-        payload: res.gift,
+        payload: res.gift || [],
       });
+      return res;
+    })
+    .catch((error) => setToast("error", error.message));
+};
+
+// seed / sync default app gifts into database
+export const seedGifts = () => (dispatch) => {
+  return axios
+    .post("gift/seed")
+    .then((res) => {
+      if (res.data && res.data.status) {
+        setToast("success", `App gifts synced (${res.data.inserted || 0} added)`);
+        dispatch({
+          type: ActionType.GET_GIFT,
+          payload: res.data.gift || [],
+        });
+      } else {
+        setToast("error", (res.data && res.data.message) || "Sync failed");
+      }
+      return res.data;
     })
     .catch((error) => setToast("error", error.message));
 };
 
 // create gift
 export const createGift = (formData) => (dispatch) => {
-  axios
-    .post(`gift`, formData)
+  return axios
+    .post("gift", formData)
     .then((res) => {
-     
-      if (res.data.status) {
-        setToast("success", "gift Create Successfully");
-        dispatch({ type: ActionType.CREATE_NEW_GIFT, payload: res.data.gift });
-        setTimeout(() => {
-          GiftClick !== null && (window.location.href = "/admin/gift");
-        }, 1000);
+      if (res.data && res.data.status) {
+        setToast("success", "Gift created successfully");
+        const created = Array.isArray(res.data.gift) ? res.data.gift[0] : res.data.gift;
+        if (created) {
+          dispatch({ type: ActionType.CREATE_NEW_GIFT, payload: created });
+        }
       } else {
-        setToast("error", res.data.message);
+        setToast("error", (res.data && res.data.message) || "Create failed");
       }
-    })
-    .catch((error) =>{
- 
-       setToast("error", error.message)});
-};
-
-// updateGift
-export const updateGift = (id, formData) => (dispatch) => {
-  axios
-    .patch(`gift/?giftId=${id}`, formData)
-    .then((res) => {
-     
-      if (res.data.status) {
-        setToast("success", "gift Edit Successfully");
-        dispatch({
-          type: ActionType.EDIT_GIFT,
-          payload: { data: res.data.gift, id },
-        });
-     
-      } else {
-        setToast("error", res.data.message);
-      }
+      return res.data;
     })
     .catch((error) => setToast("error", error.message));
 };
 
-// delete
+// update gift
+export const updateGift = (id, formData) => (dispatch) => {
+  return axios
+    .patch(`gift?giftId=${id}`, formData)
+    .then((res) => {
+      if (res.data && res.data.status) {
+        setToast("success", "Gift updated successfully");
+        dispatch({
+          type: ActionType.EDIT_GIFT,
+          payload: { data: res.data.gift, id },
+        });
+      } else {
+        setToast("error", (res.data && res.data.message) || "Update failed");
+      }
+      return res.data;
+    })
+    .catch((error) => setToast("error", error.message));
+};
+
+// delete gift
 export const deleteGift = (id) => (dispatch) => {
-  axios
+  return axios
     .delete(`gift?giftId=${id}`)
     .then((res) => {
-     
-      if (res.data.status) {
-        setToast("success", "gift Delete Successfully");
+      if (res.data && res.data.status) {
+        setToast("success", "Gift deleted successfully");
         dispatch({
           type: ActionType.DELETE_GIFT,
           payload: id,
         });
       } else {
-        setToast("error", res.data.message);
-        console.log("error.....", res.data.message);
+        setToast("error", (res.data && res.data.message) || "Delete failed");
       }
+      return res.data;
     })
     .catch((error) => setToast("error", error.message));
 };

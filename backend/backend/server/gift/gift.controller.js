@@ -1,34 +1,272 @@
 const Gift = require("./gift.model");
 const fs = require("fs");
+const path = require("path");
 
-//deleteFile
 const { deleteFiles, deleteFile } = require("../../util/deleteFile");
 
-//Create Gift
+const APP_DEFAULT_GIFTS = [
+  {
+    key: "emerald_chest",
+    name: "Emerald Box",
+    badge: "HOT",
+    category: "gift",
+    coin: 14777,
+    platFormType: 2,
+    type: 0,
+    image: "storage/app-assets/icons3d/icon_gift_emerald_box.jpg",
+    animation: "",
+    animationType: "none",
+    animationStyle: "confetti_burst",
+    sortOrder: 1,
+    isActive: true,
+    isEmoji: false,
+  },
+  {
+    key: "gem_treasure",
+    name: "Gem Treasure",
+    badge: "VIP",
+    category: "gift",
+    coin: 42777,
+    platFormType: 2,
+    type: 0,
+    image: "storage/app-assets/icons3d/icon_chest_3d.jpg",
+    animation: "",
+    animationType: "none",
+    animationStyle: "golden_glow",
+    sortOrder: 2,
+    isActive: true,
+    isEmoji: false,
+  },
+  {
+    key: "rotten_tomato",
+    name: "Rotten Tomato",
+    badge: "FUN",
+    category: "playful",
+    coin: 77,
+    platFormType: 2,
+    type: 0,
+    image: "storage/app-assets/icons3d/icon_gift_tomato.jpg",
+    animation: "",
+    animationType: "none",
+    animationStyle: "pulse_aura",
+    sortOrder: 3,
+    isActive: true,
+    isEmoji: false,
+  },
+  {
+    key: "gilded_luxury",
+    name: "Gilded Luxury",
+    badge: "RARE",
+    category: "intimacy",
+    coin: 87777,
+    platFormType: 2,
+    type: 0,
+    image: "storage/app-assets/icons3d/icon_bond_3d.jpg",
+    animation: "",
+    animationType: "none",
+    animationStyle: "heart_shower",
+    sortOrder: 4,
+    isActive: true,
+    isEmoji: false,
+  },
+  {
+    key: "luxury_affair",
+    name: "Luxury Affair",
+    badge: "EPIC",
+    category: "activity",
+    coin: 327777,
+    platFormType: 2,
+    type: 0,
+    image: "storage/app-assets/icons3d/icon_ranking_3d.jpg",
+    animation: "",
+    animationType: "none",
+    animationStyle: "fireworks",
+    sortOrder: 5,
+    isActive: true,
+    isEmoji: false,
+  },
+  {
+    key: "golden_cup",
+    name: "Golden Cup",
+    badge: "MYTHIC",
+    category: "gift",
+    coin: 977777,
+    platFormType: 2,
+    type: 0,
+    image: "storage/app-assets/icons3d/icon_gift_golden_cup.jpg",
+    animation: "",
+    animationType: "none",
+    animationStyle: "fireworks",
+    sortOrder: 6,
+    isActive: true,
+    isEmoji: false,
+  },
+  {
+    key: "gala_romance",
+    name: "Gala Romance",
+    badge: "LOVE",
+    category: "intimacy",
+    coin: 15777,
+    platFormType: 2,
+    type: 0,
+    image: "storage/app-assets/icons3d/icon_gift_romance.jpg",
+    animation: "",
+    animationType: "none",
+    animationStyle: "heart_shower",
+    sortOrder: 7,
+    isActive: true,
+    isEmoji: false,
+  },
+  {
+    key: "recharge_deal",
+    name: "Super Deal",
+    badge: "DEAL",
+    category: "activity",
+    coin: 8888,
+    platFormType: 2,
+    type: 0,
+    image: "storage/app-assets/icons3d/icon_recharge_3d.jpg",
+    animation: "",
+    animationType: "none",
+    animationStyle: "rocket_launch",
+    sortOrder: 8,
+    isActive: true,
+    isEmoji: false,
+  },
+];
+
+function detectAnimationType(fileOrPath) {
+  if (!fileOrPath) return "none";
+  const str = typeof fileOrPath === "string"
+    ? fileOrPath
+    : `${fileOrPath.originalname || ""} ${fileOrPath.path || ""} ${fileOrPath.mimetype || ""}`;
+  const lower = str.toLowerCase();
+  if (lower.includes(".json") || lower.includes("application/json")) return "lottie";
+  if (lower.includes(".mp4") || lower.includes(".webm") || lower.includes(".mov") || lower.includes("video/")) return "video";
+  if (lower.includes(".gif") || lower.includes("image/gif")) return "gif";
+  if (lower.includes(".webp") || lower.includes(".png") || lower.includes(".jpg") || lower.includes(".jpeg") || lower.includes("image/")) return "image";
+  return "image";
+}
+
+function normalizeRelPath(p) {
+  return String(p || "").replace(/\\/g, "/").replace(/^\/+/, "");
+}
+
+function safeUnlinkGiftFile(filePath) {
+  if (!filePath) return;
+  const normalized = path.normalize(String(filePath).replace(/^\/+/, ""));
+  // Only delete uploaded files inside storage/storage/app-assets/gifts, not shared icons3d defaults
+  if (
+    !normalized.startsWith(path.normalize("storage/app-assets/gifts")) &&
+    !normalized.startsWith(path.normalize("storage" + path.sep))
+  ) {
+    return;
+  }
+  if (normalized.startsWith(path.normalize("storage/app-assets/icons3d"))) {
+    return;
+  }
+  try {
+    const abs = path.resolve(process.cwd(), normalized);
+    if (fs.existsSync(abs) && fs.statSync(abs).isFile()) {
+      fs.unlinkSync(abs);
+    }
+  } catch (err) {
+    console.warn("safeUnlinkGiftFile:", err.message);
+  }
+}
+
+function cleanupUploadedFiles(req) {
+  try {
+    if (req.file) deleteFile(req.file);
+    if (Array.isArray(req.files)) deleteFiles(req.files);
+    if (req.files && !Array.isArray(req.files)) {
+      Object.values(req.files).forEach((arr) => {
+        if (Array.isArray(arr)) deleteFiles(arr);
+      });
+    }
+  } catch (_) {}
+}
+
+async function ensureGiftsSeeded() {
+  const count = await Gift.estimatedDocumentCount();
+  if (count > 0) return 0;
+  const ops = APP_DEFAULT_GIFTS.map((g) => ({
+    updateOne: {
+      filter: { key: g.key },
+      update: { $setOnInsert: g },
+      upsert: true,
+    },
+  }));
+  const res = await Gift.bulkWrite(ops, { ordered: false });
+  return res.upsertedCount || 0;
+}
+
+// Create Gift
 exports.store = async (req, res) => {
   try {
-    if (!req.body.coin || !req.files || !req.body.platFormType) {
-      if (req.files) {
-        deleteFiles(req.files);
-      }
-      return res.status(200).json({ status: false, message: "Invalid Details!" });
+    const imageFiles = Array.isArray(req.files)
+      ? req.files
+      : (req.files && Array.isArray(req.files.image) ? req.files.image : []);
+    const animFiles =
+      req.files && !Array.isArray(req.files) && Array.isArray(req.files.animation)
+        ? req.files.animation
+        : [];
+
+    const coin = parseInt(req.body.coin, 10);
+    const platFormType =
+      req.body.platFormType !== undefined && req.body.platFormType !== ""
+        ? parseInt(req.body.platFormType, 10)
+        : 2;
+
+    if (!coin || coin < 0 || Number.isNaN(coin) || imageFiles.length === 0) {
+      cleanupUploadedFiles(req);
+      return res.status(200).json({ status: false, message: "Coin and at least one Gift Image are required!" });
     }
 
-    const gift = req.files.map((gift) => ({
-      image: gift.path,
-      coin: parseInt(req.body.coin),
-      platFormType: parseInt(req.body.platFormType),
-      type: gift.mimetype === "image/gif" ? 1 : 0,
-    }));
-    const gifts = await Gift.insertMany(gift);
+    const animFile = animFiles[0] || null;
+    const animPath = animFile ? normalizeRelPath(animFile.path) : "";
+    const animType = animFile ? detectAnimationType(animFile) : "none";
+    const allowedCategories = ["gift", "activity", "intimacy", "playful"];
+    const category = allowedCategories.includes(req.body.category) ? req.body.category : "gift";
+    const allowedStyles = ["pulse_aura", "confetti_burst", "fireworks", "heart_shower", "rocket_launch", "golden_glow"];
+    const animationStyle = allowedStyles.includes(req.body.animationStyle) ? req.body.animationStyle : "pulse_aura";
+
+    const docs = imageFiles.map((file, idx) => {
+      const imgPath = normalizeRelPath(file.path);
+      const isGif = file.mimetype === "image/gif" || imgPath.toLowerCase().endsWith(".gif");
+      const rawName = (req.body.name || "").trim();
+      const baseSlug = (rawName || `gift_${coin}_${Date.now()}`)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+      const key = idx === 0 ? `${baseSlug}_${Date.now().toString(36)}` : `${baseSlug}_${idx}_${Date.now().toString(36)}`;
+      return {
+        key,
+        name: rawName || `Gift ${coin}`,
+        badge: (req.body.badge || "").trim().toUpperCase(),
+        category,
+        image: imgPath,
+        animation: animPath || (isGif ? imgPath : ""),
+        animationType: animPath ? animType : (isGif ? "gif" : "none"),
+        animationStyle,
+        coin,
+        platFormType: Number.isNaN(platFormType) ? 2 : platFormType,
+        type: isGif ? 1 : 0,
+        sortOrder: parseInt(req.body.sortOrder, 10) || 0,
+        isActive: req.body.isActive === undefined ? true : String(req.body.isActive) !== "false",
+      };
+    });
+
+    const created = await Gift.insertMany(docs);
 
     return res.status(200).json({
       status: true,
-      message: "Success!",
-      gift: gifts,
+      message: "Gift created successfully!",
+      gift: created,
     });
   } catch (error) {
     console.log(error);
+    cleanupUploadedFiles(req);
     return res.status(500).json({
       status: false,
       error: error.message || "Internal Server Error!!",
@@ -36,18 +274,26 @@ exports.store = async (req, res) => {
   }
 };
 
-//Get all gift for backend
+// Get all gifts (auto-seeds canonical app gifts if collection is empty)
 exports.index = async (req, res) => {
   try {
-    const gift = await Gift.find();
-    if (!gift) {
-      return res.status(200).json({ status: false, message: "No data found!" });
+    await ensureGiftsSeeded();
+    const includeInactive = String(req.query.includeInactive || "") === "true";
+    const category = (req.query.category || "").trim().toLowerCase();
+
+    const filter = {};
+    if (!includeInactive) {
+      filter.isActive = { $ne: false };
+    }
+    if (category && category !== "all") {
+      filter.category = category;
     }
 
+    const gift = await Gift.find(filter).sort({ sortOrder: 1, createdAt: 1 });
     return res.status(200).json({
       status: true,
       message: "Success!!",
-      gift: gift,
+      gift: gift || [],
     });
   } catch (error) {
     console.log(error);
@@ -58,51 +304,86 @@ exports.index = async (req, res) => {
   }
 };
 
-//Update Gift
+// Update Gift
 exports.update = async (req, res) => {
   try {
-    const gift = await Gift.findById(req.query.giftId);
+    const giftId = req.params.giftId || req.query.giftId || req.body?.giftId;
+    const gift = await Gift.findById(giftId);
     if (!gift) {
-      deleteFile(req.file);
+      cleanupUploadedFiles(req);
       return res.status(200).json({ status: false, message: "Gift does not Exist!" });
     }
 
-    if (req.file) {
-      if (fs.existsSync(gift.image)) {
-        fs.unlinkSync(gift.image);
-      }
+    const imageFile = req.file || (req.files && Array.isArray(req.files.image) ? req.files.image[0] : null);
+    const animFile = req.files && Array.isArray(req.files.animation) ? req.files.animation[0] : null;
 
-      gift.type = req.file.mimetype === "image/gif" ? 1 : 0;
-      gift.image = req.file.path;
+    if (imageFile) {
+      safeUnlinkGiftFile(gift.image);
+      const imgPath = normalizeRelPath(imageFile.path);
+      gift.type = imageFile.mimetype === "image/gif" || imgPath.toLowerCase().endsWith(".gif") ? 1 : 0;
+      gift.image = imgPath;
     }
 
-    gift.coin = req.body.coin ? req.body.coin : gift.coin;
-    gift.platFormType = req.body.platFormType ? req.body.platFormType : gift.platFormType;
+    if (animFile) {
+      safeUnlinkGiftFile(gift.animation);
+      gift.animation = normalizeRelPath(animFile.path);
+      gift.animationType = detectAnimationType(animFile);
+    } else if (String(req.body.clearAnimation || "") === "true") {
+      safeUnlinkGiftFile(gift.animation);
+      gift.animation = "";
+      gift.animationType = "none";
+    }
+
+    if (req.body.name !== undefined) gift.name = String(req.body.name).trim() || gift.name;
+    if (req.body.badge !== undefined) gift.badge = String(req.body.badge).trim().toUpperCase();
+    if (req.body.category !== undefined) {
+      const allowedCategories = ["gift", "activity", "intimacy", "playful"];
+      if (allowedCategories.includes(req.body.category)) gift.category = req.body.category;
+    }
+    if (req.body.animationStyle !== undefined) {
+      const allowedStyles = ["pulse_aura", "confetti_burst", "fireworks", "heart_shower", "rocket_launch", "golden_glow"];
+      if (allowedStyles.includes(req.body.animationStyle)) gift.animationStyle = req.body.animationStyle;
+    }
+    if (req.body.coin !== undefined && req.body.coin !== "") {
+      const parsedCoin = parseInt(req.body.coin, 10);
+      if (!Number.isNaN(parsedCoin) && parsedCoin >= 0) gift.coin = parsedCoin;
+    }
+    if (req.body.platFormType !== undefined && req.body.platFormType !== "") {
+      const parsedPlat = parseInt(req.body.platFormType, 10);
+      if (!Number.isNaN(parsedPlat)) gift.platFormType = parsedPlat;
+    }
+    if (req.body.sortOrder !== undefined && req.body.sortOrder !== "") {
+      gift.sortOrder = parseInt(req.body.sortOrder, 10) || 0;
+    }
+    if (req.body.isActive !== undefined) {
+      gift.isActive = String(req.body.isActive) !== "false";
+    }
+
     await gift.save();
 
-    return res.status(200).json({ status: true, message: "Update Success...!", gift });
+    return res.status(200).json({ status: true, message: "Gift updated successfully!", gift });
   } catch (error) {
     console.log(error);
-    deleteFile(req.file);
+    cleanupUploadedFiles(req);
     return res.status(500).json({ status: false, error: error.message || "Server Error" });
   }
 };
 
-//delete gift
+// Delete Gift
 exports.destroy = async (req, res) => {
   try {
-    const gift = await Gift.findById(req.query.giftId);
+    const giftId = req.params.giftId || req.query.giftId;
+    const gift = await Gift.findById(giftId);
     if (!gift) {
       return res.status(200).json({ status: false, message: "Gift does not exist!!" });
     }
 
-    if (fs.existsSync(gift.image)) {
-      fs.unlinkSync(gift.image);
-    }
+    safeUnlinkGiftFile(gift.image);
+    safeUnlinkGiftFile(gift.animation);
 
     await gift.deleteOne();
 
-    return res.status(200).json({ status: true, message: "data deleted successfully!!" });
+    return res.status(200).json({ status: true, message: "Gift deleted successfully!" });
   } catch (error) {
     console.log(error);
     return res.status(500).json({
@@ -111,23 +392,25 @@ exports.destroy = async (req, res) => {
     });
   }
 };
- 
-// Seed initial gifts (Instruction #7)
+
+// Seed / sync default built-in app gifts without overwriting customized records
 exports.seedGifts = async (req, res) => {
   try {
-    const initialGifts = [
-      { coin: 10, isEmoji: true, emojiCharacter: "🌹", platFormType: 2 }, // Rose
-      { coin: 15, isEmoji: true, emojiCharacter: "☀️", platFormType: 2 }, // Sun
-      { coin: 99, isEmoji: true, emojiCharacter: "☕", platFormType: 2 }, // Coffee
-      { coin: 199, isEmoji: true, emojiCharacter: "🍦", platFormType: 2 }, // Ice cream
-      { coin: 299, isEmoji: true, emojiCharacter: "😎", platFormType: 2 }, // Sunglasses
-    ];
-
-    for (const g of initialGifts) {
-      await Gift.findOneAndUpdate({ coin: g.coin, emojiCharacter: g.emojiCharacter }, g, { upsert: true });
-    }
-
-    return res.status(200).json({ status: true, message: "Gifts seeded successfully!" });
+    const ops = APP_DEFAULT_GIFTS.map((g) => ({
+      updateOne: {
+        filter: { key: g.key },
+        update: { $setOnInsert: g },
+        upsert: true,
+      },
+    }));
+    const result = await Gift.bulkWrite(ops, { ordered: false });
+    const gifts = await Gift.find().sort({ sortOrder: 1, createdAt: 1 });
+    return res.status(200).json({
+      status: true,
+      message: "App gifts synced successfully!",
+      inserted: result.upsertedCount || 0,
+      gift: gifts,
+    });
   } catch (error) {
     return res.status(500).json({ status: false, error: error.message });
   }

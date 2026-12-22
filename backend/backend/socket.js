@@ -807,6 +807,9 @@ global.io.on("connect", async (socket) => {
             _id: new mongoose.Types.ObjectId(),
             name: giftData.name || "Gift",
             image: giftData.image || "",
+            animation: giftData.animation || "",
+            animationType: giftData.animationType || "none",
+            animationStyle: giftData.animationStyle || "pulse_aura",
             coin: Number(giftData.coin) || Math.abs(Number(data.coin) || 10),
           };
         }
@@ -907,6 +910,9 @@ global.io.on("connect", async (socket) => {
           _id: gift._id,
           name: gift.name,
           image: gift.image,
+          animation: gift.animation || (giftData && giftData.animation) || "",
+          animationType: gift.animationType || (giftData && giftData.animationType) || "none",
+          animationStyle: gift.animationStyle || (giftData && giftData.animationStyle) || "pulse_aura",
           coin: gift.coin,
         },
         coin: coin,

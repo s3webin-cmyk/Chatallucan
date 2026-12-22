@@ -17,6 +17,10 @@ class LuxuryGiftModel {
   final String image;
   final bool isAsset;
   final String? badge;
+  final String category;
+  final String animation;
+  final String animationType;
+  final String animationStyle;
 
   LuxuryGiftModel({
     required this.id,
@@ -25,6 +29,10 @@ class LuxuryGiftModel {
     required this.image,
     this.isAsset = false,
     this.badge,
+    this.category = "gift",
+    this.animation = "",
+    this.animationType = "none",
+    this.animationStyle = "pulse_aura",
   });
 }
 
@@ -67,7 +75,7 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
     return null;
   }
 
-  // Preset luxury gifts matching Image 3
+  // Fallback built-in luxury gifts used only if API list is unavailable
   final List<LuxuryGiftModel> _presetGifts = [
     LuxuryGiftModel(
       id: "emerald_chest",
@@ -76,6 +84,8 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       image: "Images/icon_gift_emerald_box.jpg",
       isAsset: true,
       badge: "HOT",
+      category: "gift",
+      animationStyle: "confetti_burst",
     ),
     LuxuryGiftModel(
       id: "gem_treasure",
@@ -84,6 +94,8 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       image: "Images/icon_chest_3d.jpg",
       isAsset: true,
       badge: "VIP",
+      category: "gift",
+      animationStyle: "golden_glow",
     ),
     LuxuryGiftModel(
       id: "rotten_tomato",
@@ -92,6 +104,8 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       image: "Images/icon_gift_tomato.jpg",
       isAsset: true,
       badge: "FUN",
+      category: "playful",
+      animationStyle: "pulse_aura",
     ),
     LuxuryGiftModel(
       id: "gilded_luxury",
@@ -100,6 +114,8 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       image: "Images/icon_bond_3d.jpg",
       isAsset: true,
       badge: "RARE",
+      category: "intimacy",
+      animationStyle: "heart_shower",
     ),
     LuxuryGiftModel(
       id: "luxury_affair",
@@ -108,6 +124,8 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       image: "Images/icon_ranking_3d.jpg",
       isAsset: true,
       badge: "EPIC",
+      category: "activity",
+      animationStyle: "fireworks",
     ),
     LuxuryGiftModel(
       id: "golden_cup",
@@ -116,6 +134,8 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       image: "Images/icon_gift_golden_cup.jpg",
       isAsset: true,
       badge: "MYTHIC",
+      category: "gift",
+      animationStyle: "fireworks",
     ),
     LuxuryGiftModel(
       id: "gala_romance",
@@ -124,6 +144,8 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       image: "Images/icon_gift_romance.jpg",
       isAsset: true,
       badge: "LOVE",
+      category: "intimacy",
+      animationStyle: "heart_shower",
     ),
     LuxuryGiftModel(
       id: "recharge_deal",
@@ -132,12 +154,28 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       image: "Images/icon_recharge_3d.jpg",
       isAsset: true,
       badge: "DEAL",
+      category: "activity",
+      animationStyle: "rocket_launch",
     ),
   ];
+
+  bool _isLocalPath(String img) {
+    final t = img.trim();
+    if (t.isEmpty || t.startsWith("http://") || t.startsWith("https://")) {
+      return false;
+    }
+    if (t.startsWith("storage/") || t.startsWith("/storage/")) {
+      return false;
+    }
+    return t.startsWith("Images/") || t.startsWith("assets/") || t.startsWith("asset/");
+  }
 
   @override
   void initState() {
     super.initState();
+    // Refresh admin gift catalog live when opening the sheet
+    liveStreamingController?.fetchGiftlist();
+
     // Gather eligible recipients including self (host or viewer can self-gift)
     final eligible = _getEligibleRecipients();
     if (eligible.isNotEmpty) {
@@ -155,7 +193,6 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
     List<Map<String, String>> list = [];
     Set<String> seenIds = {};
 
-    // 1. Host (if host is also current user, labeled Host (You))
     if (widget.hostId.isNotEmpty) {
       seenIds.add(widget.hostId);
       final isSelfHost = widget.hostId == userID;
@@ -168,7 +205,6 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       });
     }
 
-    // 2. Always allow self-gifting for normal/seated users as well
     if (userID.isNotEmpty && !seenIds.contains(userID)) {
       seenIds.add(userID);
       list.add({
@@ -179,7 +215,6 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       });
     }
 
-    // 2. Stage seated users
     for (int i = 0; i < widget.seats.length; i++) {
       var seat = widget.seats[i];
       if (seat is Map && seat["userId"] != null) {
@@ -196,7 +231,6 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       }
     }
 
-    // 3. Room viewers
     if (widget.viewers != null) {
       for (var viewer in widget.viewers!) {
         if (viewer is Map) {
@@ -217,21 +251,62 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
     return list;
   }
 
-  List<LuxuryGiftModel> get _allGifts {
-    List<LuxuryGiftModel> combined = List.from(_presetGifts);
-    final ctrl = liveStreamingController;
-    if (ctrl != null) {
+  List<LuxuryGiftModel> _getCatalogGifts(LiveStreamingController? ctrl) {
+    List<LuxuryGiftModel> all = [];
+    if (ctrl != null && ctrl.getGiftList.isNotEmpty) {
       for (var g in ctrl.getGiftList) {
-        combined.add(LuxuryGiftModel(
-          id: g.id ?? "g_${g.coin}",
-          name: "Gift ${g.coin ?? 100}",
+        if (g.isActive == false) continue;
+        final img = (g.image ?? "").trim();
+        final badgeRaw = (g.badge ?? "").trim();
+        all.add(LuxuryGiftModel(
+          id: g.id ?? g.key ?? "g_${g.coin}",
+          name: (g.name != null && g.name!.trim().isNotEmpty) ? g.name!.trim() : "Gift ${g.coin ?? 100}",
           diamondPrice: (g.coin ?? 100).toInt(),
-          image: g.image ?? "",
-          isAsset: false,
+          image: img,
+          isAsset: _isLocalPath(img),
+          badge: badgeRaw.isNotEmpty ? badgeRaw : null,
+          category: (g.category != null && g.category!.trim().isNotEmpty) ? g.category!.trim().toLowerCase() : "gift",
+          animation: (g.animation ?? "").trim(),
+          animationType: (g.animationType ?? "none").trim(),
+          animationStyle: (g.animationStyle ?? "pulse_aura").trim(),
         ));
       }
     }
-    return combined;
+
+    if (all.isEmpty) {
+      all = List.from(_presetGifts);
+    }
+
+    // Filter by selected category tab (Tab 1 = All active gifts, Tabs 2-4 = specific category)
+    if (_selectedTab == 2) {
+      final filtered = all.where((g) => g.category == "activity").toList();
+      if (filtered.isNotEmpty) return filtered;
+    } else if (_selectedTab == 3) {
+      final filtered = all.where((g) => g.category == "intimacy").toList();
+      if (filtered.isNotEmpty) return filtered;
+    } else if (_selectedTab == 4) {
+      final filtered = all.where((g) => g.category == "playful").toList();
+      if (filtered.isNotEmpty) return filtered;
+    }
+
+    return all;
+  }
+
+  Widget _buildGiftThumb(LuxuryGiftModel gift) {
+    final img = gift.image.trim();
+    if (gift.isAsset || _isLocalPath(img)) {
+      return AppMediaImage(img, fit: BoxFit.contain);
+    }
+    final resolved = Constant.resolveImage(img);
+    if (resolved.isEmpty) {
+      return const Icon(Icons.card_giftcard, color: Colors.purpleAccent, size: 32);
+    }
+    return CachedNetworkImage(
+      imageUrl: resolved,
+      fit: BoxFit.contain,
+      placeholder: (_, __) => const CircularProgressIndicator(strokeWidth: 2),
+      errorWidget: (_, __, ___) => const Icon(Icons.card_giftcard, color: Colors.purpleAccent),
+    );
   }
 
   void _showRecipientSelector() {
@@ -315,7 +390,7 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
 
   @override
   Widget build(BuildContext context) {
-    var gifts = _allGifts;
+    final ctrl = liveStreamingController;
 
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
@@ -369,7 +444,9 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                               backgroundColor: (_recipientId.isEmpty || _recipientId == userID)
                                   ? Colors.amber
                                   : Colors.purple,
-                              backgroundImage: _recipientImage.isNotEmpty ? NetworkImage(_recipientImage) : null,
+                              backgroundImage: _recipientImage.isNotEmpty
+                                  ? NetworkImage(Constant.resolveImage(_recipientImage))
+                                  : null,
                               child: _recipientImage.isEmpty
                                   ? Icon(
                                       (_recipientId.isEmpty || _recipientId == userID)
@@ -382,7 +459,7 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              (_recipientId.isEmpty || _recipientId == userID)
+                              _recipientId.isEmpty
                                   ? "Select Recipient"
                                   : _recipientName,
                               style: TextStyle(
@@ -411,8 +488,10 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                       onPressed: _showRecipientSelector,
                     ),
                     IconButton(
-                      icon: const Icon(Icons.more_horiz, color: Colors.white70, size: 22),
-                      onPressed: () {},
+                      icon: const Icon(Icons.refresh, color: Colors.white70, size: 20),
+                      onPressed: () {
+                        liveStreamingController?.fetchGiftlist();
+                      },
                     ),
                   ],
                 ),
@@ -532,105 +611,13 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
               const Divider(color: Colors.white12, height: 1),
 
               Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 4,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 0.76,
-                  ),
-                  itemCount: gifts.length,
-                  itemBuilder: (context, index) {
-                    var gift = gifts[index];
-                    bool isSelected = _selectedGiftIndex == index;
-
-                    return GestureDetector(
-                      onTap: () {
-                        setState(() => _selectedGiftIndex = index);
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        decoration: BoxDecoration(
-                          color: isSelected ? const Color(0xFF6200EA).withOpacity(0.25) : Colors.white.withOpacity(0.04),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: isSelected ? const Color(0xFFB388FF) : Colors.white10,
-                            width: isSelected ? 2 : 1,
-                          ),
-                          boxShadow: isSelected
-                              ? [
-                                  BoxShadow(
-                                    color: const Color(0xFF7C4DFF).withOpacity(0.4),
-                                    blurRadius: 10,
-                                    spreadRadius: 1,
-                                  )
-                                ]
-                              : null,
-                        ),
-                        child: Stack(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.all(6),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Expanded(
-                                    child: Center(
-                                      child: gift.isAsset
-                                          ? AppMediaImage(gift.image, fit: BoxFit.contain)
-                                          : CachedNetworkImage(
-                                              imageUrl: gift.image,
-                                              fit: BoxFit.contain,
-                                              placeholder: (_, __) => const CircularProgressIndicator(strokeWidth: 2),
-                                              errorWidget: (_, __, ___) => const Icon(Icons.card_giftcard, color: Colors.purpleAccent),
-                                            ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    gift.name,
-                                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Text("💎", style: TextStyle(fontSize: 9)),
-                                      const SizedBox(width: 2),
-                                      Text(
-                                        "${gift.diamondPrice}",
-                                        style: const TextStyle(color: Color(0xFFE1BEE7), fontSize: 9, fontWeight: FontWeight.bold),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (gift.badge != null)
-                              Positioned(
-                                top: 4,
-                                right: 4,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF7C4DFF),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    gift.badge!,
-                                    style: const TextStyle(color: Colors.white, fontSize: 7, fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                child: ctrl != null
+                    ? Obx(() {
+                        final _ = ctrl.getGiftList.length;
+                        final gifts = _getCatalogGifts(ctrl);
+                        return _buildGiftGrid(gifts);
+                      })
+                    : _buildGiftGrid(_getCatalogGifts(null)),
               ),
 
               SafeArea(
@@ -667,12 +654,11 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                         ),
                       ),
                       const Spacer(),
-
                       GestureDetector(
                         onTap: () {
+                          final gifts = _getCatalogGifts(ctrl);
                           if (gifts.isEmpty) return;
 
-                          // Must select a recipient (self-gifting allowed)
                           if (_recipientId.isEmpty) {
                             Fluttertoast.showToast(
                               msg: "Please select a recipient!",
@@ -683,7 +669,8 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                             return;
                           }
 
-                          var gift = gifts[_selectedGiftIndex];
+                          final safeIdx = _selectedGiftIndex.clamp(0, gifts.length - 1);
+                          var gift = gifts[safeIdx];
                           int totalCost = gift.diamondPrice * _selectedMultiplier;
 
                           if (userDiamond.value < totalCost && userCoins.value < totalCost) {
@@ -747,10 +734,110 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
     );
   }
 
+  Widget _buildGiftGrid(List<LuxuryGiftModel> gifts) {
+    final safeIdx = gifts.isEmpty ? 0 : _selectedGiftIndex.clamp(0, gifts.length - 1);
+    return GridView.builder(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 8,
+        childAspectRatio: 0.76,
+      ),
+      itemCount: gifts.length,
+      itemBuilder: (context, index) {
+        var gift = gifts[index];
+        bool isSelected = safeIdx == index;
+        bool hasAnim = gift.animation.isNotEmpty;
+
+        return GestureDetector(
+          onTap: () {
+            setState(() => _selectedGiftIndex = index);
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            decoration: BoxDecoration(
+              color: isSelected ? const Color(0xFF6200EA).withOpacity(0.25) : Colors.white.withOpacity(0.04),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: isSelected ? const Color(0xFFB388FF) : Colors.white10,
+                width: isSelected ? 2 : 1,
+              ),
+              boxShadow: isSelected
+                  ? [
+                      BoxShadow(
+                        color: const Color(0xFF7C4DFF).withOpacity(0.4),
+                        blurRadius: 10,
+                        spreadRadius: 1,
+                      )
+                    ]
+                  : null,
+            ),
+            child: Stack(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: _buildGiftThumb(gift),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        gift.name,
+                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Text("💎", style: TextStyle(fontSize: 9)),
+                          const SizedBox(width: 2),
+                          Text(
+                            "${gift.diamondPrice}",
+                            style: const TextStyle(color: Color(0xFFE1BEE7), fontSize: 9, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                if (gift.badge != null || hasAnim)
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: gift.badge != null ? const Color(0xFF7C4DFF) : Colors.amber.shade700,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        gift.badge ?? "FX",
+                        style: const TextStyle(color: Colors.white, fontSize: 7, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildTab(int index, String title) {
     bool isSelected = _selectedTab == index;
     return GestureDetector(
-      onTap: () => setState(() => _selectedTab = index),
+      onTap: () => setState(() {
+        _selectedTab = index;
+        _selectedGiftIndex = 0;
+      }),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         child: Column(

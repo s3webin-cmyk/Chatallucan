@@ -277,8 +277,12 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
         "receiverUserId": recipientId,
         "receiverUserName": recipientName,
         "gift": {
+          "_id": gift.id,
           "name": gift.name,
           "image": gift.image,
+          "animation": gift.animation,
+          "animationType": gift.animationType,
+          "animationStyle": gift.animationStyle,
           "coin": gift.diamondPrice,
         },
         "coin": gift.diamondPrice * multiplier,
@@ -312,6 +316,9 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
         recipientName: recipientName,
         giftName: gift.name,
         giftImage: gift.image,
+        animationUrl: gift.animation,
+        animationType: gift.animationType,
+        animationStyle: gift.animationStyle,
         isAsset: gift.isAsset,
         multiplier: multiplier,
         onDismiss: () {
@@ -861,6 +868,9 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
         var giftObj = giftPayload["gift"];
         String gName = (giftObj is Map ? giftObj["name"] : null) ?? "Gift";
         String gImage = (giftObj is Map ? giftObj["image"] : null) ?? "";
+        String gAnim = (giftObj is Map ? giftObj["animation"]?.toString() : null) ?? "";
+        String gAnimType = (giftObj is Map ? giftObj["animationType"]?.toString() : null) ?? "none";
+        String gAnimStyle = (giftObj is Map ? giftObj["animationStyle"]?.toString() : null) ?? "pulse_aura";
         int gCoin = int.tryParse(giftPayload["coin"]?.toString() ?? "") ?? 10;
         int multiplier = int.tryParse(giftPayload["count"]?.toString() ?? "") ?? 1;
 
@@ -884,7 +894,10 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
             recipientName: rName,
             giftName: gName,
             giftImage: gImage,
-            isAsset: gImage.startsWith("Images/") || gImage.startsWith("assets/") || !gImage.startsWith("http"),
+            animationUrl: gAnim,
+            animationType: gAnimType,
+            animationStyle: gAnimStyle,
+            isAsset: gImage.startsWith("Images/") || gImage.startsWith("assets/"),
             multiplier: multiplier,
             onDismiss: () {
               if (mounted) setState(() => _activeGiftAnimation = null);

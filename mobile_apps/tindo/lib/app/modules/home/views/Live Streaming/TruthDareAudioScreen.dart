@@ -1545,14 +1545,20 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
         "recipientName": recipientName,
         "multiplier": multiplier,
         "gift": {
-          "id": gift.id,
+          "_id": gift.id,
           "name": gift.name,
           "image": gift.image,
+          "animation": gift.animation,
+          "animationType": gift.animationType,
+          "animationStyle": gift.animationStyle,
           "coin": totalCost,
         },
       });
 
-      _showGiftAnimation(gift.image);
+      final String displayAnim = (gift.animation.isNotEmpty && gift.animationType != "lottie" && gift.animationType != "video")
+          ? gift.animation
+          : gift.image;
+      _showGiftAnimation(displayAnim);
       Get.back();
       Fluttertoast.showToast(msg: "Sent ${gift.name} (x$multiplier) to $recipientName! 💎");
     } else {

@@ -1,313 +1,151 @@
-import React from "react";
-
-
-import { connect, useDispatch, useSelector } from "react-redux";
-import { useEffect } from "react";
-
-import { useState } from "react";
-import { updateGift, createGift } from "../../../store/Gift/gift.action";
-
+import React, { useEffect, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { updateGift } from "../../../store/Gift/gift.action";
 import { baseURL } from "../../../util/config";
-
 import { CLOSE_DIALOGUE } from "../../../store/dialog/dialog.type";
 
 function UpdateGift() {
-    const [mongoId, setMongoId] = useState("");
-    const [coin, setCoin] = useState("");
-    const [category, setCategory] = useState("");
-    const [platFormType, setPlatFormType] = useState("");
-    const [imageData, setImageData] = useState(null);
-    const [imagePath, setImagePath] = useState(null);
-    const [errors, setError] = useState("");
-    const { dialogOpen: open, dialogData } = useSelector((state) => state.dialog);
-    
+  const [mongoId, setMongoId] = useState("");
+  const [name, setName] = useState("");
+  const [badge, setBadge] = useState("");
+  const [category, setCategory] = useState("gift");
+  const [coin, setCoin] = useState("");
+  const [platFormType, setPlatFormType] = useState("2");
+  const [animationStyle, setAnimationStyle] = useState("pulse_aura");
+  const [imageData, setImageData] = useState(null);
+  const [imagePath, setImagePath] = useState("");
+  const [animData, setAnimData] = useState(null);
+  const [errors, setError] = useState({});
+  const { dialogData } = useSelector((state) => state.dialog);
+  const dispatch = useDispatch();
 
+  useEffect(() => {
+    if (dialogData) {
+      setMongoId(dialogData?._id || "");
+      setName(dialogData?.name || "");
+      setBadge(dialogData?.badge || "");
+      setCategory(dialogData?.category || "gift");
+      setCoin(dialogData?.coin !== undefined ? String(dialogData.coin) : "");
+      setPlatFormType(dialogData?.platFormType !== undefined ? String(dialogData.platFormType) : "2");
+      setAnimationStyle(dialogData?.animationStyle || "pulse_aura");
+      setImagePath(dialogData?.image ? baseURL + String(dialogData.image).replace(/^\/+/, "") : "");
+    }
+  }, [dialogData]);
 
+  const handleSubmit = (e) => {
+    if (e) e.preventDefault();
+    if (!coin || !/^\d+$/.test(String(coin))) {
+      return setError({ coin: "Valid Coin price is required!" });
+    }
+    const formData = new FormData();
+    if (imageData) formData.append("image", imageData);
+    if (animData) formData.append("animation", animData);
+    formData.append("name", name.trim() || "Gift");
+    formData.append("badge", badge.trim().toUpperCase());
+    formData.append("category", category);
+    formData.append("coin", String(coin));
+    formData.append("platFormType", String(platFormType));
+    formData.append("animationStyle", animationStyle);
+    dispatch(updateGift(mongoId, formData));
+    dispatch({ type: CLOSE_DIALOGUE });
+  };
 
-    useEffect(() => {
-        if (dialogData) {
-            setMongoId(dialogData?._id);
-            setCoin(dialogData?.coin);
-            setCategory(dialogData?.category);
-            setPlatFormType(dialogData?.platFormType);
-            setImagePath(baseURL + dialogData?.image);
-        } else {
-            setCoin("");
-            setPlatFormType("");
-            setImagePath("");
-        }
-    }, [dialogData]);
-
-    const dispatch = useDispatch();
-
-    const GiftClick = localStorage.getItem("giftClick");
-
-    const categoryDetail = JSON.parse(localStorage.getItem("category"));
-
-    const HandleInputImage = (e) => {
-        if (e.target.files[0]) {
-            setImageData(e.target.files[0]);
-            const reader = new FileReader();
-            reader.addEventListener("load", () => {
-                setImagePath(reader.result);
-            });
-            reader.readAsDataURL(e.target.files[0]);
-        }
-    };
-
-    const handleSubmit = (e) => {
-        e.preventDefault();
-
-        if (
-            (!imageData && !imagePath) ||
-            !coin ||
-            platFormType === "Select PlatformType" ||
-            (GiftClick !== null && (!category || category === "Select Category"))
-        ) {
-            let errors = {};
-            if (!coin) errors.coin = "Coin is Required!";
-            if (platFormType === "Select PlatformType")
-                errors.platFormType = "Please select a Platform Type!";
-            if (!imageData && !imagePath) errors.image = "Please select an Image!";
-
-
-            setError({ ...errors });
-        } else {
-            const coinValid = isNumeric(coin);
-            if (!coinValid) {
-                return setError({ ...errors, coin: "Invalid Coin!!" });
-            }
-            
-
-            const formData = new FormData();
-
-            formData.append("image", imageData);
-            formData.append("coin", coin);
-            formData.append("platFormType", platFormType);
-
-
-
-
-            dispatch(updateGift(mongoId, formData));
-        }
-        dispatch({ type: CLOSE_DIALOGUE });
-    };
-
-    const isNumeric = (value) => {
-        const val = value === "" ? 0 : value;
-        const validNumber = /^\d+$/.test(val);
-        return validNumber;
-    };
-
-    const handleKeyPress = (event) => {
-        if (event.key === "Enter") {
-            handleSubmit();
-        }
-    };
-    return (
-        <div className="dialog">
-            <div class="w-100">
-                <div class="row justify-content-center">
-                    <div class="col-xl-5 col-md-8 col-11">
-                        <div class="mainDiaogBox">
-                            <div class="d-flex justify-content-between align-items-center formHead">
-                                <div className="">
-                                    <h2 className="text-theme m0">Gift Dialog</h2>
-                                </div>
-                                <div className="">
-                                    <div
-                                        className="closeBtn boxCenter"
-                                        onClick={() => {
-                                            dispatch({ type: CLOSE_DIALOGUE });
-                                        }}
-                                    >
-                                        <i className="fa-solid fa-xmark"></i>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="row align-items-start formBody">
-                                <div className="col-12 col-md-6">
-                                    <div className="inputData text  flex-row justify-content-start text-start">
-                                        <label htmlFor="name" className="ms-2 order-1">
-                                            Coin
-                                        </label>
-                                        <input
-                                            type="number"
-                                            className="form-control pe-1"
-                                            required=""
-                                            id="Coin"
-                                            placeholder="20"
-                                            value={coin}
-                                            onChange={(e) => {
-                                                setCoin(e.target.value);
-                                                if (!e.target.value) {
-                                                    return setError({
-                                                        ...errors,
-                                                        coin: "Coin is Required!",
-                                                    });
-                                                } else {
-                                                    return setError({
-                                                        ...errors,
-                                                        coin: "",
-                                                    });
-                                                }
-                                            }}
-                                            onKeyPress={handleKeyPress}
-                                        />
-                                        {errors && (
-                                            <p className="errorMessage text-start">
-                                                {errors && errors?.coin}
-                                            </p>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="col-12 col-md-6">
-                                    <div className="inputData text  flex-row justify-content-start text-start">
-                                        <label className="ms-2 order-1">
-                                            Platform Type
-                                        </label>
-                                        <select
-                                            name="type"
-                                            class="form-control form-control-line"
-                                            id="type platForm"
-                                            value={platFormType}
-                                            onChange={(e) => {
-                                                setPlatFormType(e.target.value);
-
-                                                if (e.target.value === "Select PlatformType") {
-                                                    return setError({
-                                                        ...errors,
-                                                        platFormType: "Please select a Platform Type!",
-                                                    });
-                                                } else {
-                                                    return setError({
-                                                        ...errors,
-                                                        platFormType: "",
-                                                    });
-                                                }
-                                            }}
-                                            onKeyPress={handleKeyPress}
-                                        >
-                                            <option value="Select PlatformType">
-                                                ---Select PlateForm Type---
-                                            </option>
-                                            <option value="0">Android</option>
-                                            <option value="1">IOS</option>
-                                            <option value="2">Both</option>
-                                        </select>
-                                        {errors && (
-                                            <p className="errorsMessage text-start">
-                                                {errors && errors?.platformType}
-                                            </p>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="col-md-12 my-2">
-
-                                    <div>
-                                        <div className="form-group mb-0">
-                                            <p className="form-label mt-3 ">Select Image or GIF</p>
-                                        </div>
-                                        <div
-                                            role="presntation"
-                                            tabIndex={0}
-                                            className="d-flex align-items-center"
-                                        >
-                                            <div className="select_image">
-                                                <i
-                                                    className="fas fa-plus"
-                                                    style={{
-                                                        paddingTop: 30,
-                                                        fontSize: 70,
-                                                        color: "#808080",
-                                                    }}
-                                                />
-                                                <input
-                                                    type="file"
-                                                    accept="image/*"
-                                                    className="form-control "
-                                                    autocomplete="off"
-                                                    tabIndex="-1"
-                                                    style={{
-                                                        position: "absolute",
-                                                        top: "40px",
-                                                        transform: "scale(3.5)",
-                                                        opacity: 0,
-                                                    }}
-                                                    onChange={HandleInputImage}
-                                                    onKeyPress={handleKeyPress}
-                                                />
-                                            </div>
-                                            {imagePath && (
-                                                <>
-                                                    <img
-                                                        height="70px"
-                                                        width="70px"
-                                                        alt="app"
-                                                        className="ms-4"
-                                                        src={imagePath}
-                                                        draggable="false"
-                                                        style={{
-                                                            marginTop: 10,
-                                                            float: "left",
-                                                            borderRadius: "12px",
-                                                        }}
-                                                    />
-                                                </>
-                                            )}
-                                        </div>
-                                    </div>
-                                    {errors.image && (
-                                        <div className="ml-2 mt-1">
-                                            {errors.image && (
-                                                <div className="pl-1 text__left">
-                                                    <span
-                                                        className="font-size-lg text-danger"
-                                                        style={{ fontWeight: "600" }}
-                                                    >
-                                                        {errors.image}
-                                                    </span>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-
-
-                                <div className="mt-2 ">
-                                    <div className="d-flex justify-content-end">
-                                        <button
-                                            type="button"
-                                            class="btn-grad"
-                                            style={{
-                                                backgroundImage:
-                                                    "linear-gradient(to right, #306689 0%, #26a0da  51%, #306689  100%)",
-                                            }}
-                                            onClick={handleSubmit}
-                                        >
-                                            Submit
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="btn-grad"
-                                            onClick={() => {
-                                                dispatch({ type: CLOSE_DIALOGUE });
-                                            }}
-                                        >
-                                            Close
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+  return (
+    <div className="dialog">
+      <div className="w-100">
+        <div className="row justify-content-center">
+          <div className="col-xl-5 col-md-8 col-11">
+            <div className="mainDiaogBox">
+              <div className="d-flex justify-content-between align-items-center formHead">
+                <h2 className="text-theme m0">Edit Gift</h2>
+                <div className="closeBtn boxCenter" onClick={() => dispatch({ type: CLOSE_DIALOGUE })}>
+                  <i className="fa-solid fa-xmark"></i>
                 </div>
+              </div>
+              <div className="row align-items-start formBody">
+                <div className="col-md-6 mb-2">
+                  <label>Name</label>
+                  <input type="text" className="form-control" value={name} onChange={(e) => setName(e.target.value)} />
+                </div>
+                <div className="col-md-6 mb-2">
+                  <label>Badge</label>
+                  <input type="text" className="form-control" value={badge} onChange={(e) => setBadge(e.target.value)} />
+                </div>
+                <div className="col-md-4 mb-2">
+                  <label>Coin / Diamonds</label>
+                  <input type="number" className="form-control" value={coin} onChange={(e) => setCoin(e.target.value)} />
+                  {errors.coin && <p className="text-danger">{errors.coin}</p>}
+                </div>
+                <div className="col-md-4 mb-2">
+                  <label>Category</label>
+                  <select className="form-control" value={category} onChange={(e) => setCategory(e.target.value)}>
+                    <option value="gift">Gift</option>
+                    <option value="activity">Activity</option>
+                    <option value="intimacy">Intimacy</option>
+                    <option value="playful">Playful</option>
+                  </select>
+                </div>
+                <div className="col-md-4 mb-2">
+                  <label>Platform</label>
+                  <select className="form-control" value={platFormType} onChange={(e) => setPlatFormType(e.target.value)}>
+                    <option value="2">Both</option>
+                    <option value="0">Android</option>
+                    <option value="1">iOS</option>
+                  </select>
+                </div>
+                <div className="col-md-12 mb-2">
+                  <label>Animation Effect</label>
+                  <select className="form-control" value={animationStyle} onChange={(e) => setAnimationStyle(e.target.value)}>
+                    <option value="pulse_aura">Pulse Aura</option>
+                    <option value="confetti_burst">Confetti Burst</option>
+                    <option value="fireworks">Fireworks</option>
+                    <option value="heart_shower">Heart Shower</option>
+                    <option value="rocket_launch">Rocket Launch</option>
+                    <option value="golden_glow">Golden Glow</option>
+                  </select>
+                </div>
+                <div className="col-md-12 my-2">
+                  <label>Gift Image</label>
+                  <div className="d-flex align-items-center">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="form-control"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) {
+                          setImageData(f);
+                          setImagePath(URL.createObjectURL(f));
+                        }
+                      }}
+                    />
+                    {imagePath && <img src={imagePath} alt="" width="56" height="56" className="ms-2" style={{ borderRadius: 8 }} />}
+                  </div>
+                </div>
+                <div className="col-md-12 my-2">
+                  <label>Animation File (GIF / WebP / Lottie .json / MP4)</label>
+                  <input
+                    type="file"
+                    accept="image/gif,image/webp,image/png,video/*,.json,application/json"
+                    className="form-control"
+                    onChange={(e) => setAnimData(e.target.files?.[0] || null)}
+                  />
+                </div>
+                <div className="mt-3 d-flex justify-content-end">
+                  <button type="button" className="btn btn-primary me-2" onClick={handleSubmit}>
+                    Save
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={() => dispatch({ type: CLOSE_DIALOGUE })}>
+                    Close
+                  </button>
+                </div>
+              </div>
             </div>
+          </div>
         </div>
-    );
-};
+      </div>
+    </div>
+  );
+}
 
 export default UpdateGift;

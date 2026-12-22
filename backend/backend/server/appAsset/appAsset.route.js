@@ -22,6 +22,7 @@ const CATEGORY_DIR_MAP = {
   lottie: "lottie",
   banner: "banners",
   video: "videos",
+  gift: "gifts",
 };
 
 const assetStorage = multer.diskStorage({

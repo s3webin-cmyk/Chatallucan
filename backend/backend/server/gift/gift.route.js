@@ -1,31 +1,53 @@
 const express = require("express");
-const route = express.Router();
+const fs = require("fs");
+const path = require("path");
 const multer = require("multer");
-const storage = require("../../util/multer");
-const upload = multer({
-  storage,
-});
 
 const GiftController = require("./gift.controller");
-
 const checkAccessWithSecretKey = require("../../checkAccess");
 
-//create gift [Backend]
-route.post("/", checkAccessWithSecretKey(), upload.any(), GiftController.store);
+const route = express.Router();
 
-//get gift [Backend]
+const giftStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const targetDir = path.join("storage", "app-assets", "gifts");
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true });
+    }
+    cb(null, targetDir);
+  },
+  filename: (req, file, cb) => {
+    const safeName = String(file.originalname || "gift").replace(/[^a-zA-Z0-9._-]/g, "_");
+    cb(null, `${Date.now()}_${safeName}`);
+  },
+});
+
+const upload = multer({
+  storage: giftStorage,
+  limits: { fileSize: 50 * 1024 * 1024 },
+});
+
+const uploadGiftFiles = upload.fields([
+  { name: "image", maxCount: 10 },
+  { name: "animation", maxCount: 1 },
+]);
+
+// Create gift
+route.post("/", checkAccessWithSecretKey(), uploadGiftFiles, GiftController.store);
+
+// Get all gifts (auto-seeds canonical app gifts when empty)
 route.get("/", checkAccessWithSecretKey(), GiftController.index);
+
+// Seed / sync default app gifts explicitly
+route.post("/seed", checkAccessWithSecretKey(), GiftController.seedGifts);
 route.get("/seedGifts", checkAccessWithSecretKey(), GiftController.seedGifts);
 
-//Update gift [Backend]
-route.patch(
-  "/",
-  checkAccessWithSecretKey(),
-  upload.single("image"),
-  GiftController.update
-);
+// Update gift
+route.patch("/", checkAccessWithSecretKey(), uploadGiftFiles, GiftController.update);
+route.patch("/:giftId", checkAccessWithSecretKey(), uploadGiftFiles, GiftController.update);
 
-//delete gift
+// Delete gift
 route.delete("/", checkAccessWithSecretKey(), GiftController.destroy);
+route.delete("/:giftId", checkAccessWithSecretKey(), GiftController.destroy);
 
 module.exports = route;
