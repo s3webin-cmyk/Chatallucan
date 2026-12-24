@@ -37,6 +37,8 @@ const STORE_FRAME_DEFS = [
   { key: "frame_phoenix_ruby", name: "Phoenix Ruby Wings", subCat: "Mythic", file: "frames/frame_phoenix_ruby.webp", legacy: [], c1: "0xFFFFC83C", c2: "0xFFFF325A", price: 7500, hint: "7,500 Coins • Animated Wings", desc: "Molten-gold & ruby filigree halo crowned with blazing golden phoenix wings" },
   { key: "frame_amethyst_lotus", name: "Amethyst Lotus Lantern", subCat: "Royal", file: "frames/frame_amethyst_lotus.webp", legacy: [], c1: "0xFFD76EFF", c2: "0xFFFFCD5F", price: 8800, hint: "8,800 Coins • Animated Lotus", desc: "Royal amethyst mandala filigree blooming with lotus petals and warm sky lanterns" },
   { key: "frame_jade_dragon", name: "Astral Jade Dragon", subCat: "Mythic", file: "frames/frame_jade_dragon.webp", legacy: [], c1: "0xFF1EF09B", c2: "0xFFFFD75A", price: 12000, hint: "12,000 Coins • Animated Dragon", desc: "Luminous emerald-jade celestial dragon coiled around a shimmering golden ring" },
+  { key: "frame_ocean_mermaid", name: "Ocean Mermaid Crown", subCat: "Royal", file: "frames/frame_ocean_mermaid.webp", legacy: [], c1: "0xFF00F2EB", c2: "0xFFFFE69B", price: 9500, hint: "9,500 Coins • Animated Bubbles", desc: "Iridescent aquamarine crystal waves, golden trident crown, swaying pearls & rising ocean bubbles" },
+  { key: "frame_cyber_mecha", name: "Cyber Mecha Halo", subCat: "Futuristic", file: "frames/frame_cyber_mecha.webp", legacy: [], c1: "0xFF00EBFF", c2: "0xFFFF41DC", price: 11000, hint: "11,000 Coins • Animated Cyber HUD", desc: "Gunmetal holographic HUD halo with counter-rotating neon arcs & streaking cyber superbike" },
 ];
 
 const DRESSUP_DEFS = [

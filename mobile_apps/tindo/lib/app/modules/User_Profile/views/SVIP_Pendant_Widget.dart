@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
 
 class SVIPPendantWidget extends StatelessWidget {
   final String imageUrl;
@@ -22,6 +23,15 @@ class SVIPPendantWidget extends StatelessWidget {
 
     if (!hasCustomFrame && !hasLevelFrame) {
       return _buildProfileOnly();
+    }
+
+    if (hasCustomFrame && AvatarFrameRegistry.getFrame(frameId) != null) {
+      return AvatarFrameWidget(
+        imageUrl: imageUrl,
+        size: size,
+        frameId: frameId,
+        animate: true,
+      );
     }
 
     return _buildWithFrame(hasCustomFrame);
