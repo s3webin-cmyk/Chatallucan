@@ -255,6 +255,33 @@ exports.userLogin = async (req, res) => {
         return res.status(200).json({ status: false, message: "You are blocked by the admin." });
       }
 
+      if (user.isDeleted) {
+        const vipLv = effectiveVipLevel(user);
+        const usedRecoveries = Number(user.idDeleteRecoverCount || 0);
+        const wantRecover = req.body.recoverDeleted === true || req.body.recoverDeleted === "true";
+        if (vipLv >= 16 && usedRecoveries < 3) {
+          if (wantRecover) {
+            user.isDeleted = false;
+            user.deletedAt = null;
+            user.idDeleteRecoverCount = usedRecoveries + 1;
+            await user.save();
+          } else {
+            return res.status(200).json({
+              status: false,
+              canRecoverId: true,
+              userId: user._id,
+              remainingRecoveries: 3 - usedRecoveries,
+              message: `This VIP 16 ID was deleted. Recover it now (${3 - usedRecoveries} recoveries left)!`,
+            });
+          }
+        } else {
+          return res.status(200).json({
+            status: false,
+            message: "This account has been deleted and recovery limit is exhausted.",
+          });
+        }
+      }
+
       if (!user.isApproved) {
         return res.status(200).json({ status: false, message: "Your account is pending approval. Please contact admin.", isApproved: false });
       }

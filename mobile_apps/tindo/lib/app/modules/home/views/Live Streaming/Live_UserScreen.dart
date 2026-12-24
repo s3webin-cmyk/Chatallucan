@@ -1767,15 +1767,15 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
           double totalVSpacing = (rows - 1) * spacing;
 
           double cellWidth = (availWidth - totalHSpacing) / cols;
-          double cellHeight = (maxH - totalVSpacing) / rows;
+          double cellHeight = (maxH - totalVSpacing) / (rows > 3 ? 3 : rows);
           if (cellHeight <= 0) cellHeight = cellWidth;
 
-          double calculatedAspectRatio = cellWidth / cellHeight;
+          double calculatedAspectRatio = (cellWidth / cellHeight).clamp(0.65, 1.35);
 
           return GridView.builder(
             padding: EdgeInsets.zero,
-            physics: const NeverScrollableScrollPhysics(),
-            shrinkWrap: true,
+            physics: activeMicCount > 15 ? const BouncingScrollPhysics() : const NeverScrollableScrollPhysics(),
+            shrinkWrap: activeMicCount <= 15,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: cols,
               childAspectRatio: calculatedAspectRatio,

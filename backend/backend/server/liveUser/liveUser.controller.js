@@ -1352,8 +1352,13 @@ exports.checkRoomEntry = async (req, res) => {
     const adminList = Array.isArray(liveUser.admins) ? liveUser.admins.map((a) => a.toString()) : [];
     const isAdminUser = userId && adminList.includes(userId);
 
-    // Kicked/Blocked check (even admins cannot enter if explicitly kicked unless owner removes!)
-    if (userId && !isHostUser && Array.isArray(liveUser.blockedUsers) && liveUser.blockedUsers.includes(userId)) {
+    // Kicked/Blocked check (persists across both current room & Block collection; only Owner removes)
+    const isHardBlocked =
+      (Array.isArray(liveUser.blockedUsers) && liveUser.blockedUsers.includes(userId)) ||
+      (userId && hostId && mongoose.Types.ObjectId.isValid(userId) && mongoose.Types.ObjectId.isValid(hostId)
+        ? Boolean(await Block.exists({ from: hostId, to: userId }))
+        : false);
+    if (userId && !isHostUser && isHardBlocked) {
       return res.status(200).json({
         status: true,
         allowed: false,
@@ -1377,6 +1382,24 @@ exports.checkRoomEntry = async (req, res) => {
         roomEnterPermission: liveUser.roomEnterPermission || "Everyone",
         micPermission: liveUser.micPermission || "Everyone",
       });
+    }
+
+    // Room Lock check (blocks non-host/non-admin unless valid password supplied)
+    if (checkType !== "mic" && liveUser.isLocked === true) {
+      const suppliedPassword = (req.query.password || req.body?.password || "").toString().trim();
+      const roomPass = (liveUser.lockPassword || "").toString().trim();
+      if (!roomPass || suppliedPassword !== roomPass) {
+        return res.status(200).json({
+          status: true,
+          allowed: false,
+          reason: "room_locked",
+          requiresPassword: Boolean(roomPass),
+          hostId,
+          message: roomPass
+            ? "This room is locked. Enter the room passcode to join."
+            : "This room is currently locked by the host.",
+        });
+      }
     }
 
     const viewer = (userId && mongoose.Types.ObjectId.isValid(userId))

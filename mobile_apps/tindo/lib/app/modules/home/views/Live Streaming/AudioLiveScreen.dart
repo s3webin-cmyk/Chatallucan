@@ -296,6 +296,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
 
   String? _currentRoomImage;
   String? _announcement = "Welcome everyone! Let's chat and have fun together!";
+  String _roomPresentation = "";
   int _staySeconds = 0;
   Timer? _stayTimer;
   Timer? _fanLevelUpDismissTimer;
@@ -1743,6 +1744,12 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             if (data['mode'] != null && data['mode'].toString().isNotEmpty) {
               _roomMode = data['mode'].toString();
             }
+            if (data['announcement'] != null) {
+              _announcement = data['announcement'].toString();
+            }
+            if (data['roomPresentation'] != null) {
+              _roomPresentation = data['roomPresentation'].toString();
+            }
             if (data['roomFrame'] != null) {
               _roomFrame = data['roomFrame'].toString();
             }
@@ -2428,6 +2435,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               if (p['announcement'] != null && p['announcement'].toString().isNotEmpty) {
                 _announcement = p['announcement'].toString();
               }
+              if (p['roomPresentation'] != null) {
+                _roomPresentation = p['roomPresentation'].toString();
+              }
               if (p['name'] != null && p['name'].toString().isNotEmpty) {
                 currentHostName = p['name'].toString();
               }
@@ -2447,7 +2457,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                 final mc = int.tryParse(p['micCount'].toString()) ?? activeMicCount;
                 activeMicCount = mc.clamp(1, RoomLevelRules.maxSeatsCap);
               } else {
-                activeMicCount = activeMicCount.clamp(1, RoomLevelRules.maxMicsForLevel(_roomLevel));
+                activeMicCount = activeMicCount.clamp(1, RoomLevelRules.maxSeatsCap);
               }
               if (p['micPermission'] != null && p['micPermission'].toString().isNotEmpty) {
                 _micPermission = p['micPermission'].toString();
@@ -3527,8 +3537,12 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                     return LiveMusicModeBar(
                       trackTitle: title,
                       isPlaying: playing,
-                      isHost: isHostUser,
+                      isHost: _isHostOrRoomAdmin,
                       onOpenPlaylist: () {
+                        if (!_isHostOrRoomAdmin) {
+                          Fluttertoast.showToast(msg: "Only Host or Room Admins can control room music!");
+                          return;
+                        }
                         ctrl.attachRoomContext(
                           engine: _engine,
                           liveRoomId: widget.liveRoomId,
@@ -3540,8 +3554,8 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                           backgroundColor: Colors.transparent,
                         );
                       },
-                      onTogglePlay: isHostUser ? () => ctrl.togglePlayPause() : null,
-                      onExitMusicMode: isHostUser ? () => _switchRoomMode("chat") : null,
+                      onTogglePlay: _isHostOrRoomAdmin ? () => ctrl.togglePlayPause() : null,
+                      onExitMusicMode: _isHostOrRoomAdmin ? () => _switchRoomMode("chat") : null,
                     );
                   }),
 
@@ -3623,6 +3637,20 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                             height: 1.25,
                           ),
                           maxLines: 3,
+                        ),
+                        if (_roomPresentation.trim().isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            _roomPresentation,
+                            style: const TextStyle(
+                              color: Colors.amberAccent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                           overflow: TextOverflow.ellipsis,
                         ),
                       ],

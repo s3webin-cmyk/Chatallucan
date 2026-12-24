@@ -60,12 +60,58 @@ class RoomPermissionHelper {
               barrierDismissible: false,
             );
             return didFollow == true;
+          } else if (reason == "room_locked" && data["requiresPassword"] == true) {
+            final passCtrl = TextEditingController();
+            final unlocked = await Get.dialog<bool>(
+              AlertDialog(
+                backgroundColor: const Color(0xFF1E1B2E),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                title: const Text("Locked Room", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                content: TextField(
+                  controller: passCtrl,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    hintText: "Enter room passcode",
+                    hintStyle: TextStyle(color: Colors.white54),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Get.back(result: false),
+                    child: const Text("Cancel", style: TextStyle(color: Colors.white54)),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7B3AF5)),
+                    onPressed: () async {
+                      try {
+                        final checkPass = await http.get(
+                          Uri.parse("${Constant.BASE_URL}liveUser/checkRoomEntry?liveStreamingId=$liveStreamingId&userId=$userID&checkType=entry&password=${Uri.encodeComponent(passCtrl.text.trim())}"),
+                          headers: {"key": Constant.SECRET_KEY},
+                        );
+                        final checkData = jsonDecode(checkPass.body);
+                        if (checkData["allowed"] == true) {
+                          Get.back(result: true);
+                        } else {
+                          Fluttertoast.showToast(msg: "Incorrect room passcode!", backgroundColor: Colors.redAccent);
+                        }
+                      } catch (_) {
+                        Get.back(result: false);
+                      }
+                    },
+                    child: const Text("Unlock", style: TextStyle(color: Colors.white)),
+                  ),
+                ],
+              ),
+              barrierDismissible: false,
+            );
+            return unlocked == true;
           } else {
             String title = "Entry Restricted";
             if (reason == "vip_only") title = "VIP Only Room";
             else if (reason == "non_vip_only") title = "Non-VIP Only Room";
             else if (reason == "girls_only") title = "Girls Only Room";
             else if (reason == "kicked_blocked") title = "Access Removed";
+            else if (reason == "room_locked") title = "Room Locked 🔒";
             await Get.dialog(
               AlertDialog(
                 backgroundColor: const Color(0xFF1E1B2E),

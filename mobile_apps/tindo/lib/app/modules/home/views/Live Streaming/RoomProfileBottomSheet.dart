@@ -275,6 +275,8 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
         final data = jsonDecode(res.body);
         if (data["status"] == true) {
           Fluttertoast.showToast(msg: "Settings updated", backgroundColor: Colors.green);
+        } else if (data["message"] != null) {
+          Fluttertoast.showToast(msg: data["message"].toString(), backgroundColor: Colors.deepOrange);
         }
       }
     } catch (e) {
