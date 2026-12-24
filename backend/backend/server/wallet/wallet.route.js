@@ -5,6 +5,8 @@ const walletController = require("./wallet.controller");
 // [App]
 route.get("/stats", walletController.getStats);
 route.post("/exchange", walletController.exchange);
+route.post("/convert", walletController.convertVipCurrency);
+route.post("/playStarGame", walletController.playStarGame);
 route.post("/withdraw", walletController.withdraw);
 
 module.exports = route;

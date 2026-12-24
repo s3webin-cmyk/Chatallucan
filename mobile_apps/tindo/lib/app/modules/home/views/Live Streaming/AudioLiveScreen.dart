@@ -383,7 +383,17 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     }
   }
 
+  bool get _isHostOrRoomAdmin =>
+      widget.liveHostId == userID ||
+      isAppAdmin.value ||
+      parseSafeBool(getstorage.read("isAppAdmin")) ||
+      _roomAdmins.any((a) => a.toString() == userID.toString());
+
   void _changeVideoUrlDialog() {
+    if (!_isHostOrRoomAdmin) {
+      Fluttertoast.showToast(msg: "Only Host or Room Admins can play/watch videos in this room!");
+      return;
+    }
     YouTubeSearchBottomSheet.show(
       context,
       onVideoSelected: (vUrl, ytId, title, thumb) {
@@ -418,6 +428,10 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   }
 
   void _switchRoomMode(String mode) {
+    if (!_isHostOrRoomAdmin) {
+      Fluttertoast.showToast(msg: "Only Host or Room Admins can switch PK, Music, or Video mode!");
+      return;
+    }
     final normalized = mode.trim().isEmpty ? "chat" : mode.trim();
     if (normalized == "videoRoom") {
       setState(() {
@@ -986,6 +1000,10 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   }
 
   void _showStartPKDialog() {
+    if (!_isHostOrRoomAdmin) {
+      Fluttertoast.showToast(msg: "Only Host or Room Admins can start PK in PK Room!");
+      return;
+    }
     final List<Map<String, dynamic>> potentialOpponents = [];
     final Set<String> addedUserIds = {userID};
 
@@ -3461,31 +3479,37 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                     ),
                   ),
                 ] else ...[
-                  // Normal Audio Room Seats
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: () {
-                        int seatsPerRow = 5;
-                        int totalRows = (activeMicCount / seatsPerRow).ceil();
-                        if (totalRows < 1) totalRows = 1;
-                        return List.generate(totalRows, (rowIndex) {
-                          int startIdx = rowIndex * seatsPerRow;
-                          int endIdx = math.min(startIdx + seatsPerRow, activeMicCount);
-                          return Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: activeMicCount >= 16 ? 3.0 : 5.0,
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                              children: List.generate(endIdx - startIdx, (colIndex) {
-                                return _getSeat(startIdx + colIndex);
-                              }),
-                            ),
-                          );
-                        });
-                      }(),
+                  // Normal Audio Room Seats (supports 10, 15, 20, 25, 30 seats cleanly)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: activeMicCount > 15 ? 255 : 215),
+                    child: SingleChildScrollView(
+                      physics: activeMicCount > 15 ? const BouncingScrollPhysics() : const NeverScrollableScrollPhysics(),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: () {
+                            int seatsPerRow = 5;
+                            int totalRows = (activeMicCount / seatsPerRow).ceil();
+                            if (totalRows < 1) totalRows = 1;
+                            return List.generate(totalRows, (rowIndex) {
+                              int startIdx = rowIndex * seatsPerRow;
+                              int endIdx = math.min(startIdx + seatsPerRow, activeMicCount);
+                              return Padding(
+                                padding: EdgeInsets.symmetric(
+                                  vertical: activeMicCount >= 16 ? 2.5 : 5.0,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                                  children: List.generate(endIdx - startIdx, (colIndex) {
+                                    return _getSeat(startIdx + colIndex);
+                                  }),
+                                ),
+                              );
+                            });
+                          }(),
+                        ),
+                      ),
                     ),
                   ),
                 ],

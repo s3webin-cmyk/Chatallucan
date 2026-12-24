@@ -83,11 +83,22 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
 
   String _tag = "Chat";
   String _roomFrame = "";
-  int _maxAdmins = 5;
+  String _roomPresentation = "";
+  bool _isLocked = false;
+  bool _hasRoomPremium = false;
+  int _maxAdmins = 10;
   int _nonHostAdminCount = 0;
   int _hostVipLevel = 0;
+  int _maxAllowedMics = 10;
+  int _roomThemeLimit = 0;
+  List<String> _roomSkinsGallery = [];
+  List<String> _roomAdminIds = [];
   int _realFollowerCount = 0;
   String? _displayNumericId;
+
+  bool get isOwnerOnly => widget.hostId.toString().trim() == userID.toString().trim();
+  bool get isRoomAdminActor => _roomAdminIds.contains(userID.toString().trim());
+  bool get isHostOrAdmin => isHost || isRoomAdminActor;
 
   @override
   void initState() {
@@ -151,8 +162,27 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
               if (p["hostVipLevel"] != null) {
                 _hostVipLevel = (p["hostVipLevel"] as num).toInt();
               }
+              if (p["hasRoomPremium"] != null) {
+                _hasRoomPremium = p["hasRoomPremium"] == true;
+              }
+              if (p["maxAllowedMics"] != null) {
+                _maxAllowedMics = (p["maxAllowedMics"] as num).toInt().clamp(1, RoomLevelRules.maxSeatsCap);
+              }
+              if (p["roomThemePictureLimit"] != null) {
+                _roomThemeLimit = (p["roomThemePictureLimit"] as num).toInt();
+              }
+              if (p["roomSkinsGallery"] is List) {
+                _roomSkinsGallery = (p["roomSkinsGallery"] as List).map((e) => e.toString()).toList();
+              }
+              if (p["roomPresentation"] != null) {
+                _roomPresentation = p["roomPresentation"].toString();
+              }
+              if (p["isLocked"] != null) {
+                _isLocked = p["isLocked"] == true;
+              }
               if (p["admins"] is List) {
                 final list = p["admins"] as List;
+                _roomAdminIds = list.map((a) => a.toString()).toList();
                 _nonHostAdminCount = list.where((a) => a.toString() != widget.hostId.toString()).length;
               }
               if (p["followerCount"] != null) {
@@ -718,9 +748,21 @@ Widget _buildProfileTab() {
         _buildListTile(
           "Announcement",
           subtitle: _announcement,
-          trailingWidget: isHost ? const Icon(Icons.chevron_right, color: Colors.black26) : null,
-          onTap: isHost ? _editAnnouncement : null,
+          trailingWidget: isHostOrAdmin ? const Icon(Icons.chevron_right, color: Colors.black26) : null,
+          onTap: isHostOrAdmin ? _editAnnouncement : null,
         ),
+        _buildListTile(
+          "Room Presentation",
+          subtitle: _roomPresentation.isNotEmpty ? _roomPresentation : "Add welcome presentation note...",
+          trailingWidget: isHostOrAdmin ? const Icon(Icons.chevron_right, color: Colors.black26) : null,
+          onTap: isHostOrAdmin ? _editRoomPresentation : null,
+        ),
+        if (isHostOrAdmin)
+          _buildListTile(
+            "Lock Room (Diamonds / VIP 6+)",
+            trailingText: _isLocked ? "Locked 🔒" : (_hostVipLevel >= 10 ? "Free Lock" : (_hostVipLevel >= 6 ? "1-Wk Free" : "50 💎")),
+            onTap: _toggleRoomLock,
+          ),
         _buildListTile("Follower", trailingText: "${_followersList.isNotEmpty ? _followersList.length : (_realFollowerCount > 0 ? _realFollowerCount : widget.followerCount)}"),
         _buildListTile("Country", trailingText: "India"),
         _buildListTile(
@@ -784,10 +826,10 @@ Widget _buildProfileTab() {
             ],
           ),
           onTap: () {
-            if (isHost) {
+            if (isHostOrAdmin) {
               _showModeSelector();
             } else {
-              Fluttertoast.showToast(msg: "Only the room host/admin can change room mode");
+              Fluttertoast.showToast(msg: "Only Host or Room Admins can start PK, Music, or Video Room");
             }
           },
         ),
@@ -795,10 +837,10 @@ Widget _buildProfileTab() {
           "Mic permission",
           trailingText: _micPermission,
           onTap: () {
-            if (isHost) {
+            if (isHostOrAdmin) {
               _showMicPermissionSelector();
             } else {
-              Fluttertoast.showToast(msg: "Only the room host/admin can change mic permission");
+              Fluttertoast.showToast(msg: "Only Host or Room Admins can change mic permission");
             }
           },
         ),
@@ -809,11 +851,28 @@ Widget _buildProfileTab() {
           },
         ),
         
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
 
-        // Only show Follow/Unfollow action to non-host viewers (never let host follow themselves)
-        if (widget.hostId.toString().trim() != userID.toString().trim())
-          Container(
+        // Explicit Leave Room Action + Follow Action (viewers only)
+        if (!isOwnerOnly) ...[
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                Get.back(); // Close sheet
+                Get.back(); // Leave live room
+              },
+              icon: const Icon(Icons.exit_to_app, color: Colors.redAccent),
+              label: const Text("Leave Room", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.redAccent)),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Colors.redAccent),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
             width: double.infinity,
             height: 48,
             child: ElevatedButton(
@@ -832,8 +891,62 @@ Widget _buildProfileTab() {
               ),
             ),
           ),
+        ],
       ],
     );
+  }
+
+  Future<void> _editRoomPresentation() async {
+    final ctrl = TextEditingController(text: _roomPresentation);
+    Get.dialog(
+      AlertDialog(
+        title: const Text("Room Presentation"),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 3,
+          maxLength: 200,
+          decoration: const InputDecoration(hintText: "Write room presentation / rules shown in room..."),
+        ),
+        actions: [
+          TextButton(onPressed: () => Get.back(), child: const Text("Cancel")),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7B3AF5), foregroundColor: Colors.white),
+            onPressed: () async {
+              final val = ctrl.text.trim();
+              setState(() => _roomPresentation = val);
+              await _updateRoomSettingAPI({"roomPresentation": val});
+              Get.back();
+            },
+            child: const Text("Save"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _toggleRoomLock() async {
+    final nextLock = !_isLocked;
+    try {
+      final res = await http.post(
+        Uri.parse("${Constant.BASE_URL}liveUser/updateRoomSettings"),
+        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        body: jsonEncode({
+          "liveStreamingId": widget.mongoID,
+          "userId": userID,
+          "isLocked": nextLock,
+          "lockDiamondFee": 50,
+        }),
+      );
+      final data = jsonDecode(res.body);
+      if (data["status"] == true) {
+        setState(() => _isLocked = nextLock);
+        Fluttertoast.showToast(msg: nextLock ? "Room Locked 🔒" : "Room Unlocked 🔓", backgroundColor: Colors.green);
+      } else {
+        Fluttertoast.showToast(msg: data["message"] ?? "Could not lock room", backgroundColor: Colors.deepOrange);
+      }
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Lock error: $e");
+    }
   }
 
   void _showRoomFrameSelector() {
@@ -1023,14 +1136,24 @@ Widget _buildProfileTab() {
                       separatorBuilder: (_, __) => const SizedBox(height: 12),
                       itemBuilder: (context, index) {
                         final follower = _filteredFollowersList[index];
+                        final followerId = (follower["userId"] ?? follower["_id"] ?? "").toString();
                         final name = follower["name"]?.toString() ?? "User";
                         final age = (follower["age"] ?? 22).toString();
                         final gender = (follower["gender"] ?? "male").toString().toLowerCase();
                         final isMale = gender != "female";
                         final level = "Lv.${follower["level"] ?? 1}";
                         final imgUrl = (follower["profileImage"] ?? "").toString();
+                        final isAlreadyAdmin = _roomAdminIds.contains(followerId);
 
-                        return _buildDynamicFollowerItem(name, age, isMale, level, imgUrl);
+                        return _buildDynamicFollowerItem(
+                          name,
+                          age,
+                          isMale,
+                          level,
+                          imgUrl,
+                          targetId: followerId,
+                          isAlreadyAdmin: isAlreadyAdmin,
+                        );
                       },
                     ),
         ),
@@ -1065,7 +1188,42 @@ Widget _buildProfileTab() {
     );
   }
 
-  Widget _buildDynamicFollowerItem(String name, String age, bool isMale, String level, String imgUrl) {
+  Future<void> _toggleFollowerAdmin(String targetId, bool isCurrentlyAdmin) async {
+    try {
+      final res = await http.post(
+        Uri.parse("${Constant.BASE_URL}liveUser/assignRoomAdmin"),
+        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        body: jsonEncode({
+          "liveStreamingId": widget.mongoID,
+          "hostId": userID,
+          "targetUserId": targetId,
+          "action": isCurrentlyAdmin ? "remove" : "add",
+        }),
+      );
+      final data = jsonDecode(res.body);
+      if (data["status"] == true && data["admins"] is List) {
+        setState(() {
+          _roomAdminIds = (data["admins"] as List).map((e) => e.toString()).toList();
+          _nonHostAdminCount = _roomAdminIds.where((a) => a != widget.hostId.toString()).length;
+        });
+        Fluttertoast.showToast(msg: data["message"] ?? "Updated Room Admin!", backgroundColor: Colors.green);
+      } else {
+        Fluttertoast.showToast(msg: data["message"] ?? "Could not update admin", backgroundColor: Colors.deepOrange);
+      }
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Admin error: $e");
+    }
+  }
+
+  Widget _buildDynamicFollowerItem(
+    String name,
+    String age,
+    bool isMale,
+    String level,
+    String imgUrl, {
+    String targetId = "",
+    bool isAlreadyAdmin = false,
+  }) {
     return Row(
       children: [
         CircleAvatar(
@@ -1118,6 +1276,19 @@ Widget _buildProfileTab() {
             ],
           ),
         ),
+        if (isOwnerOnly && targetId.isNotEmpty && targetId != widget.hostId.toString())
+          ElevatedButton(
+            onPressed: () => _toggleFollowerAdmin(targetId, isAlreadyAdmin),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isAlreadyAdmin ? Colors.grey.shade200 : const Color(0xFF7B3AF5),
+              foregroundColor: isAlreadyAdmin ? Colors.black87 : Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: const Size(0, 32),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            ),
+            child: Text(isAlreadyAdmin ? "Remove" : "+ Admin", style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+          ),
       ],
     );
   }
@@ -1216,18 +1387,20 @@ Widget _buildProfileTab() {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                "Room Enter Permission (Room LV.$_level)",
+                "Room Enter Permission (${_hostVipLevel > 0 ? 'VIP $_hostVipLevel' : 'Normal User'})",
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
               ),
               const SizedBox(height: 6),
-              const Text(
-                "Higher Room Levels unlock tighter room entry permissions",
-                style: TextStyle(fontSize: 13, color: Colors.black54),
+              Text(
+                _hostVipLevel > 0
+                    ? "VIP unlocked: Restrict room to Everyone, VIP Only, Non-VIP, or Girls Only"
+                    : "Normal rooms allow Everyone. Upgrade to VIP to unlock VIP/Girls Only filters!",
+                style: const TextStyle(fontSize: 13, color: Colors.black54),
               ),
               const SizedBox(height: 15),
               ...options.map((opt) {
-                final reqLv = RoomLevelRules.requiredLevelForEnterPermission(opt);
-                final isUnlocked = _level >= reqLv;
+                final reqVip = RoomLevelRules.requiredLevelForEnterPermission(opt);
+                final isUnlocked = _hostVipLevel >= reqVip;
                 final isSelected = _roomEnterPermission.toLowerCase() == opt.toLowerCase();
                 return ListTile(
                   title: Row(
@@ -1241,22 +1414,24 @@ Widget _buildProfileTab() {
                               : (isSelected ? const Color(0xFF7B3AF5) : Colors.black87),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: isUnlocked ? Colors.green.shade50 : Colors.orange.shade50,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          "LV.$reqLv",
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: isUnlocked ? Colors.green.shade700 : Colors.deepOrange,
+                      if (reqVip > 0) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: isUnlocked ? Colors.green.shade50 : Colors.orange.shade50,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            "VIP",
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: isUnlocked ? Colors.green.shade700 : Colors.deepOrange,
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                   trailing: !isUnlocked
@@ -1265,7 +1440,7 @@ Widget _buildProfileTab() {
                   onTap: () {
                     if (!isUnlocked) {
                       Fluttertoast.showToast(
-                        msg: "$opt unlocks at Room LV.$reqLv! Level up your room to unlock.",
+                        msg: "$opt is a VIP room permission! Upgrade to VIP to unlock.",
                         backgroundColor: Colors.deepOrange,
                         textColor: Colors.white,
                       );
@@ -1374,21 +1549,101 @@ Widget _buildProfileTab() {
       _BlockedUsersSheet(
         hostId: widget.hostId,
         liveStreamingId: widget.mongoID,
+        isHostOwner: isOwnerOnly,
         viewers: widget.viewers,
       ),
       isScrollControlled: true,
     );
   }
 
-  void _showMicCountSelector() {
-    if (!isHost) {
-      Fluttertoast.showToast(msg: "Only the room host can customize room settings");
-      return;
-    }
-    final int maxUnlockedMics = RoomLevelRules.maxMicsForLevel(_level);
+  void _showRoomPremiumPlansSheet() {
     Get.bottomSheet(
       Container(
-        height: 440,
+        padding: const EdgeInsets.all(20),
+        decoration: const BoxDecoration(
+          color: Color(0xFF141224),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Unlock 15 & 25 Mic Room Premium",
+                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                "Normal rooms open 10 mics free. Subscribe to Room Premium to unlock 15 & 25 mic seats!",
+                style: TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+              ...RoomLevelRules.roomPremiumPlans.map((plan) {
+                final String pKey = plan["key"].toString();
+                final int dCost = (plan["diamonds"] as num).toInt();
+                return Card(
+                  color: const Color(0xFF211C3B),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  child: ListTile(
+                    title: Text(plan["label"].toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    subtitle: Text(plan["sub"].toString(), style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                    trailing: ElevatedButton(
+                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFFD700), foregroundColor: Colors.black),
+                      onPressed: () async {
+                        try {
+                          final res = await http.post(
+                            Uri.parse("${Constant.BASE_URL}roomPremium/subscribe"),
+                            headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+                            body: jsonEncode({
+                              "userId": userID,
+                              "liveStreamingId": widget.mongoID,
+                              "planKey": pKey,
+                            }),
+                          );
+                          final data = jsonDecode(res.body);
+                          if (data["status"] == true) {
+                            setState(() {
+                              _hasRoomPremium = true;
+                              _maxAllowedMics = RoomLevelRules.maxMicsForLevel(_level, vipLevel: _hostVipLevel, hasRoomPremium: true);
+                            });
+                            if (data["diamond"] != null) userDiamond.value = (data["diamond"] as num).toInt();
+                            Fluttertoast.showToast(msg: data["message"] ?? "Room Premium activated!", backgroundColor: Colors.green);
+                            Get.back();
+                          } else {
+                            Fluttertoast.showToast(msg: data["message"] ?? "Subscription failed", backgroundColor: Colors.redAccent);
+                          }
+                        } catch (e) {
+                          Fluttertoast.showToast(msg: "Error: $e");
+                        }
+                      },
+                      child: Text("$dCost 💎", style: const TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showMicCountSelector() {
+    if (!isHostOrAdmin) {
+      Fluttertoast.showToast(msg: "Only the room host or admin can customize seat count");
+      return;
+    }
+    final int maxUnlockedMics = RoomLevelRules.maxMicsForLevel(
+      _level,
+      vipLevel: _hostVipLevel,
+      hasRoomPremium: _hasRoomPremium,
+    );
+    final List<int> seatOptions = [2, 4, 6, 8, 10, 15, 20, 25, 30];
+    Get.bottomSheet(
+      Container(
+        height: 460,
         padding: const EdgeInsets.all(20),
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -1399,28 +1654,30 @@ Widget _buildProfileTab() {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                "Select Number of Seats (Max ${RoomLevelRules.maxSeatsCap})",
+                "Select Number of Seats (Unlocked: $maxUnlockedMics)",
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
               ),
               const SizedBox(height: 4),
-              Text(
-                "Room LV.$_level unlocks up to $maxUnlockedMics seats. Increase Room Level to unlock up to 10 seats!",
-                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              const Text(
+                "Normal: 10 seats • 15 & 25 seats: Room Premium (50💎/day, 300💎/wk, 700💎/mo) or VIP!",
+                style: TextStyle(fontSize: 12, color: Colors.black54),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               Expanded(
                 child: ListView.builder(
-                  itemCount: RoomLevelRules.maxSeatsCap,
+                  itemCount: seatOptions.length,
                   itemBuilder: (context, index) {
-                    final int mics = index + 1;
-                    final int reqLv = RoomLevelRules.requiredLevelForMics(mics);
-                    final bool isUnlocked = _level >= reqLv;
+                    final int mics = seatOptions[index];
+                    final bool isUnlocked = mics <= maxUnlockedMics;
                     final bool isSelected = micCount == mics;
+                    final String tierTag = mics <= 10
+                        ? "Free"
+                        : (mics <= 25 ? "Premium / VIP" : "VIP 10+");
                     return ListTile(
                       title: Row(
                         children: [
                           Text(
-                            "$mics ${mics == 1 ? 'Seat' : 'Seats'}",
+                            "$mics Seats",
                             style: TextStyle(
                               fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                               color: !isUnlocked
@@ -1436,7 +1693,7 @@ Widget _buildProfileTab() {
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              "LV.$reqLv",
+                              tierTag,
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
@@ -1451,11 +1708,8 @@ Widget _buildProfileTab() {
                           : (isSelected ? const Icon(Icons.check_circle, color: Color(0xFF7B3AF5)) : null),
                       onTap: () {
                         if (!isUnlocked) {
-                          Fluttertoast.showToast(
-                            msg: "$mics seats unlock at Room LV.$reqLv! Current Room LV.$_level.",
-                            backgroundColor: Colors.deepOrange,
-                            textColor: Colors.white,
-                          );
+                          Get.back();
+                          _showRoomPremiumPlansSheet();
                           return;
                         }
                         setState(() => micCount = mics);
@@ -1474,58 +1728,116 @@ Widget _buildProfileTab() {
   }
 
   void _showThemeSelector() {
-    if (!isHost) {
-      Fluttertoast.showToast(msg: "Only the room host can customize room settings");
+    if (!isHostOrAdmin) {
+      Fluttertoast.showToast(msg: "Only the room host or admin can change room themes");
       return;
     }
+    final int limit = RoomLevelRules.roomThemeLimitForVip(_hostVipLevel, _level);
+    final String quotaLabel = limit == 0
+        ? "VIP Only for custom pictures"
+        : (limit < 0 ? "Unlimited Theme Pictures (VIP 10+)" : "${_roomSkinsGallery.length}/$limit Custom Pictures (+10 per Room LV)");
     Get.bottomSheet(
       Container(
-        height: 350,
+        height: 430,
         padding: const EdgeInsets.all(20),
         decoration: const BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
-        child: Column(
-          children: [
-            const Text("Select Room Theme", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
-            const SizedBox(height: 20),
-            Expanded(
-              child: ListView.builder(
-                itemCount: availableThemes.length,
-                itemBuilder: (context, index) {
-                  String theme = availableThemes[index];
-                  return ListTile(
-                    title: Text(theme, style: TextStyle(fontWeight: currentTheme == theme ? FontWeight.bold : FontWeight.normal, color: Colors.black87)),
-                    trailing: currentTheme == theme ? const Icon(Icons.check, color: Color(0xFF7B3AF5)) : null,
-                    onTap: () {
-                      setState(() => currentTheme = theme);
-                      if (widget.onThemeChanged != null) {
-                        widget.onThemeChanged!(theme);
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text("Select Room Theme", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
+                  TextButton.icon(
+                    onPressed: () async {
+                      if (limit == 0) {
+                        Fluttertoast.showToast(msg: "Custom room theme pictures are VIP-only! (VIP 1+: 10+, VIP 10+: Unlimited)");
+                        return;
                       }
-                      Get.back();
+                      final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85);
+                      if (picked == null) return;
+                      final req = http.MultipartRequest('POST', Uri.parse("${Constant.BASE_URL}liveUser/uploadSkin"));
+                      req.headers.addAll({"key": Constant.SECRET_KEY});
+                      req.fields["userId"] = userID;
+                      req.files.add(await http.MultipartFile.fromPath('skinImage', picked.path));
+                      final stream = await req.send();
+                      final r = await http.Response.fromStream(stream);
+                      final d = jsonDecode(r.body);
+                      if (d["status"] == true && d["skinUrl"] != null) {
+                        final url = Constant.resolveImage(d["skinUrl"].toString());
+                        setState(() {
+                          _roomSkinsGallery.add(url);
+                          currentTheme = url;
+                        });
+                        widget.onThemeChanged?.call(url);
+                        Fluttertoast.showToast(msg: "Custom theme added!", backgroundColor: Colors.green);
+                        Get.back();
+                      } else {
+                        Fluttertoast.showToast(msg: d["message"] ?? "Theme upload limit reached", backgroundColor: Colors.deepOrange);
+                      }
                     },
-                  );
-                },
+                    icon: const Icon(Icons.add_photo_alternate, size: 18),
+                    label: const Text("+ Add Picture"),
+                  ),
+                ],
               ),
-            ),
-          ],
+              Text(quotaLabel, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+              const SizedBox(height: 12),
+              Expanded(
+                child: ListView(
+                  children: [
+                    ...availableThemes.map((theme) => ListTile(
+                          title: Text(theme, style: TextStyle(fontWeight: currentTheme == theme ? FontWeight.bold : FontWeight.normal, color: Colors.black87)),
+                          trailing: currentTheme == theme ? const Icon(Icons.check, color: Color(0xFF7B3AF5)) : null,
+                          onTap: () {
+                            setState(() => currentTheme = theme);
+                            widget.onThemeChanged?.call(theme);
+                            Get.back();
+                          },
+                        )),
+                    ..._roomSkinsGallery.asMap().entries.map((entry) {
+                      final url = Constant.resolveImage(entry.value);
+                      return ListTile(
+                        leading: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.network(url, width: 38, height: 38, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.image)),
+                        ),
+                        title: Text("Custom Theme #${entry.key + 1}", style: const TextStyle(color: Colors.black87)),
+                        trailing: currentTheme == url ? const Icon(Icons.check, color: Color(0xFF7B3AF5)) : null,
+                        onTap: () {
+                          setState(() => currentTheme = url);
+                          widget.onThemeChanged?.call(url);
+                          Get.back();
+                        },
+                      );
+                    }),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
-      )
+      ),
     );
   }
 }
 
-// Blocked List matching Image 5
+// Blocked List matching Image 5 (Only Room Owner can restore kicked users)
 class _BlockedUsersSheet extends StatefulWidget {
   final String hostId;
   final String liveStreamingId;
+  final bool isHostOwner;
   final List<dynamic>? viewers;
 
   const _BlockedUsersSheet({
     Key? key,
     required this.hostId,
     required this.liveStreamingId,
+    this.isHostOwner = false,
     this.viewers,
   }) : super(key: key);
 
@@ -1589,25 +1901,37 @@ class _BlockedUsersSheetState extends State<_BlockedUsersSheet> {
   }
 
   Future<void> _unblockUser(String targetUserId, String name) async {
+    if (!widget.isHostOwner) {
+      Fluttertoast.showToast(msg: "Only the Room Owner can remove a kicked user!", backgroundColor: Colors.redAccent);
+      return;
+    }
     try {
       final res = await http.post(
-        Uri.parse("${Constant.BASE_URL}block?from=$userID&to=$targetUserId"),
-        headers: {"key": Constant.SECRET_KEY},
+        Uri.parse("${Constant.BASE_URL}liveUser/removeKickedUser"),
+        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        body: jsonEncode({
+          "liveStreamingId": widget.liveStreamingId,
+          "actorId": userID,
+          "targetUserId": targetUserId,
+        }),
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         if (data["status"] == true) {
           Fluttertoast.showToast(
-            msg: "$name has been restored / unblocked",
+            msg: "$name has been restored by Room Owner",
             backgroundColor: Colors.green,
           );
           try {
             socket.emit("unblockUserFromRoom", {
               "liveStreamingId": widget.liveStreamingId,
+              "actorId": userID,
               "userId": targetUserId,
             });
           } catch (_) {}
           _fetchBlockedUsers();
+        } else {
+          Fluttertoast.showToast(msg: data["message"] ?? "Only Room Owner can restore!", backgroundColor: Colors.deepOrange);
         }
       }
     } catch (e) {
@@ -1768,26 +2092,27 @@ class _BlockedUsersSheetState extends State<_BlockedUsersSheet> {
                                     ],
                                   ),
                                 ),
-                                // Purple Restore Button (Image 5)
-                                ElevatedButton(
-                                  onPressed: () => _unblockUser(targetId, name),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF7B3AF5),
-                                    foregroundColor: Colors.white,
-                                    elevation: 0,
-                                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(20),
+                                // Only Room Owner can remove a kicked/blocked user
+                                if (widget.isHostOwner)
+                                  ElevatedButton(
+                                    onPressed: () => _unblockUser(targetId, name),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF7B3AF5),
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      "Restore",
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14,
+                                      ),
                                     ),
                                   ),
-                                  child: const Text(
-                                    "Restore",
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ),
                               ],
                             );
                           },

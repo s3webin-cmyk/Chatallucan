@@ -1459,11 +1459,11 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                   Expanded(
                     child: Stack(
                       children: [
-                        // Dynamic Seats Grid (Up to 20 seats)
+                        // Dynamic Seats Grid (Up to 30 seats)
                         Padding(
                           padding: const EdgeInsets.only(left: 8, right: 60, top: 12),
                           child: GridView.builder(
-                            physics: const NeverScrollableScrollPhysics(),
+                            physics: activeMicCount > 15 ? const BouncingScrollPhysics() : const NeverScrollableScrollPhysics(),
                             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                               crossAxisCount: 5,
                               childAspectRatio: 0.72,

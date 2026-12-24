@@ -160,10 +160,24 @@ exports.sendChallenge = async (req, res) => {
       hostAId, hostAName, hostAImage, hostALiveRoomId,
       hostBId, hostBName, hostBImage, hostBLiveRoomId,
       durationSeconds = 180,
+      requesterId,
     } = req.body;
 
     if (!hostAId || !hostBId) {
       return res.status(400).json({ status: false, message: "Host IDs required" });
+    }
+
+    // Only Room Host or assigned Room Admin can initiate a PK Battle in the room
+    const actor = (requesterId || hostAId || "").toString();
+    if (hostALiveRoomId && mongoose.Types.ObjectId.isValid(hostALiveRoomId)) {
+      const roomDoc = await LiveUser.findOne({ $or: [{ liveStreamingId: hostALiveRoomId }, { _id: hostALiveRoomId }] }).select("userId admins");
+      if (roomDoc) {
+        const isHost = roomDoc.userId && roomDoc.userId.toString() === actor;
+        const isAdmin = Array.isArray(roomDoc.admins) && roomDoc.admins.map((a) => a.toString()).includes(actor);
+        if (!isHost && !isAdmin) {
+          return res.status(200).json({ status: false, message: "Only the Host or Room Admins can start PK battles!" });
+        }
+      }
     }
 
     // Cancel old pending battles for hostA

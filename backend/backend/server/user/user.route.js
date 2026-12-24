@@ -26,8 +26,9 @@ route.post("/signup", checkAccessWithSecretKey(), upload.single("profileImage"),
 //User Profile Image
 route.get("/profile", checkAccessWithSecretKey(), UserController.userProfile);
 
-//User Profile Image
-route.patch("/", upload.single("profileImage"), UserController.userProfileUpdate);
+//User Profile Image & Video Avatar
+route.patch("/", upload.fields([{ name: "profileImage", maxCount: 1 }, { name: "video", maxCount: 1 }]), UserController.userProfileUpdate);
+route.post("/deleteOrRecoverId", checkAccessWithSecretKey(), UserController.deleteOrRecoverId);
 
 route.get("/userGet", AdminMiddleware, UserController.userGet);
 

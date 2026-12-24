@@ -540,7 +540,7 @@ class _UserProfileViewState extends State<UserProfileView> with SingleTickerProv
                                 ),
                                 const SizedBox(height: 6),
 
-                                // User ID with Copy Icon (Image 2 & 3)
+                                // User ID & ID Name (Separate from Profile Name) with Copy Icon
                                 GestureDetector(
                                   onTap: () {
                                     final idText = profile != null ? (profile["uniqueId"] ?? "77237486").toString() : "77237486";
@@ -553,6 +553,16 @@ class _UserProfileViewState extends State<UserProfileView> with SingleTickerProv
                                         "ID:${profile != null ? (profile["uniqueId"] ?? "77237486") : "77237486"}",
                                         style: const TextStyle(color: Color(0xFF9E9E9E), fontSize: 13, fontWeight: FontWeight.w500),
                                       ),
+                                      if (profile != null &&
+                                          profile["idName"] != null &&
+                                          profile["idName"].toString().trim().isNotEmpty &&
+                                          profile["idName"].toString().trim() != (profile["uniqueId"] ?? "").toString()) ...[
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          "(@${profile["idName"]})",
+                                          style: const TextStyle(color: Color(0xFF7C4DFF), fontSize: 12, fontWeight: FontWeight.w600),
+                                        ),
+                                      ],
                                       const SizedBox(width: 4),
                                       const Icon(Icons.copy_rounded, size: 14, color: Color(0xFF9E9E9E)),
                                     ],

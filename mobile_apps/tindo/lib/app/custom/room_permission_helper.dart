@@ -61,12 +61,17 @@ class RoomPermissionHelper {
             );
             return didFollow == true;
           } else {
+            String title = "Entry Restricted";
+            if (reason == "vip_only") title = "VIP Only Room";
+            else if (reason == "non_vip_only") title = "Non-VIP Only Room";
+            else if (reason == "girls_only") title = "Girls Only Room";
+            else if (reason == "kicked_blocked") title = "Access Removed";
             await Get.dialog(
               AlertDialog(
                 backgroundColor: const Color(0xFF1E1B2E),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                 title: Text(
-                  reason == "vip_only" ? "VIP Only Room" : "Entry Restricted",
+                  title,
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                 ),
                 content: Text(msg, style: const TextStyle(color: Colors.white70)),
@@ -82,6 +87,57 @@ class RoomPermissionHelper {
             );
             return false;
           }
+        }
+
+        // Paid Entry check (Video Mode or Female Audio Room = deducts diamonds from viewer ID)
+        if (data["paidEntryRequired"] == true) {
+          final int fee = int.tryParse((data["entryDiamondFee"] ?? 1).toString()) ?? 1;
+          final String feeReason = (data["feeReason"] ?? "Paid Live Room").toString();
+          final paidOk = await Get.dialog<bool>(
+            AlertDialog(
+              backgroundColor: const Color(0xFF1E1B2E),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              title: Text("$feeReason Entry", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              content: Text(
+                "Joining this $feeReason deducts $fee Diamond(s) from your ID.",
+                style: const TextStyle(color: Colors.white70),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Get.back(result: false),
+                  child: const Text("Leave", style: TextStyle(color: Colors.white54)),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7B3AF5)),
+                  onPressed: () async {
+                    try {
+                      final payRes = await http.post(
+                        Uri.parse("${Constant.BASE_URL}liveUser/payRoomEntry"),
+                        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+                        body: jsonEncode({"userId": userID, "liveStreamingId": liveStreamingId, "fee": fee}),
+                      );
+                      final payData = jsonDecode(payRes.body);
+                      if (payData["status"] == true) {
+                        if (payData["diamond"] != null) {
+                          userDiamond.value = (payData["diamond"] as num).toInt();
+                        }
+                        Fluttertoast.showToast(msg: payData["message"] ?? "$fee Diamond deducted", backgroundColor: Colors.green);
+                        Get.back(result: true);
+                      } else {
+                        Fluttertoast.showToast(msg: payData["message"] ?? "Insufficient Diamonds!", backgroundColor: Colors.redAccent);
+                        Get.back(result: false);
+                      }
+                    } catch (_) {
+                      Get.back(result: false);
+                    }
+                  },
+                  child: Text("Pay $fee 💎 & Join", style: const TextStyle(color: Colors.white)),
+                ),
+              ],
+            ),
+            barrierDismissible: false,
+          );
+          return paidOk == true;
         }
       }
     } catch (_) {}

@@ -31,6 +31,8 @@ class MyWalletView extends GetView<CoinsController> {
             children: [
               _buildWalletCard(),
               SizedBox(height: 10),
+              _buildVipEconomyCard(context),
+              SizedBox(height: 10),
               StarPlansGrid(),
               SizedBox(height: 50),
             ],
@@ -96,25 +98,91 @@ class MyWalletView extends GetView<CoinsController> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildSmallBalance("Diamonds", controller.diamonds),
+              Obx(() => controller.hideDiamondsForVip1.value
+                  ? _buildSmallBalance("VIP Stars (⭐)", controller.vipStars)
+                  : _buildSmallBalance("Diamonds", controller.diamonds)),
+              Obx(() => _buildSmallBalance("VIP Coins", controller.vipCoins)),
               GestureDetector(
                 onTap: () {
-                   // Navigate to history if needed
+                  controller.fetchWalletStats();
                 },
                 child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
                     color: Colors.white.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(25),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.history, color: Colors.white, size: 14),
+                      Icon(Icons.refresh, color: Colors.white, size: 14),
                       SizedBox(width: 6),
-                      Text("History", style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                      Text("Refresh", style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
                     ],
                   ),
                 ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVipEconomyCard(BuildContext context) {
+    return Container(
+      margin: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Color(0xFF10132A),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.amber.withOpacity(0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.stars_rounded, color: Colors.amber, size: 20),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  "VIP Star & VIP Coin Exchange",
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+              ),
+              Obx(() => Text(
+                    "⭐ ${controller.vipStars.value}  •  🪙 ${controller.vipCoins.value}",
+                    style: TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.bold, fontSize: 12),
+                  )),
+            ],
+          ),
+          SizedBox(height: 6),
+          Text(
+            "1 VIP Coin = 5 Diamonds  •  1 Star = 20 Diamonds (VIP 1 shows Stars)",
+            style: TextStyle(color: Colors.white60, fontSize: 11),
+          ),
+          SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ElevatedButton.icon(
+                onPressed: () => controller.convertVipCurrency("diamondToStar", 1),
+                icon: Icon(Icons.star, size: 15),
+                label: Text("20💎 → 1⭐", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.deepPurple, foregroundColor: Colors.white),
+              ),
+              ElevatedButton.icon(
+                onPressed: () => controller.convertVipCurrency("diamondToVipCoin", 1),
+                icon: Icon(Icons.monetization_on, size: 15),
+                label: Text("5💎 → 1 VIP Coin", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.indigo, foregroundColor: Colors.white),
+              ),
+              ElevatedButton.icon(
+                onPressed: () => controller.playStarGame(1),
+                icon: Icon(Icons.casino, size: 15),
+                label: Text("Play Game (1⭐)", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.amber, foregroundColor: Colors.black),
               ),
             ],
           ),

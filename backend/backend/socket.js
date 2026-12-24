@@ -260,20 +260,23 @@ global.io.on("connect", async (socket) => {
           ...data,
           message: "You have been kicked from the room by the host.",
         });
-        if (liveUser && Array.isArray(liveUser.seats)) {
-          let seatChanged = false;
-          liveUser.seats.forEach((s, idx) => {
-            if (s && s.userId && s.userId.toString() === data.userId.toString()) {
-              liveUser.seats[idx] = { userId: null, agoraUID: null, name: null, profileImage: null, isMuted: false, isVideoMuted: false, isLocked: false, level: 1 };
-              seatChanged = true;
-            }
-          });
-          if (seatChanged) {
+        if (liveUser) {
+          if (!Array.isArray(liveUser.blockedUsers)) liveUser.blockedUsers = [];
+          if (!liveUser.blockedUsers.includes(data.userId.toString())) {
+            liveUser.blockedUsers.push(data.userId.toString());
+            liveUser.markModified("blockedUsers");
+          }
+          if (Array.isArray(liveUser.seats)) {
+            liveUser.seats.forEach((s, idx) => {
+              if (s && s.userId && s.userId.toString() === data.userId.toString()) {
+                liveUser.seats[idx] = { userId: null, agoraUID: null, name: null, profileImage: null, isMuted: false, isVideoMuted: false, isLocked: false, level: 1 };
+              }
+            });
             liveUser.markModified("seats");
-            await liveUser.save();
-            if (targetRoom) {
-              io.in(targetRoom.toString()).emit("seatUpdate", liveUser.seats);
-            }
+          }
+          await liveUser.save();
+          if (targetRoom) {
+            io.in(targetRoom.toString()).emit("seatUpdate", liveUser.seats);
           }
         }
       }
@@ -2196,16 +2199,49 @@ global.io.on("connect", async (socket) => {
         const q = mongoose.Types.ObjectId.isValid(targetRoom)
           ? { $or: [{ liveStreamingId: targetRoom }, { _id: targetRoom }, { channel: targetRoom }] }
           : { channel: targetRoom };
-        const liveUser = await LiveUser.findOne(q).select("userId");
+        const liveUser = await LiveUser.findOne(q);
         if (liveUser && liveUser.userId && liveUser.userId.toString() === kickedUserId.toString()) {
           socket.emit("kickDenied", { message: "Room owner cannot be kicked!" });
           return;
+        }
+        if (liveUser) {
+          if (!Array.isArray(liveUser.blockedUsers)) liveUser.blockedUsers = [];
+          if (!liveUser.blockedUsers.includes(kickedUserId.toString())) {
+            liveUser.blockedUsers.push(kickedUserId.toString());
+            liveUser.markModified("blockedUsers");
+          }
+          await liveUser.save();
         }
       } catch (_) {}
       io.in(kickedUserId.toString()).emit("userKickedByAdmin", {
         targetRoom,
         message: "You have been removed from this room by the Admin.",
       });
+    }
+  });
+
+  // ONLY Room Owner can restore a kicked/blocked user from the room
+  socket.on("unblockUserFromRoom", async (data) => {
+    try {
+      const targetRoom = (data?.liveStreamingId || data?.liveRoom || "").toString();
+      const actorId = (data?.actorId || data?.hostId || "").toString();
+      const targetUserId = (data?.userId || "").toString();
+      if (!targetRoom || !targetUserId) return;
+      const q = mongoose.Types.ObjectId.isValid(targetRoom)
+        ? { $or: [{ liveStreamingId: targetRoom }, { _id: targetRoom }, { channel: targetRoom }] }
+        : { channel: targetRoom };
+      const liveUser = await LiveUser.findOne(q);
+      if (!liveUser || !liveUser.userId) return;
+      if (actorId && liveUser.userId.toString() !== actorId) {
+        socket.emit("kickDenied", { message: "Only the Room Owner can remove a kicked user!" });
+        return;
+      }
+      liveUser.blockedUsers = (liveUser.blockedUsers || []).filter((id) => id.toString() !== targetUserId);
+      liveUser.markModified("blockedUsers");
+      await liveUser.save();
+      io.in(targetRoom).emit("userUnkickedFromRoom", { liveStreamingId: targetRoom, userId: targetUserId });
+    } catch (e) {
+      console.error("unblockUserFromRoom error:", e);
     }
   });
 

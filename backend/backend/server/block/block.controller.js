@@ -9,6 +9,19 @@ exports.blockUser = async (req, res) => {
       return res.status(200).json({ status: false, message: "Invalid Details" });
     }
 
+    const actorId = (req.query.actorId || req.body?.actorId || req.query.from || "").toString();
+    const roomHostId = (req.query.from || "").toString();
+    // Enforce Room Owner-only unblock if actorId is provided and differs from host
+    if (req.query.from && req.query.to && actorId !== roomHostId) {
+      const existingCheck = await Block.findOne({ from: req.query.from, to: req.query.to });
+      if (existingCheck) {
+        return res.status(200).json({
+          status: false,
+          message: "Only the Room Owner can remove a kicked/blocked person!",
+        });
+      }
+    }
+
     const [userFrom, userTo] = await Promise.all([User.findById(req.query.from), User.findById(req.query.to)]);
 
     if (!userTo || !userFrom) {

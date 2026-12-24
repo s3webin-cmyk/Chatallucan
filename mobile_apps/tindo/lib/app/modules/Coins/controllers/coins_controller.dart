@@ -31,6 +31,9 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
   // Current user balances
   var stars = 0.obs;
   var diamonds = 0.obs;
+  var vipStars = 0.obs; // 1 Star = 20 Diamonds
+  var vipCoins = 0.obs; // 1 VIP Coin = 5 Diamonds
+  var hideDiamondsForVip1 = false.obs;
   
   // Plans
   var directPlans = <WalletPlan>[].obs;
@@ -120,11 +123,16 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
 
       if (response.statusCode == 200) {
         try {
-           var data = WalletStatsModel.fromJson(jsonDecode(response.body));
+           final rawJson = jsonDecode(response.body);
+           var data = WalletStatsModel.fromJson(rawJson);
            if (data.status == true) {
              walletStats.value = data;
              stars.value = data.data?.stars ?? 0;
              diamonds.value = data.data?.coins ?? 0;
+             vipStars.value = (rawJson["data"]?["starBalance"] ?? 0) as int;
+             vipCoins.value = (rawJson["data"]?["vipCoinBalance"] ?? 0) as int;
+             final vipLv = (rawJson["data"]?["vipLevel"] ?? userVipLevel.value) as int;
+             hideDiamondsForVip1.value = rawJson["data"]?["hideDiamondsForVip1"] == true || vipLv == 1;
              directPlans.assignAll(data.data?.directPlans ?? []);
              agentPackages.assignAll(data.data?.agentPackages ?? []);
            }
@@ -156,6 +164,50 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
       }
     } catch (e) {
       log("Error fetching verified agents: $e");
+    }
+  }
+
+  Future<void> convertVipCurrency(String direction, int amount) async {
+    try {
+      isLoading.value = true;
+      final response = await http.post(
+        Uri.parse("${Constant.BASE_URL}wallet/convert"),
+        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        body: jsonEncode({"userId": userID, "direction": direction, "amount": amount}),
+      );
+      final res = jsonDecode(response.body);
+      if (res['status'] == true) {
+        Fluttertoast.showToast(msg: res['message'] ?? "Converted!", backgroundColor: Colors.green);
+        await fetchWalletStats();
+      } else {
+        Fluttertoast.showToast(msg: res['message'] ?? "Conversion failed");
+      }
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Conversion error: $e");
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> playStarGame(int starBet) async {
+    try {
+      isLoading.value = true;
+      final response = await http.post(
+        Uri.parse("${Constant.BASE_URL}wallet/playStarGame"),
+        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        body: jsonEncode({"userId": userID, "starBet": starBet}),
+      );
+      final res = jsonDecode(response.body);
+      Fluttertoast.showToast(msg: res['message'] ?? "Spin complete!");
+      if (res['status'] == true) {
+        await fetchWalletStats();
+      }
+      return res;
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Game error: $e");
+      return null;
+    } finally {
+      isLoading.value = false;
     }
   }
 

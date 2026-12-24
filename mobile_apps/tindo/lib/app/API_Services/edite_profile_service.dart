@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:developer';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
@@ -14,32 +15,26 @@ class UpdateUserService {
     required String bio,
     required String gender,
     required String dob,
+    String? idName,
+    File? profileVideoFile,
   }) async {
     try {
-      log("NAME = $name");
-      log("bio = $bio");
-      log("gende = $gender");
-      log("dob = $dob");
-      log("user = $userID");
       String currentUserId = (userID.isNotEmpty ? userID : getstorage.read("UserID") ?? "").toString();
-      log("Current userId for update: $currentUserId");
       String url = Constant.BASE_URL;
       if (url.endsWith("/")) url = url.substring(0, url.length - 1);
       final path = Constant.editProfile.startsWith("/") ? Constant.editProfile : "/${Constant.editProfile}";
-      
+
       String fullUrl = "$url$path?userId=$currentUserId";
       final uri = Uri.parse(fullUrl);
-      log("Update User URI: $uri");
-
       var request = http.MultipartRequest("PATCH", uri);
 
       if (userUpdateImage != null) {
-        log("Attaching profile image: ${userUpdateImage!.path}");
-        var addImage = await http.MultipartFile.fromPath(
-            'profileImage', userUpdateImage!.path);
+        var addImage = await http.MultipartFile.fromPath('profileImage', userUpdateImage!.path);
         request.files.add(addImage);
-      } else {
-        log("No profile image selected for update");
+      }
+      if (profileVideoFile != null) {
+        var addVideo = await http.MultipartFile.fromPath('video', profileVideoFile.path);
+        request.files.add(addVideo);
       }
 
       request.headers.addAll({"key": Constant.SECRET_KEY});
@@ -51,6 +46,9 @@ class UpdateUserService {
         "bio": bio,
         "dob": dob,
       };
+      if (idName != null && idName.trim().isNotEmpty) {
+        requestBody["idName"] = idName.trim();
+      }
 
       request.fields.addAll(requestBody);
       var res1 = await request.send();
@@ -63,6 +61,9 @@ class UpdateUserService {
           await getstorage.write("UserBio", data["user"]["bio"] ?? bio);
           await getstorage.write('Gender', data["user"]["gender"] ?? gender);
           await getstorage.write("UserDOB", data["user"]["dob"] ?? dob);
+          if (data["user"]["idName"] != null) {
+            await getstorage.write("UserIdName", data["user"]["idName"]);
+          }
           if (data["user"]["profileImage"] != null) {
             await getstorage.write("UserProfile", data["user"]["profileImage"]);
             userProfile.value = "${data["user"]["profileImage"]}?t=${DateTime.now().millisecondsSinceEpoch}";
@@ -71,14 +72,10 @@ class UpdateUserService {
           userBio = getstorage.read("UserBio") ?? bio;
           userGender = getstorage.read("Gender") ?? gender;
           userDOB = getstorage.read("UserDOB") ?? dob;
-
-          return data;
-        } else {
-          return null;
         }
+        return data;
       } else {
         log("STATUSCODE:-${res.statusCode.toString()}");
-        log(res.reasonPhrase.toString());
         return null;
       }
     } catch (e) {

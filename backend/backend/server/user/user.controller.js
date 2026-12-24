@@ -27,6 +27,12 @@ const VIPPlan = require("../vipPlan/vipplan.model");
 const BannedUser = require("../bannedUser/bannedUser.model");
 const AppAsset = require("../appAsset/appAsset.model");
 const { resolveAssetUrl, ensureSeeded } = require("../appAsset/appAsset.controller");
+const {
+  effectiveVipLevel,
+  getProfileMediaLimits,
+  getSoulmateMaxSlots,
+  getVipTierSummary,
+} = require("../liveUser/roomLevelRules");
 
 //fs
 const fs = require("fs");
@@ -638,6 +644,10 @@ exports.userProfile = async (req, res) => {
         const likes = userProfile[0].totalLike || 0;
         let calcCharm = Math.max(1, Math.floor(likes / 10) + 1);
         userProfile[0].charmLevel = (userProfile[0].charmLevel && userProfile[0].charmLevel > 1) ? userProfile[0].charmLevel : Math.min(100, calcCharm);
+        userProfile[0].idName = userProfile[0].idName || (userProfile[0].uniqueId ? userProfile[0].uniqueId.toString() : "");
+        userProfile[0].starBalance = userProfile[0].starBalance || 0;
+        userProfile[0].vipCoinBalance = userProfile[0].vipCoinBalance || 0;
+        userProfile[0].vipSummary = getVipTierSummary(effectiveVipLevel(userProfile[0]));
       } catch (e) {
         console.error("Error verifying admin/agent status:", e);
       }
@@ -673,6 +683,7 @@ exports.userProfileUpdate = async (req, res) => {
     }
 
     if (req.body.name !== undefined && req.body.name.toString().trim() !== "") user.name = req.body.name.toString().trim();
+    if (req.body.idName !== undefined && req.body.idName.toString().trim() !== "") user.idName = req.body.idName.toString().trim();
     if (req.body.email !== undefined) user.email = req.body.email;
     if (req.body.country !== undefined) user.country = req.body.country;
     if (req.body.gender !== undefined && req.body.gender.toString().trim() !== "") user.gender = req.body.gender.toString().trim();
@@ -743,8 +754,18 @@ exports.userProfileUpdate = async (req, res) => {
     }
 
     // Handle both upload.single() -> req.file and upload.fields() -> req.files.profileImage
+    const isAdminActor = Boolean(req.admin);
+    const mediaLimits = getProfileMediaLimits(effectiveVipLevel(user));
     const uploadedProfileImage = (req.file) || (req.files && req.files.profileImage && req.files.profileImage[0]);
     if (uploadedProfileImage) {
+      if (!isAdminActor && mediaLimits.photoLimit >= 0 && (user.profileImageChangesUsed || 0) >= mediaLimits.photoLimit) {
+        return res.status(200).json({
+          status: false,
+          limitReached: true,
+          message: `Profile picture change limit reached (${mediaLimits.photoLimit} changes for your VIP tier). Upgrade VIP (VIP 16 = Unlimited) to change again!`,
+        });
+      }
+      user.profileImageChangesUsed = (user.profileImageChangesUsed || 0) + 1;
       try {
         if (user.profileImage && user.profileImage.includes("storage/")) {
           const oldFile = user.profileImage.split("storage/")[1]?.split("?")[0];
@@ -761,7 +782,7 @@ exports.userProfileUpdate = async (req, res) => {
       const cleanPath = uploadedProfileImage.path.replace(/\\/g, "/").replace(/^(\.\/|\/)+/, "");
       user.profileImage = bURL + cleanPath;
 
-      // Sync active live user sessions and seats
+      // Sync active live user sessions and seats (keep roomImage independent from user profileImage!)
       try {
         const LiveUser = require("../liveUser/liveUser.model");
         await LiveUser.updateMany(
@@ -778,23 +799,35 @@ exports.userProfileUpdate = async (req, res) => {
       }
     }
 
-    if (req.files) {
-
-      if (req.files.video) {
-        try {
-            if (user.video) {
-              var video_ = user.video.split("storage/");
-              if (video_ && video_[1] && !user.video.startsWith("http")) {
-                if (fs.existsSync("storage/" + video_[1])) {
-                  fs.unlinkSync("storage/" + video_[1]);
-                }
-              }
-            }
-        } catch (e) { console.log("Video unlink ignored:", e.message); }
-        
-        const bURL = config.baseURL.endsWith("/") ? config.baseURL : config.baseURL + "/";
-        user.video = bURL + req.files.video[0].path;
+    if (req.files && req.files.video && req.files.video[0]) {
+      if (!isAdminActor && mediaLimits.videoLimit === 0) {
+        return res.status(200).json({
+          status: false,
+          limitReached: true,
+          message: "Profile video avatar unlocks at VIP 10 (10 changes; VIP 16 = Unlimited)!",
+        });
       }
+      if (!isAdminActor && mediaLimits.videoLimit > 0 && (user.profileVideoChangesUsed || 0) >= mediaLimits.videoLimit) {
+        return res.status(200).json({
+          status: false,
+          limitReached: true,
+          message: `Profile video change limit reached (${mediaLimits.videoLimit} changes for your VIP tier). Upgrade VIP (VIP 16 = Unlimited)!`,
+        });
+      }
+      user.profileVideoChangesUsed = (user.profileVideoChangesUsed || 0) + 1;
+      try {
+        if (user.video) {
+          var video_ = user.video.split("storage/");
+          if (video_ && video_[1] && !user.video.startsWith("http")) {
+            if (fs.existsSync("storage/" + video_[1])) {
+              fs.unlinkSync("storage/" + video_[1]);
+            }
+          }
+        }
+      } catch (e) { console.log("Video unlink ignored:", e.message); }
+
+      const bURL = config.baseURL.endsWith("/") ? config.baseURL : config.baseURL + "/";
+      user.video = bURL + req.files.video[0].path.replace(/\\/g, "/");
     }
 
     await user.save();
@@ -2626,6 +2659,8 @@ exports.getCloseFriendsDashboard = async (req, res) => {
         unlockedSeats = Math.min(12, 3 + tier.level - 1);
       }
     }
+    const vipSoulmateSlots = getSoulmateMaxSlots(effectiveVipLevel(user));
+    unlockedSeats = Math.max(unlockedSeats, vipSoulmateSlots);
 
     const occupiedFriends = (user.closeFriends || []).map((f, idx) => ({
       slotIndex: idx,
@@ -2641,6 +2676,7 @@ exports.getCloseFriendsDashboard = async (req, res) => {
     return res.status(200).json({
       status: true,
       unlockedSeats: unlockedSeats,
+      soulmateSlots: vipSoulmateSlots,
       totalSlots: 12,
       occupiedFriends: occupiedFriends,
       honorLevel: user.honorLevel || 1,
@@ -3352,6 +3388,68 @@ exports.sendDirectGift = async (req, res) => {
     });
   } catch (error) {
     console.error("sendDirectGift error:", error);
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
+// [App] VIP 16 Delete & Recover ID (Up to 3 times)
+exports.deleteOrRecoverId = async (req, res) => {
+  try {
+    const userId = (req.body.userId || req.query.userId || "").toString().trim();
+    const action = (req.body.action || req.query.action || "delete").toString().trim().toLowerCase();
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(200).json({ status: false, message: "Valid userId is required." });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(200).json({ status: false, message: "User not found!" });
+    }
+
+    const vipLv = effectiveVipLevel(user);
+    if (vipLv < 16) {
+      return res.status(200).json({
+        status: false,
+        message: "ID Delete & Recovery is an exclusive VIP 16 perk (up to 3 times)!",
+      });
+    }
+
+    const used = Number(user.idDeleteRecoverCount || 0);
+    if (action === "recover") {
+      if (!user.isDeleted) {
+        return res.status(200).json({ status: false, message: "This ID is already active!", remainingRecoveries: Math.max(0, 3 - used) });
+      }
+      if (used >= 3) {
+        return res.status(200).json({ status: false, message: "VIP 16 ID Delete & Recovery limit (3/3) reached!" });
+      }
+      user.isDeleted = false;
+      user.deletedAt = null;
+      user.idDeleteRecoverCount = used + 1;
+      await user.save();
+      return res.status(200).json({
+        status: true,
+        message: `ID recovered successfully! (${3 - user.idDeleteRecoverCount} recoveries remaining)`,
+        remainingRecoveries: Math.max(0, 3 - user.idDeleteRecoverCount),
+        user,
+      });
+    }
+
+    if (used >= 3) {
+      return res.status(200).json({ status: false, message: "VIP 16 ID Delete & Recovery limit (3/3) already used!" });
+    }
+
+    user.isDeleted = true;
+    user.deletedAt = new Date();
+    user.isOnline = false;
+    user.isLive = false;
+    await user.save();
+
+    return res.status(200).json({
+      status: true,
+      message: "ID soft-deleted. You can recover it anytime (up to 3 times total as VIP 16)!",
+      remainingRecoveries: Math.max(0, 3 - used),
+    });
+  } catch (error) {
     return res.status(500).json({ status: false, message: error.message });
   }
 };

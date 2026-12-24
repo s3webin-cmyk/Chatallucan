@@ -6,7 +6,9 @@ const WithdrawRequest = require("../withDrawRequest/withDrawRequest.model");
 const mongoose = require("mongoose");
 const moment = require("moment");
 
-// [App] Get Wallet Stats (Coins, Diamonds, and active plans)
+const { VIP_ECONOMY, effectiveVipLevel } = require("../liveUser/roomLevelRules");
+
+// [App] Get Wallet Stats (Coins, Diamonds, Stars, VIP Coins, and active plans)
 exports.getStats = async (req, res) => {
   try {
     const { userId } = req.query;
@@ -25,12 +27,22 @@ exports.getStats = async (req, res) => {
       CoinPlan.find({ isActive: true, planType: 1 }).sort({ coin: 1 })
     ]);
 
+    const vipLv = effectiveVipLevel(user);
+
     return res.status(200).json({
       status: true,
       message: "Wallet stats fetched successfully!",
       data: {
         stars: user.coin,
         diamonds: user.diamond,
+        starBalance: user.starBalance || 0,
+        vipCoinBalance: user.vipCoinBalance || 0,
+        vipLevel: vipLv,
+        hideDiamondsForVip1: vipLv === 1,
+        conversionRates: {
+          vipCoinToDiamond: VIP_ECONOMY.VIP_COIN_TO_DIAMOND, // 1 VIP Coin = 5 Diamonds
+          starToDiamond: VIP_ECONOMY.STAR_TO_DIAMOND, // 1 Star = 20 Diamonds
+        },
         purchasedCoin: user.purchasedCoin,
         level: user.level || 1,
         directPlans,
@@ -40,6 +52,128 @@ exports.getStats = async (req, res) => {
   } catch (error) {
     console.error(error);
     return res.status(500).json({ status: false, message: error.message || "Internal Server Error" });
+  }
+};
+
+// [App] Convert between Diamonds, Stars (1 Star = 20 Diamonds), and VIP Coins (1 VIP Coin = 5 Diamonds)
+exports.convertVipCurrency = async (req, res) => {
+  try {
+    const { userId, direction, amount } = req.body;
+    const qty = Math.floor(Number(amount) || 0);
+    if (!userId || !direction || qty <= 0) {
+      return res.status(200).json({ status: false, message: "Valid userId, direction, and amount are required." });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found!" });
+
+    const D_PER_STAR = VIP_ECONOMY.STAR_TO_DIAMOND; // 20
+    const D_PER_VCOIN = VIP_ECONOMY.VIP_COIN_TO_DIAMOND; // 5
+    let msg = "";
+
+    if (direction === "diamondToStar") {
+      const diamondCost = qty * D_PER_STAR;
+      if ((user.diamond || 0) < diamondCost) {
+        return res.status(200).json({ status: false, message: `Need ${diamondCost} Diamonds for ${qty} Stars.` });
+      }
+      user.diamond -= diamondCost;
+      user.starBalance = (user.starBalance || 0) + qty;
+      msg = `Converted ${diamondCost} Diamonds into ${qty} Stars!`;
+    } else if (direction === "starToDiamond") {
+      if ((user.starBalance || 0) < qty) {
+        return res.status(200).json({ status: false, message: `Insufficient Stars (${user.starBalance || 0} available).` });
+      }
+      const gain = qty * D_PER_STAR;
+      user.starBalance -= qty;
+      user.diamond = (user.diamond || 0) + gain;
+      msg = `Converted ${qty} Stars into ${gain} Diamonds!`;
+    } else if (direction === "diamondToVipCoin") {
+      const diamondCost = qty * D_PER_VCOIN;
+      if ((user.diamond || 0) < diamondCost) {
+        return res.status(200).json({ status: false, message: `Need ${diamondCost} Diamonds for ${qty} VIP Coins.` });
+      }
+      user.diamond -= diamondCost;
+      user.vipCoinBalance = (user.vipCoinBalance || 0) + qty;
+      msg = `Converted ${diamondCost} Diamonds into ${qty} VIP Coins!`;
+    } else if (direction === "vipCoinToDiamond") {
+      if ((user.vipCoinBalance || 0) < qty) {
+        return res.status(200).json({ status: false, message: `Insufficient VIP Coins (${user.vipCoinBalance || 0} available).` });
+      }
+      const gain = qty * D_PER_VCOIN;
+      user.vipCoinBalance -= qty;
+      user.diamond = (user.diamond || 0) + gain;
+      msg = `Converted ${qty} VIP Coins into ${gain} Diamonds!`;
+    } else {
+      return res.status(200).json({ status: false, message: "Unsupported conversion direction." });
+    }
+
+    await user.save();
+    return res.status(200).json({
+      status: true,
+      message: msg,
+      data: {
+        diamonds: user.diamond,
+        starBalance: user.starBalance || 0,
+        vipCoinBalance: user.vipCoinBalance || 0,
+        coins: user.coin,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ status: false, message: error.message || "Conversion failed" });
+  }
+};
+
+// [App] Play Lucky Spin Mini-Game using VIP Stars (1 Star = 20 Diamonds value)
+exports.playStarGame = async (req, res) => {
+  try {
+    const { userId, starBet = 1 } = req.body;
+    const bet = Math.max(1, Math.floor(Number(starBet) || 1));
+    const user = userId ? await User.findById(userId) : null;
+    if (!user) return res.status(200).json({ status: false, message: "User not found!" });
+
+    if ((user.starBalance || 0) < bet) {
+      return res.status(200).json({ status: false, message: `Need ${bet} Star(s) to play!` });
+    }
+
+    user.starBalance -= bet;
+    // Balanced arcade multipliers: 0x, 1x, 2x, 3x, 5x Stars or bonus Coins
+    const roll = Math.random();
+    let wonStars = 0;
+    let wonCoins = 0;
+    let prizeLabel = "Better luck next spin!";
+    if (roll > 0.94) {
+      wonStars = bet * 5;
+      prizeLabel = `JACKPOT! Won ${wonStars} Stars!`;
+    } else if (roll > 0.78) {
+      wonStars = bet * 2;
+      prizeLabel = `Big Win! Won ${wonStars} Stars!`;
+    } else if (roll > 0.48) {
+      wonStars = bet;
+      wonCoins = 50 * bet;
+      prizeLabel = `Won ${wonStars} Star + ${wonCoins} Coins!`;
+    } else if (roll > 0.25) {
+      wonCoins = 40 * bet;
+      prizeLabel = `Bonus ${wonCoins} Coins!`;
+    }
+
+    user.starBalance += wonStars;
+    user.coin = (user.coin || 0) + wonCoins;
+    await user.save();
+
+    return res.status(200).json({
+      status: true,
+      message: prizeLabel,
+      wonStars,
+      wonCoins,
+      data: {
+        starBalance: user.starBalance,
+        vipCoinBalance: user.vipCoinBalance || 0,
+        diamonds: user.diamond,
+        coins: user.coin,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ status: false, message: error.message || "Game error" });
   }
 };
 

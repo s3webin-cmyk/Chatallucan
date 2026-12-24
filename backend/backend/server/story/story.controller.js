@@ -12,8 +12,8 @@ exports.createStory = async (req, res) => {
         if (!req.body.userId) {
             return res.status(200).json({ status: false, message: "Invalid Details" });
         }
-        if (!req.files || !req.files.image) {
-            return res.status(200).json({ status: false, message: "Please upload an image for the story" });
+        if (!req.files || (!req.files.image && !req.files.video)) {
+            return res.status(200).json({ status: false, message: "Please upload a photo or video for the status/story" });
         }
 
         const user = await User.findById(req.body.userId);

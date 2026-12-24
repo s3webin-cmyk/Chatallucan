@@ -4,6 +4,7 @@ const mongoose = require("mongoose"); // required mongoose
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, default: "" },
+    idName: { type: String, default: "" },
     bio: { type: String, default: "I am a Chat All U Can User ☺" },
     identity: String,
     fcm_token: { type: String, default: null },
@@ -31,6 +32,8 @@ const userSchema = new mongoose.Schema(
     dob: { type: String, default: "01/01/2000" },
     diamond: { type: Number, default: 0 },
     coin: { type: Number, default: 0 },
+    starBalance: { type: Number, default: 0 }, // 1 Star = 20 Diamonds
+    vipCoinBalance: { type: Number, default: 0 }, // 1 VIP Coin = 5 Diamonds
     exp: { type: Number, default: 0 },
     country: { type: String, default: "" },
     isOnline: { type: Boolean, default: false },
@@ -107,11 +110,18 @@ const userSchema = new mongoose.Schema(
     pkWins: { type: Number, default: 0 },
     pkBattles: { type: Number, default: 0 },
     pkChestsClaimed: { type: [String], default: [] },
+    profileImageChangesUsed: { type: Number, default: 0 },
+    profileVideoChangesUsed: { type: Number, default: 0 },
+    idDeleteRecoverCount: { type: Number, default: 0 },
+    deletedAt: { type: Date, default: null },
+    roomSkinsGallery: { type: [String], default: [] },
+    roomFreeLockExpiry: { type: Date, default: null },
     // Persistent Room Identity & Level Perks
     roomName: { type: String, default: "" },
     roomImage: { type: String, default: "" },
     roomFrame: { type: String, default: "" },
     roomAnnouncement: { type: String, default: "Welcome everyone! Let's chat and have fun together!" },
+    roomPresentation: { type: String, default: "" },
     roomTopic: { type: String, default: "Chat" },
     roomSkin: { type: String, default: "Nature" },
     roomLevel: { type: Number, default: 1 },

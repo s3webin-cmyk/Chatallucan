@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:developer';
 import 'dart:io';
 
@@ -7,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
@@ -27,8 +29,10 @@ class EditeProfile extends StatefulWidget {
 class _EditeProfileState extends State<EditeProfile> {
   EditProfileController editProfileController = Get.put(EditProfileController());
   TextEditingController userNameController = TextEditingController(text: userName);
+  TextEditingController idNameController = TextEditingController(text: (getstorage.read("UserIdName") ?? userUniqueId).toString());
   TextEditingController aboutController = TextEditingController(text: userBio);
   String gender = userGender;
+  File? _profileVideoFile;
 
   /// Date Picker
   String birth = userDOB;
@@ -208,6 +212,44 @@ class _EditeProfileState extends State<EditeProfile> {
     }
   }
 
+  Future pickProfileVideo() async {
+    if (userVipLevel.value < 10) {
+      Fluttertoast.showToast(
+        msg: "Profile video avatar unlocks at VIP 10 (VIP 10: 10x, VIP 11-15: 20-60x, VIP 16: Unlimited)!",
+        backgroundColor: Colors.deepOrange,
+        textColor: Colors.white,
+      );
+      return;
+    }
+    try {
+      final picked = await ImagePicker().pickVideo(source: ImageSource.gallery, maxDuration: const Duration(seconds: 20));
+      if (picked == null) return;
+      if (mounted) {
+        setState(() => _profileVideoFile = File(picked.path));
+        Fluttertoast.showToast(msg: "Profile video selected! Tap ✓ to save.", backgroundColor: Colors.green);
+      }
+    } catch (e) {
+      log("pickProfileVideo error: $e");
+    }
+  }
+
+  Future<void> _vip16DeleteOrRecover(String action) async {
+    try {
+      final res = await http.post(
+        Uri.parse("${Constant.BASE_URL}user/deleteOrRecoverId"),
+        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        body: jsonEncode({"userId": userID, "action": action}),
+      );
+      final data = jsonDecode(res.body);
+      Fluttertoast.showToast(
+        msg: data["message"] ?? "Action completed",
+        backgroundColor: data["status"] == true ? Colors.green : Colors.redAccent,
+      );
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Error: $e");
+    }
+  }
+
   late ScrollController _controller;
 
   @override
@@ -264,6 +306,8 @@ class _EditeProfileState extends State<EditeProfile> {
                   aboutController.text.trim(),
                   gender,
                   birth,
+                  idName: idNameController.text.trim(),
+                  profileVideoFile: _profileVideoFile,
                 );
               },
               icon: Container(
@@ -346,9 +390,9 @@ class _EditeProfileState extends State<EditeProfile> {
               ),
               const SizedBox(height: 30),
 
-              // Name Field
+              // Profile Name Field (Distinct from ID Name)
               const Text(
-                "Name",
+                "Profile Name",
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
@@ -376,7 +420,39 @@ class _EditeProfileState extends State<EditeProfile> {
                   focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFFF2D55), width: 1.5)),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
+
+              // Separate ID Name Field
+              const Text(
+                "ID Name (Displayed on Room & Search Card)",
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black54,
+                ),
+              ),
+              const SizedBox(height: 4),
+              TextFormField(
+                cursorColor: const Color(0xFFFF2D55),
+                controller: idNameController,
+                style: const TextStyle(
+                  fontFamily: "abold",
+                  color: Colors.black87,
+                  fontSize: 16,
+                ),
+                maxLength: 24,
+                decoration: InputDecoration(
+                  hintText: "Unique ID / Handle Name",
+                  hintStyle: TextStyle(
+                    fontFamily: "amidum",
+                    color: Colors.grey.shade400,
+                    fontSize: 15,
+                  ),
+                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey.shade300)),
+                  focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFFF2D55), width: 1.5)),
+                ),
+              ),
+              const SizedBox(height: 16),
 
               // About Me Field
               const Text(
@@ -482,6 +558,92 @@ class _EditeProfileState extends State<EditeProfile> {
                   ),
                 ),
               ),
+              const SizedBox(height: 24),
+
+              // Profile Video Avatar & VIP Media Limits
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text("Video Profile Avatar (VIP 10+)", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87)),
+                        Obx(() => Text(
+                              userVipLevel.value >= 16
+                                  ? "VIP 16: Unlimited"
+                                  : (userVipLevel.value >= 10 ? "VIP ${userVipLevel.value} Unlocked" : "Locked (VIP 10)"),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: userVipLevel.value >= 10 ? Colors.green.shade700 : Colors.deepOrange,
+                              ),
+                            )),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ElevatedButton.icon(
+                      onPressed: pickProfileVideo,
+                      icon: const Icon(Icons.videocam_rounded, size: 18),
+                      label: Text(_profileVideoFile != null ? "Video Ready ✓" : "Upload Video Avatar"),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.deepPurple,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              Obx(() {
+                if (userVipLevel.value < 16) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.shade50,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.amber.shade300),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          "VIP 16 ID Delete & Recover (Up to 3 Times)",
+                          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87, fontSize: 13),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => _vip16DeleteOrRecover("delete"),
+                                style: OutlinedButton.styleFrom(foregroundColor: Colors.redAccent),
+                                child: const Text("Delete ID"),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: ElevatedButton(
+                                onPressed: () => _vip16DeleteOrRecover("recover"),
+                                style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
+                                child: const Text("Recover ID"),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
             ],
           ),
         ),

@@ -3,6 +3,7 @@ const LiveStreamingHistory = require("../liveStreamingHistory/liveStreamingHisto
 const Block = require("../block/block.model");
 const User = require("../user/user.model");
 const Follow = require("../follow/follow.model");
+const RoomPremium = require("../roomPremium/roomPremium.model");
 
 const { RtcRole, RtcTokenBuilder } = require("agora-access-token");
 
@@ -12,18 +13,32 @@ const admin = require("../../util/privateKey");
 const notificationUtil = require("../../util/notification");
 const {
   MAX_SEATS_CAP,
-  ROOM_ENTER_PERMISSION_LEVELS,
-  MIC_PERMISSION_LEVELS,
-  getMaxMicsForLevel,
+  ROOM_ENTER_PERMISSIONS,
+  MIC_PERMISSIONS,
+  effectiveVipLevel,
+  getMaxMicsForPolicy,
   getMaxRoomAdminsForVip,
-  getRequiredLevelForMics,
+  getRoomThemePictureLimit,
+  canUseEnterPermission,
   matchPermissionKey,
-  getRequiredLevelForEnterPermission,
-  getRequiredLevelForMicPermission,
   normalizeMicCount,
   resizeSeatsArray,
   syncUserRoomProgress,
 } = require("./roomLevelRules");
+
+async function hasActiveRoomPremium(hostUserId) {
+  if (!hostUserId || !mongoose.Types.ObjectId.isValid(hostUserId)) return false;
+  try {
+    const active = await RoomPremium.findOne({
+      userId: hostUserId,
+      isActive: true,
+      endDate: { $gt: new Date() },
+    }).select("_id");
+    return Boolean(active);
+  } catch (_) {
+    return false;
+  }
+}
 
 const deriveNumericRoomNumber = (seed) => {
   const s = (seed || "").toString();
@@ -157,25 +172,40 @@ exports.userIsLive = async (req, res) => {
 
     // Carry over persistent Room Level & progress (so hosts never lose unlocked room perks)
     const hostRoomLevel = Math.max(1, Number(user.roomLevel) || 1);
+    const hostVipLevel = effectiveVipLevel(user);
+    const hasPremium = await hasActiveRoomPremium(user._id);
     newLiveUser.roomLevel = hostRoomLevel;
     newLiveUser.roomExp = Number.isFinite(Number(user.roomExp)) ? Number(user.roomExp) : 150;
     newLiveUser.roomTargetExp = Number(user.roomTargetExp) || 5250;
+    newLiveUser.roomPresentation = req.body.roomPresentation || user.roomPresentation || "";
 
-    // Level-gated seat count (Hard cap = 10; LV.1 = 4 seats, LV.2 = 6, LV.3 = 8, LV.4+ = 10)
+    // Paid Entry Fees: Video Mode (1 diamond default) & Female Audio Mode (1 diamond)
+    const isFemaleHost = (user.gender || "").toString().trim().toLowerCase() === "female";
+    if (req.body.entryDiamondFee !== undefined) {
+      newLiveUser.entryDiamondFee = Math.max(0, Number(req.body.entryDiamondFee) || 0);
+    } else if (newLiveUser.isVideoRoom || (newLiveUser.isAudioLive && isFemaleHost)) {
+      newLiveUser.entryDiamondFee = 1;
+    } else {
+      newLiveUser.entryDiamondFee = 0;
+    }
+
+    // Seat count gated by VIP tier + Room Premium (10 normal; 15/25 Premium; VIP1=15, VIP2=20, VIP5=25, VIP10=30)
+    const maxSeatsForHost = getMaxMicsForPolicy({ vipLevel: hostVipLevel, roomLevel: hostRoomLevel, hasRoomPremium: hasPremium });
     const effectiveMicCount = normalizeMicCount(
-      req.body.micCount || user.roomMicCount || getMaxMicsForLevel(hostRoomLevel),
-      hostRoomLevel
+      req.body.micCount || user.roomMicCount || Math.min(10, maxSeatsForHost),
+      hostRoomLevel,
+      hostVipLevel,
+      hasPremium
     );
     newLiveUser.micCount = effectiveMicCount;
 
-    // Level-gated enter & mic permissions
-    const savedEnterPerm = matchPermissionKey(ROOM_ENTER_PERMISSION_LEVELS, user.roomEnterPermission) || "Everyone";
+    // VIP-gated enter permissions (Normal user = Everyone; VIP 1+ = VIP Only / Non-VIP Only / Girls Only / Followers Only / Request)
+    const savedEnterPerm = matchPermissionKey(ROOM_ENTER_PERMISSIONS, user.roomEnterPermission) || "Everyone";
     newLiveUser.roomEnterPermission =
-      getRequiredLevelForEnterPermission(savedEnterPerm) <= hostRoomLevel ? savedEnterPerm : "Everyone";
+      canUseEnterPermission(savedEnterPerm, hostVipLevel).allowed ? savedEnterPerm : "Everyone";
 
-    const savedMicPerm = matchPermissionKey(MIC_PERMISSION_LEVELS, user.roomMicPermission || user.micPermission) || "Everyone";
-    newLiveUser.micPermission =
-      getRequiredLevelForMicPermission(savedMicPerm) <= hostRoomLevel ? savedMicPerm : "Everyone";
+    const savedMicPerm = matchPermissionKey(MIC_PERMISSIONS, user.roomMicPermission || user.micPermission) || "Everyone";
+    newLiveUser.micPermission = savedMicPerm;
 
     newLiveUser.mode = req.body.mode || (newLiveUser.isVideoRoom ? "videoRoom" : "chat");
 
@@ -653,16 +683,27 @@ exports.assignRoomAdmin = async (req, res) => {
       liveUser.admins.map((a) => a.toString()).includes(hostStr);
 
     const hostOwnerUser = await User.findById(liveUser.userId).select("vipLevel isVip");
-    const hostVipLevel = hostOwnerUser ? (hostOwnerUser.vipLevel || (hostOwnerUser.isVip ? 1 : 0)) : 0;
+    const hostVipLevel = effectiveVipLevel(hostOwnerUser);
     const maxAdmins = getMaxRoomAdminsForVip(hostVipLevel);
 
     if (action === "add" || action === "assign") {
       if (targetStr !== liveUser.userId.toString() && !liveUser.admins.map((a) => a.toString()).includes(targetStr)) {
+        // Requirement: Only Room Followers can be made Room Admin
+        const isFollowingHost = mongoose.Types.ObjectId.isValid(targetStr) && mongoose.Types.ObjectId.isValid(liveUser.userId)
+          ? await Follow.exists({ from: targetStr, to: liveUser.userId })
+          : false;
+        if (!isFollowingHost) {
+          return res.status(200).json({
+            status: false,
+            requiresFollow: true,
+            message: "User must follow this room first before becoming a Room Admin!",
+          });
+        }
         const currentNonHostCount = liveUser.admins.filter((a) => a.toString() !== liveUser.userId.toString()).length;
         if (currentNonHostCount >= maxAdmins) {
           return res.status(200).json({
             status: false,
-            message: `Admin limit reached (${currentNonHostCount}/${maxAdmins}). Upgrade VIP to unlock more admin slots!`,
+            message: `Admin limit reached (${currentNonHostCount}/${maxAdmins}). Upgrade VIP (+2 per level up to 25) to unlock more admin slots!`,
             maxAdmins,
           });
         }
@@ -867,7 +908,23 @@ exports.claimReward = async (req, res) => {
 exports.updateRoomSettings = async (req, res) => {
   try {
     const liveStreamingId = req.query.liveStreamingId || req.body.liveStreamingId;
-    const { userId, isLocked, announcement, theme, roomSkin, roomTitle, roomTopic, micCount, mode, micPermission, roomEnterPermission } = req.body;
+    const {
+      userId,
+      isLocked,
+      lockPassword,
+      lockDiamondFee,
+      entryDiamondFee,
+      announcement,
+      roomPresentation,
+      theme,
+      roomSkin,
+      roomTitle,
+      roomTopic,
+      micCount,
+      mode,
+      micPermission,
+      roomEnterPermission,
+    } = req.body;
 
     if (!liveStreamingId) {
       return res.status(200).json({ status: false, message: "liveStreamingId is required!" });
@@ -882,16 +939,20 @@ exports.updateRoomSettings = async (req, res) => {
       return res.status(200).json({ status: false, message: "Live streaming not found!" });
     }
 
-    // Check authorization: host or app admin
-    let isAuthorized = true;
-    if (userId && liveUser.userId && liveUser.userId.toString() !== userId.toString()) {
-      const user = await User.findById(userId);
-      if (!user || (!user.isAppAdmin && !user.isAdmin)) {
-        isAuthorized = false;
-      }
-    }
+    const hostUser = liveUser.userId ? await User.findById(liveUser.userId) : null;
+    const hostVipLevel = effectiveVipLevel(hostUser);
+    const actorId = userId ? userId.toString() : "";
+    const isHostUser = !actorId || (liveUser.userId && liveUser.userId.toString() === actorId);
+    const isRoomAdmin = Array.isArray(liveUser.admins) && liveUser.admins.map((a) => a.toString()).includes(actorId);
+    const actorUser = (!isHostUser && actorId && mongoose.Types.ObjectId.isValid(actorId)) ? await User.findById(actorId) : null;
+    const isAppAdmin = Boolean(actorUser && (actorUser.isAppAdmin || actorUser.isAdmin));
 
-    if (!isAuthorized) {
+    // Mode switching (PK, Music, Video Room) is restricted to Host / Room Admin / App Admin
+    if (mode !== undefined && !isHostUser && !isRoomAdmin && !isAppAdmin) {
+      return res.status(200).json({ status: false, message: "Only Host or Room Admins can switch PK, Music, or Video Room mode!" });
+    }
+    // Other settings require Host / Room Admin / App Admin
+    if (!isHostUser && !isRoomAdmin && !isAppAdmin) {
       return res.status(200).json({ status: false, message: "Only the room host or admin can customize room settings!" });
     }
 
@@ -916,10 +977,49 @@ exports.updateRoomSettings = async (req, res) => {
       liveUser.roomFrame = req.body.roomFrame;
       userUpdate.roomFrame = req.body.roomFrame;
     }
-    if (isLocked !== undefined) liveUser.isLocked = isLocked;
+
+    // Room Lock with Diamond Fee / VIP 6+ 1-Week Free Lock / VIP 10+ Always Free
+    if (isLocked !== undefined) {
+      const wantLock = isLocked === true || isLocked === "true";
+      if (wantLock && !liveUser.isLocked) {
+        const feeToLock = Math.max(0, Number(lockDiamondFee ?? 50) || 50);
+        const now = new Date();
+        const hasFreeLockPass =
+          hostVipLevel >= 10 ||
+          (hostVipLevel >= 6 && hostUser && hostUser.roomFreeLockExpiry && hostUser.roomFreeLockExpiry > now);
+
+        if (hostVipLevel >= 6 && hostVipLevel < 10 && hostUser && (!hostUser.roomFreeLockExpiry || hostUser.roomFreeLockExpiry <= now)) {
+          // Grant automatic 1-week free lock perk for VIP 6-9
+          userUpdate.roomFreeLockExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+        } else if (!hasFreeLockPass && hostUser) {
+          if ((hostUser.diamond || 0) < feeToLock) {
+            return res.status(200).json({
+              status: false,
+              needsDiamonds: true,
+              message: `Locking the room requires ${feeToLock} Diamonds (or reach VIP 6 for free 1-week lock)!`,
+            });
+          }
+          hostUser.diamond -= feeToLock;
+          await hostUser.save();
+          liveUser.lockDiamondFee = feeToLock;
+        }
+      }
+      liveUser.isLocked = wantLock;
+    }
+    if (lockPassword !== undefined) {
+      liveUser.lockPassword = lockPassword.toString().trim();
+    }
+    if (entryDiamondFee !== undefined) {
+      liveUser.entryDiamondFee = Math.max(0, Number(entryDiamondFee) || 0);
+    }
+
     if (announcement !== undefined) {
       liveUser.announcement = announcement;
       userUpdate.roomAnnouncement = announcement;
+    }
+    if (roomPresentation !== undefined) {
+      liveUser.roomPresentation = roomPresentation.toString().trim();
+      userUpdate.roomPresentation = liveUser.roomPresentation;
     }
     if (theme !== undefined) liveUser.theme = theme;
     if (roomSkin !== undefined) {
@@ -934,51 +1034,46 @@ exports.updateRoomSettings = async (req, res) => {
 
     if (mode !== undefined) {
       liveUser.mode = mode.toString().trim() || "chat";
+      if (liveUser.mode === "videoRoom" && Number(liveUser.entryDiamondFee || 0) === 0) {
+        liveUser.entryDiamondFee = 1;
+      }
     }
 
     if (micPermission !== undefined) {
-      const matchedMic = matchPermissionKey(MIC_PERMISSION_LEVELS, micPermission) || micPermission;
-      const reqLv = getRequiredLevelForMicPermission(matchedMic);
-      if (roomLevel < reqLv) {
-        return res.status(200).json({
-          status: false,
-          message: `Mic permission "${matchedMic}" unlocks at Room LV.${reqLv} (current LV.${roomLevel})!`,
-          requiredLevel: reqLv,
-        });
-      }
+      const matchedMic = matchPermissionKey(MIC_PERMISSIONS, micPermission) || micPermission;
       liveUser.micPermission = matchedMic;
       userUpdate.micPermission = matchedMic;
     }
 
     if (roomEnterPermission !== undefined) {
-      const matchedEnter = matchPermissionKey(ROOM_ENTER_PERMISSION_LEVELS, roomEnterPermission) || roomEnterPermission;
-      const reqLv = getRequiredLevelForEnterPermission(matchedEnter);
-      if (roomLevel < reqLv) {
+      const checkPerm = canUseEnterPermission(roomEnterPermission, hostVipLevel);
+      if (!checkPerm.allowed) {
         return res.status(200).json({
           status: false,
-          message: `Room enter permission "${matchedEnter}" unlocks at Room LV.${reqLv} (current LV.${roomLevel})!`,
-          requiredLevel: reqLv,
+          requiresVip: true,
+          message: checkPerm.message,
         });
       }
-      liveUser.roomEnterPermission = matchedEnter;
-      userUpdate.roomEnterPermission = matchedEnter;
+      liveUser.roomEnterPermission = checkPerm.key;
+      userUpdate.roomEnterPermission = checkPerm.key;
     }
 
     if (micCount !== undefined) {
       const parsedMic = Math.floor(Number(micCount));
+      const hasPremium = await hasActiveRoomPremium(liveUser.userId);
+      const maxAllowed = getMaxMicsForPolicy({ vipLevel: hostVipLevel, roomLevel, hasRoomPremium: hasPremium });
       if (!Number.isFinite(parsedMic) || parsedMic < 1 || parsedMic > MAX_SEATS_CAP) {
         return res.status(200).json({
           status: false,
           message: `Number of seats must be between 1 and ${MAX_SEATS_CAP}!`,
         });
       }
-      const maxAllowed = getMaxMicsForLevel(roomLevel);
       if (parsedMic > maxAllowed) {
-        const reqLv = getRequiredLevelForMics(parsedMic);
         return res.status(200).json({
           status: false,
-          message: `${parsedMic} seats unlock at Room LV.${reqLv} (max ${maxAllowed} at LV.${roomLevel})!`,
-          requiredLevel: reqLv,
+          needsRoomPremium: !hasPremium && parsedMic <= 25,
+          maxAllowedMics: maxAllowed,
+          message: `${parsedMic} seats require Room Premium (50💎/day, 300💎/wk, 700💎/mo) or higher VIP! (Current max: ${maxAllowed})`,
         });
       }
       liveUser.micCount = parsedMic;
@@ -1005,6 +1100,9 @@ exports.updateRoomSettings = async (req, res) => {
         roomSkin: liveUser.roomSkin,
         mode: liveUser.mode,
         announcement: liveUser.announcement,
+        roomPresentation: liveUser.roomPresentation || "",
+        isLocked: liveUser.isLocked,
+        entryDiamondFee: liveUser.entryDiamondFee || 0,
         roomTitle: liveUser.roomTitle,
         roomTopic: liveUser.roomTopic,
         micCount: liveUser.micCount,
@@ -1019,6 +1117,7 @@ exports.updateRoomSettings = async (req, res) => {
         liveSocket.in(liveStreamingId.toString()).emit("roomModeChanged", {
           liveRoom: liveStreamingId.toString(),
           mode: liveUser.mode,
+          entryDiamondFee: liveUser.entryDiamondFee || 0,
         });
       }
       liveSocket.in(liveStreamingId.toString()).emit("roomProfileUpdate", {
@@ -1157,9 +1256,19 @@ exports.getRoomProfile = async (req, res) => {
     const effectiveRoomNumber = liveUser.roomNumber || deriveNumericRoomNumber(liveUser.liveStreamingId || liveUser._id);
     const resolvedRoomName = liveUser.roomName || liveUser.roomTitle || hostUser.roomName || hostUser.name || "Live Room";
 
+    const hostVipLevel = effectiveVipLevel(hostUser);
+    const hasPremium = await hasActiveRoomPremium(hostUser._id);
+    const maxMicsAllowed = getMaxMicsForPolicy({
+      vipLevel: hostVipLevel,
+      roomLevel: liveUser.roomLevel || 1,
+      hasRoomPremium: hasPremium,
+    });
+    const themeLimit = getRoomThemePictureLimit(hostVipLevel, liveUser.roomLevel || 1);
+
     // Prepare response data
     const profileData = {
       name: hostUser.name,
+      idName: hostUser.idName || (hostUser.uniqueId ? hostUser.uniqueId.toString() : effectiveRoomNumber.toString()),
       userId: hostUser._id,
       uniqueId: hostUser.uniqueId ? hostUser.uniqueId.toString() : effectiveRoomNumber.toString(),
       roomNumber: effectiveRoomNumber,
@@ -1174,10 +1283,11 @@ exports.getRoomProfile = async (req, res) => {
       // Independent Room Identity
       roomName: resolvedRoomName,
       roomTitle: resolvedRoomName,
-      roomImage: liveUser.roomImage || hostUser.profileImage || "",
+      roomImage: liveUser.roomImage || hostUser.roomImage || hostUser.profileImage || "",
       roomFrame: liveUser.roomFrame || hostUser.roomFrame || "",
-      hostVipLevel: hostUser.vipLevel || (hostUser.isVip ? 1 : 0),
-      maxAdmins: getMaxRoomAdminsForVip(hostUser.vipLevel || (hostUser.isVip ? 1 : 0)),
+      hostVipLevel: hostVipLevel,
+      hasRoomPremium: hasPremium,
+      maxAdmins: getMaxRoomAdminsForVip(hostVipLevel),
       roomExp: liveUser.roomExp || 150,
       roomTargetExp: liveUser.roomTargetExp || 5250,
       roomLevel: liveUser.roomLevel || 1,
@@ -1185,11 +1295,17 @@ exports.getRoomProfile = async (req, res) => {
       
       // Room settings
       announcement: liveUser.announcement,
+      roomPresentation: liveUser.roomPresentation || hostUser.roomPresentation || "",
+      isLocked: liveUser.isLocked === true,
+      lockDiamondFee: liveUser.lockDiamondFee || 0,
+      entryDiamondFee: liveUser.entryDiamondFee || 0,
       theme: liveUser.theme,
+      roomThemePictureLimit: themeLimit,
+      roomSkinsGallery: Array.isArray(hostUser.roomSkinsGallery) ? hostUser.roomSkinsGallery : [],
       roomTopic: liveUser.roomTopic || "Chat",
       roomEnterPermission: liveUser.roomEnterPermission || "Everyone",
-      micCount: Math.min(MAX_SEATS_CAP, liveUser.micCount || getMaxMicsForLevel(liveUser.roomLevel || 1)),
-      maxAllowedMics: getMaxMicsForLevel(liveUser.roomLevel || 1),
+      micCount: Math.min(MAX_SEATS_CAP, liveUser.micCount || Math.min(10, maxMicsAllowed)),
+      maxAllowedMics: maxMicsAllowed,
       micPermission: liveUser.micPermission || "Everyone",
       mode: liveUser.mode || "chat",
       badge: "LV." + (hostUser.level || 1),
@@ -1232,23 +1348,39 @@ exports.checkRoomEntry = async (req, res) => {
     }
 
     const hostId = liveUser.userId ? liveUser.userId.toString() : "";
+    const isHostUser = userId && userId === hostId;
+    const adminList = Array.isArray(liveUser.admins) ? liveUser.admins.map((a) => a.toString()) : [];
+    const isAdminUser = userId && adminList.includes(userId);
+
+    // Kicked/Blocked check (even admins cannot enter if explicitly kicked unless owner removes!)
+    if (userId && !isHostUser && Array.isArray(liveUser.blockedUsers) && liveUser.blockedUsers.includes(userId)) {
+      return res.status(200).json({
+        status: true,
+        allowed: false,
+        reason: "kicked_blocked",
+        hostId,
+        message: "You were removed from this room. Only the Room Owner can restore access!",
+      });
+    }
+
     const permission = (
       checkType === "mic"
         ? (liveUser.micPermission || "Everyone")
         : (liveUser.roomEnterPermission || "Everyone")
     ).toString().trim();
 
-    if (!userId || userId === hostId || permission.toLowerCase() === "everyone") {
-      return res.status(200).json({ status: true, allowed: true, permission, roomEnterPermission: liveUser.roomEnterPermission || "Everyone", micPermission: liveUser.micPermission || "Everyone" });
+    if (isHostUser || isAdminUser) {
+      return res.status(200).json({
+        status: true,
+        allowed: true,
+        permission,
+        roomEnterPermission: liveUser.roomEnterPermission || "Everyone",
+        micPermission: liveUser.micPermission || "Everyone",
+      });
     }
 
-    const adminList = Array.isArray(liveUser.admins) ? liveUser.admins.map((a) => a.toString()) : [];
-    if (adminList.includes(userId)) {
-      return res.status(200).json({ status: true, allowed: true, permission, roomEnterPermission: liveUser.roomEnterPermission || "Everyone", micPermission: liveUser.micPermission || "Everyone" });
-    }
-
-    const viewer = mongoose.Types.ObjectId.isValid(userId)
-      ? await User.findById(userId).select("isAppAdmin isAdmin isVip vipLevel name")
+    const viewer = (userId && mongoose.Types.ObjectId.isValid(userId))
+      ? await User.findById(userId).select("isAppAdmin isAdmin isVip vipLevel name gender uniqueId diamond starBalance")
       : null;
 
     if (viewer && (viewer.isAppAdmin || viewer.isAdmin)) {
@@ -1291,10 +1423,12 @@ exports.checkRoomEntry = async (req, res) => {
           message: "Host approval is required to take a mic seat.",
         });
       }
-      return res.status(200).json({ status: true, allowed: true, micPermission: permission });
+      return res.status(200).json({ status: true, allowed: true, micPermission: permission, viewerUniqueId: viewer?.uniqueId || "" });
     }
 
-    if (permission.toLowerCase() === "followers only") {
+    // Room Enter Checks
+    const pLower = permission.toLowerCase();
+    if (pLower === "followers only") {
       const isFollowing = mongoose.Types.ObjectId.isValid(hostId) && mongoose.Types.ObjectId.isValid(userId)
         ? await Follow.exists({ from: userId, to: hostId })
         : false;
@@ -1308,7 +1442,7 @@ exports.checkRoomEntry = async (req, res) => {
           message: "Follow the room host to enter this room (Followers Only).",
         });
       }
-    } else if (permission.toLowerCase() === "vip only") {
+    } else if (pLower === "vip only") {
       const isVipUser = viewer && (viewer.isVip === true || Number(viewer.vipLevel || 0) > 0);
       if (!isVipUser) {
         return res.status(200).json({
@@ -1320,7 +1454,31 @@ exports.checkRoomEntry = async (req, res) => {
           message: "This room is restricted to VIP members only!",
         });
       }
-    } else if (permission.toLowerCase() === "request to enter") {
+    } else if (pLower === "non-vip only") {
+      const isVipUser = viewer && (viewer.isVip === true || Number(viewer.vipLevel || 0) > 0);
+      if (isVipUser) {
+        return res.status(200).json({
+          status: true,
+          allowed: false,
+          reason: "non_vip_only",
+          hostId,
+          roomEnterPermission: permission,
+          message: "This room is restricted to Non-VIP guests only!",
+        });
+      }
+    } else if (pLower === "girls only") {
+      const g = (viewer?.gender || "").toString().trim().toLowerCase();
+      if (g !== "female" && g !== "girl") {
+        return res.status(200).json({
+          status: true,
+          allowed: false,
+          reason: "girls_only",
+          hostId,
+          roomEnterPermission: permission,
+          message: "This room is restricted to Girls Only!",
+        });
+      }
+    } else if (pLower === "request to enter") {
       return res.status(200).json({
         status: true,
         allowed: false,
@@ -1331,10 +1489,135 @@ exports.checkRoomEntry = async (req, res) => {
       });
     }
 
-    return res.status(200).json({ status: true, allowed: true, roomEnterPermission: permission });
+    // Paid Entry check (Video Mode or Female Audio Room: deducts diamonds from viewer ID)
+    const hostDoc = (hostId && mongoose.Types.ObjectId.isValid(hostId)) ? await User.findById(hostId).select("gender") : null;
+    const isFemaleAudio = liveUser.isAudioLive === true && ((hostDoc?.gender || "").toString().trim().toLowerCase() === "female");
+    let requiredFee = Number(liveUser.entryDiamondFee || 0);
+    if (requiredFee <= 0 && (liveUser.isVideoRoom === true || liveUser.mode === "videoRoom" || isFemaleAudio)) {
+      requiredFee = 1;
+    }
+
+    return res.status(200).json({
+      status: true,
+      allowed: true,
+      roomEnterPermission: permission,
+      isLocked: liveUser.isLocked === true,
+      paidEntryRequired: requiredFee > 0,
+      entryDiamondFee: requiredFee,
+      feeReason: (liveUser.isVideoRoom || liveUser.mode === "videoRoom") ? "Video Mode Room" : (isFemaleAudio ? "Female Audio Room" : ""),
+    });
   } catch (error) {
     console.error("checkRoomEntry Error:", error);
     return res.status(200).json({ status: true, allowed: true });
+  }
+};
+
+// Deduct diamond entry fee from joining viewer (Video Mode & Female Audio Room)
+exports.payRoomEntry = async (req, res) => {
+  try {
+    const { userId, liveStreamingId, fee } = req.body;
+    if (!userId || !liveStreamingId) {
+      return res.status(200).json({ status: false, message: "Missing userId or liveStreamingId" });
+    }
+
+    const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
+      ? { $or: [{ liveStreamingId }, { _id: liveStreamingId }] }
+      : { channel: liveStreamingId };
+    const [liveUser, viewer] = await Promise.all([
+      LiveUser.findOne(query),
+      User.findById(userId),
+    ]);
+
+    if (!viewer) return res.status(200).json({ status: false, message: "Viewer not found" });
+    if (!liveUser) return res.status(200).json({ status: true, message: "Room closed", diamond: viewer.diamond });
+
+    if (liveUser.userId && liveUser.userId.toString() === userId.toString()) {
+      return res.status(200).json({ status: true, message: "Host enters free", diamond: viewer.diamond });
+    }
+
+    const amount = Math.max(1, Number(fee || liveUser.entryDiamondFee || 1));
+    if ((viewer.diamond || 0) < amount) {
+      return res.status(200).json({
+        status: false,
+        insufficientDiamonds: true,
+        requiredDiamonds: amount,
+        message: `Joining requires ${amount} Diamond(s). You have ${viewer.diamond || 0}.`,
+      });
+    }
+
+    viewer.diamond -= amount;
+    await viewer.save();
+
+    if (liveUser.userId) {
+      await User.findByIdAndUpdate(liveUser.userId, { $inc: { diamond: amount, receivedGiftDiamonds: amount } }).catch(() => {});
+    }
+
+    const History = require("../history/history.model");
+    await History.create({
+      userId: viewer._id,
+      receiverId: liveUser.userId || null,
+      diamond: amount,
+      type: 0,
+      isIncome: false,
+      date: new Date().toISOString().slice(0, 19).replace("T", " "),
+    }).catch(() => {});
+
+    return res.status(200).json({
+      status: true,
+      message: `${amount} Diamond deducted for room entry!`,
+      diamond: viewer.diamond,
+      deducted: amount,
+    });
+  } catch (error) {
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
+// ONLY Room Owner can remove a kicked / blocked user from the room
+exports.removeKickedUser = async (req, res) => {
+  try {
+    const { liveStreamingId, actorId, targetUserId } = req.body;
+    if (!liveStreamingId || !actorId || !targetUserId) {
+      return res.status(200).json({ status: false, message: "liveStreamingId, actorId, and targetUserId are required" });
+    }
+
+    const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
+      ? { $or: [{ liveStreamingId }, { _id: liveStreamingId }] }
+      : { channel: liveStreamingId };
+    const liveUser = await LiveUser.findOne(query);
+    if (!liveUser) {
+      return res.status(200).json({ status: false, message: "Live room not found" });
+    }
+
+    if (!liveUser.userId || liveUser.userId.toString() !== actorId.toString()) {
+      return res.status(200).json({
+        status: false,
+        message: "Only the Room Owner can restore a kicked user!",
+      });
+    }
+
+    if (Array.isArray(liveUser.blockedUsers)) {
+      liveUser.blockedUsers = liveUser.blockedUsers.filter((id) => id.toString() !== targetUserId.toString());
+      liveUser.markModified("blockedUsers");
+      await liveUser.save();
+    }
+
+    await Block.deleteOne({ from: liveUser.userId, to: targetUserId }).catch(() => {});
+
+    if (global.io) {
+      global.io.in(liveStreamingId.toString()).emit("userUnkickedFromRoom", {
+        liveStreamingId: liveStreamingId.toString(),
+        userId: targetUserId.toString(),
+      });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "Kicked user restored by Room Owner!",
+      blockedUsers: liveUser.blockedUsers || [],
+    });
+  } catch (error) {
+    return res.status(500).json({ status: false, message: error.message });
   }
 };
 
@@ -1616,9 +1899,43 @@ exports.uploadSkin = async (req, res) => {
     if (!req.file) {
       return res.status(200).json({ status: false, message: "Skin image file is required!" });
     }
-    
+    const userId = (req.body.userId || req.query.userId || "").toString().trim();
+    if (userId && mongoose.Types.ObjectId.isValid(userId)) {
+      const user = await User.findById(userId);
+      if (user) {
+        const vipLv = effectiveVipLevel(user);
+        const rLv = Math.max(1, Number(user.roomLevel) || 1);
+        const limit = getRoomThemePictureLimit(vipLv, rLv);
+        const currentCount = Array.isArray(user.roomSkinsGallery) ? user.roomSkinsGallery.length : 0;
+        if (limit === 0) {
+          return res.status(200).json({
+            status: false,
+            requiresVip: true,
+            message: "Custom Room Theme pictures are only available for VIP members (VIP 1+: 10 pictures, +10 per Room Level; VIP 10+: Unlimited)!",
+          });
+        }
+        if (limit > 0 && currentCount >= limit) {
+          return res.status(200).json({
+            status: false,
+            limitReached: true,
+            message: `Room Theme picture limit reached (${currentCount}/${limit}). Upgrade Room Level (+10 more) or reach VIP 10 for Unlimited!`,
+          });
+        }
+        let skinUrl = req.file.path.replace(/\\/g, "/");
+        if (!user.roomSkinsGallery) user.roomSkinsGallery = [];
+        user.roomSkinsGallery.push(skinUrl);
+        await user.save();
+        return res.status(200).json({
+          status: true,
+          message: "Room skin uploaded successfully",
+          skinUrl,
+          roomSkinsGallery: user.roomSkinsGallery,
+          limit,
+        });
+      }
+    }
+
     let skinUrl = req.file.path.replace(/\\/g, "/");
-    
     return res.status(200).json({
       status: true,
       message: "Room skin uploaded successfully",
