@@ -149,6 +149,7 @@ export const AnimatedFrameThumbnail = ({
 }) => {
   const c1 = parseFlutterHexColor(primaryColor, "#FFD700");
   const c2 = parseFlutterHexColor(secondaryColor, "#FF8F00");
+  const isAnimatedMedia = /\.(webp|gif)(\?|$)/i.test(String(url || ""));
 
   if (url) {
     return (
@@ -166,7 +167,7 @@ export const AnimatedFrameThumbnail = ({
         }}
       >
         <div
-          className="admin-fx-anim-golden_glow"
+          className={isAnimatedMedia ? "" : "admin-fx-anim-golden_glow"}
           style={{ width: size, height: size, display: "flex", alignItems: "center", justifyContent: "center" }}
         >
           <img
@@ -270,7 +271,7 @@ export const GiftFxStage = ({
       </div>
 
       <div
-        className={`admin-fx-anim-${animationStyle || "pulse_aura"}`}
+        className={/\.(webp|gif)(\?|$)/i.test(resolvedAnim || imageUrl || "") ? "" : `admin-fx-anim-${animationStyle || "pulse_aura"}`}
         style={{
           position: "relative",
           zIndex: 1,
@@ -414,13 +415,34 @@ export const AssetPreviewModal = ({ preview, onClose }) => {
                       <div style={{ color: "#FFD700", fontSize: 11, fontWeight: 700, letterSpacing: 1.2, marginBottom: 14 }}>
                         LIVE ROOM AVATAR FRAME PREVIEW
                       </div>
-                      <AnimatedFrameThumbnail
-                        url={resolvedImg}
-                        primaryColor={primaryColor}
-                        secondaryColor={secondaryColor}
-                        name={title}
-                        size={170}
-                      />
+                      <div style={{ position: "relative", width: 210, height: 210, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                        <div
+                          style={{
+                            position: "absolute",
+                            width: 108,
+                            height: 108,
+                            borderRadius: "50%",
+                            background: "radial-gradient(circle at 35% 30%, #4b5d8f, #242d4d 72%)",
+                            border: "2px solid rgba(255,255,255,0.14)",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            color: "rgba(255,255,255,0.35)",
+                            fontSize: 38,
+                          }}
+                        >
+                          <i className="fa-solid fa-user" />
+                        </div>
+                        <div style={{ position: "relative", zIndex: 2 }}>
+                          <AnimatedFrameThumbnail
+                            url={resolvedImg}
+                            primaryColor={primaryColor}
+                            secondaryColor={secondaryColor}
+                            name={title}
+                            size={210}
+                          />
+                        </div>
+                      </div>
                     </>
                   ) : isEmoji ? (
                     <div className="admin-fx-anim-confetti_burst">

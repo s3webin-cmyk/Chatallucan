@@ -512,147 +512,173 @@ class _AvatarFrameWidgetState extends State<AvatarFrameWidget>
     if (!hasFrame) {
       frameOverlay = const SizedBox.shrink();
     } else if (widget.animate) {
-      frameOverlay = AnimatedBuilder(
-        animation: Listenable.merge([_pulseController, _rotateController]),
-        builder: (context, child) {
-          final double floatOffset = math.sin(_pulseController.value * 2 * math.pi) * 3.0;
-          final double rotAngle = _rotateController.value * 2 * math.pi;
+      final remoteFrameUrl = (frame?.networkUrl != null && frame!.networkUrl!.isNotEmpty)
+          ? frame.networkUrl
+          : RemoteAssetService.instance.resolveUrl(frame?.assetPath);
+      final bool isAnimatedWebMedia = remoteFrameUrl != null &&
+          (remoteFrameUrl.toLowerCase().contains('.webp') ||
+              remoteFrameUrl.toLowerCase().contains('.gif'));
 
-          return Transform.translate(
-            offset: Offset(0, floatOffset),
-            child: Transform.scale(
-              scale: _scaleAnim.value,
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  // 1. Prominent Rotating Neon Celestial Aura Halo (Hollow ring strictly around avatar)
-                  if (frame != null)
-                    Transform.rotate(
-                      angle: rotAngle,
-                      child: Container(
-                        width: outerSize * 0.78,
-                        height: outerSize * 0.78,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: frame.primaryColor.withOpacity(0.85 * _glowAnim.value),
-                            width: 3.2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: frame.primaryColor.withOpacity(0.55 * _glowAnim.value),
-                              blurRadius: 18 * _glowAnim.value,
-                              spreadRadius: 3 * _glowAnim.value,
-                            ),
-                            BoxShadow(
-                              color: frame.secondaryColor.withOpacity(0.35 * _glowAnim.value),
-                              blurRadius: 26 * _glowAnim.value,
-                              spreadRadius: 4 * _glowAnim.value,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                  // 2. Real 3D Photorealistic Transparent Avatar Frame Asset (Remote cached or fallback)
-                  Builder(builder: (context) {
-                    final remoteFrameUrl = (frame?.networkUrl != null && frame!.networkUrl!.isNotEmpty)
-                        ? frame.networkUrl
-                        : RemoteAssetService.instance.resolveUrl(frame?.assetPath);
-                    final fallbackPainter = CustomPaint(
-                      painter: _AvatarFramePainter(
-                        frame: frame,
-                        frameId: targetId?.toString() ?? '',
-                      ),
-                    );
-                    if (remoteFrameUrl != null && remoteFrameUrl.isNotEmpty) {
-                      return CachedNetworkImage(
-                        imageUrl: remoteFrameUrl,
-                        width: outerSize,
-                        height: outerSize,
-                        fit: BoxFit.contain,
-                        placeholder: (_, __) => fallbackPainter,
-                        errorWidget: (_, __, ___) => fallbackPainter,
-                      );
-                    }
-                    if (frame != null && frame.assetPath != null && frame.assetPath!.isNotEmpty) {
-                      return Image.asset(
-                        frame.assetPath!,
-                        width: outerSize,
-                        height: outerSize,
-                        fit: BoxFit.contain,
-                        errorBuilder: (ctx, err, stack) => fallbackPainter,
-                      );
-                    }
-                    return fallbackPainter;
-                  }),
-
-                  // 3. Prominent Sparkling & Rotating Starlight Gem Particles
-                  if (frame != null) ...[
-                    // Sparkle 1 (Top-Right Crown/Wing Tip)
-                    Positioned(
-                      top: outerSize * 0.08,
-                      right: outerSize * 0.16,
-                      child: Opacity(
-                        opacity: _glowAnim.value,
-                        child: Transform.rotate(
-                          angle: rotAngle,
-                          child: Icon(
-                            Icons.auto_awesome,
-                            color: Colors.white,
-                            size: widget.size * 0.32,
-                            shadows: [
-                              Shadow(color: frame.primaryColor, blurRadius: 8),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    // Sparkle 2 (Top-Left Wing Tip)
-                    Positioned(
-                      top: outerSize * 0.12,
-                      left: outerSize * 0.14,
-                      child: Opacity(
-                        opacity: (1.0 - _glowAnim.value + 0.3).clamp(0.0, 1.0),
-                        child: Transform.rotate(
-                          angle: -rotAngle * 1.2,
-                          child: Icon(
-                            Icons.star_rounded,
-                            color: frame.secondaryColor,
-                            size: widget.size * 0.26,
-                            shadows: [
-                              Shadow(color: Colors.white, blurRadius: 6),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    // Sparkle 3 (Bottom Shield Emblem)
-                    Positioned(
-                      bottom: outerSize * 0.06,
-                      child: Opacity(
-                        opacity: _glowAnim.value,
-                        child: Transform.scale(
-                          scale: 0.8 + 0.4 * _glowAnim.value,
-                          child: Icon(
-                            Icons.brightness_7,
-                            color: Colors.white.withOpacity(0.95),
-                            size: widget.size * 0.22,
-                            shadows: [
-                              Shadow(color: frame.primaryColor, blurRadius: 10),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+      if (isAnimatedWebMedia) {
+        // Keep the circular frame bezel 100% steady when the remote WebP/GIF carries its own multi-part animation.
+        frameOverlay = CachedNetworkImage(
+          imageUrl: remoteFrameUrl,
+          width: outerSize,
+          height: outerSize,
+          fit: BoxFit.contain,
+          placeholder: (_, __) => CustomPaint(
+            painter: _AvatarFramePainter(
+              frame: frame,
+              frameId: targetId?.toString() ?? '',
             ),
-          );
-        },
-      );
+          ),
+          errorWidget: (_, __, ___) => CustomPaint(
+            painter: _AvatarFramePainter(
+              frame: frame,
+              frameId: targetId?.toString() ?? '',
+            ),
+          ),
+        );
+      } else {
+        frameOverlay = AnimatedBuilder(
+          animation: Listenable.merge([_pulseController, _rotateController]),
+          builder: (context, child) {
+            final double floatOffset = math.sin(_pulseController.value * 2 * math.pi) * 3.0;
+            final double rotAngle = _rotateController.value * 2 * math.pi;
+
+            return Transform.translate(
+              offset: Offset(0, floatOffset),
+              child: Transform.scale(
+                scale: _scaleAnim.value,
+                child: Stack(
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.none,
+                  children: [
+                    // 1. Prominent Rotating Neon Celestial Aura Halo (Hollow ring strictly around avatar)
+                    if (frame != null)
+                      Transform.rotate(
+                        angle: rotAngle,
+                        child: Container(
+                          width: outerSize * 0.78,
+                          height: outerSize * 0.78,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: frame.primaryColor.withOpacity(0.85 * _glowAnim.value),
+                              width: 3.2,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: frame.primaryColor.withOpacity(0.55 * _glowAnim.value),
+                                blurRadius: 18 * _glowAnim.value,
+                                spreadRadius: 3 * _glowAnim.value,
+                              ),
+                              BoxShadow(
+                                color: frame.secondaryColor.withOpacity(0.35 * _glowAnim.value),
+                                blurRadius: 26 * _glowAnim.value,
+                                spreadRadius: 4 * _glowAnim.value,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                    // 2. Real 3D Photorealistic Transparent Avatar Frame Asset (Remote cached or fallback)
+                    Builder(builder: (context) {
+                      final fallbackPainter = CustomPaint(
+                        painter: _AvatarFramePainter(
+                          frame: frame,
+                          frameId: targetId?.toString() ?? '',
+                        ),
+                      );
+                      if (remoteFrameUrl != null && remoteFrameUrl.isNotEmpty) {
+                        return CachedNetworkImage(
+                          imageUrl: remoteFrameUrl,
+                          width: outerSize,
+                          height: outerSize,
+                          fit: BoxFit.contain,
+                          placeholder: (_, __) => fallbackPainter,
+                          errorWidget: (_, __, ___) => fallbackPainter,
+                        );
+                      }
+                      if (frame != null && frame.assetPath != null && frame.assetPath!.isNotEmpty) {
+                        return Image.asset(
+                          frame.assetPath!,
+                          width: outerSize,
+                          height: outerSize,
+                          fit: BoxFit.contain,
+                          errorBuilder: (ctx, err, stack) => fallbackPainter,
+                        );
+                      }
+                      return fallbackPainter;
+                    }),
+
+                    // 3. Prominent Sparkling & Rotating Starlight Gem Particles
+                    if (frame != null) ...[
+                      // Sparkle 1 (Top-Right Crown/Wing Tip)
+                      Positioned(
+                        top: outerSize * 0.08,
+                        right: outerSize * 0.16,
+                        child: Opacity(
+                          opacity: _glowAnim.value,
+                          child: Transform.rotate(
+                            angle: rotAngle,
+                            child: Icon(
+                              Icons.auto_awesome,
+                              color: Colors.white,
+                              size: widget.size * 0.32,
+                              shadows: [
+                                Shadow(color: frame.primaryColor, blurRadius: 8),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Sparkle 2 (Top-Left Wing Tip)
+                      Positioned(
+                        top: outerSize * 0.12,
+                        left: outerSize * 0.14,
+                        child: Opacity(
+                          opacity: (1.0 - _glowAnim.value + 0.3).clamp(0.0, 1.0),
+                          child: Transform.rotate(
+                            angle: -rotAngle * 1.2,
+                            child: Icon(
+                              Icons.star_rounded,
+                              color: frame.secondaryColor,
+                              size: widget.size * 0.26,
+                              shadows: [
+                                Shadow(color: Colors.white, blurRadius: 6),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Sparkle 3 (Bottom Shield Emblem)
+                      Positioned(
+                        bottom: outerSize * 0.06,
+                        child: Opacity(
+                          opacity: _glowAnim.value,
+                          child: Transform.scale(
+                            scale: 0.8 + 0.4 * _glowAnim.value,
+                            child: Icon(
+                              Icons.brightness_7,
+                              color: Colors.white.withOpacity(0.95),
+                              size: widget.size * 0.22,
+                              shadows: [
+                                Shadow(color: frame.primaryColor, blurRadius: 10),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      }
     } else {
       frameOverlay = (frame != null && frame.assetPath != null && frame.assetPath!.isNotEmpty)
           ? Image.asset(
