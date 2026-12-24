@@ -12,6 +12,10 @@ import {
 import { warning } from "../util/Alert";
 import { baseURL } from "../util/config";
 import { setToast } from "../util/toast";
+import {
+  GiftFxStage,
+  AssetPreviewModal,
+} from "../Components/common/AssetAnimationPreview";
 
 const GIFT_CATEGORIES = [
   { value: "all", label: "All Categories" },
@@ -69,6 +73,8 @@ const Gift = (props) => {
   const [animFile, setAnimFile] = useState(null);
   const [animPreview, setAnimPreview] = useState("");
   const [animPreviewType, setAnimPreviewType] = useState("none");
+  const [animLottieData, setAnimLottieData] = useState(null);
+  const [previewModal, setPreviewModal] = useState(null);
 
   const loadGifts = async (cat = filterCat) => {
     setLoading(true);
@@ -94,6 +100,7 @@ const Gift = (props) => {
     setAnimFile(null);
     setAnimPreview("");
     setAnimPreviewType("none");
+    setAnimLottieData(null);
     setDialogOpen(true);
   };
 
@@ -119,6 +126,7 @@ const Gift = (props) => {
     const animUrl = resolveMediaUrl(item.animation);
     setAnimPreview(animUrl);
     setAnimPreviewType(item.animation ? item.animationType || "image" : "none");
+    setAnimLottieData(null);
     setDialogOpen(true);
   };
 
@@ -133,11 +141,19 @@ const Gift = (props) => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     setAnimFile(f);
+    setAnimLottieData(null);
     setForm((prev) => ({ ...prev, clearAnimation: false }));
     const lower = (f.name || "").toLowerCase();
     if (lower.endsWith(".json")) {
       setAnimPreviewType("lottie");
       setAnimPreview(f.name);
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          setAnimLottieData(JSON.parse(reader.result));
+        } catch (_) {}
+      };
+      reader.readAsText(f);
     } else if (lower.endsWith(".mp4") || lower.endsWith(".webm") || lower.endsWith(".mov")) {
       setAnimPreviewType("video");
       setAnimPreview(URL.createObjectURL(f));
@@ -154,6 +170,7 @@ const Gift = (props) => {
     setAnimFile(null);
     setAnimPreview("");
     setAnimPreviewType("none");
+    setAnimLottieData(null);
     setForm((prev) => ({ ...prev, clearAnimation: true }));
   };
 
@@ -319,11 +336,21 @@ const Gift = (props) => {
                       const imgUrl = resolveMediaUrl(item.image);
                       const animUrl = resolveMediaUrl(item.animation);
                       const aType = item.animationType || "none";
-                      const isVid =
-                        aType === "video" ||
-                        /\.(mp4|webm|mov)$/i.test(animUrl);
-                      const isJson =
-                        aType === "lottie" || /\.json$/i.test(animUrl);
+                      const openGiftPreview = () =>
+                        setPreviewModal({
+                          title: item.name || `Gift ${item.coin}`,
+                          subtitle: `${item.category || "gift"} • ${styleLabel(item.animationStyle)}`,
+                          category: "gift",
+                          imageUrl: imgUrl,
+                          animationUrl: animUrl,
+                          animationType: aType,
+                          animationStyle: item.animationStyle || "pulse_aura",
+                          metaPills: [
+                            item.isFree || Number(item.coin || 0) === 0 ? "FREE" : `${Number(item.coin || 0).toLocaleString()} Coins`,
+                            `Unlock Lv.${item.unlockLevel || 1}+`,
+                            styleLabel(item.animationStyle),
+                          ],
+                        });
 
                       return (
                         <tr key={item._id} className="text-center">
@@ -334,10 +361,12 @@ const Gift = (props) => {
                                 alt={item.name || "Gift"}
                                 width="56"
                                 height="56"
+                                onClick={openGiftPreview}
                                 style={{
                                   objectFit: "cover",
                                   borderRadius: 10,
                                   border: "1px solid #e0e0e0",
+                                  cursor: "pointer",
                                 }}
                               />
                             ) : (
@@ -345,51 +374,21 @@ const Gift = (props) => {
                             )}
                           </td>
                           <td>
-                            {animUrl ? (
-                              <div className="d-flex flex-column align-items-center">
-                                {isVid ? (
-                                  <video
-                                    src={animUrl}
-                                    width="56"
-                                    height="56"
-                                    muted
-                                    loop
-                                    autoPlay
-                                    style={{
-                                      objectFit: "cover",
-                                      borderRadius: 8,
-                                    }}
-                                  />
-                                ) : isJson ? (
-                                  <span className="badge badge-info mb-1">
-                                    Lottie JSON
-                                  </span>
-                                ) : (
-                                  <img
-                                    src={animUrl}
-                                    alt="Animation"
-                                    width="56"
-                                    height="56"
-                                    style={{
-                                      objectFit: "contain",
-                                      borderRadius: 8,
-                                    }}
-                                  />
-                                )}
-                                <small className="text-muted">
-                                  {styleLabel(item.animationStyle)}
-                                </small>
-                              </div>
-                            ) : (
-                              <div className="d-flex flex-column align-items-center">
-                                <span className="badge badge-dark mb-1">
-                                  Built-in FX
-                                </span>
-                                <small className="text-muted">
-                                  {styleLabel(item.animationStyle)}
-                                </small>
-                              </div>
-                            )}
+                            <div className="d-flex flex-column align-items-center gap-1">
+                              <GiftFxStage
+                                imageUrl={imgUrl}
+                                animationUrl={animUrl}
+                                animationType={aType}
+                                animationStyle={item.animationStyle || "pulse_aura"}
+                                name={item.name || "Gift"}
+                                size={62}
+                                onClick={openGiftPreview}
+                              />
+                              <small className="text-muted" style={{ fontSize: 10 }}>
+                                {animUrl ? `${aType.toUpperCase()} + ` : ""}
+                                {styleLabel(item.animationStyle)}
+                              </small>
+                            </div>
                           </td>
                           <td className="text-start">
                             <strong>{item.name || `Gift ${item.coin}`}</strong>
@@ -450,6 +449,14 @@ const Gift = (props) => {
                               : "-"}
                           </td>
                           <td>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary me-1"
+                              onClick={openGiftPreview}
+                              title="Play Live Room Animation Preview"
+                            >
+                              <i className="fa-solid fa-play"></i>
+                            </button>
                             <button
                               type="button"
                               className="btn btn-sm btn-info me-1"
@@ -694,34 +701,17 @@ const Gift = (props) => {
                           className="form-control"
                           onChange={handleAnimChange}
                         />
-                        {animPreview && (
-                          <div className="ms-3 d-flex align-items-center gap-2">
-                            {animPreviewType === "video" ? (
-                              <video
-                                src={animPreview}
-                                width="64"
-                                height="64"
-                                muted
-                                loop
-                                autoPlay
-                                style={{ borderRadius: 8, objectFit: "cover" }}
-                              />
-                            ) : animPreviewType === "lottie" ? (
-                              <span className="badge badge-info">
-                                Lottie JSON
-                              </span>
-                            ) : (
-                              <img
-                                src={animPreview}
-                                alt="Anim Preview"
-                                width="64"
-                                height="64"
-                                style={{
-                                  borderRadius: 8,
-                                  objectFit: "contain",
-                                }}
-                              />
-                            )}
+                        <div className="ms-3 d-flex align-items-center gap-2">
+                          <GiftFxStage
+                            imageUrl={imagePreview}
+                            animationUrl={animPreview}
+                            animationType={animPreviewType}
+                            animationStyle={form.animationStyle}
+                            animationData={animLottieData}
+                            name={form.name || "Gift Preview"}
+                            size={76}
+                          />
+                          {animPreview && (
                             <button
                               type="button"
                               className="btn btn-sm btn-outline-danger"
@@ -730,8 +720,8 @@ const Gift = (props) => {
                             >
                               <i className="fa-solid fa-trash"></i>
                             </button>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -759,6 +749,7 @@ const Gift = (props) => {
           </div>
         </div>
       )}
+      <AssetPreviewModal preview={previewModal} onClose={() => setPreviewModal(null)} />
     </>
   );
 };

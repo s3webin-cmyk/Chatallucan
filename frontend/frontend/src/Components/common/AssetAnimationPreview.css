@@ -1,0 +1,92 @@
+@keyframes adminFxPulse {
+  0%, 100% { transform: scale(0.95); filter: drop-shadow(0 0 6px rgba(179, 136, 255, 0.55)); }
+  50% { transform: scale(1.08); filter: drop-shadow(0 0 16px rgba(255, 215, 0, 0.85)); }
+}
+
+@keyframes adminFxBounce {
+  0%, 100% { transform: translateY(0) scale(0.96); }
+  35% { transform: translateY(-6px) scale(1.09); }
+  70% { transform: translateY(2px) scale(0.98); }
+}
+
+@keyframes adminFxHeartbeat {
+  0%, 100% { transform: scale(0.95); }
+  20% { transform: scale(1.12); }
+  40% { transform: scale(0.98); }
+  60% { transform: scale(1.1); }
+}
+
+@keyframes adminFxRocket {
+  0%, 100% { transform: translate(0, 2px) scale(0.96); }
+  50% { transform: translate(3px, -7px) scale(1.08) rotate(-4deg); }
+}
+
+@keyframes adminFxSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes adminFxOrbit {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.admin-fx-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.admin-fx-orbit-ring {
+  position: absolute;
+  inset: 2px;
+  pointer-events: none;
+  animation: adminFxOrbit 4s linear infinite;
+}
+
+.admin-fx-particle {
+  position: absolute;
+  line-height: 1;
+  user-select: none;
+  pointer-events: none;
+}
+
+.admin-fx-anim-pulse_aura { animation: adminFxPulse 2s ease-in-out infinite; }
+.admin-fx-anim-confetti_burst { animation: adminFxBounce 1.6s ease-in-out infinite; }
+.admin-fx-anim-fireworks { animation: adminFxBounce 1.4s ease-in-out infinite; }
+.admin-fx-anim-heart_shower { animation: adminFxHeartbeat 1.5s ease-in-out infinite; }
+.admin-fx-anim-rocket_launch { animation: adminFxRocket 1.6s ease-in-out infinite; }
+.admin-fx-anim-golden_glow { animation: adminFxPulse 1.8s ease-in-out infinite; }
+
+.admin-paint-frame-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  padding: 4px;
+}
+
+.admin-paint-frame-ring-spinner {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  animation: adminFxSpin 3.6s linear infinite;
+}
+
+.admin-paint-frame-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #17132b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.7);
+}

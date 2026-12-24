@@ -4,6 +4,12 @@ import dayjs from "dayjs";
 import { Link } from "react-router-dom";
 import { warning } from "../../util/Alert";
 import { setToast } from "../../util/toast";
+import {
+  LottiePlayer,
+  AnimatedFrameThumbnail,
+  GiftFxStage,
+  AssetPreviewModal,
+} from "../common/AssetAnimationPreview";
 
 const CATEGORIES = [
   { value: "all", label: "All Categories" },
@@ -62,6 +68,8 @@ const AppAssetsTable = () => {
   const [form, setForm] = useState(INITIAL_FORM);
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
+  const [previewLottieData, setPreviewLottieData] = useState(null);
+  const [previewModal, setPreviewModal] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const fetchAssets = (cat = filterCat) => {
@@ -94,6 +102,7 @@ const AppAssetsTable = () => {
     });
     setFile(null);
     setPreviewUrl("");
+    setPreviewLottieData(null);
     setDialogOpen(true);
   };
 
@@ -123,6 +132,7 @@ const AppAssetsTable = () => {
     });
     setFile(null);
     setPreviewUrl(item.url || "");
+    setPreviewLottieData(null);
     setDialogOpen(true);
   };
 
@@ -130,7 +140,19 @@ const AppAssetsTable = () => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     setFile(f);
-    if (f.type.startsWith("image/")) {
+    setPreviewLottieData(null);
+    if ((f.name || "").toLowerCase().endsWith(".json")) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          setPreviewLottieData(JSON.parse(reader.result));
+          setPreviewUrl("lottie");
+        } catch (_) {
+          setPreviewUrl("");
+        }
+      };
+      reader.readAsText(f);
+    } else if (f.type.startsWith("image/") || f.type.startsWith("video/")) {
       setPreviewUrl(URL.createObjectURL(f));
     } else {
       setPreviewUrl("");
@@ -305,20 +327,62 @@ const AppAssetsTable = () => {
                   ) : assets.length > 0 ? (
                     assets.map((item) => {
                       const url = item.url || "";
-                      const isVideo = /\.(mp4|webm|mov)$/i.test(url);
-                      const isJson = /\.json$/i.test(url);
+                      const isVideo = /\.(mp4|webm|mov)(\?|$)/i.test(url);
+                      const isJson = /\.json(\?|$)/i.test(url) || item.category === "lottie";
+                      const m = item.meta || {};
+                      const openAssetStage = () =>
+                        setPreviewModal({
+                          title: item.name,
+                          subtitle: `${item.category} • ${item.key}`,
+                          category: item.category,
+                          imageUrl: url,
+                          animationUrl: (isVideo || isJson || item.category === "entrance") ? url : "",
+                          animationType: isJson ? "lottie" : isVideo ? "video" : "image",
+                          animationStyle: item.category === "entrance" ? "rocket_launch" : "golden_glow",
+                          primaryColor: m.primaryColor || "0xFFFFD700",
+                          secondaryColor: m.secondaryColor || "0xFFFFA000",
+                          metaPills: [
+                            m.isFree === true || m.unlockType === "free" ? "FREE" : `${m.price || 0} ${m.currency === "diamond" ? "Diamonds" : "Coins"}`,
+                            Number(m.minLevel || m.unlockLevel || 1) > 1 ? `Min Lv.${m.minLevel || m.unlockLevel}` : "Lv. 1+",
+                            Number(m.vipRequirement || m.vipLevel || 0) > 0 ? `VIP ${m.vipRequirement || m.vipLevel}+` : "Any VIP",
+                          ],
+                        });
+
                       return (
                         <tr key={item._id} className="text-center">
                           <td>
-                            {isVideo ? (
-                              <video src={url} width="56" height="56" muted loop autoPlay style={{ objectFit: "cover", borderRadius: 8 }} />
-                            ) : isJson ? (
-                              <span className="badge badge-info">JSON Lottie</span>
-                            ) : url ? (
-                              <img src={url} alt={item.name} width="56" height="56" style={{ objectFit: "contain", borderRadius: 8 }} />
-                            ) : (
-                              <span className="text-muted">Paint Only</span>
-                            )}
+                            <div
+                              onClick={openAssetStage}
+                              style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+                              title="Click to play live animation preview"
+                            >
+                              {isVideo ? (
+                                <video src={url} width="60" height="60" muted loop autoPlay playsInline style={{ objectFit: "cover", borderRadius: 8 }} />
+                              ) : isJson ? (
+                                <LottiePlayer url={url} width={60} height={60} />
+                              ) : item.category === "frame" ? (
+                                <AnimatedFrameThumbnail
+                                  url={url}
+                                  primaryColor={m.primaryColor}
+                                  secondaryColor={m.secondaryColor}
+                                  name={item.name}
+                                  size={58}
+                                />
+                              ) : item.category === "entrance" ? (
+                                <GiftFxStage
+                                  imageUrl={url}
+                                  animationUrl={url}
+                                  animationType="image"
+                                  animationStyle="rocket_launch"
+                                  name={item.name}
+                                  size={60}
+                                />
+                              ) : url ? (
+                                <img src={url} alt={item.name} width="58" height="58" style={{ objectFit: "contain", borderRadius: 8 }} />
+                              ) : (
+                                <span className="text-muted">No Preview</span>
+                              )}
+                            </div>
                           </td>
                           <td>
                             <span className="badge badge-dark">{item.category}</span>
@@ -366,6 +430,14 @@ const AppAssetsTable = () => {
                           </td>
                           <td>{item.updatedAt ? dayjs(item.updatedAt).format("DD MMM YYYY") : "-"}</td>
                           <td>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary me-1"
+                              onClick={openAssetStage}
+                              title="Play Animation Preview"
+                            >
+                              <i className="fa-solid fa-play"></i>
+                            </button>
                             <button className="btn btn-sm btn-info me-1" onClick={() => openEdit(item)}>
                               Edit
                             </button>
@@ -584,11 +656,21 @@ const AppAssetsTable = () => {
                       <div className="d-flex align-items-center">
                         <input
                           type="file"
-                          accept="image/*,video/*,.json"
+                          accept="image/*,video/*,.json,application/json"
                           className="form-control"
                           onChange={handleFileChange}
                         />
-                        {previewUrl && (
+                        {previewLottieData ? (
+                          <div className="ms-3">
+                            <LottiePlayer animationData={previewLottieData} width={72} height={72} />
+                          </div>
+                        ) : previewUrl && /\.json(\?|$)/i.test(previewUrl) ? (
+                          <div className="ms-3">
+                            <LottiePlayer url={previewUrl} width={72} height={72} />
+                          </div>
+                        ) : previewUrl && /\.(mp4|webm|mov)(\?|$)/i.test(previewUrl) ? (
+                          <video src={previewUrl} width="72" height="72" muted loop autoPlay playsInline className="ms-3" style={{ borderRadius: 8, objectFit: "cover" }} />
+                        ) : previewUrl && previewUrl !== "lottie" ? (
                           <img
                             src={previewUrl}
                             alt="Preview"
@@ -597,7 +679,7 @@ const AppAssetsTable = () => {
                             height="72"
                             style={{ borderRadius: 8, objectFit: "contain" }}
                           />
-                        )}
+                        ) : null}
                       </div>
                     </div>
                     <div className="col-12 mt-4 d-flex justify-content-end">
@@ -615,6 +697,7 @@ const AppAssetsTable = () => {
           </div>
         </div>
       )}
+      <AssetPreviewModal preview={previewModal} onClose={() => setPreviewModal(null)} />
     </>
   );
 };

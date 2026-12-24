@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { warning } from "../util/Alert";
 import { baseURL } from "../util/config";
 import { setToast } from "../util/toast";
+import { LottiePlayer, AssetPreviewModal } from "../Components/common/AssetAnimationPreview";
 
 const EMOJI_CATEGORIES = [
   { value: "all", label: "All Categories" },
@@ -48,6 +49,8 @@ const Emojis = () => {
   const [form, setForm] = useState(INITIAL_FORM);
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
+  const [lottieData, setLottieData] = useState(null);
+  const [previewModal, setPreviewModal] = useState(null);
 
   const fetchEmojis = async (cat = filterCat) => {
     setLoading(true);
@@ -80,6 +83,7 @@ const Emojis = () => {
     });
     setImageFile(null);
     setImagePreview("");
+    setLottieData(null);
     setDialogOpen(true);
   };
 
@@ -99,6 +103,7 @@ const Emojis = () => {
     });
     setImageFile(null);
     setImagePreview(resolveUrl(item.image));
+    setLottieData(null);
     setDialogOpen(true);
   };
 
@@ -106,9 +111,17 @@ const Emojis = () => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     setImageFile(f);
+    setLottieData(null);
     setForm((prev) => ({ ...prev, clearImage: false }));
     if (f.name.toLowerCase().endsWith(".json")) {
       setImagePreview("lottie");
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          setLottieData(JSON.parse(reader.result));
+        } catch (_) {}
+      };
+      reader.readAsText(f);
     } else {
       setImagePreview(URL.createObjectURL(f));
     }
@@ -277,28 +290,48 @@ const Emojis = () => {
                     emojis.map((item) => {
                       const imgUrl = resolveUrl(item.image);
                       const isLottie =
-                        item.animationType === "lottie" || /\.json$/i.test(imgUrl);
+                        item.animationType === "lottie" || /\.json(\?|$)/i.test(imgUrl);
+                      const openEmojiPreview = () =>
+                        setPreviewModal({
+                          title: item.name || "Emoji",
+                          subtitle: `${item.category} emoji`,
+                          category: "emoji",
+                          imageUrl: imgUrl,
+                          animationType: isLottie ? "lottie" : "image",
+                          emojiChar: item.character || "😊",
+                          metaPills: [
+                            item.isFree !== false ? "FREE" : `${item.coin || 0} Coins`,
+                            `Lv. ${item.unlockLevel || 1}+`,
+                            Number(item.minVipLevel || 0) > 0 ? `VIP ${item.minVipLevel}+` : "All Users",
+                          ],
+                        });
 
                       return (
                         <tr key={item._id} className="text-center">
                           <td>
-                            {imgUrl ? (
-                              isLottie ? (
-                                <span className="badge badge-info">Lottie JSON</span>
+                            <div
+                              onClick={openEmojiPreview}
+                              style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+                              title="Click to preview animation"
+                            >
+                              {imgUrl ? (
+                                isLottie ? (
+                                  <LottiePlayer url={imgUrl} width={48} height={48} />
+                                ) : (
+                                  <img
+                                    src={imgUrl}
+                                    alt={item.name}
+                                    width="48"
+                                    height="48"
+                                    style={{ objectFit: "contain", borderRadius: 8 }}
+                                  />
+                                )
                               ) : (
-                                <img
-                                  src={imgUrl}
-                                  alt={item.name}
-                                  width="44"
-                                  height="44"
-                                  style={{ objectFit: "contain", borderRadius: 8 }}
-                                />
-                              )
-                            ) : (
-                              <span style={{ fontSize: 32, lineHeight: 1 }}>
-                                {item.character || "😊"}
-                              </span>
-                            )}
+                                <span style={{ fontSize: 32, lineHeight: 1 }}>
+                                  {item.character || "😊"}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="text-start">
                             <strong>{item.name}</strong>
@@ -343,6 +376,14 @@ const Emojis = () => {
                               : "-"}
                           </td>
                           <td>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary me-1"
+                              onClick={openEmojiPreview}
+                              title="Preview Animation"
+                            >
+                              <i className="fa-solid fa-play"></i>
+                            </button>
                             <button
                               type="button"
                               className="btn btn-sm btn-info me-1"
@@ -532,8 +573,10 @@ const Emojis = () => {
                         />
                         {imagePreview && (
                           <div className="ms-3 d-flex align-items-center gap-2">
-                            {imagePreview === "lottie" || /\.json$/i.test(imagePreview) ? (
-                              <span className="badge badge-info">Lottie JSON</span>
+                            {lottieData ? (
+                              <LottiePlayer animationData={lottieData} width={52} height={52} />
+                            ) : imagePreview === "lottie" || /\.json(\?|$)/i.test(imagePreview) ? (
+                              <LottiePlayer url={imagePreview === "lottie" ? "" : imagePreview} width={52} height={52} />
                             ) : (
                               <img
                                 src={imagePreview}
@@ -549,6 +592,7 @@ const Emojis = () => {
                               onClick={() => {
                                 setImageFile(null);
                                 setImagePreview("");
+                                setLottieData(null);
                                 setForm((prev) => ({ ...prev, clearImage: true }));
                               }}
                             >
@@ -600,6 +644,7 @@ const Emojis = () => {
           </div>
         </div>
       )}
+      <AssetPreviewModal preview={previewModal} onClose={() => setPreviewModal(null)} />
     </>
   );
 };
