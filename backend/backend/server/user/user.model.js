@@ -87,6 +87,11 @@ const userSchema = new mongoose.Schema(
     level: { type: Number, default: 1 },
     purchasedFrames: { type: [String], default: [] }, // Array of Frame IDs
     currentFrame: { type: String, default: "" }, // Active Frame ID
+    purchasedAnimations: { type: [String], default: [] }, // Array of Entrance Animation IDs
+    equippedEntryAnimation: { type: String, default: "" }, // Active Entrance Animation ID
+    purchasedChatBubbles: { type: [String], default: [] }, // Array of Chat Bubble IDs
+    chatBubble: { type: String, default: "" }, // Active Chat Bubble ID
+    coupleCard: { type: String, default: "" }, // Active VIP Couple Card ID
     location: {
       type: { type: String, enum: ['Point'], default: 'Point' },
       coordinates: { type: [Number], default: [0, 0] } // [longitude, latitude]

@@ -52,6 +52,7 @@ import 'RoomInAppChatBottomSheet.dart';
 import '../../../Messages/controllers/messages_controller.dart';
 import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
 import '../../../../custom/AvatarFrameWidget.dart';
+import '../../../../custom/ChatBubbleStyle.dart';
 
 class LiveUserScreen extends StatefulWidget {
   final String channelName;
@@ -121,6 +122,9 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
   final Set<String> _pendingSeatRequestUsers = {};
 
   void _addRoomComment(HostComment comment) {
+    if (comment.msgId.isNotEmpty && _roomComments.any((c) => c.msgId == comment.msgId)) {
+      return;
+    }
     _roomComments.insert(0, comment);
     if (_roomComments.length > 40) {
       _roomComments.removeRange(40, _roomComments.length);
@@ -453,15 +457,17 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
     var obj = json.encode({
       "liveUserRoom": widget.liveHostId,
       "liveRoom": widget.liveRoomId,
+      "mongoId": widget.mongoID,
       "showUserRoom": userID,
     }.map((key, value) => MapEntry(key, value.toString())));
 
-    liveSocket = io.io(Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).setQuery({"obj": obj}).build());
+    liveSocket = io.io(Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build());
     _mySocket = liveSocket;
     liveSocket.off("view");
     liveSocket.off("comment");
     liveSocket.off("chatCleared");
-    liveSocket.connect();
+    liveSocket.off("hostOfflineStatus");
+    liveSocket.off("roomEnded");
     liveSocket.onConnect((data1) {
       log("Live Socket Connected");
       try {
@@ -715,13 +721,19 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
         if (msgRoom.isNotEmpty && msgRoom != widget.liveRoomId && msgRoom != widget.mongoID) {
           return;
         }
+        final senderName = (data["user"] ?? "User").toString().trim();
+        if (senderName.isEmpty || senderName.toLowerCase() == "system") return;
         setState(() {
           _addRoomComment(HostComment(
             image: (data["image"] ?? "").toString(),
-            user: (data["user"] ?? "User").toString(),
+            user: senderName,
             message: (data["message"] ?? "").toString(),
             userID: (data["userID"] ?? "").toString(),
             totalViews: int.tryParse((data["totalViews"] ?? 0).toString()) ?? 0,
+            level: data["level"] ?? 1,
+            vipLevel: int.tryParse((data["vipLevel"] ?? 0).toString()) ?? 0,
+            chatBubble: (data["chatBubble"] ?? "").toString(),
+            msgId: (data["msgId"] ?? data["clientMsgId"] ?? "").toString(),
           ));
         });
       }
@@ -973,6 +985,16 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
       }
     });
 
+    liveSocket.on("hostOfflineStatus", (data) {
+      if (mounted && widget.liveHostId != userID) {
+        Fluttertoast.showToast(
+          msg: data?["message"] ?? "The host is offline. The room remains active under Admin supervision.",
+          backgroundColor: const Color(0xFF6B48FF),
+          textColor: Colors.white,
+        );
+      }
+    });
+
     liveSocket.on("roomEnded", (data) {
       log("Received roomEnded in LiveUserScreen: $data");
       if (widget.liveHostId != userID && mounted) {
@@ -988,6 +1010,8 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
         Get.offAll(() => const MyApp());
       }
     });
+
+    liveSocket.connect();
 
     Future.delayed(const Duration(milliseconds: 300), () {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: SystemUiOverlay.values);
@@ -1511,12 +1535,21 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
                               contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                             ),
                             onSubmitted: (value) {
-                              if (value.isNotEmpty) {
+                              final msgText = value.trim();
+                              if (msgText.isNotEmpty) {
                                 liveSocket.emit("comment", {
+                                  "liveStreamingId": widget.liveRoomId,
+                                  "liveRoom": widget.mongoID,
+                                  "mongoId": widget.mongoID,
                                   "image": userProfile.value,
-                                  "user": userName,
-                                  "message": value,
+                                  "user": userName.isNotEmpty ? userName : "User",
+                                  "message": msgText,
                                   "userID": userID,
+                                  "level": userLevel.value,
+                                  "vipLevel": userVipLevel.value,
+                                  "totalViews": userTotalViews.value,
+                                  "chatBubble": (getstorage.read("chatBubble") ?? "").toString(),
+                                  "msgId": "${userID}_${DateTime.now().microsecondsSinceEpoch}",
                                 });
                                 textEditingController.clear();
                               }
@@ -3155,20 +3188,30 @@ Widget _sideIcon(IconData icon, String label, Color color, VoidCallback onTap) {
                     Get.back();
                     try {
                       bool isCurrentUserAdmin = isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
-                      if (widget.clientRole == ClientRole.Broadcaster || widget.liveHostId == userID || isCurrentUserAdmin) {
+                      final bool isHostUser = widget.liveHostId == userID;
+                      final bool isAppAdminNotHost = isCurrentUserAdmin && !isHostUser;
+                      if (widget.clientRole == ClientRole.Broadcaster || isHostUser || isAppAdminNotHost) {
                         liveSocket.emit("endRoom", {
                           "liveRoom": widget.liveRoomId,
                           "liveStreamingId": widget.liveRoomId,
+                          "mongoId": widget.mongoID,
                           "userId": userID,
                           "callerId": userID,
-                          "isAdminClose": isCurrentUserAdmin,
+                          "isHostExit": isHostUser,
+                          "isAdminClose": isAppAdminNotHost,
                         });
                         await liveStreamingController.closeLive(
                           widget.liveRoomId,
                           liveUserMongoId: widget.mongoID,
                           userId: userID,
-                          isAdminClose: isCurrentUserAdmin,
+                          isAdminClose: isAppAdminNotHost,
                         );
+                      } else {
+                        liveSocket.emit("lessView", {
+                          "liveStreamingId": widget.liveRoomId,
+                          "mongoId": widget.mongoID,
+                          "userId": userID,
+                        });
                       }
                     } catch (e) {
                       log("Error closing live: $e");
@@ -3423,30 +3466,38 @@ Widget _sideIcon(IconData icon, String label, Color color, VoidCallback onTap) {
                       borderRadius: BorderRadius.circular(18),
                       child: BackdropFilter(
                         filter: ui.ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.12),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: ThemeColor.white10),
-                          ),
-                          child: RichText(
-                            text: TextSpan(
-                              children: [
-                                TextSpan(
-                                    text: "${comment.user}: ",
-                                    style: TextStyle(
-                                        color: ThemeColor.pink,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13,
-                                        shadows: [Shadow(color: ThemeColor.black38, blurRadius: 2)])),
-                                WidgetSpan(child: VerificationTick(totalViews: comment.totalViews, size: 14)),
-                                const TextSpan(text: " "),
-                                TextSpan(text: comment.message, style: const TextStyle(color: ThemeColor.white, fontSize: 13)),
-                              ],
+                        child: Builder(builder: (context) {
+                          final bubbleSpec = ChatBubbleStyle.resolve(comment.chatBubble);
+                          final customDeco = bubbleSpec != null
+                              ? ChatBubbleStyle.roomDecoration(comment.chatBubble)
+                              : BoxDecoration(
+                                  color: Colors.white.withOpacity(0.12),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(color: ThemeColor.white10),
+                                );
+                          return Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            decoration: customDeco,
+                            child: RichText(
+                              text: TextSpan(
+                                children: [
+                                  if (bubbleSpec != null && bubbleSpec.badge.isNotEmpty)
+                                    TextSpan(text: "${bubbleSpec.badge} ", style: const TextStyle(fontSize: 12)),
+                                  TextSpan(
+                                      text: "${comment.user}: ",
+                                      style: TextStyle(
+                                          color: bubbleSpec?.senderColor ?? ThemeColor.pink,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                          shadows: [Shadow(color: ThemeColor.black38, blurRadius: 2)])),
+                                  WidgetSpan(child: VerificationTick(totalViews: comment.totalViews, size: 14)),
+                                  const TextSpan(text: " "),
+                                  TextSpan(text: comment.message, style: TextStyle(color: bubbleSpec?.textColor ?? ThemeColor.white, fontSize: 13)),
+                                ],
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                        }),
                       ),
                     ),
                   ],

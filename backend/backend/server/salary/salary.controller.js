@@ -42,7 +42,7 @@ exports.getSalaryStats = async (req, res) => {
             { $unwind: "$receiver" },
             {
                 $match: {
-                    "receiver.adminId": mongoose.Types.ObjectId(admin._id) // Explicitly cast to ObjectId
+                    "receiver.adminId": new mongoose.Types.ObjectId(admin._id) // Explicitly cast to ObjectId
                 }
             },
             {

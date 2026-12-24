@@ -10,6 +10,7 @@ import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/modules/Show_Post/views/openImage.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
+import 'package:chat_all_u_can/app/custom/ChatBubbleStyle.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/AudioLiveScreen.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/VideoRoomScreen.dart';
 import 'package:chat_all_u_can/app/services/deep_link_room_service.dart';
@@ -22,6 +23,7 @@ class ReceiverMessageBubble extends StatefulWidget {
   final int? callType;
   final String? coin;
   final dynamic frameId;
+  final String? chatBubble;
 
   const ReceiverMessageBubble({
     Key? key,
@@ -32,6 +34,7 @@ class ReceiverMessageBubble extends StatefulWidget {
     this.callType,
     this.coin,
     this.frameId,
+    this.chatBubble,
   }) : super(key: key);
 
   @override
@@ -74,14 +77,9 @@ class _ReceiverMessageBubbleState extends State<ReceiverMessageBubble> {
               constraints: BoxConstraints(
                 maxWidth: (widget.messageType == 5) ? MediaQuery.of(context).size.width - 200 : MediaQuery.of(context).size.width - 130,
               ),
-              child: Card(
-                elevation: 0,
-                shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.only(
-                        topLeft: Radius.circular(15), bottomRight: Radius.circular(15), topRight: Radius.circular(15))),
-                color: ThemeColor.graymidum,
-                margin: const EdgeInsets.symmetric(horizontal: 5),
-                child: Stack(
+              child: Builder(builder: (context) {
+                final customDeco = ChatBubbleStyle.dmDecoration(widget.chatBubble, isSender: false);
+                final cardChild = Stack(
                   children: [
                     (widget.messageType == 1 || widget.messageType == 3)
                         ? Container(
@@ -161,8 +159,24 @@ class _ReceiverMessageBubbleState extends State<ReceiverMessageBubble> {
                       ),
                     )
                   ],
-                ),
-              ),
+                );
+                if (customDeco != null) {
+                  return Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 5),
+                    decoration: customDeco,
+                    child: cardChild,
+                  );
+                }
+                return Card(
+                  elevation: 0,
+                  shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.only(
+                          topLeft: Radius.circular(15), bottomRight: Radius.circular(15), topRight: Radius.circular(15))),
+                  color: ThemeColor.graymidum,
+                  margin: const EdgeInsets.symmetric(horizontal: 5),
+                  child: cardChild,
+                );
+              }),
             ),
           ),
         ],

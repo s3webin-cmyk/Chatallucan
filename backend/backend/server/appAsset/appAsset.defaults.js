@@ -365,6 +365,43 @@ function buildDefaultSeedDocs() {
     });
   });
 
+  const CHAT_BUBBLE_DEFS = [
+    { key: "bubble_cyber", name: "Cyber Neon Bubble", price: 0, isFree: true, vipReq: 0, c1: "0xFF00E5FF", c2: "0xFF2979FF", border: "0xFF00E5FF", text: "0xFFFFFFFF", desc: "Free electric cyan & cobalt glowing chat bubble" },
+    { key: "bubble_emerald", name: "Emerald Velvet Bubble", price: 1200, isFree: false, vipReq: 0, c1: "0xFF00897B", c2: "0xFF004D40", border: "0xFF1DE9B6", text: "0xFFFFFFFF", desc: "Rich emerald silk bubble with luminous mint border" },
+    { key: "bubble_royal_gold", name: "Royal Gold Bubble", price: 2500, isFree: false, vipReq: 0, c1: "0xFF5D4037", c2: "0xFF2D1E12", border: "0xFFFFD54F", text: "0xFFFFF8E1", desc: "Ornate gold-rimmed royal palace chat bubble" },
+    { key: "bubble_amethyst", name: "Amethyst Mist Bubble", price: 3200, isFree: false, vipReq: 0, c1: "0xFF6A1B9A", c2: "0xFF311B92", border: "0xFFE040FB", text: "0xFFFFFFFF", desc: "Mystic twilight violet chat bubble with violet glow" },
+    { key: "bubble_crimson", name: "Crimson Velvet Bubble", price: 4000, isFree: false, vipReq: 0, c1: "0xFFB71C1C", c2: "0xFF4A0E1C", border: "0xFFFF5252", text: "0xFFFFFFFF", desc: "Bold ruby flame gradient bubble" },
+    { key: "bubble_sunset", name: "Sunset Horizon Bubble", price: 4500, isFree: false, vipReq: 0, c1: "0xFFE65100", c2: "0xFFC2185B", border: "0xFFFFAB40", text: "0xFFFFFFFF", desc: "Warm sunset amber to magenta chat bubble" },
+    { key: "bubble_diamond", name: "Crystal Diamond Bubble", price: 6000, isFree: false, vipReq: 1, c1: "0xFF006064", c2: "0xFF1A237E", border: "0xFF84FFFF", text: "0xFFFFFFFF", desc: "Prismatic crystal diamond gradient chat bubble" },
+    { key: "bubble_galaxy", name: "Cosmic Nebula Bubble", price: 8500, isFree: false, vipReq: 2, c1: "0xFF311B92", c2: "0xFF0D0824", border: "0xFF7C4DFF", text: "0xFFFFFFFF", desc: "Deep-space nebula chat bubble with stardust rim" },
+  ];
+
+  CHAT_BUBBLE_DEFS.forEach((b, idx) => {
+    docs.push({
+      key: b.key,
+      legacyPaths: [],
+      category: "chat_bubble",
+      name: b.name,
+      description: b.desc,
+      filePath: "",
+      meta: {
+        price: b.price,
+        isFree: b.isFree,
+        currency: "coin",
+        minLevel: 1,
+        vipRequirement: b.vipReq,
+        primaryColor: b.c1,
+        secondaryColor: b.c2,
+        borderColor: b.border,
+        textColor: b.text,
+        unlockType: b.isFree ? "free" : b.vipReq > 0 ? "vip" : "coin",
+        unlockHint: b.isFree ? "Free for all users" : `${b.price.toLocaleString()} Coins`,
+      },
+      sortOrder: idx + 1,
+      isActive: true,
+    });
+  });
+
   return docs;
 }
 

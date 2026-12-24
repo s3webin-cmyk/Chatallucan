@@ -26,6 +26,14 @@ const {
   syncUserRoomProgress,
 } = require("./roomLevelRules");
 
+const {
+  getRoomKeys,
+  getActiveViews,
+  getActiveNonHostAdminsInRoom,
+  markHostOfflineKeepRoom,
+  closeAndDeleteRoom,
+} = require("./roomLifecycleHelper");
+
 async function hasActiveRoomPremium(hostUserId) {
   if (!hostUserId || !mongoose.Types.ObjectId.isValid(hostUserId)) return false;
   try {
@@ -553,6 +561,11 @@ exports.closeLive = async (req, res) => {
       req.query.isAdminClose === "true" ||
       req.body.isAdminClose === true ||
       req.body.closedByAdmin === true;
+    const forceEndRoom =
+      req.query.forceEnd === "true" ||
+      req.body.forceEnd === true ||
+      req.body.closedByAdmin === true ||
+      req.query.closedByAdmin === "true";
 
     let liveUser;
     if (liveUserMongoId && mongoose.Types.ObjectId.isValid(liveUserMongoId)) {
@@ -571,29 +584,62 @@ exports.closeLive = async (req, res) => {
     }
 
     if (liveUser) {
-      const isHost = liveUser.userId && callerId && liveUser.userId.toString() === callerId.toString();
-      const isExplicitClose = req.query.isHostExit === "true" || req.body.isHostExit === true || req.body.closedByHost === true || isAdminClose || isHost;
+      const hostIdStr = liveUser.userId ? liveUser.userId.toString() : "";
+      const callerStr = callerId ? callerId.toString() : "";
+      const isHost = Boolean(hostIdStr && (!callerStr || hostIdStr === callerStr));
+      const isAppAdminForce = Boolean(forceEndRoom || (isAdminClose && !isHost));
+      const activeAdmins = getActiveNonHostAdminsInRoom(liveUser, global.io, callerStr);
 
-      // If non-host left or host just minimized/temporarily disconnected, keep room active
-      if (!isExplicitClose && req.query.isOfflineCheck === "true") {
-        console.log(`[closeLive] Host offline status in room ${liveUser._id}, keeping room active.`);
-        liveUser.isHostOffline = true;
-        if (liveUser.seats && liveUser.seats[0]) {
-          liveUser.seats[0].isMuted = true;
-          liveUser.markModified("seats");
+      if (!isAppAdminForce && isHost && activeAdmins.length > 0) {
+        console.log(`[closeLive] Host ${hostIdStr} left room ${liveUser._id}; keeping live under admins:`, activeAdmins);
+        await markHostOfflineKeepRoom(liveUser, {
+          activeAdmins,
+          io: global.io,
+          extraRoomId: liveStreamingId,
+        });
+        return res.status(200).json({
+          status: true,
+          message: "Host left; room remains active under Admin supervision.",
+          isHostOffline: true,
+          roomActive: true,
+          activeAdmins,
+        });
+      }
+
+      if (!isAppAdminForce && !isHost) {
+        // Non-host caller leaving: remove from view, only end room if host is offline & zero admins remain
+        if (callerStr && Array.isArray(liveUser.view)) {
+          for (const v of liveUser.view) {
+            if (v && v.userId && v.userId.toString() === callerStr) {
+              v.isAdd = false;
+            }
+          }
+          liveUser.markModified("view");
         }
-        await liveUser.save();
-
-        const targetRoom =
-          liveStreamingId || (liveUser.liveStreamingId ? liveUser.liveStreamingId.toString() : null) || liveUser._id.toString();
-        if (global.io && targetRoom) {
-          global.io.in(targetRoom.toString()).emit("hostOfflineStatus", {
-            liveStreamingId: targetRoom.toString(),
-            isHostOffline: true,
-            message: "The host is temporarily offline. The room remains active.",
+        const remainingAdmins = getActiveNonHostAdminsInRoom(liveUser, global.io, callerStr);
+        if (!liveUser.isHostOffline || remainingAdmins.length > 0) {
+          await liveUser.save();
+          if (global.io) {
+            const activeViews = getActiveViews(liveUser);
+            for (const key of getRoomKeys(liveUser, liveStreamingId)) {
+              global.io.in(key).emit("view", activeViews);
+            }
+          }
+          return res.status(200).json({
+            status: true,
+            message: "Viewer/Admin left; room remains active.",
+            roomActive: true,
+            activeAdmins: remainingAdmins,
           });
         }
+      }
 
+      if (!isAppAdminForce && req.query.isOfflineCheck === "true") {
+        await markHostOfflineKeepRoom(liveUser, {
+          activeAdmins,
+          io: global.io,
+          extraRoomId: liveStreamingId,
+        });
         return res.status(200).json({
           status: true,
           message: "Room remains active.",
@@ -602,17 +648,18 @@ exports.closeLive = async (req, res) => {
         });
       }
 
-      const user = await User.findById(liveUser.userId);
-      if (user) {
-        user.isLive = false;
-        user.isBusy = false;
-        await user.save();
-      }
+      console.log(`[closeLive] Closing & deleting LiveUser ${liveUser._id} (activeAdmins: ${activeAdmins.length}, force: ${isAppAdminForce})`);
+      await closeAndDeleteRoom(liveUser, {
+        io: global.io,
+        extraRoomId: liveStreamingId,
+        message: "The live room has ended.",
+      });
 
-      await liveUser.deleteOne();
-      console.log(`[closeLive] Successfully deleted LiveUser ${liveUser._id} for host ${liveUser.userId}`);
+      return res.status(200).json({
+        status: true,
+        message: "Live Session Closed Successfully",
+      });
     } else {
-      // Fallback: delete any leftover LiveUser documents matching userId or liveStreamingId
       if (userId && mongoose.Types.ObjectId.isValid(userId)) {
         await LiveUser.deleteMany({ userId: new mongoose.Types.ObjectId(userId) });
         await User.findByIdAndUpdate(userId, { isLive: false, isBusy: false });
@@ -628,8 +675,7 @@ exports.closeLive = async (req, res) => {
     }
 
     // Broadcast roomEnded and roomClosedGlobally
-    const targetRoom =
-      liveStreamingId || (liveUser ? liveUser.liveStreamingId?.toString() : null) || liveUserMongoId;
+    const targetRoom = liveStreamingId || liveUserMongoId;
     if (global.io && targetRoom) {
       console.log(`[Socket] Broadcasting roomEnded to room ${targetRoom}`);
       global.io.in(targetRoom.toString()).emit("roomEnded", {
@@ -772,7 +818,7 @@ exports.getRoomAdmins = async (req, res) => {
 
     const adminUsers = await User.find({
       _id: { $in: adminIds },
-    }).select("_id name username uniqueId image isLive");
+    }).select("_id name idName uniqueId profileImage isLive");
 
     return res.status(200).json({
       status: true,
@@ -780,9 +826,10 @@ exports.getRoomAdmins = async (req, res) => {
       admins: adminUsers.map((u) => ({
         _id: u._id,
         userId: u._id,
-        name: u.name || u.username || "Room Admin",
+        name: u.name || u.idName || "Room Admin",
         uniqueId: u.uniqueId || u._id.toString().substring(0, 8),
-        image: u.image || "",
+        image: u.profileImage || "",
+        profileImage: u.profileImage || "",
         role: "Room Admin",
       })),
     });

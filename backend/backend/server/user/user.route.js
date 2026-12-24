@@ -62,6 +62,9 @@ route.post("/setFrame", checkAccessWithSecretKey(), UserController.setFrame);
 route.get("/animations", checkAccessWithSecretKey(), UserController.getAnimations);
 route.post("/buyAnimation", checkAccessWithSecretKey(), UserController.buyAnimation);
 route.post("/setAnimation", checkAccessWithSecretKey(), UserController.setAnimation);
+route.get("/storeBubbles", checkAccessWithSecretKey(), UserController.getStoreBubbles);
+route.post("/buyBubble", checkAccessWithSecretKey(), UserController.buyBubble);
+route.post("/setBubble", checkAccessWithSecretKey(), UserController.setBubble);
 route.post("/claimChestReward", checkAccessWithSecretKey(), UserController.claimChestReward);
 
 

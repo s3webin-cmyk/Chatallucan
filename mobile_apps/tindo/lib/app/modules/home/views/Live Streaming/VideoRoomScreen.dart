@@ -44,6 +44,7 @@ import 'package:chat_all_u_can/app/custom/seat_request_dialog.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/modules/home/controllers/LiveStreaming_controller.dart';
 import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
+import 'package:chat_all_u_can/app/custom/ChatBubbleStyle.dart';
 import 'package:chat_all_u_can/app/modules/My_App/views/my_app_view.dart';
 import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
 import 'package:chat_all_u_can/app/data/Model/CenterTab_Model/HostComment_Model.dart';
@@ -99,6 +100,9 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
   final Set<String> _pendingSeatRequestUsers = {};
 
   void _addRoomComment(HostComment comment) {
+    if (comment.msgId.isNotEmpty && _roomComments.any((c) => c.msgId == comment.msgId)) {
+      return;
+    }
     _roomComments.insert(0, comment);
     if (_roomComments.length > 40) {
       _roomComments.removeRange(40, _roomComments.length);
@@ -294,6 +298,29 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       name: userName.isNotEmpty ? userName : "Live Room",
       onLeave: () {
         try {
+          if (widget.liveHostId == userID) {
+            liveSocket.emit("endRoom", {
+              "liveRoom": widget.liveRoomId,
+              "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+              "callerId": userID,
+              "isHostExit": true,
+              "isAdminClose": false,
+            });
+            liveStreamingController.closeLive(
+              widget.liveRoomId,
+              liveUserMongoId: widget.mongoID,
+              userId: userID,
+              isAdminClose: false,
+            );
+          } else {
+            liveSocket.emit("lessView", {
+              "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+            });
+          }
           _engine?.leaveChannel();
           _engine?.destroy();
           liveSocket.disconnect();
@@ -496,13 +523,16 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     var obj = json.encode({
       "liveUserRoom": widget.liveHostId,
       "liveRoom": widget.liveRoomId,
+      "mongoId": widget.mongoID,
       "showUserRoom": userID,
     });
-    liveSocket = io.io(Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).setQuery({"obj": obj}).build());
+    liveSocket = io.io(Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build());
     _mySocket = liveSocket;
     liveSocket.off("view");
     liveSocket.off("comment");
     liveSocket.off("chatCleared");
+    liveSocket.off("hostOfflineStatus");
+    liveSocket.off("roomEnded");
 
     void emitJoinView() {
       try {
@@ -519,10 +549,6 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     liveSocket.onConnect((_) {
       emitJoinView();
     });
-    liveSocket.connect();
-    if (liveSocket.connected) {
-      emitJoinView();
-    }
     
     liveSocket.off("requestSeat");
     liveSocket.on("requestSeat", (data) {
@@ -970,10 +996,25 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
             user: senderName,
             image: (data["image"] ?? "").toString(),
             userID: (data["userID"] ?? "").toString(),
+            totalViews: int.tryParse((data["totalViews"] ?? 0).toString()) ?? 0,
+            level: data["level"] ?? 1,
+            vipLevel: int.tryParse((data["vipLevel"] ?? 0).toString()) ?? 0,
+            chatBubble: (data["chatBubble"] ?? "").toString(),
+            msgId: (data["msgId"] ?? data["clientMsgId"] ?? "").toString(),
           ));
         });
       }
     });
+    liveSocket.connect();
+    if (liveSocket.connected) {
+      liveSocket.emit("addView", {
+        "liveStreamingId": widget.liveRoomId,
+        "mongoId": widget.mongoID,
+        "userId": userID,
+        "name": userName.isNotEmpty ? userName : "User",
+        "profileImage": userProfile.value,
+      });
+    }
 
     liveSocket.on("chatCleared", (data) {
       if (mounted) {
@@ -2705,6 +2746,9 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                         return const SizedBox.shrink();
                       }
                       final cImg = (comment.image ?? "").toString().trim();
+                      final bubbleSpec = ChatBubbleStyle.resolve(comment.chatBubble);
+                      final senderColor = bubbleSpec?.senderColor ?? const Color(0xFFFFD54F);
+                      final msgColor = bubbleSpec?.textColor ?? Colors.white;
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 5),
                         child: Row(
@@ -2712,11 +2756,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                             Flexible(
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withOpacity(0.68),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: Colors.white.withOpacity(0.2)),
-                                ),
+                                decoration: ChatBubbleStyle.roomDecoration(comment.chatBubble),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -2741,13 +2781,15 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                                       child: RichText(
                                         text: TextSpan(
                                           children: [
+                                            if (bubbleSpec != null && bubbleSpec.badge.isNotEmpty)
+                                              TextSpan(text: "${bubbleSpec.badge} ", style: const TextStyle(fontSize: 11)),
                                             TextSpan(
                                               text: "${comment.user}: ",
-                                              style: const TextStyle(color: Color(0xFFFFD54F), fontWeight: FontWeight.bold, fontSize: 11),
+                                              style: TextStyle(color: senderColor, fontWeight: FontWeight.bold, fontSize: 11),
                                             ),
                                             TextSpan(
                                               text: comment.message ?? "",
-                                              style: const TextStyle(color: Colors.white, fontSize: 11),
+                                              style: TextStyle(color: msgColor, fontSize: 11),
                                             ),
                                           ],
                                         ),
@@ -3783,13 +3825,21 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               IconButton(
                 icon: const Icon(Icons.send, color: ThemeColor.pink),
                 onPressed: () {
-                  if (commentController.text.isNotEmpty) {
+                  final msgText = commentController.text.trim();
+                  if (msgText.isNotEmpty) {
                     liveSocket.emit("comment", {
                       "liveStreamingId": widget.liveRoomId,
-                      "message": commentController.text,
-                      "user": userName,
+                      "liveRoom": widget.mongoID,
+                      "mongoId": widget.mongoID,
+                      "message": msgText,
+                      "user": userName.isNotEmpty ? userName : "User",
                       "image": userProfile.value,
                       'userID': userID,
+                      "level": userLevel.value,
+                      "vipLevel": userVipLevel.value,
+                      "totalViews": userTotalViews.value,
+                      "chatBubble": (getstorage.read("chatBubble") ?? "").toString(),
+                      "msgId": "${userID}_${DateTime.now().microsecondsSinceEpoch}",
                     });
                     commentController.clear();
                     Get.back();
@@ -3933,20 +3983,30 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               Get.back();
               try {
                 bool isCurrentUserAdmin = isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
-                if (widget.clientRole == ClientRole.Broadcaster || widget.liveHostId == userID || isCurrentUserAdmin) {
+                final bool isHostUser = widget.liveHostId == userID;
+                final bool isAppAdminNotHost = isCurrentUserAdmin && !isHostUser;
+                if (widget.clientRole == ClientRole.Broadcaster || isHostUser || isAppAdminNotHost) {
                   liveSocket.emit("endRoom", {
                     "liveRoom": widget.liveRoomId,
                     "liveStreamingId": widget.liveRoomId,
+                    "mongoId": widget.mongoID,
                     "userId": userID,
                     "callerId": userID,
-                    "isAdminClose": isCurrentUserAdmin,
+                    "isHostExit": isHostUser,
+                    "isAdminClose": isAppAdminNotHost,
                   });
                   await liveStreamingController.closeLive(
                     widget.liveRoomId,
                     liveUserMongoId: widget.mongoID,
                     userId: userID,
-                    isAdminClose: isCurrentUserAdmin,
+                    isAdminClose: isAppAdminNotHost,
                   );
+                } else {
+                  liveSocket.emit("lessView", {
+                    "liveStreamingId": widget.liveRoomId,
+                    "mongoId": widget.mongoID,
+                    "userId": userID,
+                  });
                 }
               } catch (e) {
                 debugPrint("Error closing live: $e");

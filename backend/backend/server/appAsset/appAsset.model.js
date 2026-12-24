@@ -12,6 +12,7 @@ const appAssetSchema = new mongoose.Schema(
         "frame",
         "vip_badge",
         "vip_preview",
+        "chat_bubble",
         "dressup",
         "skin",
         "pk_chest",

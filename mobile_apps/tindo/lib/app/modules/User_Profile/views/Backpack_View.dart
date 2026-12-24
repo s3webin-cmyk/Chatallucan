@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
+import 'package:chat_all_u_can/app/custom/ChatBubbleStyle.dart';
 import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
@@ -28,10 +29,23 @@ class BackpackView extends StatefulWidget {
 
 class _BackpackViewState extends State<BackpackView> {
   String _selectedFrameId = 'frame_royal_gold';
+  String _selectedBubbleId = '';
+  int _activeBackpackTab = 0; // 0 = Frames, 1 = Chat Bubbles
   String _resolvedImage = '';
   bool _isLoading = false;
   bool _showOwnedOnly = false;
   List<String> _unlockedFrames = ['frame_silver'];
+  List<String> _unlockedBubbles = ['bubble_cyber'];
+  List<Map<String, dynamic>> _storeBubbles = [
+    {"id": "bubble_cyber", "name": "Cyber Neon Bubble", "price": 0, "isFree": true, "currency": "coin", "vipRequirement": 0},
+    {"id": "bubble_emerald", "name": "Emerald Velvet Bubble", "price": 1200, "isFree": false, "currency": "coin", "vipRequirement": 0},
+    {"id": "bubble_royal_gold", "name": "Royal Gold Bubble", "price": 2500, "isFree": false, "currency": "coin", "vipRequirement": 0},
+    {"id": "bubble_amethyst", "name": "Amethyst Mist Bubble", "price": 3200, "isFree": false, "currency": "coin", "vipRequirement": 0},
+    {"id": "bubble_crimson", "name": "Crimson Velvet Bubble", "price": 4000, "isFree": false, "currency": "coin", "vipRequirement": 0},
+    {"id": "bubble_sunset", "name": "Sunset Horizon Bubble", "price": 4500, "isFree": false, "currency": "coin", "vipRequirement": 0},
+    {"id": "bubble_diamond", "name": "Crystal Diamond Bubble", "price": 6000, "isFree": false, "currency": "coin", "vipRequirement": 1},
+    {"id": "bubble_galaxy", "name": "Cosmic Nebula Bubble", "price": 8500, "isFree": false, "currency": "coin", "vipRequirement": 2},
+  ];
 
   @override
   void initState() {
@@ -39,6 +53,7 @@ class _BackpackViewState extends State<BackpackView> {
     _selectedFrameId = (widget.initialFrame != null && widget.initialFrame!.isNotEmpty)
         ? widget.initialFrame!
         : (getstorage.read("currentFrame")?.toString() ?? 'frame_royal_gold');
+    _selectedBubbleId = (getstorage.read("chatBubble") ?? "").toString();
     _resolvedImage = widget.userImage ?? userProfile.value;
     _seedLocalVipFrames();
     _fetchUserFrames();
@@ -50,11 +65,17 @@ class _BackpackViewState extends State<BackpackView> {
       if (!_unlockedFrames.contains('vip_badge_$i')) {
         _unlockedFrames.add('vip_badge_$i');
       }
+      if (!_unlockedBubbles.contains('vip_bubble_$i')) {
+        _unlockedBubbles.add('vip_bubble_$i');
+      }
     }
     if (isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))) {
       for (int i = 1; i <= 16; i++) {
         if (!_unlockedFrames.contains('vip_badge_$i')) {
           _unlockedFrames.add('vip_badge_$i');
+        }
+        if (!_unlockedBubbles.contains('vip_bubble_$i')) {
+          _unlockedBubbles.add('vip_bubble_$i');
         }
       }
     }
@@ -62,6 +83,17 @@ class _BackpackViewState extends State<BackpackView> {
 
   Future<void> _fetchUserFrames() async {
     await RemoteAssetService.instance.syncManifest();
+    try {
+      final bRes = await http.get(Uri.parse("${Constant.BASE_URL}user/storeBubbles"), headers: {"key": Constant.SECRET_KEY});
+      if (bRes.statusCode == 200) {
+        final bJson = jsonDecode(bRes.body);
+        if (bJson["status"] == true && bJson["bubbles"] is List && (bJson["bubbles"] as List).isNotEmpty) {
+          final parsed = (bJson["bubbles"] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          ChatBubbleStyle.registerDynamicBubbles(parsed);
+          if (mounted) setState(() => _storeBubbles = parsed);
+        }
+      }
+    } catch (_) {}
     try {
       final res = await http.get(
         Uri.parse("${Constant.BASE_URL}user/profile?userId=$userID"),
@@ -77,9 +109,17 @@ class _BackpackViewState extends State<BackpackView> {
             if (!_unlockedFrames.contains('frame_silver')) {
               _unlockedFrames.add('frame_silver');
             }
+            _unlockedBubbles = List<String>.from(u["purchasedChatBubbles"] ?? []);
+            if (!_unlockedBubbles.contains('bubble_cyber')) {
+              _unlockedBubbles.add('bubble_cyber');
+            }
             _seedLocalVipFrames();
             if (u["currentFrame"] != null && u["currentFrame"].toString().isNotEmpty) {
               _selectedFrameId = u["currentFrame"].toString();
+            }
+            if (u["chatBubble"] != null) {
+              _selectedBubbleId = u["chatBubble"].toString();
+              getstorage.write("chatBubble", _selectedBubbleId);
             }
             if ((_resolvedImage.isEmpty) && u["profileImage"] != null) {
               _resolvedImage = u["profileImage"].toString();
@@ -312,14 +352,27 @@ class _BackpackViewState extends State<BackpackView> {
             ),
           ),
 
-          // Filter Chips (All Frames / Owned)
+          // Filter Chips (Frames / Chat Bubbles + All / Owned)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             child: Row(
               children: [
-                const Text(
-                  "👑 Avatar Frames",
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                ChoiceChip(
+                  label: const Text("👑 Frames", style: TextStyle(fontSize: 12)),
+                  selected: _activeBackpackTab == 0,
+                  selectedColor: const Color(0xFF7B3AF5),
+                  backgroundColor: const Color(0xFF1E1A34),
+                  labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  onSelected: (_) => setState(() => _activeBackpackTab = 0),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text("💬 Bubbles", style: TextStyle(fontSize: 12)),
+                  selected: _activeBackpackTab == 1,
+                  selectedColor: const Color(0xFF7B3AF5),
+                  backgroundColor: const Color(0xFF1E1A34),
+                  labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  onSelected: (_) => setState(() => _activeBackpackTab = 1),
                 ),
                 const Spacer(),
                 ChoiceChip(
@@ -330,7 +383,7 @@ class _BackpackViewState extends State<BackpackView> {
                   labelStyle: TextStyle(color: !_showOwnedOnly ? Colors.black : Colors.white70, fontWeight: FontWeight.bold),
                   onSelected: (_) => setState(() => _showOwnedOnly = false),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 ChoiceChip(
                   label: const Text("Owned", style: TextStyle(fontSize: 12)),
                   selected: _showOwnedOnly,
@@ -345,9 +398,11 @@ class _BackpackViewState extends State<BackpackView> {
 
           const Divider(height: 1, color: Colors.white12),
 
-          // Avatar Frames Grid
+          // Inventory Grid / Chat Bubbles
           Expanded(
-            child: visibleFrames.isEmpty
+            child: _activeBackpackTab == 1
+                ? _buildBubblesGrid()
+                : visibleFrames.isEmpty
                 ? Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -463,6 +518,137 @@ class _BackpackViewState extends State<BackpackView> {
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _equipOrBuyBubble(Map<String, dynamic> bubble, bool isUnlocked, bool isSelected) async {
+    final bId = (bubble["id"] ?? "").toString();
+    setState(() => _isLoading = true);
+    try {
+      final endpoint = isSelected
+          ? "user/setBubble"
+          : (isUnlocked || bubble["isFree"] == true ? "user/setBubble" : "user/buyBubble");
+      final res = await http.post(
+        Uri.parse("${Constant.BASE_URL}$endpoint"),
+        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        body: jsonEncode({"userId": userID, "bubbleId": isSelected ? "" : bId}),
+      );
+      final data = jsonDecode(res.body);
+      if (data["status"] == true) {
+        final newId = isSelected ? "" : bId;
+        getstorage.write("chatBubble", newId);
+        if (!_unlockedBubbles.contains(bId) && !isSelected) {
+          _unlockedBubbles.add(bId);
+        }
+        setState(() => _selectedBubbleId = newId);
+        _refreshProfileController();
+        Fluttertoast.showToast(msg: isSelected ? "Chat bubble reset to default" : "✨ ${bubble["name"]} equipped for chats!");
+      } else {
+        Fluttertoast.showToast(msg: data["message"] ?? "Action failed");
+      }
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Bubble error: $e");
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Widget _buildBubblesGrid() {
+    final List<Map<String, dynamic>> allBubbles = [
+      ..._storeBubbles,
+      for (int i = 1; i <= 16; i++)
+        if (_unlockedBubbles.contains("vip_bubble_$i") || userVipLevel.value >= i || isAppAdmin.value)
+          {
+            "id": "vip_bubble_$i",
+            "name": "VIP $i Bubble",
+            "price": 0,
+            "isFree": true,
+            "vipRequirement": i,
+          },
+    ];
+    final visible = _showOwnedOnly
+        ? allBubbles.where((b) => _unlockedBubbles.contains((b["id"] ?? "").toString())).toList()
+        : allBubbles;
+
+    if (visible.isEmpty) {
+      return Center(
+        child: Text(
+          "No owned chat bubbles yet",
+          style: TextStyle(color: ThemeColor.white.withOpacity(0.6), fontSize: 15),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(14),
+      itemCount: visible.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (ctx, i) {
+        final b = visible[i];
+        final bId = (b["id"] ?? "").toString();
+        final isSelected = _selectedBubbleId == bId;
+        final isUnlocked = _unlockedBubbles.contains(bId) || isAppAdmin.value;
+        final price = int.tryParse((b["price"] ?? 0).toString()) ?? 0;
+        final isFree = b["isFree"] == true || price == 0;
+        final spec = ChatBubbleStyle.resolve(bId);
+
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isSelected ? const Color(0xFF382D60) : const Color(0xFF1E1A34),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isSelected ? const Color(0xFFFFD700) : Colors.white12,
+              width: isSelected ? 1.8 : 1.0,
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: ChatBubbleStyle.roomDecoration(bId),
+                      child: Text(
+                        "${spec?.badge ?? '💬'} ${b["name"]}",
+                        style: TextStyle(
+                          color: spec?.textColor ?? Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      isSelected
+                          ? "Active in Live Rooms & DM Chats"
+                          : (isUnlocked ? "Unlocked in Backpack" : (isFree ? "Free Unlock" : "$price Coins")),
+                      style: const TextStyle(color: Colors.white60, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              ElevatedButton(
+                onPressed: () => _equipOrBuyBubble(b, isUnlocked, isSelected),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isSelected
+                      ? Colors.green
+                      : (isUnlocked || isFree ? const Color(0xFF2962FF) : const Color(0xFFFFD700)),
+                  foregroundColor: (isUnlocked || isFree || isSelected) ? Colors.white : Colors.black,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: Text(
+                  isSelected ? "Equipped" : (isUnlocked ? "Equip" : (isFree ? "Free" : "Buy $price")),
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -40,6 +40,7 @@ import '../../../User_Profile/views/Backpack_View.dart';
 import 'dart:ui' as ui;
 import '../VerificationTick.dart';
 import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
+import 'package:chat_all_u_can/app/custom/ChatBubbleStyle.dart';
 
 class VideoLiveScreen extends StatefulWidget {
   final String channelName;
@@ -158,27 +159,35 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                     borderRadius: BorderRadius.circular(18),
                     child: BackdropFilter(
                       filter: ui.ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: ThemeColor.white10),
-                        ),
-                        child: RichText(
-                          text: TextSpan(
-                            children: [
-                              TextSpan(
-                                  text: "${comment.user}: ",
-                                  style: TextStyle(
-                                      color: ThemeColor.pink, fontWeight: FontWeight.bold, fontSize: 13, shadows: [Shadow(color: ThemeColor.black38, blurRadius: 2)])),
-                              WidgetSpan(child: VerificationTick(totalViews: comment.totalViews, size: 14)),
-                              const TextSpan(text: " "),
-                              TextSpan(text: comment.message, style: const TextStyle(color: ThemeColor.white, fontSize: 13)),
-                            ],
+                      child: Builder(builder: (context) {
+                        final bubbleSpec = ChatBubbleStyle.resolve(comment.chatBubble);
+                        final customDeco = bubbleSpec != null
+                            ? ChatBubbleStyle.roomDecoration(comment.chatBubble)
+                            : BoxDecoration(
+                                color: Colors.white.withOpacity(0.12),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: ThemeColor.white10),
+                              );
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          decoration: customDeco,
+                          child: RichText(
+                            text: TextSpan(
+                              children: [
+                                if (bubbleSpec != null && bubbleSpec.badge.isNotEmpty)
+                                  TextSpan(text: "${bubbleSpec.badge} ", style: const TextStyle(fontSize: 12)),
+                                TextSpan(
+                                    text: "${comment.user}: ",
+                                    style: TextStyle(
+                                        color: bubbleSpec?.senderColor ?? ThemeColor.pink, fontWeight: FontWeight.bold, fontSize: 13, shadows: [Shadow(color: ThemeColor.black38, blurRadius: 2)])),
+                                WidgetSpan(child: VerificationTick(totalViews: comment.totalViews, size: 14)),
+                                const TextSpan(text: " "),
+                                TextSpan(text: comment.message, style: TextStyle(color: bubbleSpec?.textColor ?? ThemeColor.white, fontSize: 13)),
+                              ],
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      }),
                     ),
                   ),
                 ],
@@ -194,15 +203,24 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
     var obj = json.encode({
       "liveUserRoom": widget.liveHostId,
       "liveRoom": widget.liveRoomId,
+      "mongoId": widget.mongoID,
       "showUserRoom": userID,
     }.map((key, value) => MapEntry(key, value.toString())));
 
     liveSocket = io.io(
         Constant.BASE_URL,
         io.OptionBuilder()
-            .setTransports(['websocket']).setQuery({"obj": obj}).build());
-    liveSocket.connect();
+            .setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build());
+    liveSocket.off("view");
+    liveSocket.off("comment");
     liveSocket.onConnect((data1) {
+      liveSocket.emit("addView", {
+        "liveStreamingId": widget.liveRoomId,
+        "mongoId": widget.mongoID,
+        "userId": userID,
+        "name": userName.isNotEmpty ? userName : "User",
+        "profileImage": userProfile.value,
+      });
       liveSocket.on("roomSettingsUpdate", (data) {
         if (mounted) {
           setState(() {
@@ -263,19 +281,26 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
     });
 
     liveSocket.on("comment", (data) {
-      if (mounted) {
+      if (mounted && data is Map) {
+        final msgId = (data["msgId"] ?? data["clientMsgId"] ?? "").toString();
+        if (msgId.isNotEmpty && dummyCommentList.any((c) => c.msgId == msgId)) return;
         setState(() {
           dummyCommentList.insert(
               0,
               HostComment(
-                  image: data["image"],
-                  user: data["user"],
-                  message: data["message"],
-                  userID: data["userID"], // Changed userID to userID
-                  totalViews: data["totalViews"] ?? 0));
+                  image: (data["image"] ?? "").toString(),
+                  user: (data["user"] ?? "User").toString(),
+                  message: (data["message"] ?? "").toString(),
+                  userID: (data["userID"] ?? "").toString(),
+                  totalViews: int.tryParse((data["totalViews"] ?? 0).toString()) ?? 0,
+                  level: data["level"] ?? 1,
+                  vipLevel: int.tryParse((data["vipLevel"] ?? 0).toString()) ?? 0,
+                  chatBubble: (data["chatBubble"] ?? "").toString(),
+                  msgId: msgId));
         });
       }
     });
+    liveSocket.connect();
 
     liveSocket.on("kickUser", (data) {
       if (!mounted) return;
@@ -1149,13 +1174,21 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                           IconButton(
                             icon: const Icon(Icons.send, color: ThemeColor.pink),
                             onPressed: () {
-                              if (commentController.text.isNotEmpty) {
+                              final msgText = commentController.text.trim();
+                              if (msgText.isNotEmpty) {
                                 liveSocket.emit("comment", {
                                   "liveStreamingId": widget.liveRoomId,
-                                  "message": commentController.text,
-                                  "user": userName,
+                                  "liveRoom": widget.mongoID,
+                                  "mongoId": widget.mongoID,
+                                  "message": msgText,
+                                  "user": userName.isNotEmpty ? userName : "User",
                                   "image": userProfile.value,
                                   'userID': userID,
+                                  "level": userLevel.value,
+                                  "vipLevel": userVipLevel.value,
+                                  "totalViews": userTotalViews.value,
+                                  "chatBubble": (getstorage.read("chatBubble") ?? "").toString(),
+                                  "msgId": "${userID}_${DateTime.now().microsecondsSinceEpoch}",
                                 });
                                 commentController.clear();
                                 Get.back();

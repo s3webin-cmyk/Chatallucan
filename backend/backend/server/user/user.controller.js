@@ -2125,6 +2125,168 @@ exports.setAnimation = async (req, res) => {
   }
 };
 
+const DEFAULT_STORE_BUBBLES = [
+  { id: "bubble_cyber", name: "Cyber Neon Bubble", category: "Futuristic", price: 0, isFree: true, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "free", inBackpack: true, primaryColor: "0xFF00E5FF", secondaryColor: "0xFF2979FF", borderColor: "0xFF00E5FF", textColor: "0xFFFFFFFF", description: "Free electric cyan & cobalt glowing chat bubble" },
+  { id: "bubble_emerald", name: "Emerald Velvet Bubble", category: "Standard", price: 1200, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "coin", inBackpack: true, primaryColor: "0xFF00897B", secondaryColor: "0xFF004D40", borderColor: "0xFF1DE9B6", textColor: "0xFFFFFFFF", description: "Rich emerald silk bubble with luminous mint border" },
+  { id: "bubble_royal_gold", name: "Royal Gold Bubble", category: "Royal", price: 2500, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "coin", inBackpack: true, primaryColor: "0xFF5D4037", secondaryColor: "0xFF2D1E12", borderColor: "0xFFFFD54F", textColor: "0xFFFFF8E1", description: "Ornate gold-rimmed royal palace chat bubble" },
+  { id: "bubble_amethyst", name: "Amethyst Mist Bubble", category: "Royal", price: 3200, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "coin", inBackpack: true, primaryColor: "0xFF6A1B9A", secondaryColor: "0xFF311B92", borderColor: "0xFFE040FB", textColor: "0xFFFFFFFF", description: "Mystic twilight violet chat bubble with violet glow" },
+  { id: "bubble_crimson", name: "Crimson Velvet Bubble", category: "Battle", price: 4000, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "coin", inBackpack: true, primaryColor: "0xFFB71C1C", secondaryColor: "0xFF4A0E1C", borderColor: "0xFFFF5252", textColor: "0xFFFFFFFF", description: "Bold ruby flame gradient bubble" },
+  { id: "bubble_sunset", name: "Sunset Horizon Bubble", category: "Romantic", price: 4500, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 0, unlockType: "coin", inBackpack: true, primaryColor: "0xFFE65100", secondaryColor: "0xFFC2185B", borderColor: "0xFFFFAB40", textColor: "0xFFFFFFFF", description: "Warm sunset amber to magenta chat bubble" },
+  { id: "bubble_diamond", name: "Crystal Diamond Bubble", category: "VIP", price: 6000, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 1, unlockType: "vip", inBackpack: true, primaryColor: "0xFF006064", secondaryColor: "0xFF1A237E", borderColor: "0xFF84FFFF", textColor: "0xFFFFFFFF", description: "Prismatic crystal diamond gradient chat bubble" },
+  { id: "bubble_galaxy", name: "Cosmic Nebula Bubble", category: "Cosmic", price: 8500, isFree: false, currency: "coin", minLevel: 1, vipRequirement: 2, unlockType: "vip", inBackpack: true, primaryColor: "0xFF311B92", secondaryColor: "0xFF0D0824", borderColor: "0xFF7C4DFF", textColor: "0xFFFFFFFF", description: "Deep-space nebula chat bubble with stardust rim" },
+];
+
+async function loadStoreBubbles() {
+  try {
+    await ensureSeeded();
+    const docs = await AppAsset.find({ category: "chat_bubble", isActive: true }).sort({ sortOrder: 1, createdAt: 1 });
+    if (docs.length > 0) {
+      return docs.map((d) => {
+        const m = d.meta || {};
+        const def = DEFAULT_STORE_BUBBLES.find((x) => x.id === d.key) || {};
+        const hasExplicitFree = m.isFree !== undefined;
+        const hasExplicitPrice = m.price !== undefined && m.price !== "";
+        const isFree = hasExplicitFree ? m.isFree === true : (hasExplicitPrice ? Number(m.price) === 0 : Boolean(def.isFree));
+        const price = isFree ? 0 : (hasExplicitPrice ? Number(m.price) || 0 : Number(def.price || 0));
+        const vipReq = m.vipRequirement !== undefined ? (Number(m.vipRequirement) || 0) : Number(def.vipRequirement || 0);
+        const minLvl = Math.max(1, Number(m.minLevel ?? m.unlockLevel ?? def.minLevel ?? 1) || 1);
+        return {
+          id: d.key,
+          name: d.name,
+          category: m.subCategory || def.category || "Bubble",
+          price,
+          isFree: isFree || (price === 0 && minLvl <= 1 && vipReq === 0),
+          currency: m.currency === "diamond" ? "diamond" : (def.currency || "coin"),
+          minLevel: minLvl,
+          vipRequirement: vipReq,
+          unlockType: m.unlockType || def.unlockType || (isFree ? "free" : "coin"),
+          inBackpack: m.inBackpack !== false,
+          primaryColor: m.primaryColor || def.primaryColor || "0xFF00E5FF",
+          secondaryColor: m.secondaryColor || def.secondaryColor || "0xFF2979FF",
+          borderColor: m.borderColor || def.borderColor || "0xFF00E5FF",
+          textColor: m.textColor || def.textColor || "0xFFFFFFFF",
+          unlockHint: m.unlockHint || (isFree ? "Free for all users" : `${price.toLocaleString()} Coins`),
+          description: d.description || def.description || "",
+          imageUrl: resolveAssetUrl(d),
+        };
+      });
+    }
+  } catch (e) {
+    console.warn("loadStoreBubbles fallback:", e.message);
+  }
+  return DEFAULT_STORE_BUBBLES;
+}
+
+exports.getStoreBubbles = async (req, res) => {
+  try {
+    const bubbles = await loadStoreBubbles();
+    return res.status(200).json({ status: true, message: "Chat bubbles retrieved", bubbles });
+  } catch (error) {
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
+exports.buyBubble = async (req, res) => {
+  try {
+    const { userId, bubbleId } = req.body;
+    if (!userId || !bubbleId) {
+      return res.status(200).json({ status: false, message: "UserId and BubbleId are required" });
+    }
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found" });
+
+    const storeCatalog = await loadStoreBubbles();
+    const bubble = storeCatalog.find((b) => b.id === bubbleId) || DEFAULT_STORE_BUBBLES.find((b) => b.id === bubbleId);
+    if (!bubble) return res.status(200).json({ status: false, message: "Invalid chat bubble selection" });
+
+    if (!user.purchasedChatBubbles) user.purchasedChatBubbles = [];
+    if (user.purchasedChatBubbles.includes(bubbleId)) {
+      user.chatBubble = bubbleId;
+      await user.save();
+      return res.status(200).json({ status: true, message: "Chat bubble equipped!", user });
+    }
+
+    const isPrivileged = Boolean(user.isAppAdmin || user.isAdmin);
+    const uLevel = Number(user.level || 1);
+    const uVip = Number(user.vipLevel || (user.isVip ? 1 : 0));
+    if (!isPrivileged && bubble.minLevel > 1 && uLevel < bubble.minLevel) {
+      return res.status(200).json({ status: false, message: `Requires User Level ${bubble.minLevel}` });
+    }
+    if (!isPrivileged && bubble.vipRequirement > 0 && uVip < bubble.vipRequirement) {
+      return res.status(200).json({ status: false, message: `Requires VIP Level ${bubble.vipRequirement}` });
+    }
+
+    const cost = isPrivileged || bubble.isFree ? 0 : Math.max(0, Number(bubble.price || 0));
+    if (cost > 0) {
+      if (bubble.currency === "diamond") {
+        if ((user.diamond || 0) < cost) {
+          return res.status(200).json({ status: false, message: "Insufficient Diamonds balance!" });
+        }
+        user.diamond -= cost;
+      } else {
+        if ((user.coin || 0) < cost) {
+          return res.status(200).json({ status: false, message: "Insufficient Coins balance!" });
+        }
+        user.coin -= cost;
+        user.spentCoin = (user.spentCoin || 0) + cost;
+      }
+    }
+
+    user.purchasedChatBubbles.push(bubbleId);
+    user.chatBubble = bubbleId;
+    await user.save();
+
+    return res.status(200).json({
+      status: true,
+      message: cost === 0 ? "Free chat bubble unlocked and equipped!" : "Chat bubble purchased and equipped!",
+      user,
+    });
+  } catch (error) {
+    console.error("buyBubble error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal server error" });
+  }
+};
+
+exports.setBubble = async (req, res) => {
+  try {
+    const { userId, bubbleId } = req.body;
+    const user = await User.findById(userId);
+    if (!user) return res.status(200).json({ status: false, message: "User not found" });
+
+    if (bubbleId && bubbleId !== "") {
+      const owned = (user.purchasedChatBubbles || []).includes(bubbleId);
+      const isPrivileged = Boolean(user.isAppAdmin || user.isAdmin);
+      const vipMatch = bubbleId.match(/^vip_bubble_(\d+)$/);
+      const uVip = Number(user.vipLevel || (user.isVip ? 1 : 0));
+      const vipUnlocked = vipMatch ? uVip >= parseInt(vipMatch[1], 10) : false;
+
+      if (!owned && !vipUnlocked && !isPrivileged) {
+        const storeCatalog = await loadStoreBubbles();
+        const bubble = storeCatalog.find((b) => b.id === bubbleId) || DEFAULT_STORE_BUBBLES.find((b) => b.id === bubbleId);
+        const uLevel = Number(user.level || 1);
+        if (!bubble || (!bubble.isFree && Number(bubble.price || 0) > 0)) {
+          return res.status(200).json({ status: false, message: "Please purchase or unlock this chat bubble first!" });
+        }
+        if (bubble.minLevel > 1 && uLevel < bubble.minLevel) {
+          return res.status(200).json({ status: false, message: `Reach User Level ${bubble.minLevel} to equip this bubble` });
+        }
+        if (bubble.vipRequirement > 0 && uVip < bubble.vipRequirement) {
+          return res.status(200).json({ status: false, message: `Requires VIP Level ${bubble.vipRequirement} to equip this bubble` });
+        }
+        user.purchasedChatBubbles = user.purchasedChatBubbles || [];
+        user.purchasedChatBubbles.push(bubbleId);
+      }
+    }
+
+    user.chatBubble = bubbleId || "";
+    await user.save();
+
+    return res.status(200).json({ status: true, message: "Chat bubble equipped successfully", user });
+  } catch (error) {
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
 // Claim Treasure Chest Reward from Audio / Video Room
 exports.claimChestReward = async (req, res) => {
   try {
@@ -3287,6 +3449,8 @@ exports.equipVipItem = async (req, res) => {
       if (!user.purchasedAnimations.includes(itemId)) user.purchasedAnimations.push(itemId);
     } else if (itemType === "bubble" || itemType === "chat_bubble") {
       user.chatBubble = itemId;
+      if (!user.purchasedChatBubbles) user.purchasedChatBubbles = [];
+      if (!user.purchasedChatBubbles.includes(itemId)) user.purchasedChatBubbles.push(itemId);
     } else if (itemType === "couple_card" || itemType === "card") {
       user.coupleCard = itemId;
     }
@@ -3302,12 +3466,15 @@ exports.equipVipItem = async (req, res) => {
         currentFrame: user.currentFrame,
         currentPendant: user.currentPendant,
         equippedEntryAnimation: user.equippedEntryAnimation,
+        chatBubble: user.chatBubble,
+        coupleCard: user.coupleCard,
       });
       global.io.emit("userVipChanged", {
         userId: user._id.toString(),
         isVip: user.isVip,
         vipLevel: user.vipLevel,
         currentFrame: user.currentFrame,
+        chatBubble: user.chatBubble,
       });
     }
 

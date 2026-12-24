@@ -21,6 +21,14 @@ const {
   syncUserRoomProgress,
 } = require("./server/liveUser/roomLevelRules");
 
+const {
+  getRoomKeys,
+  getActiveViews,
+  getActiveNonHostAdminsInRoom,
+  markHostOfflineKeepRoom,
+  closeAndDeleteRoom,
+} = require("./server/liveUser/roomLifecycleHelper");
+
 const approvedSeatJoins = new Set();
 
 //private key
@@ -53,40 +61,29 @@ global.io.on("connect", async (socket) => {
   const live = socket.handshake.query.obj ? JSON.parse(socket.handshake.query.obj) : null;
   console.log("------------ socket.handshake.query.obj", socket.handshake.query.obj);
 
-  let liveRoom, liveUserRoom, showUserRoom;
+  let liveRoom, liveUserRoom, showUserRoom, mongoRoomId;
 
   if (live !== null) {
     liveRoom = live.liveRoom;
     liveUserRoom = live.liveUserRoom;
     showUserRoom = live.showUserRoom;
+    mongoRoomId = live.mongoId;
   }
 
   console.log("------liveRoom------", liveRoom);
   console.log("------liveUserRoom------", liveUserRoom);
   console.log("------showUserRoom------", showUserRoom);
 
-  socket.join(liveRoom); // liveUser's LiveStreamingId
-  socket.join(liveUserRoom); // liveUser's userId
-  socket.join(showUserRoom); // showUserRoom's userId
-
-  const getActiveViews = (lu) => {
-    const list = Array.isArray(lu?.view) ? lu.view : [];
-    const seen = new Set();
-    const active = [];
-    for (const v of list) {
-      if (!v || v.isAdd === false) continue;
-      const uid = v.userId ? v.userId.toString() : "";
-      if (!uid || seen.has(uid)) continue;
-      seen.add(uid);
-      active.push(v);
-    }
-    return active;
-  };
+  if (liveRoom) socket.join(liveRoom.toString()); // liveUser's LiveStreamingId
+  if (mongoRoomId) socket.join(mongoRoomId.toString()); // liveUser's _id
+  if (liveUserRoom) socket.join(liveUserRoom.toString()); // liveUser's userId
+  if (showUserRoom) socket.join(showUserRoom.toString()); // showUserRoom's userId
 
   socket.on("addView", async (data) => {
     try {
       const targetRoom = (data?.liveStreamingId || liveRoom || "").toString();
       if (targetRoom) socket.join(targetRoom);
+      if (data?.mongoId) socket.join(data.mongoId.toString());
 
       const liveStreamingHistory = (data?.liveStreamingId && mongoose.Types.ObjectId.isValid(data.liveStreamingId))
         ? await LiveStreamingHistory.findById(data.liveStreamingId)
@@ -146,8 +143,13 @@ global.io.on("connect", async (socket) => {
       }
 
       if (liveUser) {
-        if (targetRoom) io.in(targetRoom).emit("view", activeViews);
-        if (liveRoom && liveRoom !== targetRoom) io.in(liveRoom).emit("view", activeViews);
+        const roomKeys = getRoomKeys(liveUser, targetRoom);
+        for (const k of roomKeys) socket.join(k);
+        if (liveRoom && !roomKeys.includes(liveRoom.toString())) roomKeys.push(liveRoom.toString());
+
+        for (const k of roomKeys) {
+          io.in(k).emit("view", activeViews);
+        }
 
         if (liveUser.isAudioLive || liveUser.isMultiLive || liveUser.isVideoRoom) {
           if (Array.isArray(liveUser.seats)) {
@@ -169,8 +171,9 @@ global.io.on("connect", async (socket) => {
               await liveUser.save();
             }
           }
-          if (targetRoom) io.in(targetRoom).emit("seatUpdate", liveUser.seats);
-          if (liveRoom && liveRoom !== targetRoom) io.in(liveRoom).emit("seatUpdate", liveUser.seats);
+          for (const k of roomKeys) {
+            io.in(k).emit("seatUpdate", liveUser.seats);
+          }
         }
       }
     } catch (e) {
@@ -206,8 +209,24 @@ global.io.on("connect", async (socket) => {
         await liveStreamingHistory.save();
       }
 
-      if (targetRoom) io.in(targetRoom).emit("view", activeViews);
-      if (liveRoom && liveRoom !== targetRoom) io.in(liveRoom).emit("view", activeViews);
+      // If host already left and the last active non-host admin just left, close the room
+      if (liveUser && liveUser.isHostOffline === true) {
+        const remainingAdmins = getActiveNonHostAdminsInRoom(liveUser, io, data?.userId);
+        if (remainingAdmins.length === 0) {
+          await closeAndDeleteRoom(liveUser, {
+            io,
+            extraRoomId: targetRoom,
+            message: "Room closed because no admins remain in the room.",
+          });
+          return;
+        }
+      }
+
+      const roomKeys = getRoomKeys(liveUser, targetRoom);
+      if (liveRoom && !roomKeys.includes(liveRoom.toString())) roomKeys.push(liveRoom.toString());
+      for (const k of roomKeys) {
+        io.in(k).emit("view", activeViews);
+      }
     } catch (e) {
       console.error("lessView error:", e);
     }
@@ -615,20 +634,73 @@ global.io.on("connect", async (socket) => {
       const targetRoom = (data && (data.liveStreamingId || data.liveRoom)
         ? (data.liveStreamingId || data.liveRoom)
         : liveRoom || "").toString();
-      if (!targetRoom) return;
+      if (!targetRoom && !data?.mongoId) return;
 
-      const liveStreamingHistory = mongoose.Types.ObjectId.isValid(targetRoom)
-        ? await LiveStreamingHistory.findById(targetRoom)
-        : null;
-
-      if (liveStreamingHistory) {
-        liveStreamingHistory.comment += 1;
-        await liveStreamingHistory.save();
+      let liveUser = null;
+      if (data?.mongoId && mongoose.Types.ObjectId.isValid(data.mongoId)) {
+        liveUser = await LiveUser.findById(data.mongoId).select("_id liveStreamingId").lean();
       }
-      io.in(targetRoom).emit("comment", {
+      if (!liveUser && targetRoom && mongoose.Types.ObjectId.isValid(targetRoom)) {
+        liveUser = await LiveUser.findOne({
+          $or: [{ liveStreamingId: targetRoom }, { _id: targetRoom }],
+        }).select("_id liveStreamingId").lean();
+      }
+
+      const historyId = liveUser?.liveStreamingId
+        ? liveUser.liveStreamingId.toString()
+        : (mongoose.Types.ObjectId.isValid(targetRoom) ? targetRoom : null);
+
+      if (historyId && mongoose.Types.ObjectId.isValid(historyId)) {
+        await LiveStreamingHistory.findByIdAndUpdate(historyId, { $inc: { comment: 1 } }).catch(() => {});
+      }
+
+      const senderUid = (data?.userID || data?.userId || showUserRoom || "").toString();
+      let senderDoc = null;
+      if (senderUid && mongoose.Types.ObjectId.isValid(senderUid)) {
+        senderDoc = await User.findById(senderUid)
+          .select("name idName profileImage uniqueId level vipLevel isVip totalViews chatBubble currentFrame")
+          .lean()
+          .catch(() => null);
+      }
+
+      const roomKeys = new Set([
+        targetRoom,
+        data?.liveStreamingId?.toString(),
+        data?.liveRoom?.toString(),
+        data?.mongoId?.toString(),
+        liveRoom?.toString(),
+        liveUser?.liveStreamingId?.toString(),
+        liveUser?._id?.toString(),
+      ].filter(Boolean));
+
+      for (const rk of roomKeys) socket.join(rk);
+
+      const resolvedBubble = (senderDoc?.chatBubble || data?.chatBubble || "").toString();
+      const resolvedName = (data?.user && data.user.toString().trim().toLowerCase() !== "user"
+        ? data.user.toString().trim()
+        : (senderDoc?.name || data?.user || "User")).toString().trim();
+
+      const payload = {
         ...data,
-        liveStreamingId: targetRoom,
-      });
+        msgId: data?.msgId || data?.clientMsgId || new mongoose.Types.ObjectId().toString(),
+        liveStreamingId: historyId || targetRoom,
+        liveRoom: liveUser?._id?.toString() || data?.liveRoom || targetRoom,
+        userID: senderUid,
+        user: resolvedName,
+        image: (data?.image && data.image.toString().trim().length > 0
+          ? data.image
+          : (senderDoc?.profileImage || data?.image || "")).toString(),
+        uniqueId: senderDoc?.uniqueId ? senderDoc.uniqueId.toString() : (data?.uniqueId || ""),
+        level: Number(senderDoc?.level || data?.level || 1),
+        vipLevel: Number(senderDoc?.vipLevel || (senderDoc?.isVip ? 1 : 0) || data?.vipLevel || 0),
+        totalViews: Number(senderDoc?.totalViews || data?.totalViews || 0),
+        chatBubble: resolvedBubble,
+      };
+
+      const targetRoomsArr = Array.from(roomKeys);
+      if (targetRoomsArr.length > 0) {
+        io.to(targetRoomsArr).emit("comment", payload);
+      }
     } catch (e) {
       console.error("comment error:", e);
     }
@@ -1222,6 +1294,7 @@ global.io.on("connect", async (socket) => {
       chat.messageType = messageType;
       chat.message = data.message;
       chat.topicId = chatTopic._id;
+      chat.chatBubble = (senderUser.chatBubble || data.chatBubble || "").toString();
       chat.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
 
       console.log(`Prepared Chat object: ${JSON.stringify(chat)}`);
@@ -2057,56 +2130,70 @@ global.io.on("connect", async (socket) => {
   socket.on("endRoom", async (data) => {
     try {
       const targetRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
+      const mongoId = data?.mongoId;
       const hostUserId = data?.userId || data?.hostUserId;
-      const isAdminClose = data?.isAdminClose === true;
-      const callerId = data?.callerId || hostUserId;
+      const isAppAdminForce = data?.forceEnd === true || data?.closedByAdmin === true || (data?.isAdminClose === true && data?.isHostExit !== true);
+      const callerId = (data?.callerId || hostUserId || showUserRoom || "").toString();
 
-      if (targetRoom && mongoose.Types.ObjectId.isValid(targetRoom)) {
-        const lu = await LiveUser.findOne({
+      let lu = null;
+      if (mongoId && mongoose.Types.ObjectId.isValid(mongoId)) {
+        lu = await LiveUser.findById(mongoId);
+      }
+      if (!lu && targetRoom && mongoose.Types.ObjectId.isValid(targetRoom)) {
+        lu = await LiveUser.findOne({
           $or: [
             { liveStreamingId: new mongoose.Types.ObjectId(targetRoom) },
             { _id: new mongoose.Types.ObjectId(targetRoom) },
           ],
         });
-
-        if (lu) {
-          const hasAdmin = lu.adminId || (lu.admins && lu.admins.length > 0);
-          const isCallerAdmin =
-            isAdminClose ||
-            (callerId &&
-              ((lu.adminId && lu.adminId.toString() === callerId.toString()) ||
-                (lu.admins && lu.admins.some((a) => a.toString() === callerId.toString()))));
-
-          // If room is admin-governed and host is leaving without admin closing:
-          if (hasAdmin && !isCallerAdmin && !isAdminClose) {
-            console.log(`[Socket] Host ${hostUserId} left room ${targetRoom}, but room persists under admin supervision.`);
-            lu.isHostOffline = true;
-            if (lu.seats && lu.seats[0]) {
-              lu.seats[0].isMuted = true;
-              lu.markModified("seats");
-            }
-            await lu.save();
-
-            if (hostUserId) {
-              await User.findByIdAndUpdate(hostUserId, { isLive: false, isBusy: false });
-            }
-
-            io.in(targetRoom.toString()).emit("hostOfflineStatus", {
-              liveStreamingId: targetRoom.toString(),
-              isHostOffline: true,
-              message: "The host is offline. The room remains active under Admin supervision.",
-            });
-            return;
-          }
-
-          // Admin close or non-governed room
-          await User.findByIdAndUpdate(lu.userId, { isLive: false, isBusy: false });
-          await lu.deleteOne();
-          console.log(`[Socket] endRoom deleted LiveUser ${lu._id} (Admin close: ${isAdminClose})`);
-        }
+      }
+      if (!lu && callerId && mongoose.Types.ObjectId.isValid(callerId)) {
+        lu = await LiveUser.findOne({ userId: new mongoose.Types.ObjectId(callerId) });
       }
 
-      if (hostUserId && mongoose.Types.ObjectId.isValid(hostUserId) && isAdminClose) {
+      if (lu) {
+        const roomHostStr = lu.userId ? lu.userId.toString() : "";
+        const isHostLeaving = Boolean(roomHostStr && (!callerId || roomHostStr === callerId));
+        const activeAdmins = getActiveNonHostAdminsInRoom(lu, io, callerId);
+
+        if (!isAppAdminForce && isHostLeaving && activeAdmins.length > 0) {
+          console.log(`[Socket endRoom] Host ${roomHostStr} left room ${lu._id}, keeping live under admins:`, activeAdmins);
+          await markHostOfflineKeepRoom(lu, {
+            activeAdmins,
+            io,
+            extraRoomId: targetRoom,
+          });
+          return;
+        }
+
+        if (!isAppAdminForce && !isHostLeaving) {
+          if (callerId && Array.isArray(lu.view)) {
+            for (const v of lu.view) {
+              if (v && v.userId && v.userId.toString() === callerId) v.isAdd = false;
+            }
+            lu.markModified("view");
+          }
+          const remainingAdmins = getActiveNonHostAdminsInRoom(lu, io, callerId);
+          if (!lu.isHostOffline || remainingAdmins.length > 0) {
+            await lu.save();
+            const activeViews = getActiveViews(lu);
+            for (const key of getRoomKeys(lu, targetRoom)) {
+              io.in(key).emit("view", activeViews);
+            }
+            return;
+          }
+        }
+
+        await closeAndDeleteRoom(lu, {
+          io,
+          extraRoomId: targetRoom,
+          message: "The room has been ended.",
+        });
+        console.log(`[Socket] endRoom closed LiveUser ${lu._id}`);
+        return;
+      }
+
+      if (hostUserId && mongoose.Types.ObjectId.isValid(hostUserId) && isAppAdminForce) {
         await LiveUser.deleteMany({ userId: new mongoose.Types.ObjectId(hostUserId) });
         await User.findByIdAndUpdate(hostUserId, { isLive: false, isBusy: false });
       }
@@ -2115,7 +2202,7 @@ global.io.on("connect", async (socket) => {
         console.log(`[Socket] Room ${targetRoom} ended`);
         io.in(targetRoom.toString()).emit("roomEnded", {
           liveStreamingId: targetRoom.toString(),
-          message: "The room has been closed by an Admin.",
+          message: "The room has been closed.",
         });
         io.emit("roomClosedGlobally", {
           liveStreamingId: targetRoom.toString(),
@@ -2343,21 +2430,16 @@ global.io.on("connect", async (socket) => {
             liveStreamingId: liveStreamingHistory._id,
           });
           if (liveUser) {
-            if (liveUser.adminId || (liveUser.admins && liveUser.admins.length > 0)) {
-              liveUser.isHostOffline = true;
-              if (liveUser.seats && liveUser.seats[0]) {
-                liveUser.seats[0].isMuted = true;
-                liveUser.markModified("seats");
-              }
-              await liveUser.save();
-              io.in(liveRoom).emit("hostOfflineStatus", {
-                liveStreamingId: liveStreamingHistory._id.toString(),
-                isHostOffline: true,
-                message: "The host is offline. The room remains active under Admin supervision.",
+            const activeAdmins = getActiveNonHostAdminsInRoom(liveUser, io, showUserRoom);
+            if (activeAdmins.length > 0) {
+              await markHostOfflineKeepRoom(liveUser, {
+                activeAdmins,
+                io,
+                extraRoomId: liveRoom,
               });
               console.log("-------- HOST OFFLINE: PERSISTING LIVE USER UNDER ADMIN SUPERVISION --------");
             } else {
-              await liveUser.deleteOne();
+              await closeAndDeleteRoom(liveUser, { io, extraRoomId: liveRoom });
               console.log("-------- DELETE SUCCESS LIVE USER $$$$$$$$$$$$$$$$$$$");
             }
           }
@@ -2378,7 +2460,24 @@ global.io.on("connect", async (socket) => {
           await LiveView.deleteMany({ userId: showUserRoom, liveStreamingId: liveRoom });
           const updatedRoom = await LiveUser.findOne(roomFilter);
           if (updatedRoom) {
-            io.in(liveRoom).emit("view", getActiveViews(updatedRoom));
+            if (updatedRoom.isHostOffline === true) {
+              const remainingAdmins = getActiveNonHostAdminsInRoom(updatedRoom, io, showUserRoom);
+              if (remainingAdmins.length === 0) {
+                await closeAndDeleteRoom(updatedRoom, {
+                  io,
+                  extraRoomId: liveRoom,
+                  message: "Room closed because all admins left.",
+                });
+              } else {
+                for (const k of getRoomKeys(updatedRoom, liveRoom)) {
+                  io.in(k).emit("view", getActiveViews(updatedRoom));
+                }
+              }
+            } else {
+              for (const k of getRoomKeys(updatedRoom, liveRoom)) {
+                io.in(k).emit("view", getActiveViews(updatedRoom));
+              }
+            }
           }
         }
       } catch (viewerDiscErr) {
@@ -2413,21 +2512,16 @@ global.io.on("connect", async (socket) => {
 
       const liveUser = await LiveUser.findOne({ userId: liveUserRoom });
       if (liveUser) {
-        if (liveUser.adminId || (liveUser.admins && liveUser.admins.length > 0)) {
-          liveUser.isHostOffline = true;
-          if (liveUser.seats && liveUser.seats[0]) {
-            liveUser.seats[0].isMuted = true;
-            liveUser.markModified("seats");
-          }
-          await liveUser.save();
-          io.in(liveRoom).emit("hostOfflineStatus", {
-            liveStreamingId: liveUser.liveStreamingId ? liveUser.liveStreamingId.toString() : liveRoom,
-            isHostOffline: true,
-            message: "The host is offline. The room remains active under Admin supervision.",
+        const activeAdmins = getActiveNonHostAdminsInRoom(liveUser, io, liveUserRoom);
+        if (activeAdmins.length > 0) {
+          await markHostOfflineKeepRoom(liveUser, {
+            activeAdmins,
+            io,
+            extraRoomId: liveRoom,
           });
           console.log("-------- HOST OFFLINE: PERSISTING LIVE USER UNDER ADMIN SUPERVISION --------");
         } else {
-          await liveUser.deleteOne();
+          await closeAndDeleteRoom(liveUser, { io, extraRoomId: liveRoom });
           console.log("-------- DELETE SUCCESS liveUser $$$$$$$$$$$$$$$$$$$");
         }
       }

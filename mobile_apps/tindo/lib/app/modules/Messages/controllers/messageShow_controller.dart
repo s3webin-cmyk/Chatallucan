@@ -228,7 +228,8 @@ class MessageShowController extends GetxController {
               profilePic: "",
               messageTime: finalTime,
               senderID: "${element.senderId}",
-              coin: element.coin?.toString()));
+              coin: element.coin?.toString(),
+              chatBubble: element.chatBubble));
         } else if (element.messageType!.toInt() == 2) {
           oldChatList.add(ChatShowModel(
               messageType: element.messageType!.toInt(),
@@ -236,7 +237,8 @@ class MessageShowController extends GetxController {
               profilePic: "",
               messageTime: finalTime,
               senderID: "${element.senderId}",
-              coin: element.coin?.toString()));
+              coin: element.coin?.toString(),
+              chatBubble: element.chatBubble));
         } else if (element.messageType!.toInt() == 4) {
           oldChatList.add(ChatShowModel(
               messageType: element.messageType!.toInt(),
@@ -244,7 +246,8 @@ class MessageShowController extends GetxController {
               profilePic: "",
               messageTime: finalTime,
               senderID: "${element.senderId}",
-              coin: element.coin?.toString()));
+              coin: element.coin?.toString(),
+              chatBubble: element.chatBubble));
         } else if (element.messageType!.toInt() == 5) {
           oldChatList.add(ChatShowModel(
             messageType: element.messageType!.toInt(),

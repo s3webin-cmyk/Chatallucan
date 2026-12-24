@@ -28,6 +28,7 @@ import 'AudioLiveScreen.dart';
 import 'VideoRoomScreen.dart';
 import 'RoomModeBottomSheet.dart';
 import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
+import 'package:chat_all_u_can/app/custom/ChatBubbleStyle.dart';
 import 'package:chat_all_u_can/app/modules/My_App/views/my_app_view.dart';
 import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
 import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
@@ -157,8 +158,28 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   }
 
   void _initSocket() {
-    var obj = json.encode({"liveUserRoom": widget.liveHostId, "liveRoom": widget.liveRoomId});
-    liveSocket = io.io(Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).setQuery({"obj": obj}).build());
+    var obj = json.encode({
+      "liveUserRoom": widget.liveHostId,
+      "liveRoom": widget.liveRoomId,
+      "mongoId": widget.mongoID,
+      "showUserRoom": userID,
+    });
+    liveSocket = io.io(Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build());
+    liveSocket.off("comment");
+    liveSocket.off("truthDareJoin");
+    liveSocket.off("truthDareLeaveSeat");
+    liveSocket.off("truthDareStartSpin");
+    liveSocket.off("truthDareResult");
+    liveSocket.off("truthDareCompleteDare");
+    liveSocket.onConnect((_) {
+      liveSocket.emit("addView", {
+        "liveStreamingId": widget.liveRoomId,
+        "mongoId": widget.mongoID,
+        "userId": userID,
+        "name": userName.isNotEmpty ? userName : "User",
+        "profileImage": userProfile.value,
+      });
+    });
     liveSocket.connect();
 
     liveSocket.on("truthDareJoin", (data) {
@@ -235,16 +256,22 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
     });
 
     liveSocket.on("comment", (data) {
-      if (mounted) {
+      if (mounted && data is Map) {
         final cUser = (data["user"] ?? "").toString().trim();
         if (cUser.isEmpty || cUser.toLowerCase() == "system") return;
+        final msgId = (data["msgId"] ?? data["clientMsgId"] ?? "").toString();
+        if (msgId.isNotEmpty && dummyCommentList.any((c) => c.msgId == msgId)) return;
         setState(() {
-          dummyCommentList.add(HostComment(
-            image: data["image"],
-            user: data["user"],
-            message: data["message"],
-            userID: data["userID"],
-            totalViews: data["totalViews"] ?? 0,
+          dummyCommentList.insert(0, HostComment(
+            image: (data["image"] ?? "").toString(),
+            user: cUser,
+            message: (data["message"] ?? "").toString(),
+            userID: (data["userID"] ?? "").toString(),
+            totalViews: int.tryParse((data["totalViews"] ?? 0).toString()) ?? 0,
+            level: data["level"] ?? 1,
+            vipLevel: int.tryParse((data["vipLevel"] ?? 0).toString()) ?? 0,
+            chatBubble: (data["chatBubble"] ?? "").toString(),
+            msgId: msgId,
           ));
         });
       }
@@ -842,21 +869,27 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                         physics: const BouncingScrollPhysics(),
                         itemBuilder: (context, index) {
                           var comment = dummyCommentList[index];
+                          final bubbleSpec = ChatBubbleStyle.resolve(comment.chatBubble);
+                          final customDeco = bubbleSpec != null
+                              ? ChatBubbleStyle.roomDecoration(comment.chatBubble)
+                              : BoxDecoration(
+                                  color: Colors.purple.shade900.withOpacity(0.6),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: Colors.purpleAccent.withOpacity(0.4)),
+                                );
                           return Align(
                             alignment: Alignment.centerLeft,
                             child: Container(
                               margin: const EdgeInsets.only(bottom: 6),
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: Colors.purple.shade900.withOpacity(0.6),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: Colors.purpleAccent.withOpacity(0.4)),
-                              ),
+                              decoration: customDeco,
                               child: RichText(
                                 text: TextSpan(
                                   children: [
-                                    TextSpan(text: "@${comment.user} ", style: const TextStyle(color: Colors.yellowAccent, fontWeight: FontWeight.bold, fontSize: 13)),
-                                    TextSpan(text: comment.message ?? "", style: const TextStyle(color: Colors.white, fontSize: 13)),
+                                    if (bubbleSpec != null && bubbleSpec.badge.isNotEmpty)
+                                      TextSpan(text: "${bubbleSpec.badge} ", style: const TextStyle(fontSize: 12)),
+                                    TextSpan(text: "@${comment.user} ", style: TextStyle(color: bubbleSpec?.senderColor ?? Colors.yellowAccent, fontWeight: FontWeight.bold, fontSize: 13)),
+                                    TextSpan(text: comment.message ?? "", style: TextStyle(color: bubbleSpec?.textColor ?? Colors.white, fontSize: 13)),
                                   ],
                                 ),
                               ),
@@ -1436,13 +1469,21 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                     IconButton(
                       icon: const Icon(Icons.send, color: Colors.purpleAccent),
                       onPressed: () {
-                        if (liveUserController.commentController.text.trim().isNotEmpty) {
+                        final msgText = liveUserController.commentController.text.trim();
+                        if (msgText.isNotEmpty) {
                           liveSocket.emit("comment", {
                             "liveStreamingId": widget.liveRoomId,
-                            "message": liveUserController.commentController.text,
-                            "user": userName,
+                            "liveRoom": widget.mongoID,
+                            "mongoId": widget.mongoID,
+                            "message": msgText,
+                            "user": userName.isNotEmpty ? userName : "User",
                             "image": userProfile.value,
                             'userID': userID,
+                            "level": userLevel.value,
+                            "vipLevel": userVipLevel.value,
+                            "totalViews": userTotalViews.value,
+                            "chatBubble": (getstorage.read("chatBubble") ?? "").toString(),
+                            "msgId": "${userID}_${DateTime.now().microsecondsSinceEpoch}",
                           });
                           liveUserController.commentController.clear();
                         }

@@ -6,6 +6,7 @@ class ChatShowModel {
   String senderID;
   int? callType;
   String? coin;
+  String? chatBubble;
   ChatShowModel({
     required this.messageType,
     required this.message,
@@ -14,6 +15,7 @@ class ChatShowModel {
     required this.senderID,
     this.callType,
     this.coin,
+    this.chatBubble,
   });
 }
 

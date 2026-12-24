@@ -22,7 +22,6 @@ import 'CoustomeWidget/sender_message_bubble.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/modules/Messages/views/ChatSettingsScreen.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LuxuryGiftSheet.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LuxuryEmojiSheet.dart';
@@ -59,6 +58,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
   int _targetDiamond = 0;
   int _targetLevel = 1;
   String _targetFrame = "";
+  String _targetChatBubble = "";
 
   ///Voice Message ///
   late AnimationController animationController;
@@ -104,6 +104,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
               _targetDiamond = u["totalGiftEarnings"] ?? u["diamond"] ?? 0;
               _targetLevel = u["level"] ?? 1;
               _targetFrame = u["currentFrame"] ?? "";
+              _targetChatBubble = (u["chatBubble"] ?? "").toString();
             });
           }
         }
@@ -214,6 +215,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
           messageType: msgType,
           senderId: senderId,
           coin: msg is Map ? msg["coin"]?.toString() : null,
+          chatBubble: msg is Map ? msg["chatBubble"]?.toString() : null,
         );
       } catch (e) {
         log("Error parsing message: $e");
@@ -224,6 +226,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
           messageType: (msg is Map ? msg["messageType"] : null) ?? 0,
           senderId: (msg is Map ? msg["senderId"]?.toString() : null) ?? "",
           coin: msg is Map ? msg["coin"]?.toString() : null,
+          chatBubble: msg is Map ? msg["chatBubble"]?.toString() : null,
         );
       }
     });
@@ -264,6 +267,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
       "messageType": 0,
       "receiverId": widget.userId2,
       "clientMsgId": clientMsgId,
+      "chatBubble": (getstorage.read("chatBubble") ?? "").toString(),
     });
   }
 
@@ -273,9 +277,16 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
     required int messageType,
     required String senderId,
     String? coin,
+    String? chatBubble,
   }) {
     ChatShowModel messageModel = ChatShowModel(
-        messageType: messageType, message: message, profilePic: "", messageTime: date, senderID: senderId, coin: coin);
+        messageType: messageType,
+        message: message,
+        profilePic: "",
+        messageTime: date,
+        senderID: senderId,
+        coin: coin,
+        chatBubble: chatBubble);
     setState(() {
       messageShowController.oldChatList.add(messageModel);
       log("===${messageShowController.oldChatList.last.senderID}");
@@ -480,10 +491,18 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                                     ? messageShowController.oldChatList[reversedIndex].callType
                                     : 0,
                                 coin: messageShowController.oldChatList[reversedIndex].coin,
+                                frameId: _targetFrame,
+                                chatBubble: (messageShowController.oldChatList[reversedIndex].chatBubble ?? "").isNotEmpty
+                                    ? messageShowController.oldChatList[reversedIndex].chatBubble
+                                    : _targetChatBubble,
                               ),
                             ],
                           );
                         } else {
+                          final myEquippedBubble = (getstorage.read("chatBubble") ?? "").toString();
+                          final msgBubble = (messageShowController.oldChatList[reversedIndex].chatBubble ?? "").isNotEmpty
+                              ? messageShowController.oldChatList[reversedIndex].chatBubble
+                              : myEquippedBubble;
                           return Column(
                             children: [
                               if (showDate && dateText.isNotEmpty) ...[
@@ -505,6 +524,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                                 messageType: messageShowController.oldChatList[reversedIndex].messageType,
                                 index: reversedIndex,
                                 coin: messageShowController.oldChatList[reversedIndex].coin,
+                                chatBubble: msgBubble,
                               ),
                             ],
                           );

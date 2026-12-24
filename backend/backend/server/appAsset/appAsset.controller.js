@@ -104,9 +104,21 @@ function serializeAsset(doc) {
 
 async function ensureSeeded() {
   const count = await AppAsset.estimatedDocumentCount();
-  if (count > 0) return 0;
   const docs = buildDefaultSeedDocs();
   if (docs.length === 0) return 0;
+
+  if (count > 0) {
+    const hasChatBubbles = await AppAsset.exists({ category: "chat_bubble" });
+    if (hasChatBubbles) return 0;
+    const bubbleDocs = docs.filter((d) => d.category === "chat_bubble");
+    if (bubbleDocs.length === 0) return 0;
+    const bubbleOps = bubbleDocs.map((d) => ({
+      updateOne: { filter: { key: d.key }, update: { $setOnInsert: d }, upsert: true },
+    }));
+    const r = await AppAsset.bulkWrite(bubbleOps, { ordered: false });
+    return r.upsertedCount || 0;
+  }
+
   const ops = docs.map((d) => ({
     updateOne: {
       filter: { key: d.key },
@@ -136,6 +148,7 @@ exports.getManifest = async (req, res) => {
     const icons3d = [];
     const uiGraphics = [];
     const lotties = [];
+    const chatBubbles = [];
 
     let maxUpdatedMs = 0;
     for (const item of items) {
@@ -184,6 +197,9 @@ exports.getManifest = async (req, res) => {
         case "lottie":
           lotties.push(item);
           break;
+        case "chat_bubble":
+          chatBubbles.push(item);
+          break;
         default:
           break;
       }
@@ -213,6 +229,7 @@ exports.getManifest = async (req, res) => {
       icons3d,
       uiGraphics,
       lotties,
+      chatBubbles,
     });
   } catch (error) {
     console.error("appAsset.getManifest error:", error);

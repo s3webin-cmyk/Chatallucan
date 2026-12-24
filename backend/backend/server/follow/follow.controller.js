@@ -120,13 +120,27 @@ exports.showFriends = async (req, res) => {
 
     const blockUser = [...array1, ...array2];
 
+    if (!mongoose.Types.ObjectId.isValid(req.query.userId)) {
+      return res.status(200).json({
+        status: true,
+        message: "Successfully Request Show......!",
+        userFollow: [],
+      });
+    }
+
     var matchQuery, lookUp;
     if (req.query.type === "following") {
-      matchQuery = { from: { $eq: mongoose.Types.ObjectId(req.query.userId) } };
+      matchQuery = { from: { $eq: new mongoose.Types.ObjectId(req.query.userId) } };
       lookUp = "to";
     } else if (req.query.type === "followers") {
-      matchQuery = { to: { $eq: mongoose.Types.ObjectId(req.query.userId) } };
+      matchQuery = { to: { $eq: new mongoose.Types.ObjectId(req.query.userId) } };
       lookUp = "from";
+    } else {
+      return res.status(200).json({
+        status: true,
+        message: "Successfully Request Show......!",
+        userFollow: [],
+      });
     }
 
     const userFollow = await Follow.aggregate([

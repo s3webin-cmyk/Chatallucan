@@ -41,6 +41,7 @@ import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/PKBattleBot
 import 'package:chat_all_u_can/app/modules/My_App/views/my_app_view.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/Backpack_View.dart';
 import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
+import 'package:chat_all_u_can/app/custom/ChatBubbleStyle.dart';
 import 'package:video_player/video_player.dart';
 import 'package:file_picker/file_picker.dart';
 import 'YouTubeSearchBottomSheet.dart';
@@ -120,6 +121,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   final List<HostComment> _roomComments = [];
 
   void _addRoomComment(HostComment comment) {
+    if (comment.msgId.isNotEmpty && _roomComments.any((c) => c.msgId == comment.msgId)) {
+      return;
+    }
     _roomComments.insert(0, comment);
     if (_roomComments.length > 40) {
       _roomComments.removeRange(40, _roomComments.length);
@@ -1638,6 +1642,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             if ((comment.user ?? "").toString().trim().toLowerCase() == "system") {
               return const SizedBox.shrink();
             }
+            final bubbleSpec = ChatBubbleStyle.resolve(comment.chatBubble);
+            final senderColor = bubbleSpec?.senderColor ?? const Color(0xFFFFD54F);
+            final msgColor = bubbleSpec?.textColor ?? Colors.white;
             return Padding(
               padding: const EdgeInsets.only(bottom: 7),
               child: Row(
@@ -1645,21 +1652,19 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                   Flexible(
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.68),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: Colors.white.withOpacity(0.22), width: 0.9),
-                        boxShadow: [
-                          BoxShadow(color: Colors.black.withOpacity(0.3), blurRadius: 6, offset: const Offset(0, 2)),
-                        ],
-                      ),
+                      decoration: ChatBubbleStyle.roomDecoration(comment.chatBubble),
                       child: RichText(
                         text: TextSpan(
                           children: [
+                            if (bubbleSpec != null && bubbleSpec.badge.isNotEmpty)
+                              TextSpan(
+                                text: "${bubbleSpec.badge} ",
+                                style: const TextStyle(fontSize: 12),
+                              ),
                             TextSpan(
                               text: "${comment.user}: ",
-                              style: const TextStyle(
-                                color: Color(0xFFFFD54F),
+                              style: TextStyle(
+                                color: senderColor,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
                               ),
@@ -1668,7 +1673,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                             const TextSpan(text: " "),
                             TextSpan(
                               text: comment.message,
-                              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+                              style: TextStyle(color: msgColor, fontSize: 13, fontWeight: FontWeight.w500),
                             ),
                           ],
                         ),
@@ -1688,18 +1693,23 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     var obj = json.encode({
       "liveUserRoom": widget.liveHostId,
       "liveRoom": widget.liveRoomId,
+      "mongoId": widget.mongoID,
       "showUserRoom": userID,
     }.map((key, value) => MapEntry(key, value.toString())));
 
     liveSocket = io.io(
         Constant.BASE_URL,
         io.OptionBuilder()
-            .setTransports(['websocket']).setQuery({"obj": obj}).build());
+            .setTransports(['websocket'])
+            .enableForceNew()
+            .setQuery({"obj": obj})
+            .build());
     _mySocket = liveSocket;
     liveSocket.off("view");
     liveSocket.off("comment");
     liveSocket.off("chatCleared");
-    liveSocket.connect();
+    liveSocket.off("hostOfflineStatus");
+    liveSocket.off("roomEnded");
 
     _stayTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) {
@@ -1718,6 +1728,17 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         });
       } catch (_) {}
     }
+
+    liveSocket.on("view", (data) {
+      final active = filterActiveViewers(data);
+      viewData = active;
+      liveStreamingController.viewerList.assignAll(active);
+      if (mounted) {
+        setState(() {
+          view = active.length;
+        });
+      }
+    });
 
     liveSocket.onConnect((data1) {
       emitJoinView();
@@ -1963,10 +1984,18 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             message: (data["message"] ?? "").toString(),
             userID: (data["userID"] ?? "").toString(),
             totalViews: int.tryParse((data["totalViews"] ?? 0).toString()) ?? 0,
+            level: data["level"] ?? 1,
+            vipLevel: int.tryParse((data["vipLevel"] ?? 0).toString()) ?? 0,
+            chatBubble: (data["chatBubble"] ?? "").toString(),
+            msgId: (data["msgId"] ?? data["clientMsgId"] ?? "").toString(),
           ));
         });
       }
     });
+    liveSocket.connect();
+    if (liveSocket.connected) {
+      emitJoinView();
+    }
 
     liveSocket.on("chatCleared", (data) {
       if (mounted) {
@@ -2532,12 +2561,17 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             liveSocket.emit("endRoom", {
               "liveRoom": widget.liveRoomId,
               "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
               "userId": userID,
+              "callerId": userID,
+              "isHostExit": true,
+              "isAdminClose": false,
             });
             liveStreamingController.closeLive(
               widget.liveRoomId,
               liveUserMongoId: widget.mongoID,
               userId: userID,
+              isAdminClose: false,
             );
           } else {
             liveSocket.emit("lessView", {
@@ -4727,13 +4761,21 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                         IconButton(
                           icon: const Icon(Icons.send, color: ThemeColor.pink),
                           onPressed: () {
-                            if (commentController.text.isNotEmpty) {
+                            final msgText = commentController.text.trim();
+                            if (msgText.isNotEmpty) {
                               liveSocket.emit("comment", {
                                 "liveStreamingId": widget.liveRoomId,
-                                "message": commentController.text,
-                                "user": userName,
+                                "liveRoom": widget.mongoID,
+                                "mongoId": widget.mongoID,
+                                "message": msgText,
+                                "user": userName.isNotEmpty ? userName : "User",
                                 "image": userProfile.value,
                                 'userID': userID,
+                                "level": userLevel.value,
+                                "vipLevel": userVipLevel.value,
+                                "totalViews": userTotalViews.value,
+                                "chatBubble": (getstorage.read("chatBubble") ?? "").toString(),
+                                "msgId": "${userID}_${DateTime.now().microsecondsSinceEpoch}",
                               });
                               commentController.clear();
                               Get.back();
@@ -5279,19 +5321,23 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                       Navigator.of(context).pop(); // close the dialog
                       try {
                         bool isCurrentUserAdmin = isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
-                        if (widget.liveHostId == userID || isCurrentUserAdmin) {
+                        final bool isHostUser = widget.liveHostId == userID;
+                        final bool isAppAdminNotHost = isCurrentUserAdmin && !isHostUser;
+                        if (isHostUser || isAppAdminNotHost) {
                           liveSocket.emit("endRoom", {
                             "liveRoom": widget.liveRoomId,
                             "liveStreamingId": widget.liveRoomId,
+                            "mongoId": widget.mongoID,
                             "userId": userID,
                             "callerId": userID,
-                            "isAdminClose": isCurrentUserAdmin,
+                            "isHostExit": isHostUser,
+                            "isAdminClose": isAppAdminNotHost,
                           });
                           await liveStreamingController.closeLive(
                             widget.liveRoomId,
                             liveUserMongoId: widget.mongoID,
                             userId: userID,
-                            isAdminClose: isCurrentUserAdmin,
+                            isAdminClose: isAppAdminNotHost,
                           );
                         } else {
                           liveSocket.emit("lessView", {
@@ -5299,6 +5345,12 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                             "mongoId": widget.mongoID,
                             "userId": userID,
                           });
+                          await liveStreamingController.closeLive(
+                            widget.liveRoomId,
+                            liveUserMongoId: widget.mongoID,
+                            userId: userID,
+                            isAdminClose: false,
+                          );
                         }
                       } catch (e) {
                         log("Error closing live: $e");

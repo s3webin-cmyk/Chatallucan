@@ -1139,6 +1139,7 @@ Widget _buildProfileTab() {
                       itemBuilder: (context, index) {
                         final follower = _filteredFollowersList[index];
                         final followerId = (follower["userId"] ?? follower["_id"] ?? "").toString();
+                        final followerUniqueId = (follower["uniqueId"] ?? "").toString().trim();
                         final name = follower["name"]?.toString() ?? "User";
                         final age = (follower["age"] ?? 22).toString();
                         final gender = (follower["gender"] ?? "male").toString().toLowerCase();
@@ -1153,6 +1154,7 @@ Widget _buildProfileTab() {
                           isMale,
                           level,
                           imgUrl,
+                          uniqueId: followerUniqueId,
                           targetId: followerId,
                           isAlreadyAdmin: isAlreadyAdmin,
                         );
@@ -1223,6 +1225,7 @@ Widget _buildProfileTab() {
     bool isMale,
     String level,
     String imgUrl, {
+    String uniqueId = "",
     String targetId = "",
     bool isAlreadyAdmin = false,
   }) {
@@ -1267,13 +1270,24 @@ Widget _buildProfileTab() {
                 ],
               ),
               const SizedBox(height: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [Color(0xFFFFA726), Color(0xFFFF7043)]),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(level, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(colors: [Color(0xFFFFA726), Color(0xFFFF7043)]),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(level, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+                  ),
+                  if (uniqueId.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      "ID:$uniqueId",
+                      style: const TextStyle(color: Colors.black54, fontSize: 11, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ],
               ),
             ],
           ),

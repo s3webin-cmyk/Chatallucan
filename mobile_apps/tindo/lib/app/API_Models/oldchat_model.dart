@@ -72,6 +72,7 @@ class Chat {
     String? topicId,
     String? date,
     num? coin,
+    String? chatBubble,
     String? createdAt,
     String? updatedAt,
   }) {
@@ -89,6 +90,7 @@ class Chat {
     _topicId = topicId;
     _date = date;
     _coin = coin;
+    _chatBubble = chatBubble;
     _createdAt = createdAt;
     _updatedAt = updatedAt;
   }
@@ -108,6 +110,7 @@ class Chat {
     _topicId = json['topicId'];
     _date = json['date'];
     _coin = json['coin'];
+    _chatBubble = json['chatBubble'];
     _createdAt = json['createdAt'];
     _updatedAt = json['updatedAt'];
   }
@@ -125,6 +128,7 @@ class Chat {
   String? _topicId;
   String? _date;
   num? _coin;
+  String? _chatBubble;
   String? _createdAt;
   String? _updatedAt;
   Chat copyWith({
@@ -142,6 +146,7 @@ class Chat {
     String? topicId,
     String? date,
     num? coin,
+    String? chatBubble,
     String? createdAt,
     String? updatedAt,
   }) =>
@@ -160,6 +165,7 @@ class Chat {
         topicId: topicId ?? _topicId,
         date: date ?? _date,
         coin: coin ?? _coin,
+        chatBubble: chatBubble ?? _chatBubble,
         createdAt: createdAt ?? _createdAt,
         updatedAt: updatedAt ?? _updatedAt,
       );
@@ -177,6 +183,7 @@ class Chat {
   String? get topicId => _topicId;
   String? get date => _date;
   num? get coin => _coin;
+  String? get chatBubble => _chatBubble;
   String? get createdAt => _createdAt;
   String? get updatedAt => _updatedAt;
 
@@ -196,6 +203,7 @@ class Chat {
     map['topicId'] = _topicId;
     map['date'] = _date;
     map['coin'] = _coin;
+    map['chatBubble'] = _chatBubble;
     map['createdAt'] = _createdAt;
     map['updatedAt'] = _updatedAt;
     return map;

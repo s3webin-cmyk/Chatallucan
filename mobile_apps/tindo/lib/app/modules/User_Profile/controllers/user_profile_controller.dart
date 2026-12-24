@@ -63,6 +63,8 @@ class UserProfileController extends GetxController {
       getstorage.write("userVipLevel", userVipLevel.value);
       getstorage.write("currentPendant", currentPendant.value);
       getstorage.write("currentFrame", rawFrame);
+      getstorage.write("chatBubble", (profileData["userProfile"]["chatBubble"] ?? "").toString());
+      getstorage.write("equippedEntryAnimation", (profileData["userProfile"]["equippedEntryAnimation"] ?? "").toString());
 
       bool adminStatus = parseSafeBool(profileData["userProfile"]["isAppAdmin"]) ||
           parseSafeBool(profileData["userProfile"]["isAdmin"]);

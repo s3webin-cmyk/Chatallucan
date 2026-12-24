@@ -18,6 +18,7 @@ const chatSchema = mongoose.Schema(
     callDuration: { type: String, default: "00:00:00" },
     callId: { type: mongoose.Schema.Types.ObjectId, default: null, ref: "History" },
     coin: { type: Number, default: 0 },
+    chatBubble: { type: String, default: "" },
   },
   {
     timestamps: true,
