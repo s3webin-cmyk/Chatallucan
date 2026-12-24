@@ -3637,6 +3637,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                             height: 1.25,
                           ),
                           maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
                         ),
                         if (_roomPresentation.trim().isNotEmpty) ...[
                           const SizedBox(height: 3),
@@ -3651,8 +3652,6 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                             overflow: TextOverflow.ellipsis,
                           ),
                         ],
-                          overflow: TextOverflow.ellipsis,
-                        ),
                       ],
                     ),
                   ),
