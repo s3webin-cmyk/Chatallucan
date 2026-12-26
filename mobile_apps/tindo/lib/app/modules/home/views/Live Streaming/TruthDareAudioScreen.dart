@@ -70,6 +70,7 @@ class TruthDareAudioScreen extends StatefulWidget {
 
 class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with TickerProviderStateMixin {
   late RtcEngine _engine;
+  bool _hasCreatedEngine = false;
   late io.Socket liveSocket;
   bool _isEngineInitialized = false;
   bool muted = false;
@@ -131,6 +132,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
 
   Future<void> _initAgora() async {
     _engine = await createAndInitAgoraEngine(appId);
+    _hasCreatedEngine = true;
     await _engine.enableAudio();
     await _engine.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
     await _engine.setClientRole(role: widget.clientRole);
@@ -809,8 +811,9 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   void dispose() {
     _spinController.dispose();
     _auraController.dispose();
-    _engine.leaveChannel();
-    _engine.release();
+    if (_hasCreatedEngine) {
+      releaseAgoraEngineSafely(_engine);
+    }
     liveSocket.disconnect();
     super.dispose();
   }

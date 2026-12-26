@@ -321,8 +321,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               "userId": userID,
             });
           }
-          _engine?.leaveChannel();
-          _engine?.release();
+          releaseAgoraEngineSafely(_engine);
           liveSocket.disconnect();
         } catch (_) {}
       },
@@ -479,12 +478,10 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       }
 
       if (globalRoomManager.activeEngine != null) {
-        try {
-          await globalRoomManager.activeEngine?.leaveChannel();
-          await globalRoomManager.activeEngine?.release();
-        } catch (_) {}
+        final oldEngine = globalRoomManager.activeEngine;
         globalRoomManager.activeEngine = null;
         globalRoomManager.activeChannelName = null;
+        await releaseAgoraEngineSafely(oldEngine);
       }
 
       if (appId.isEmpty) {
@@ -501,10 +498,21 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         _engine = await createAndInitAgoraEngine(appId);
         DiagLog.send("VIDEO_ROOM", "after RtcEngine.create");
         await _engine?.enableAudio();
+        try {
+          await _engine?.disableVideo();
+        } catch (_) {}
         DiagLog.send("VIDEO_ROOM", "after enableAudio");
         await _engine?.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
         await _engine?.setClientRole(role: widget.clientRole);
         await enableAgoraSpeakerphone(_engine);
+        _engine?.registerEventHandler(RtcEngineEventHandler(
+          onError: (err, msg) {
+            log("VideoRoom Agora Error: $err $msg");
+          },
+          onJoinChannelSuccess: (connection, elapsed) {
+            enableAgoraSpeakerphone(_engine);
+          },
+        ));
         final String safeToken = (widget.token == "null") ? "" : widget.token;
         await _engine?.joinChannel(
           token: safeToken,
@@ -1418,10 +1426,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       if (globalRoomManager.activeEngine == null ||
           identical(globalRoomManager.activeEngine, _engine) ||
           identical(globalRoomManager.activeRoom.value, widget)) {
-        try {
-          _engine?.leaveChannel();
-          _engine?.release();
-        } catch (_) {}
+        releaseAgoraEngineSafely(_engine);
       }
       globalRoomManager.closeRoom(callerWidget: widget);
     }

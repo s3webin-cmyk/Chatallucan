@@ -107,6 +107,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
   final TextEditingController textEditingController = TextEditingController();
   bool _isFirstFrameReceived = false;
   late RtcEngine _engine;
+  bool _hasCreatedEngine = false;
   int view = 0;
   final _users = <int>[];
     int localUid = 0;
@@ -1040,8 +1041,9 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
       name: hostDisplayName,
       onLeave: () {
         try {
-          _engine.leaveChannel();
-          _engine.release();
+          if (_hasCreatedEngine) {
+            releaseAgoraEngineSafely(_engine);
+          }
           liveSocket.disconnect();
           liveSocket.dispose();
         } catch (_) {}
@@ -1093,6 +1095,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
     if (globalRoomManager.activeEngine != null &&
         globalRoomManager.activeChannelName == widget.channelName) {
       _engine = globalRoomManager.activeEngine!;
+      _hasCreatedEngine = true;
       addAgoraEventHandlers();
       if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
         try {
@@ -1111,12 +1114,10 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
 
     // Clean up any old dangling engine from a previous room
     if (globalRoomManager.activeEngine != null) {
-      try {
-        await globalRoomManager.activeEngine?.leaveChannel();
-        await globalRoomManager.activeEngine?.release();
-      } catch (_) {}
+      final oldEngine = globalRoomManager.activeEngine;
       globalRoomManager.activeEngine = null;
       globalRoomManager.activeChannelName = null;
+      await releaseAgoraEngineSafely(oldEngine);
     }
     
     try {
@@ -1128,11 +1129,14 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
       if (appId.isNotEmpty) {
         DiagLog.send("LIVE_USER", "before RtcEngine.create");
         _engine = await createAndInitAgoraEngine(appId);
+        _hasCreatedEngine = true;
         DiagLog.send("LIVE_USER", "after RtcEngine.create");
 
         // NATIVE FORCING: Ensures the Agora C++ renderer defaults to black instead of "ash-gray"
         // This is critical for Android 14 devices where the internal buffer can flash gray during init.
-        await _engine.setParameters("{\"che.video.renderer.background_color\":0}");
+        try {
+          await _engine.setParameters("{\"che.video.renderer.background_color\":0}");
+        } catch (_) {}
 
         await _engine.enableAudio();
         await _engine.enableVideo();
@@ -1143,15 +1147,19 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
         // Beauty (Broadcaster only — calling on Audience triggers internal Agora errors
         // that can delay the video pipeline startup and cause gray-screen hangs)
         if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
-          await _engine.setBeautyEffectOptions(
-            enabled: true,
-            options: const BeautyOptions(
-              lighteningContrastLevel: LighteningContrastLevel.lighteningContrastNormal,
-              lighteningLevel: 0.7,
-              smoothnessLevel: 0.5,
-              rednessLevel: 0.1,
-            ),
-          );
+          try {
+            await _engine.setBeautyEffectOptions(
+              enabled: true,
+              options: const BeautyOptions(
+                lighteningContrastLevel: LighteningContrastLevel.lighteningContrastNormal,
+                lighteningLevel: 0.7,
+                smoothnessLevel: 0.5,
+                rednessLevel: 0.1,
+              ),
+            );
+          } catch (e) {
+            log("Optional beauty effect unavailable: $e");
+          }
         }
 
         if (widget.clientRole == ClientRoleType.clientRoleAudience) {
@@ -1301,18 +1309,18 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
           "mongoId": widget.mongoID,
           "userId": userID,
         });
-        if (globalRoomManager.activeEngine == null ||
-            identical(globalRoomManager.activeEngine, _engine) ||
-            identical(globalRoomManager.activeRoom.value, widget)) {
-          _engine.leaveChannel();
-          _engine.release();
+        if (_hasCreatedEngine &&
+            (globalRoomManager.activeEngine == null ||
+                identical(globalRoomManager.activeEngine, _engine) ||
+                identical(globalRoomManager.activeRoom.value, widget))) {
+          releaseAgoraEngineSafely(_engine);
         }
         _mySocket?.disconnect();
         _mySocket?.dispose();
         _mySocket = null;
       } catch (_) {}
       globalRoomManager.closeRoom(callerWidget: widget);
-    } else {
+    } else if (_hasCreatedEngine) {
       try {
         _engine.muteLocalVideoStream(true);
       } catch (_) {}

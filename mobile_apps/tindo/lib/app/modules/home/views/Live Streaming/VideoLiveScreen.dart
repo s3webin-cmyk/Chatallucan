@@ -73,6 +73,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       Get.put(LiveStreamingController());
   BranchIOController branchIOController = Get.put(BranchIOController());
   late RtcEngine _engine;
+  bool _hasCreatedEngine = false;
   int view = 0;
   List seats = [];
   List viewData = [];
@@ -528,6 +529,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       
       if (appId.isNotEmpty) {
         _engine = await createAndInitAgoraEngine(appId);
+        _hasCreatedEngine = true;
         await _engine.enableAudio();
         await _engine.enableLocalAudio(true);
         await _engine.disableVideo();
@@ -606,8 +608,9 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
     if (_videoController != null) {
       _videoController!.dispose();
     }
-    _engine.leaveChannel();
-    _engine.release();
+    if (_hasCreatedEngine) {
+      releaseAgoraEngineSafely(_engine);
+    }
     dummyCommentList.clear();
     super.dispose();
   }

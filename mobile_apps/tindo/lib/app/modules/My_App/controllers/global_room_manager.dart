@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
+import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
 
 class GlobalRoomManager extends GetxController {
   Rx<Widget?> activeRoom = Rx<Widget?>(null);
@@ -42,11 +45,11 @@ class GlobalRoomManager extends GetxController {
       onLeaveRoom?.call();
     } catch (_) {}
     try {
-      activeEngine?.leaveChannel();
-      activeEngine?.release();
+      final eng = activeEngine;
+      activeEngine = null;
+      activeChannelName = null;
+      unawaited(releaseAgoraEngineSafely(eng));
     } catch (_) {}
-    activeEngine = null;
-    activeChannelName = null;
     onLeaveRoom = null;
     activeRoom.value = null;
     isMinimized.value = false;

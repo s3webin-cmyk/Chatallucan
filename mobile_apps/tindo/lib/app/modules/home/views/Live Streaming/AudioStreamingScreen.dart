@@ -58,6 +58,7 @@ class AudioStreamingScreen extends StatefulWidget {
 
 class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
   late RtcEngine _engine;
+  bool _hasCreatedEngine = false;
   List seats = [];
   int view = 0;
   bool isGiftShowing = false;
@@ -334,9 +335,12 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
     try {
       if (appId.isNotEmpty) {
         _engine = await createAndInitAgoraEngine(appId);
+        _hasCreatedEngine = true;
 
         // NATIVE FORCING: Ensures the Agora C++ renderer defaults to black instead of "ash-gray"
-        await _engine.setParameters("{\"che.video.renderer.background_color\":0}");
+        try {
+          await _engine.setParameters("{\"che.video.renderer.background_color\":0}");
+        } catch (_) {}
 
         await _engine.enableAudio();
         await _engine.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
@@ -375,6 +379,9 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
     _engine.registerEventHandler(RtcEngineEventHandler(
       onError: (err, msg) {
         log("Agora Error: $err $msg");
+      },
+      onJoinChannelSuccess: (connection, elapsed) {
+        enableAgoraSpeakerphone(_engine);
       },
       onUserJoined: (connection, uid, elapsed) {
         if (mounted) {
@@ -422,8 +429,9 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
       "liveStreamingId": widget.liveStreamingId,
       "mongoId": widget.mongoId,
     });
-    _engine.leaveChannel();
-    _engine.release();
+    if (_hasCreatedEngine) {
+      releaseAgoraEngineSafely(_engine);
+    }
     dummyCommentList.clear();
     super.dispose();
   }

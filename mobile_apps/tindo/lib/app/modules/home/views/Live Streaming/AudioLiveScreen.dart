@@ -227,6 +227,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       Get.put(LiveStreamingController());
   BranchIOController branchIOController = Get.put(BranchIOController());
   late RtcEngine _engine;
+  bool _hasCreatedEngine = false;
   int view = 0;
   List seats = [];
   List viewData = [];
@@ -2777,10 +2778,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         } catch (e) {
           log("Error in AudioLiveScreen onLeave: $e");
         }
-        try {
-          _engine.leaveChannel();
-          _engine.release();
-        } catch (_) {}
+        if (_hasCreatedEngine) {
+          releaseAgoraEngineSafely(_engine);
+        }
       },
     );
     _fetchHostDetailsIfNeeded();
@@ -2805,6 +2805,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     if (globalRoomManager.activeEngine != null &&
         globalRoomManager.activeChannelName == widget.channelName) {
       _engine = globalRoomManager.activeEngine!;
+      _hasCreatedEngine = true;
       addAgoraEventHandlers();
       if (mounted) {
         setState(() {
@@ -2817,12 +2818,10 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     
     // If an old engine was active on another channel, cleanly dispose it first
     if (globalRoomManager.activeEngine != null) {
-      try {
-        await globalRoomManager.activeEngine?.leaveChannel();
-        await globalRoomManager.activeEngine?.release();
-      } catch (_) {}
+      final oldEngine = globalRoomManager.activeEngine;
       globalRoomManager.activeEngine = null;
       globalRoomManager.activeChannelName = null;
+      await releaseAgoraEngineSafely(oldEngine);
     }
 
     try {
@@ -2834,6 +2833,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       if (appId.isNotEmpty) {
         DiagLog.send("AUDIO_LIVE", "before RtcEngine.create");
         _engine = await createAndInitAgoraEngine(appId);
+        _hasCreatedEngine = true;
         DiagLog.send("AUDIO_LIVE", "after RtcEngine.create");
         await _engine.enableAudio();
         await _engine.enableLocalAudio(true);
@@ -2914,13 +2914,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           "userId": userID,
         });
       } catch (_) {}
-      if (globalRoomManager.activeEngine == null ||
-          identical(globalRoomManager.activeEngine, _engine) ||
-          identical(globalRoomManager.activeRoom.value, widget)) {
-        try {
-          _engine.leaveChannel();
-          _engine.release();
-        } catch (_) {}
+      if (_hasCreatedEngine &&
+          (globalRoomManager.activeEngine == null ||
+              identical(globalRoomManager.activeEngine, _engine) ||
+              identical(globalRoomManager.activeRoom.value, widget))) {
+        releaseAgoraEngineSafely(_engine);
       }
       try {
         _mySocket?.disconnect();

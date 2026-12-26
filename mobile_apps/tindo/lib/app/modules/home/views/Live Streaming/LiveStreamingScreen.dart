@@ -150,6 +150,7 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
   int view = 0;
   final infoString = <String>[];
   late RtcEngine _engine;
+  bool _hasCreatedEngine = false;
   bool isUserJoin = false;
   bool _isFirstFrameReceived = false;
   Timer? _connectionTimeoutTimer;
@@ -608,10 +609,13 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
     try {
       if (appId.isNotEmpty) {
         _engine = await createAndInitAgoraEngine(appId);
+        _hasCreatedEngine = true;
 
         // NATIVE FORCING: Ensures the Agora C++ renderer defaults to black instead of "ash-gray"
         // This prevents the native-level buffer flash during channel joining.
-        await _engine.setParameters("{\"che.video.renderer.background_color\":0}");
+        try {
+          await _engine.setParameters("{\"che.video.renderer.background_color\":0}");
+        } catch (_) {}
 
         await _engine.enableAudio();
         await _engine.enableVideo();
@@ -622,14 +626,18 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
         // Beauty (Broadcaster only — calling setBeautyEffectOptions on an Audience role
         // triggers internal Agora pipeline errors that delay video startup, causing gray screen)
         if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
-          await _engine.setBeautyEffectOptions(
-              enabled: true,
-              options: const BeautyOptions(
-                lighteningContrastLevel: LighteningContrastLevel.lighteningContrastNormal,
-                lighteningLevel: 0.7,
-                smoothnessLevel: 0.5,
-                rednessLevel: 0.1,
-              ));
+          try {
+            await _engine.setBeautyEffectOptions(
+                enabled: true,
+                options: const BeautyOptions(
+                  lighteningContrastLevel: LighteningContrastLevel.lighteningContrastNormal,
+                  lighteningLevel: 0.7,
+                  smoothnessLevel: 0.5,
+                  rednessLevel: 0.1,
+                ));
+          } catch (e) {
+            log("Optional beauty effect unavailable: $e");
+          }
         }
 
         if (widget.clientRole == ClientRoleType.clientRoleAudience) {
@@ -741,8 +749,9 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
     if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
       liveStreamingController.closeLive(widget.liveStreamingId);
     }
-    _engine.leaveChannel();
-    _engine.release();
+    if (_hasCreatedEngine) {
+      releaseAgoraEngineSafely(_engine);
+    }
     super.dispose();
   }
 

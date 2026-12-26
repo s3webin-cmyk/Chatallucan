@@ -1,11 +1,34 @@
+import 'dart:collection';
+
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/widgets.dart';
 
+final Set<RtcEngine> _releasedAgoraEngines = HashSet<RtcEngine>.identity();
+
 /// Creates and initializes an Agora 4.x RtcEngine instance.
-Future<RtcEngine> createAndInitAgoraEngine(String appId) async {
+Future<RtcEngine> createAndInitAgoraEngine(
+  String appId, {
+  ChannelProfileType channelProfile = ChannelProfileType.channelProfileLiveBroadcasting,
+}) async {
   final engine = createAgoraRtcEngine();
-  await engine.initialize(RtcEngineContext(appId: appId));
+  await engine.initialize(RtcEngineContext(
+    appId: appId,
+    channelProfile: channelProfile,
+  ));
   return engine;
+}
+
+/// Safely leaves the channel and releases an Agora RtcEngine at most once.
+/// Waits for leaveChannel() before release() and avoids double-release crashes.
+Future<void> releaseAgoraEngineSafely(RtcEngine? engine) async {
+  if (engine == null) return;
+  if (!_releasedAgoraEngines.add(engine)) return;
+  try {
+    await engine.leaveChannel();
+  } catch (_) {}
+  try {
+    await engine.release();
+  } catch (_) {}
 }
 
 /// Forces Agora audio output onto the device loudspeaker instead of the earpiece.

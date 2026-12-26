@@ -29,7 +29,10 @@ class LivevideoCall extends StatefulWidget {
 
 class _LivevideoCallState extends State<LivevideoCall> {
   LiveVideoController liveVideoController = Get.put(LiveVideoController());
-  late RtcEngine _engine;
+  RtcEngine? _engine;
+  bool _isEngineInitialized = false;
+  bool _isEnding = false;
+  Timer? _billingTimer;
   final _users = <int>[];
   final infoString = <String>[];
   int user1 = 0;
@@ -39,102 +42,139 @@ class _LivevideoCallState extends State<LivevideoCall> {
   bool isVolume = true;
 
   Future<void> initialize() async {
-    [
-      Permission.microphone,
-      Permission.camera,
-    ].request();
+    try {
+      await [
+        Permission.microphone,
+        Permission.camera,
+      ].request().timeout(const Duration(seconds: 4));
+    } catch (_) {}
     if (appId.isEmpty) {
-      setState(() {
-        infoString.add(
-            "appId is missing, Please provide your appId in app_variables.dart");
-        infoString.add("Agora engine is not starting");
-      });
+      if (mounted) {
+        setState(() {
+          infoString.add(
+              "appId is missing, Please provide your appId in app_variables.dart");
+          infoString.add("Agora engine is not starting");
+        });
+      }
       return;
     }
-    _engine = await createAndInitAgoraEngine(appId);
-    await _engine.enableAudio();
-    await _engine.enableLocalAudio(true);
-    await _engine.enableVideo();
-    await _engine.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
-    await _engine.setClientRole(role: widget.clientRole);
-    addAgoraEventHandlers();
-    VideoEncoderConfiguration configuration = const VideoEncoderConfiguration(
-      dimensions: VideoDimensions(width: 1280, height: 720),
-    );
-    await _engine.setVideoEncoderConfiguration(configuration);
-    await _engine.startPreview();
-    await _engine.joinChannel(
-      token: widget.token == "null" ? "" : widget.token,
-      channelId: widget.channelName,
-      uid: 0,
-      options: const ChannelMediaOptions(),
-    );
+    try {
+      final engine = await createAndInitAgoraEngine(appId);
+      _engine = engine;
+      await engine.enableAudio();
+      await engine.enableLocalAudio(true);
+      await engine.enableVideo();
+      await engine.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
+      await engine.setClientRole(role: widget.clientRole);
+      await enableAgoraSpeakerphone(engine);
+      addAgoraEventHandlers();
+      const VideoEncoderConfiguration configuration = VideoEncoderConfiguration(
+        dimensions: VideoDimensions(width: 1280, height: 720),
+      );
+      await engine.setVideoEncoderConfiguration(configuration);
+      await engine.startPreview();
+      await engine.joinChannel(
+        token: widget.token == "null" ? "" : widget.token,
+        channelId: widget.channelName,
+        uid: 0,
+        options: const ChannelMediaOptions(),
+      );
+      await enableAgoraSpeakerphone(engine);
+    } catch (e) {
+      log("Error initializing LiveVideoCall: $e");
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isEngineInitialized = true;
+        });
+      }
+    }
+  }
+
+  void _finishAndCloseCall({bool emitDisconnect = false}) {
+    if (_isEnding) return;
+    _isEnding = true;
+    if (emitDisconnect) {
+      try {
+        socket.emit("callDisconnect", {'callId': widget.callId});
+      } catch (_) {}
+    }
+    if (mounted) {
+      Get.back();
+    }
   }
 
   void addAgoraEventHandlers() {
-    _engine.registerEventHandler(RtcEngineEventHandler(
+    final engine = _engine;
+    if (engine == null) return;
+    engine.registerEventHandler(RtcEngineEventHandler(
       onError: (err, msg) {
-        setState(() {});
+        if (mounted) setState(() {});
       },
       onJoinChannelSuccess: (connection, elapsed) {
         final uid = connection.localUid ?? 0;
         final channel = connection.channelId ?? widget.channelName;
-        setState(() {
-          final info = "Join Channel:$channel,uid:$uid";
-          infoString.add(info);
-        });
+        enableAgoraSpeakerphone(_engine);
+        if (mounted) {
+          setState(() {
+            final info = "Join Channel:$channel,uid:$uid";
+            infoString.add(info);
+          });
+        }
       },
       onLeaveChannel: (connection, stats) {
-        setState(() {
-          infoString.add("Leave Channel");
-          socket.emit("callDisconnect", {
-            'callId': widget.callId,
+        // Never call engine.release() synchronously inside an Agora callback (deadlock risk).
+        if (mounted) {
+          setState(() {
+            infoString.add("Leave Channel");
+            _users.clear();
           });
-
-          _engine.release();
-          log("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!${widget.callId}!!!!!!!!!!");
-          Get.back();
-          _users.clear();
-        });
+        }
+        Future.microtask(() => _finishAndCloseCall(emitDisconnect: true));
       },
       onUserJoined: (connection, uid, elapsed) {
-        setState(() {
-          final info = "User Joined:$uid";
-          infoString.add(info);
-          _users.add(uid);
-        });
+        if (mounted) {
+          setState(() {
+            final info = "User Joined:$uid";
+            infoString.add(info);
+            if (!_users.contains(uid)) _users.add(uid);
+          });
+        }
       },
       onUserOffline: (connection, uid, reason) {
-        setState(() {
-          final info = "User Offline:$uid";
-          infoString.add(info);
-          infoString.add("Leave Channel");
-          socket.emit("callDisconnect", {
-            'callId': widget.callId,
+        if (mounted) {
+          setState(() {
+            final info = "User Offline:$uid";
+            infoString.add(info);
+            infoString.add("Leave Channel");
+            _users.remove(uid);
           });
-          _engine.release();
-          log("!!!!!!!!!!!!!!!!!!!!@@@@@@@@@@@@@!!!${widget.callId}!!!!!!!!!!!!!");
-          Get.back();
-          _users.remove(uid);
-        });
+        }
+        Future.microtask(() => _finishAndCloseCall(emitDisconnect: true));
       },
       onFirstRemoteVideoFrame: (connection, uid, width, height, elapsed) {
-        setState(() {
-          final info = "First Remote Video:$uid ${width}x$height";
-          infoString.add(info);
-        });
+        if (mounted) {
+          setState(() {
+            final info = "First Remote Video:$uid ${width}x$height";
+            infoString.add(info);
+          });
+        }
       },
     ));
   }
 
   Widget viewRows() {
+    final engine = _engine;
+    if (!_isEngineInitialized || engine == null) {
+      return const Center(child: CircularProgressIndicator(color: Colors.white));
+    }
     final List<Widget> list = [];
     if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
-      list.add(agoraLocalVideoView(engine: _engine, useSurfaceView: true));
+      list.add(agoraLocalVideoView(engine: engine, useSurfaceView: true));
     }
     for (var uid in _users) {
       list.add(agoraRemoteVideoView(
-        engine: _engine,
+        engine: engine,
         uid: uid,
         channelId: widget.channelName,
         useSurfaceView: true,
@@ -206,7 +246,7 @@ class _LivevideoCallState extends State<LivevideoCall> {
       userCoins.value = userCoins.value - videoCallCharge;
       log("++++++++++++++++++++&&&+${userCoins.value}");
     }
-    Timer.periodic(const Duration(minutes: 1), (timer) {
+    _billingTimer = Timer.periodic(const Duration(minutes: 1), (timer) {
       if(mounted) {
         setState(() {
         if (widget.callId == userID) {
@@ -221,15 +261,7 @@ class _LivevideoCallState extends State<LivevideoCall> {
             userCoins.value = userCoins.value - videoCallCharge;
             log("@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@${userCoins.value}");
           } else {
-            setState(() {
-              _engine.release();
-              log("Call Disconnected Id Is :- ${widget.callId}");
-              socket.emit("callDisconnect", {
-                "callId": widget.callId,
-              });
-              log("++++++++++++++++++++++++${widget.callId}");
-              Get.back();
-            });
+            _finishAndCloseCall(emitDisconnect: true);
           }
         }
       });
@@ -237,6 +269,13 @@ class _LivevideoCallState extends State<LivevideoCall> {
     });
     initialize();
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    _billingTimer?.cancel();
+    releaseAgoraEngineSafely(_engine);
+    super.dispose();
   }
 
   void connect() {
@@ -292,9 +331,7 @@ class _LivevideoCallState extends State<LivevideoCall> {
                             children: [
                               GestureDetector(
                                 onTap: () {
-                                  // liveVideoController.switchCamera();
-                                  // isCameraFlip = false;
-                                  _engine.switchCamera();
+                                  _engine?.switchCamera();
                                 },
                                 child: Container(
                                   height: 55,
@@ -310,16 +347,7 @@ class _LivevideoCallState extends State<LivevideoCall> {
                               ),
                               GestureDetector(
                                 onTap: () {
-                                  setState(() {
-                                    _engine.release();
-                                    log("Call Disconnected Id Is :- ${widget.callId}");
-                                    socket.emit("callDisconnect", {
-                                      "callId": widget.callId,
-                                    });
-                                    log("++++++++++++++++++++++++${widget.callId}");
-                                    Get.back();
-                                  });
-                                  // liveVideoController.cameraController!.pausePreview();
+                                  _finishAndCloseCall(emitDisconnect: true);
                                 },
                                 child: Container(
                                   height: 60,
@@ -340,7 +368,7 @@ class _LivevideoCallState extends State<LivevideoCall> {
                                   setState(() {
                                     muted = !muted;
                                   });
-                                  _engine.muteLocalAudioStream(muted);
+                                  _engine?.muteLocalAudioStream(muted);
                                 },
                                 child: Container(
                                   height: 55,
