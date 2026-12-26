@@ -199,6 +199,7 @@ exports.userIsLive = async (req, res) => {
 
     // Seat count gated by VIP tier + Room Premium (10 normal; 15/25 Premium; VIP1=15, VIP2=20, VIP5=25, VIP10=30)
     // Upgrade legacy user.roomMicCount === 4 default up to 10 seats unless host explicitly requested a count
+    const maxSeatsForHost = getMaxMicsForPolicy({ vipLevel: hostVipLevel, roomLevel: hostRoomLevel, hasRoomPremium: hasPremium });
     const storedMicCount = Number(user.roomMicCount) || 0;
     const defaultMinMics = Math.min(10, maxSeatsForHost);
     const requestedOrSavedMics = req.body.micCount
