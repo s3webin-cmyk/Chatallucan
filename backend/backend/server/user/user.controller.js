@@ -2662,15 +2662,18 @@ const ProfileVisit = require("./profileVisit.model");
 
 exports.recordVisit = async (req, res) => {
   try {
-    const { visitedUserId } = req.body;
-    if (!visitedUserId) return res.status(400).json({ status: false, message: "visitedUserId is required" });
-    if (visitedUserId.toString() === req.user._id.toString()) {
+    const visitedUserId = req.body.visitedUserId || req.query.visitedUserId;
+    const visitorId = req.body.visitorId || req.body.userId || req.query.userId || req.user?._id;
+    if (!visitedUserId || !visitorId) {
+      return res.status(200).json({ status: false, message: "visitedUserId and visitorId are required" });
+    }
+    if (visitedUserId.toString() === visitorId.toString()) {
       return res.status(200).json({ status: true, message: "Self visit not recorded" });
     }
 
     // Upsert the profile visit
     await ProfileVisit.findOneAndUpdate(
-      { visitorId: req.user._id, visitedUserId: visitedUserId },
+      { visitorId: visitorId, visitedUserId: visitedUserId },
       { timestamp: Date.now() },
       { upsert: true, new: true }
     );
@@ -2684,7 +2687,11 @@ exports.recordVisit = async (req, res) => {
 
 exports.getVisitors = async (req, res) => {
   try {
-    const visits = await ProfileVisit.find({ visitedUserId: req.user._id })
+    const visitedId = req.query.userId || req.query.visitedUserId || req.user?._id;
+    if (!visitedId) {
+      return res.status(200).json({ status: false, message: "userId is required", visitors: [] });
+    }
+    const visits = await ProfileVisit.find({ visitedUserId: visitedId })
       .populate("visitorId", "name profileImage gender age country")
       .sort({ timestamp: -1 })
       .limit(50);

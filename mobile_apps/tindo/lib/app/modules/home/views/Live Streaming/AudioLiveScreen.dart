@@ -542,7 +542,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       http.post(
         Uri.parse("${Constant.BASE_URL}liveUser/updateRoomSettings?liveStreamingId=${widget.mongoID}"),
         headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
-        body: jsonEncode({"mode": _roomMode}),
+        body: jsonEncode({"userId": userID, "mode": _roomMode}),
       );
     } catch (_) {}
   }
@@ -704,12 +704,17 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     );
   }
 
-  Widget _buildRedChairSeat(int index) {
+  Widget _buildRedChairSeat(int index, {double cellWidth = 54.0}) {
     var seat = seats.length > index ? seats[index] : null;
     bool isLocked = seat != null ? parseSafeBool(seat["isLocked"]) : false;
     bool isEmpty = seat == null || seat["userId"] == null || seat["userId"].toString().isEmpty || seat["userId"].toString() == "null";
     bool isMe = seat != null && seat["userId"] == userID;
-    bool isHost = widget.liveHostId == userID;
+    bool isHost = _isHostOrRoomAdmin;
+    final double chairW = (cellWidth * 0.78).clamp(32.0, 46.0);
+    final double chairH = (chairW * 1.13).clamp(36.0, 52.0);
+    final double innerW = (chairW * 0.65).clamp(22.0, 30.0);
+    final double innerH = (chairH * 0.69).clamp(25.0, 36.0);
+    final double labelW = (cellWidth - 2).clamp(34.0, 70.0);
 
     return GestureDetector(
       onTap: () async {
@@ -785,11 +790,30 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                   const SizedBox(height: 12),
                   ListTile(
                     leading: const Icon(Icons.exit_to_app, color: Colors.redAccent),
-                    title: const Text("Leave Seat", style: TextStyle(color: Colors.white)),
+                    title: Text(isMe ? "Leave Seat" : "Remove from Seat", style: const TextStyle(color: Colors.white)),
                     onTap: () {
                       Get.back();
-                      liveSocket.emit("leaveSeat", {"mongoId": widget.mongoID, "seatIndex": index});
-                      Fluttertoast.showToast(msg: "Left Seat ${index + 1}");
+                      if (isMe) {
+                        liveSocket.emit("leaveSeat", {
+                          "liveRoom": widget.liveRoomId,
+                          "liveStreamingId": widget.liveRoomId,
+                          "mongoId": widget.mongoID,
+                          "userId": userID,
+                          "seatIndex": index,
+                        });
+                        try {
+                          _engine.setClientRole(ClientRole.Audience);
+                        } catch (_) {}
+                        Fluttertoast.showToast(msg: "Left Seat ${index + 1}");
+                      } else {
+                        liveSocket.emit("removeSeat", {
+                          "liveRoom": widget.liveRoomId,
+                          "liveStreamingId": widget.liveRoomId,
+                          "mongoId": widget.mongoID,
+                          "seatIndex": index,
+                        });
+                        Fluttertoast.showToast(msg: "Removed from Seat ${index + 1}");
+                      }
                     },
                   ),
                   if (isHost)
@@ -819,8 +843,8 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            height: 52,
-            width: 46,
+            height: chairH,
+            width: chairW,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
               gradient: const LinearGradient(
@@ -848,28 +872,28 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               alignment: Alignment.center,
               children: [
                 Container(
-                  width: 30,
-                  height: 36,
+                  width: innerW,
+                  height: innerH,
                   decoration: BoxDecoration(
                     color: const Color(0xFF6B0005),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Center(
                     child: isLocked
-                        ? const Icon(Icons.lock, color: Colors.amberAccent, size: 18)
+                        ? const Icon(Icons.lock, color: Colors.amberAccent, size: 16)
                         : (isEmpty
-                            ? const Icon(Icons.mic, color: Colors.white70, size: 18)
+                            ? const Icon(Icons.mic, color: Colors.white70, size: 16)
                             : ClipRRect(
                                 borderRadius: BorderRadius.circular(10),
                                 child: (seat != null && seat["profileImage"] != null && seat["profileImage"].toString().trim().isNotEmpty && seat["profileImage"].toString() != "null")
                                     ? CachedNetworkImage(
                                         imageUrl: Constant.resolveImage(seat["profileImage"].toString()),
                                         fit: BoxFit.cover,
-                                        width: 30,
-                                        height: 36,
-                                        errorWidget: (c, u, e) => const Icon(Icons.person, color: Colors.white, size: 18),
+                                        width: innerW,
+                                        height: innerH,
+                                        errorWidget: (c, u, e) => const Icon(Icons.person, color: Colors.white, size: 16),
                                       )
-                                    : const Icon(Icons.person, color: Colors.white, size: 18),
+                                    : const Icon(Icons.person, color: Colors.white, size: 16),
                               )),
                   ),
                 ),
@@ -901,23 +925,31 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            isEmpty ? "◂ ${index + 1} ▸" : (seat?["name"] ?? "◂ ${index + 1} ▸"),
-            style: const TextStyle(color: Colors.white70, fontSize: 8.5, fontWeight: FontWeight.bold),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          if (!isEmpty)
-            Text(
-              () {
-                final uq = (seat?["uniqueId"] ?? "").toString().trim();
-                final uid = (seat?["userId"] ?? "").toString().trim();
-                if (uq.isEmpty && uid.isEmpty) return "";
-                return "ID:${formatNumericId(uid, preferredNumeric: uq)}";
-              }(),
-              style: const TextStyle(color: Colors.amberAccent, fontSize: 7.5, fontWeight: FontWeight.w600),
+          SizedBox(
+            width: labelW,
+            child: Text(
+              isEmpty ? "◂ ${index + 1} ▸" : (seat?["name"] ?? "◂ ${index + 1} ▸"),
+              style: const TextStyle(color: Colors.white70, fontSize: 8.5, fontWeight: FontWeight.bold),
+              textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (!isEmpty)
+            SizedBox(
+              width: labelW,
+              child: Text(
+                () {
+                  final uq = (seat?["uniqueId"] ?? "").toString().trim();
+                  final uid = (seat?["userId"] ?? "").toString().trim();
+                  if (uq.isEmpty && uid.isEmpty) return "";
+                  return "ID:${formatNumericId(uid, preferredNumeric: uq)}";
+                }(),
+                style: const TextStyle(color: Colors.amberAccent, fontSize: 7.5, fontWeight: FontWeight.w600),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
         ],
       ),
@@ -1692,13 +1724,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         ).createShader(bounds);
       },
       blendMode: BlendMode.dstIn,
-      child: SizedBox(
-        height: 220,
-        child: ListView.builder(
-          reverse: true,
-          padding: const EdgeInsets.only(top: 40),
-          controller: scrollController,
-          itemCount: _roomComments.length,
+      child: ListView.builder(
+        reverse: true,
+        padding: const EdgeInsets.only(top: 24),
+        controller: scrollController,
+        itemCount: _roomComments.length,
           itemBuilder: (context, index) {
             var comment = _roomComments[index];
             if ((comment.user ?? "").toString().trim().toLowerCase() == "system") {
@@ -1746,7 +1776,6 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               ),
             );
           },
-        ),
       ),
     );
   }
@@ -2691,11 +2720,15 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     DiagLog.send("AUDIO_LIVE", "initState start channel=${widget.channelName}");
     _roomComments.clear();
     dummyCommentList.clear();
-    if (widget.roomTitle != null && widget.roomTitle!.trim().isNotEmpty) {
+    if (widget.roomTitle != null &&
+        widget.roomTitle!.trim().isNotEmpty &&
+        widget.roomTitle!.trim().toLowerCase() != (widget.liveHostName ?? "").trim().toLowerCase()) {
       _currentRoomTitle = widget.roomTitle!.trim();
     } else if (widget.liveHostId == userID) {
       final savedName = (getstorage.read("RoomName") ?? "").toString().trim();
-      if (savedName.isNotEmpty) _currentRoomTitle = savedName;
+      if (savedName.isNotEmpty && savedName.toLowerCase() != userName.trim().toLowerCase()) {
+        _currentRoomTitle = savedName;
+      }
     }
     if (widget.roomNumber != null && widget.roomNumber!.trim().isNotEmpty) {
       _roomNumber = widget.roomNumber!.trim();
@@ -2714,8 +2747,8 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     }
     globalRoomManager.openRoom(
       widget,
-      image: currentHostImage.isNotEmpty ? currentHostImage : (widget.liveHostImage ?? userProfile.value),
-      name: currentHostName.isNotEmpty ? currentHostName : (userName.isNotEmpty ? userName : "Live Room"),
+      image: (_currentRoomImage != null && _currentRoomImage!.isNotEmpty) ? _currentRoomImage! : "",
+      name: (_currentRoomTitle != null && _currentRoomTitle!.isNotEmpty) ? _currentRoomTitle! : "Party Room",
       onLeave: () {
         try {
           if (widget.liveHostId == userID) {
@@ -2996,13 +3029,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                               onTap: () {
                                 Get.bottomSheet(
                                   RoomProfileBottomSheet(
-                                    hostName: (widget.liveHostId == userID && userName.isNotEmpty)
-                                        ? userName
-                                        : (currentHostName.isNotEmpty ? currentHostName : "Host"),
+                                    hostName: (_currentRoomTitle != null && _currentRoomTitle!.trim().isNotEmpty)
+                                        ? _currentRoomTitle!.trim()
+                                        : "Party Room",
                                     hostId: widget.liveHostId,
-                                    hostImage: (widget.liveHostId == userID && userProfile.value.isNotEmpty)
-                                        ? userProfile.value
-                                        : (currentHostImage.isNotEmpty ? currentHostImage : (widget.liveHostImage ?? userProfile.value)),
+                                    hostImage: _currentRoomImage ?? "",
                                     followerCount: viewData.length,
                                     mongoID: widget.mongoID,
                                     currentMics: activeMicCount,
@@ -3045,7 +3076,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                         http.post(
                                           Uri.parse("${Constant.BASE_URL}liveUser/updateRoomSettings?liveStreamingId=${widget.mongoID}"),
                                           headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
-                                          body: jsonEncode({"micCount": val}),
+                                          body: jsonEncode({"userId": userID, "micCount": val}),
                                         );
                                       } catch (e) {
                                         log("Failed to update mic count: $e");
@@ -3059,7 +3090,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                         await http.post(
                                           Uri.parse("${Constant.BASE_URL}liveUser/updateRoomSettings?liveStreamingId=${widget.mongoID}"),
                                           headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
-                                          body: jsonEncode({"roomSkin": theme}),
+                                          body: jsonEncode({"userId": userID, "roomSkin": theme}),
                                         );
                                       } catch (e) {
                                         log("Failed to update theme: $e");
@@ -3102,15 +3133,10 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                             children: [
                                               Text(
                                                 () {
-                                                  if (_currentRoomTitle != null && _currentRoomTitle!.isNotEmpty) {
-                                                    return _currentRoomTitle!;
+                                                  if (_currentRoomTitle != null && _currentRoomTitle!.trim().isNotEmpty) {
+                                                    return _currentRoomTitle!.trim();
                                                   }
-                                                  String hName = (widget.liveHostId == userID && userName.isNotEmpty)
-                                                      ? userName
-                                                      : (currentHostName.isNotEmpty
-                                                          ? currentHostName
-                                                          : (widget.liveHostName ?? "Host"));
-                                                  return hName;
+                                                  return "Party Room";
                                                 }(),
                                                 style: const TextStyle(
                                                   color: Colors.white,
@@ -3155,20 +3181,14 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                     ),
                                   ),
                                   () {
-                                    String hImg = (_currentRoomImage != null && _currentRoomImage!.isNotEmpty)
-                                        ? _currentRoomImage!
-                                        : (currentHostImage.isNotEmpty
-                                            ? currentHostImage
-                                            : (widget.liveHostId == userID
-                                                ? userProfile.value
-                                                : (widget.liveHostImage != null && widget.liveHostImage!.isNotEmpty
-                                                    ? widget.liveHostImage!
-                                                    : userProfile.value)));
+                                    String rImg = (_currentRoomImage != null && _currentRoomImage!.trim().isNotEmpty)
+                                        ? _currentRoomImage!.trim()
+                                        : "";
                                     return AvatarFrameWidget(
-                                      imageUrl: Constant.resolveImage(hImg),
+                                      imageUrl: rImg.isNotEmpty ? Constant.resolveImage(rImg) : null,
                                       size: 32,
                                       frameId: _roomFrame.isNotEmpty ? _roomFrame : null,
-                                      placeholder: AppMediaImage(AppImages.profileImagePlaceHolder, width: 32, height: 32, fit: BoxFit.cover),
+                                      placeholder: AppMediaImage("Images/icon_members_3d.jpg", width: 32, height: 32, fit: BoxFit.cover),
                                     );
                                   }(),
                                   if (_seatActiveEmoji[0] != null && _seatActiveEmoji[0]!.isNotEmpty)
@@ -3688,37 +3708,50 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                       ),
                     ),
                   ),
-                  // Red Armchair Seats (supports 10+ seats cleanly) + Right Side Overlays
+                  // Red Armchair Seats (responsive 5-column grid; zero overflow on narrow screens) + Right Side Overlays
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     child: Stack(
                       children: [
                         Padding(
                           padding: const EdgeInsets.only(right: 52),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(maxHeight: activeMicCount > 10 ? 190 : 165),
-                            child: SingleChildScrollView(
-                              physics: activeMicCount > 10
-                                  ? const AlwaysScrollableScrollPhysics()
-                                  : const NeverScrollableScrollPhysics(),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: List.generate(
-                                  ((activeMicCount / 5).ceil()).clamp(2, 6),
-                                  (rowIdx) {
-                                    int startIdx = rowIdx * 5;
-                                    int endIdx = math.min(startIdx + 5, activeMicCount.clamp(10, RoomLevelRules.maxSeatsCap));
-                                    return Padding(
-                                      padding: const EdgeInsets.only(bottom: 5),
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                                        children: List.generate(endIdx - startIdx, (colIdx) => _buildRedChairSeat(startIdx + colIdx)),
-                                      ),
-                                    );
-                                  },
+                          child: LayoutBuilder(
+                            builder: (context, seatBox) {
+                              final double screenH = MediaQuery.of(context).size.height;
+                              final double cellW = ((seatBox.maxWidth - 4) / 5).clamp(36.0, 68.0);
+                              final double maxGridH = (screenH * (activeMicCount > 10 ? 0.24 : 0.21)).clamp(125.0, 190.0);
+                              return ConstrainedBox(
+                                constraints: BoxConstraints(maxHeight: maxGridH),
+                                child: SingleChildScrollView(
+                                  physics: activeMicCount > 10
+                                      ? const AlwaysScrollableScrollPhysics()
+                                      : const NeverScrollableScrollPhysics(),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: List.generate(
+                                      ((activeMicCount / 5).ceil()).clamp(2, 6),
+                                      (rowIdx) {
+                                        int startIdx = rowIdx * 5;
+                                        int endIdx = math.min(startIdx + 5, activeMicCount.clamp(10, RoomLevelRules.maxSeatsCap));
+                                        return Padding(
+                                          padding: const EdgeInsets.only(bottom: 5),
+                                          child: Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                                            children: List.generate(
+                                              endIdx - startIdx,
+                                              (colIdx) => SizedBox(
+                                                width: cellW,
+                                                child: Center(child: _buildRedChairSeat(startIdx + colIdx, cellWidth: cellW)),
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
+                              );
+                            },
                           ),
                         ),
                         _buildVideoRoomRightOverlays(),
@@ -3726,38 +3759,57 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                     ),
                   ),
                 ] else ...[
-                  // Normal Audio Room Seats (supports 10, 15, 20, 25, 30 seats cleanly)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: activeMicCount > 10 ? 255 : 210),
-                    child: SingleChildScrollView(
-                      physics: activeMicCount > 10 ? const AlwaysScrollableScrollPhysics() : const NeverScrollableScrollPhysics(),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: () {
-                            int seatsPerRow = 5;
-                            int totalRows = (activeMicCount / seatsPerRow).ceil();
-                            if (totalRows < 1) totalRows = 1;
-                            return List.generate(totalRows, (rowIndex) {
-                              int startIdx = rowIndex * seatsPerRow;
-                              int endIdx = math.min(startIdx + seatsPerRow, activeMicCount);
-                              return Padding(
-                                padding: EdgeInsets.symmetric(
-                                  vertical: activeMicCount >= 16 ? 2.5 : 5.0,
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                                  children: List.generate(endIdx - startIdx, (colIndex) {
-                                    return _getSeat(startIdx + colIndex);
-                                  }),
-                                ),
-                              );
-                            });
-                          }(),
+                  // Normal Audio Room Seats (responsive 5-column layout; supports 10, 15, 20, 25, 30 seats cleanly without overflow)
+                  LayoutBuilder(
+                    builder: (context, seatBox) {
+                      final double screenH = MediaQuery.of(context).size.height;
+                      final double availW = (seatBox.maxWidth - 12).clamp(240.0, 600.0);
+                      final double cellW = (availW / 5).floorToDouble();
+                      final double maxAllowedSize = activeMicCount >= 16 ? 46.0 : (activeMicCount >= 12 ? 50.0 : 54.0);
+                      final double dynamicSeatSize = (cellW * 0.72).clamp(32.0, maxAllowedSize);
+                      final double maxGridH = (screenH * (activeMicCount > 10 ? 0.30 : 0.24)).clamp(150.0, 260.0);
+                      return ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: maxGridH),
+                        child: SingleChildScrollView(
+                          physics: activeMicCount > 10 ? const AlwaysScrollableScrollPhysics() : const NeverScrollableScrollPhysics(),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: () {
+                                int seatsPerRow = 5;
+                                int totalRows = (activeMicCount / seatsPerRow).ceil();
+                                if (totalRows < 1) totalRows = 1;
+                                return List.generate(totalRows, (rowIndex) {
+                                  int startIdx = rowIndex * seatsPerRow;
+                                  int endIdx = math.min(startIdx + seatsPerRow, activeMicCount);
+                                  return Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      vertical: activeMicCount >= 16 ? 2.5 : 4.5,
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: List.generate(endIdx - startIdx, (colIndex) {
+                                        return SizedBox(
+                                          width: cellW,
+                                          child: Center(
+                                            child: _getSeat(
+                                              startIdx + colIndex,
+                                              customSize: dynamicSeatSize,
+                                              maxCellWidth: cellW,
+                                            ),
+                                          ),
+                                        );
+                                      }),
+                                    ),
+                                  );
+                                });
+                              }(),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ],
                 
@@ -4121,15 +4173,17 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     });
   }
 
-  Widget _getSeat(int index) {
-    double seatSize = 56.0;
-    double seatFontSize = 9.0;
-    if (activeMicCount >= 16) {
-      seatSize = 46.0;
-      seatFontSize = 8.5;
-    } else if (activeMicCount >= 12) {
-      seatSize = 50.0;
-      seatFontSize = 8.5;
+  Widget _getSeat(int index, {double? customSize, double? maxCellWidth}) {
+    double seatSize = customSize ?? 54.0;
+    double seatFontSize = seatSize < 44.0 ? 8.0 : 9.0;
+    if (customSize == null) {
+      if (activeMicCount >= 16) {
+        seatSize = 46.0;
+        seatFontSize = 8.5;
+      } else if (activeMicCount >= 12) {
+        seatSize = 50.0;
+        seatFontSize = 8.5;
+      }
     }
 
     if (index == 0) {
@@ -4187,6 +4241,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         onInvite: _showViewerList,
         size: seatSize,
         fontSize: seatFontSize,
+        maxCellWidth: maxCellWidth,
         activeEmoji: _seatActiveEmoji[0],
       );
     }
@@ -4217,6 +4272,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       onInvite: _showViewerList,
       size: seatSize,
       fontSize: seatFontSize,
+      maxCellWidth: maxCellWidth,
       activeEmoji: _seatActiveEmoji[index],
     );
   }
@@ -6083,6 +6139,7 @@ class SeatWidget extends StatelessWidget {
 
   final double size;
   final double fontSize;
+  final double? maxCellWidth;
   final String? activeEmoji;
 
   const SeatWidget({
@@ -6100,6 +6157,7 @@ class SeatWidget extends StatelessWidget {
     this.onInvite,
     this.size = 56.0,
     this.fontSize = 9.0,
+    this.maxCellWidth,
     this.activeEmoji,
   });
 
@@ -6429,7 +6487,7 @@ class SeatWidget extends StatelessWidget {
           const SizedBox(height: 2),
           if (!isEmpty) ...[
             SizedBox(
-              width: size + 14,
+              width: (maxCellWidth != null ? (maxCellWidth! - 2) : (size + 8)).clamp(34.0, 74.0),
               child: Text(
                 seat['name'] ?? "User",
                 style: TextStyle(
@@ -6442,7 +6500,7 @@ class SeatWidget extends StatelessWidget {
               ),
             ),
             SizedBox(
-              width: size + 16,
+              width: (maxCellWidth != null ? (maxCellWidth! - 2) : (size + 8)).clamp(34.0, 74.0),
               child: Text(
                 () {
                   final uq = (seat['uniqueId'] ?? "").toString().trim();

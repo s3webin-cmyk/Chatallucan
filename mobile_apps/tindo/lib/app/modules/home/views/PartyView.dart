@@ -897,9 +897,12 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
 
     bool isAudio = user['isAudioLive'] == true || user['liveType'] == 'audio' || user['type'] == 2;
     bool isVideoRoom = user['isVideoRoom'] == true || user['liveType'] == 'videoRoom';
-    final String? effectiveTitle = (user['roomName'] != null && user['roomName'].toString().trim().isNotEmpty)
-        ? user['roomName'].toString().trim()
-        : user['roomTitle']?.toString();
+    final hostNameLower = (user['name'] ?? user['hostName'] ?? "").toString().trim().toLowerCase();
+    final rawRn = (user['roomName'] ?? "").toString().trim();
+    final rawRt = (user['roomTitle'] ?? "").toString().trim();
+    final String? effectiveTitle = (rawRn.isNotEmpty && rawRn.toLowerCase() != hostNameLower)
+        ? rawRn
+        : ((rawRt.isNotEmpty && rawRt.toLowerCase() != hostNameLower) ? rawRt : null);
     final String? effectiveRoomNumber = user['roomNumber']?.toString();
 
     if (isAudio) {
@@ -1034,15 +1037,14 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
   }
 
   Widget _buildRoomItem(Map user) {
-    String title = "Live Room";
-    if (user['roomName'] != null && user['roomName'].toString().trim().isNotEmpty) {
+    String title = "Party Room";
+    final hostNameLower = (user['name'] ?? "").toString().trim().toLowerCase();
+    if (user['roomName'] != null && user['roomName'].toString().trim().isNotEmpty && user['roomName'].toString().trim().toLowerCase() != hostNameLower) {
       title = user['roomName'].toString().trim();
-    } else if (user['roomTitle'] != null && user['roomTitle'].toString().trim().isNotEmpty) {
+    } else if (user['roomTitle'] != null && user['roomTitle'].toString().trim().isNotEmpty && user['roomTitle'].toString().trim().toLowerCase() != hostNameLower) {
       title = user['roomTitle'].toString().trim();
-    } else if (user['name'] != null && user['name'].toString().trim().isNotEmpty) {
-      title = user['name'].toString().trim();
-    } else if (user['channel'] != null && user['channel'].toString().trim().isNotEmpty) {
-      title = user['channel'].toString().trim();
+    } else if (user['roomName'] != null && user['roomName'].toString().trim().isNotEmpty) {
+      title = user['roomName'].toString().trim();
     }
 
     int viewCount = 1;
@@ -1055,11 +1057,9 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
     }
     if (viewCount <= 0) viewCount = 1;
 
-    String imageUrl = _resolveImageStatic(
-      (user['roomImage'] != null && user['roomImage'].toString().isNotEmpty)
-          ? user['roomImage']
-          : (user['profileImage'] ?? user['image'] ?? user['coverImage'])
-    );
+    String imageUrl = (user['roomImage'] != null && user['roomImage'].toString().trim().isNotEmpty)
+        ? _resolveImageStatic(user['roomImage'])
+        : "";
     bool isAudio = (user['isAudioLive'] == true || user['liveType'] == 'audio' || user['type'] == 2);
     bool isVideoRoom = (user['isVideoRoom'] == true || user['liveType'] == 'videoRoom');
     bool isGame = title.toLowerCase().contains("rush") || title.toLowerCase().contains("game") || user['game'] != null;
@@ -1094,11 +1094,11 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                         fit: BoxFit.cover,
                         errorWidget: (_, __, ___) => isGame
                             ? AppMediaImage("Images/icon_gift_emerald_box.jpg", fit: BoxFit.cover)
-                            : Image.asset("Images/Post_Screen/female_user.png", fit: BoxFit.cover),
+                            : AppMediaImage("Images/icon_members_3d.jpg", fit: BoxFit.cover),
                       )
                     : (isGame
                         ? AppMediaImage("Images/icon_gift_emerald_box.jpg", fit: BoxFit.cover)
-                        : Image.asset("Images/Post_Screen/female_user.png", fit: BoxFit.cover)),
+                        : AppMediaImage("Images/icon_members_3d.jpg", fit: BoxFit.cover)),
               ),
             ),
             const SizedBox(width: 12),

@@ -57,13 +57,18 @@ const deriveNumericRoomNumber = (seed) => {
   return 100000 + (hash % 900000);
 };
 
-const generateUniqueRoomNumber = async (fallbackSeed) => {
-  for (let attempt = 0; attempt < 15; attempt++) {
+const generateUniqueRoomNumber = async (fallbackSeed, excludedNumber = null) => {
+  for (let attempt = 0; attempt < 20; attempt++) {
     const candidate = Math.floor(100000 + Math.random() * 900000);
-    const exists = await LiveUser.exists({ roomNumber: candidate });
-    if (!exists) return candidate;
+    if (excludedNumber && Number(excludedNumber) === candidate) continue;
+    const [existsLive, existsUser] = await Promise.all([
+      LiveUser.exists({ roomNumber: candidate }),
+      User.exists({ $or: [{ roomNumber: candidate }, { uniqueId: candidate }] }),
+    ]);
+    if (!existsLive && !existsUser) return candidate;
   }
-  return deriveNumericRoomNumber(fallbackSeed || Date.now().toString());
+  const derived = deriveNumericRoomNumber(fallbackSeed || Date.now().toString());
+  return excludedNumber && Number(excludedNumber) === derived ? derived + 1 : derived;
 };
 
 const LiveUserFunction = async (liveUser, user) => {
@@ -143,28 +148,41 @@ exports.userIsLive = async (req, res) => {
     const reqRoomName = (req.body.roomName || "").toString().trim();
     const reqRoomTitle = (req.body.roomTitle || "").toString().trim();
     const savedRoomName = (user.roomName || "").toString().trim();
+    const hostNameLower = (user.name || "").toString().trim().toLowerCase();
+    const safeSavedRoomName =
+      savedRoomName && savedRoomName.toLowerCase() !== hostNameLower ? savedRoomName : "";
     const hasCustomReqTitle =
       reqRoomTitle.length > 0 && reqRoomTitle.toLowerCase() !== DEFAULT_ROOM_TITLE;
     const effectiveRoomName =
       reqRoomName ||
       (hasCustomReqTitle ? reqRoomTitle : "") ||
-      savedRoomName ||
-      reqRoomTitle ||
-      user.name ||
-      "Live Room";
+      safeSavedRoomName ||
+      "Party Room";
+
+    let persistentRoomNumber = user.roomNumber;
+    if (!persistentRoomNumber || (user.uniqueId && Number(persistentRoomNumber) === Number(user.uniqueId))) {
+      persistentRoomNumber = await generateUniqueRoomNumber(user._id.toString(), user.uniqueId);
+    }
 
     newLiveUser.roomName = effectiveRoomName;
-    newLiveUser.roomImage = req.file ? config.baseURL + req.file.path : (req.body.roomImage || user.roomImage || user.profileImage || "");
+    newLiveUser.roomImage = req.file ? config.baseURL + req.file.path : (req.body.roomImage || user.roomImage || "");
     newLiveUser.roomFrame = req.body.roomFrame || user.roomFrame || "";
     newLiveUser.roomTitle = effectiveRoomName;
-    newLiveUser.roomNumber = await generateUniqueRoomNumber(liveStreamingHistory._id.toString());
+    newLiveUser.roomNumber = persistentRoomNumber;
     newLiveUser.roomSkin = req.body.roomSkin || user.roomSkin || "Nature";
     newLiveUser.announcement = req.body.announcement || user.roomAnnouncement || "Welcome everyone! Let's chat and have fun together!";
     if (req.body.roomTopic) newLiveUser.roomTopic = req.body.roomTopic;
 
     const persistCustomName = reqRoomName || (hasCustomReqTitle ? reqRoomTitle : "");
+    const userIdentityUpdates = {};
+    if (!user.roomNumber || Number(user.roomNumber) !== Number(persistentRoomNumber)) {
+      userIdentityUpdates.roomNumber = persistentRoomNumber;
+    }
     if (persistCustomName && persistCustomName !== savedRoomName) {
-      await User.findByIdAndUpdate(user._id, { roomName: persistCustomName });
+      userIdentityUpdates.roomName = persistCustomName;
+    }
+    if (Object.keys(userIdentityUpdates).length > 0) {
+      await User.findByIdAndUpdate(user._id, { $set: userIdentityUpdates });
     }
 
     // Host is the primary room admin
@@ -284,57 +302,59 @@ exports.userIsLive = async (req, res) => {
       liveHost: data,
     });
 
-    const users = await User.find({
-      $and: [{ isBlock: false }, { _id: { $ne: user._id } }],
-    }).distinct("fcm_token");
+    try {
+      const rawUsers = await User.find({
+        $and: [{ isBlock: false }, { _id: { $ne: user._id } }],
+      }).distinct("fcm_token");
+      const users = (rawUsers || []).filter((t) => typeof t === "string" && t.trim().length > 0);
 
-    if (users.length !== 0) {
-      const adminPromise = await admin;
+      if (users.length !== 0) {
+        const adminPromise = await admin;
+        const payload = {
+          tokens: users,
+          notification: {
+            title: `${user.name || "Host"} is live now`,
+            body: "Click and watch now!",
+            image: user.profileImage || "",
+          },
+          data: {
+            _id: user._id.toString(),
+            profileImage: (user.profileImage || "").toString(),
+            isLive: Boolean(user.isLive).toString(),
+            token: (user.token || token || "").toString(),
+            diamond: (user.diamond ?? 0).toString(),
+            channel: (user.channel || "").toString(),
+            level: (user.level ?? "").toString(),
+            name: (user.name || "").toString(),
+            age: (user.age ?? "").toString(),
+            callCharge: (user.callCharge ?? "").toString(),
+            isOnline: Boolean(user.isOnline).toString(),
+            coin: (user.coin ?? 0).toString(),
+            liveStreamingId: liveStreamingHistory._id.toString(),
+            mongoId: newLiveUser._id.toString(),
+            view: (data.view || 0).toString(),
+            isBusy: Boolean(user.isBusy).toString(),
+            isMultiLive: Boolean(data.isMultiLive).toString(),
+            isAudioLive: Boolean(data.isAudioLive).toString(),
+            isPrivateLive: Boolean(data.isPrivateLive).toString(),
+            type: "LIVE",
+          },
+        };
 
-      const payload = {
-        tokens: users,
-        notification: {
-          title: `${user.name} is live now`,
-          body: "Click and watch now!",
-          image: user.profileImage,
-        },
-        data: {
-          _id: user._id.toString(),
-          profileImage: user.profileImage.toString(),
-          isLive: user.isLive.toString(),
-          token: user.token.toString(),
-          diamond: user.diamond.toString(),
-          channel: user.channel.toString(),
-          level: user.level?.toString() || "",
-          name: user.name.toString(),
-          age: user.age?.toString() || "",
-          callCharge: user.callCharge?.toString() || "",
-          isOnline: user.isOnline.toString(),
-          coin: user.coin.toString(),
-          liveStreamingId: liveStreamingHistory._id.toString(),
-          mongoId: newLiveUser._id.toString(),
-          view: (data.view || 0).toString(),
-          isBusy: user.isBusy.toString(),
-          isMultiLive: data.isMultiLive.toString(),
-          isAudioLive: data.isAudioLive.toString(),
-          isPrivateLive: data.isPrivateLive.toString(),
-          type: "LIVE",
-        },
-      };
-
-      adminPromise
-        .messaging()
-        .sendMulticast(payload)
-        .then((response) => {
-          console.log("Successfully sent with response: ", response);
-        })
-        .catch((error) => {
-          console.log("Error sending message:      ", error);
-        });
+        if (typeof adminPromise.messaging().sendEachForMulticast === "function") {
+          await adminPromise.messaging().sendEachForMulticast(payload).catch(() => {});
+        } else if (typeof adminPromise.messaging().sendMulticast === "function") {
+          await adminPromise.messaging().sendMulticast(payload).catch(() => {});
+        }
+      }
+    } catch (fcmBgErr) {
+      console.log("Non-fatal live start FCM error:", fcmBgErr.message);
     }
   } catch (error) {
     console.log(error);
-    return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+    if (!res.headersSent) {
+      return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+    }
   }
 };
 
@@ -437,6 +457,7 @@ exports.getLiveUserList = async (req, res) => {
           isAdmin: { $ifNull: ["$userDoc.isAdmin", false] },
           uniqueId: "$userDoc.uniqueId",
           userRoomName: { $ifNull: ["$userDoc.roomName", ""] },
+          userRoomImage: { $ifNull: ["$userDoc.roomImage", ""] },
         },
       },
       {
@@ -446,7 +467,9 @@ exports.getLiveUserList = async (req, res) => {
           uniqueId: 1,
           roomNumber: 1,
           roomName: 1,
+          roomImage: 1,
           userRoomName: 1,
+          userRoomImage: 1,
           name: 1,
           country: 1,
           profileImage: 1,
@@ -488,17 +511,27 @@ exports.getLiveUserList = async (req, res) => {
     const realLiveUsers = (user || [])
       .filter((u) => !u.isFake)
       .map((u) => {
+        const hostNameLower = (u.name || "").toString().trim().toLowerCase();
+        const rawRn = (u.roomName && u.roomName.toString().trim()) || "";
+        const rawRt = (u.roomTitle && u.roomTitle.toString().trim()) || "";
+        const rawUrn = (u.userRoomName && u.userRoomName.toString().trim()) || "";
+        const pickCustom = (val) => (val && val.toLowerCase() !== hostNameLower ? val : "");
         const resolvedName =
-          (u.roomName && u.roomName.toString().trim()) ||
-          (u.roomTitle && u.roomTitle.toString().trim()) ||
-          (u.userRoomName && u.userRoomName.toString().trim()) ||
-          u.name ||
-          "Live Room";
+          pickCustom(rawRn) ||
+          pickCustom(rawRt) ||
+          pickCustom(rawUrn) ||
+          rawRn ||
+          "Party Room";
+        const resolvedRoomImage =
+          (u.roomImage && u.roomImage.toString().trim()) ||
+          (u.userRoomImage && u.userRoomImage.toString().trim()) ||
+          "";
         return {
           ...u,
           roomNumber: u.roomNumber || deriveNumericRoomNumber(u.liveStreamingId || u._id),
           roomName: resolvedName,
           roomTitle: resolvedName,
+          roomImage: resolvedRoomImage,
         };
       });
 
@@ -1258,8 +1291,22 @@ exports.getLiveRoom = async (req, res) => {
     }
 
     const hostUser = liveUser.userId || {};
-    const effectiveRoomNumber = liveUser.roomNumber || deriveNumericRoomNumber(liveUser.liveStreamingId || liveUser._id);
-    const effectiveTitle = liveUser.roomName || liveUser.roomTitle || hostUser.roomName || hostUser.name || "Live Room";
+    const effectiveRoomNumber = liveUser.roomNumber || hostUser.roomNumber || deriveNumericRoomNumber(liveUser.liveStreamingId || liveUser._id);
+    const hostNameLower = (hostUser.name || "").toString().trim().toLowerCase();
+    const cleanRn = (val) => {
+      const s = (val || "").toString().trim();
+      return s && s.toLowerCase() !== hostNameLower ? s : "";
+    };
+    const effectiveTitle =
+      cleanRn(liveUser.roomName) ||
+      cleanRn(liveUser.roomTitle) ||
+      cleanRn(hostUser.roomName) ||
+      (liveUser.roomName || "").toString().trim() ||
+      "Party Room";
+    const resolvedRoomImg =
+      (liveUser.roomImage && liveUser.roomImage.toString().trim()) ||
+      (hostUser.roomImage && hostUser.roomImage.toString().trim()) ||
+      "";
     return res.status(200).json({
       status: true,
       isLive: true,
@@ -1273,7 +1320,8 @@ exports.getLiveRoom = async (req, res) => {
         userId: hostUser._id ? hostUser._id.toString() : (liveUser.userId ? liveUser.userId.toString() : null),
         uniqueId: hostUser.uniqueId ? hostUser.uniqueId.toString() : effectiveRoomNumber.toString(),
         name: effectiveTitle,
-        image: liveUser.roomImage || hostUser.roomImage || hostUser.profileImage || liveUser.coverImage || "",
+        image: resolvedRoomImg,
+        roomImage: resolvedRoomImg,
         roomName: effectiveTitle,
         roomTitle: effectiveTitle,
         roomSkin: liveUser.roomSkin || "Nature",
@@ -1339,8 +1387,18 @@ exports.getRoomProfile = async (req, res) => {
 
     const liveStreamingHistory = await LiveStreamingHistory.findById(liveUser.liveStreamingId || liveStreamingId);
     const currentDiamond = liveStreamingHistory ? liveStreamingHistory.diamond : 0;
-    const effectiveRoomNumber = liveUser.roomNumber || deriveNumericRoomNumber(liveUser.liveStreamingId || liveUser._id);
-    const resolvedRoomName = liveUser.roomName || liveUser.roomTitle || hostUser.roomName || hostUser.name || "Live Room";
+    const effectiveRoomNumber = liveUser.roomNumber || hostUser.roomNumber || deriveNumericRoomNumber(liveUser.liveStreamingId || liveUser._id);
+    const hostNameLower = (hostUser.name || "").toString().trim().toLowerCase();
+    const cleanRn = (val) => {
+      const s = (val || "").toString().trim();
+      return s && s.toLowerCase() !== hostNameLower ? s : "";
+    };
+    const resolvedRoomName =
+      cleanRn(liveUser.roomName) ||
+      cleanRn(liveUser.roomTitle) ||
+      cleanRn(hostUser.roomName) ||
+      (liveUser.roomName || "").toString().trim() ||
+      "Party Room";
 
     const hostVipLevel = effectiveVipLevel(hostUser);
     const [hasPremium, isFollowing] = await Promise.all([
@@ -1375,7 +1433,7 @@ exports.getRoomProfile = async (req, res) => {
       // Independent Room Identity
       roomName: resolvedRoomName,
       roomTitle: resolvedRoomName,
-      roomImage: liveUser.roomImage || hostUser.roomImage || hostUser.profileImage || "",
+      roomImage: liveUser.roomImage || hostUser.roomImage || "",
       roomFrame: liveUser.roomFrame || hostUser.roomFrame || "",
       hostVipLevel: hostVipLevel,
       hasRoomPremium: hasPremium,
@@ -1782,8 +1840,22 @@ exports.findUserRoom = async (req, res) => {
     }
 
     const hostUser = liveUser.userId || {};
-    const effectiveRoomNumber = liveUser.roomNumber || deriveNumericRoomNumber(liveUser.liveStreamingId || liveUser._id);
-    const effectiveTitle = liveUser.roomName || liveUser.roomTitle || hostUser.roomName || hostUser.name || "Live Room";
+    const effectiveRoomNumber = liveUser.roomNumber || hostUser.roomNumber || deriveNumericRoomNumber(liveUser.liveStreamingId || liveUser._id);
+    const hostNameLower = (hostUser.name || "").toString().trim().toLowerCase();
+    const cleanRn = (val) => {
+      const s = (val || "").toString().trim();
+      return s && s.toLowerCase() !== hostNameLower ? s : "";
+    };
+    const effectiveTitle =
+      cleanRn(liveUser.roomName) ||
+      cleanRn(liveUser.roomTitle) ||
+      cleanRn(hostUser.roomName) ||
+      (liveUser.roomName || "").toString().trim() ||
+      "Party Room";
+    const resolvedRoomImg =
+      (liveUser.roomImage && liveUser.roomImage.toString().trim()) ||
+      (hostUser.roomImage && hostUser.roomImage.toString().trim()) ||
+      "";
 
     return res.status(200).json({
       status: true,
@@ -1797,7 +1869,8 @@ exports.findUserRoom = async (req, res) => {
         userId: hostUser._id ? hostUser._id.toString() : (liveUser.userId ? liveUser.userId.toString() : null),
         uniqueId: hostUser.uniqueId ? hostUser.uniqueId.toString() : effectiveRoomNumber.toString(),
         name: effectiveTitle,
-        image: liveUser.roomImage || hostUser.roomImage || hostUser.profileImage || liveUser.coverImage || "",
+        image: resolvedRoomImg,
+        roomImage: resolvedRoomImg,
         roomName: effectiveTitle,
         roomTitle: effectiveTitle,
         roomSkin: liveUser.roomSkin || "Nature",

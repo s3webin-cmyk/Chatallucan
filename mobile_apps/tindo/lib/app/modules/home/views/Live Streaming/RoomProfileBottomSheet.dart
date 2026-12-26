@@ -108,7 +108,7 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
     if (widget.currentMode != null && widget.currentMode!.trim().isNotEmpty) {
       _mode = widget.currentMode!.trim();
     }
-    _hostName = widget.hostName.isNotEmpty ? widget.hostName : "Host";
+    _hostName = widget.hostName.isNotEmpty ? widget.hostName : "Party Room";
     _hostImage = widget.hostImage.isNotEmpty ? Constant.resolveImage(widget.hostImage) : "";
     _fetchRoomProfile();
     _fetchFollowers();
@@ -130,13 +130,13 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
                 _hostName = p["roomName"].toString();
               } else if (p["roomTitle"] != null && p["roomTitle"].toString().isNotEmpty) {
                 _hostName = p["roomTitle"].toString();
-              } else if (p["name"] != null && p["name"].toString().isNotEmpty) {
-                _hostName = p["name"].toString();
+              } else {
+                _hostName = "Party Room";
               }
               if (p["roomImage"] != null && p["roomImage"].toString().isNotEmpty) {
                 _hostImage = Constant.resolveImage(p["roomImage"].toString());
-              } else if (p["profileImage"] != null && p["profileImage"].toString().isNotEmpty) {
-                _hostImage = Constant.resolveImage(p["profileImage"].toString());
+              } else {
+                _hostImage = "";
               }
               if (p["announcement"] != null && p["announcement"].toString().isNotEmpty) {
                 _announcement = p["announcement"].toString();
@@ -197,10 +197,9 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
               }
               _level = ((p["roomLevel"] ?? p["level"] ?? 1) as num).toInt().clamp(1, 999);
               final pRoomNum = p["roomNumber"]?.toString().trim() ?? "";
-              final pUnique = p["uniqueId"]?.toString().trim() ?? "";
               _displayNumericId = formatNumericId(
                 widget.mongoID.isNotEmpty ? widget.mongoID : widget.hostId,
-                preferredNumeric: pRoomNum.isNotEmpty ? pRoomNum : pUnique,
+                preferredNumeric: pRoomNum,
               );
               _currentExp = ((p["roomExp"] ?? p["currentXp"] ?? 150) as num).toInt();
               _targetExp = ((p["roomTargetExp"] ?? p["targetXp"] ?? 5250) as num).toInt();
@@ -580,15 +579,19 @@ Widget _buildProfileTab() {
                             errorBuilder: (context, error, stackTrace) => Container(
                               width: 76,
                               height: 76,
-                              color: Colors.grey.shade300,
-                              child: const Icon(Icons.person, size: 38, color: Colors.white),
+                              decoration: const BoxDecoration(
+                                gradient: LinearGradient(colors: [Color(0xFF7B3AF5), Color(0xFF9C27B0)]),
+                              ),
+                              child: const Icon(Icons.meeting_room_rounded, size: 36, color: Colors.white),
                             ),
                           )
                         : Container(
                             width: 76,
                             height: 76,
-                            color: Colors.grey.shade300,
-                            child: const Icon(Icons.person, size: 38, color: Colors.white),
+                            decoration: const BoxDecoration(
+                              gradient: LinearGradient(colors: [Color(0xFF7B3AF5), Color(0xFF9C27B0)]),
+                            ),
+                            child: const Icon(Icons.meeting_room_rounded, size: 36, color: Colors.white),
                           ),
                   ),
                   if (isHost)

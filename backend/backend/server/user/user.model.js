@@ -122,6 +122,7 @@ const userSchema = new mongoose.Schema(
     roomSkinsGallery: { type: [String], default: [] },
     roomFreeLockExpiry: { type: Date, default: null },
     // Persistent Room Identity & Level Perks
+    roomNumber: { type: Number, default: null },
     roomName: { type: String, default: "" },
     roomImage: { type: String, default: "" },
     roomFrame: { type: String, default: "" },

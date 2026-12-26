@@ -529,7 +529,9 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
                         onPressed: () {
-                          Get.back();
+                          if (Navigator.of(context, rootNavigator: true).canPop()) {
+                            Navigator.of(context, rootNavigator: true).pop();
+                          }
                           _showTaskDialog(
                             title: "TRUTH",
                             task: truthQuestions[randTruth],
@@ -549,7 +551,9 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
                         onPressed: () {
-                          Get.back();
+                          if (Navigator.of(context, rootNavigator: true).canPop()) {
+                            Navigator.of(context, rootNavigator: true).pop();
+                          }
                           _showTaskDialog(
                             title: "DARE",
                             task: dareChallenges[randDare],
