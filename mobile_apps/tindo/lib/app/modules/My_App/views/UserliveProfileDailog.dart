@@ -125,6 +125,12 @@ class _ProfileDailogState extends State<ProfileDailog> {
             msg: _isTargetRoomAdmin ? "$targetName is now a Room Admin" : "$targetName is no longer a Room Admin",
             backgroundColor: Colors.purple,
           );
+        } else {
+          Fluttertoast.showToast(
+            msg: data["message"]?.toString() ?? "Unable to update room admin",
+            backgroundColor: Colors.redAccent,
+            toastLength: Toast.LENGTH_LONG,
+          );
         }
       }
     } catch (e) {
@@ -669,7 +675,9 @@ class _ProfileDailogState extends State<ProfileDailog> {
                           isAppAdmin.value ||
                           parseSafeBool(getstorage.read("isAppAdmin")))) ...[
                     const SizedBox(height: 10),
-                    if (widget.isBroadcaster || widget.isAdmin || widget.liveRoomId != null)
+                    if ((widget.hostId != null && widget.hostId!.trim() == userID) ||
+                        isAppAdmin.value ||
+                        parseSafeBool(getstorage.read("isAppAdmin")))
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 15),
                         child: SizedBox(

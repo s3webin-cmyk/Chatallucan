@@ -746,10 +746,17 @@ exports.assignRoomAdmin = async (req, res) => {
     const targetStr = targetUserId.toString();
     const hostStr = (hostId || "").toString();
 
-    // Verify host or room admin
-    const isAuthorized =
-      hostStr === liveUser.userId.toString() ||
-      liveUser.admins.map((a) => a.toString()).includes(hostStr);
+    // Verify host or app admin
+    let isAuthorized = hostStr === liveUser.userId.toString();
+    if (!isAuthorized && mongoose.Types.ObjectId.isValid(hostStr)) {
+      const actor = await User.findById(hostStr).select("isAppAdmin isAdmin").lean();
+      if (actor && (actor.isAppAdmin || actor.isAdmin)) {
+        isAuthorized = true;
+      }
+    }
+    if (!isAuthorized) {
+      return res.status(200).json({ status: false, message: "Only the room owner can assign or remove room admins." });
+    }
 
     const hostOwnerUser = await User.findById(liveUser.userId).select("vipLevel isVip");
     const hostVipLevel = effectiveVipLevel(hostOwnerUser);
@@ -788,15 +795,18 @@ exports.assignRoomAdmin = async (req, res) => {
     liveUser.markModified("admins");
     await liveUser.save();
 
-    // Broadcast update to room via socket
+    // Broadcast update to room across all room keys via socket
     const targetRoom = liveStreamingId.toString();
     if (global.io) {
-      global.io.in(targetRoom).emit("roomAdminsUpdated", {
-        liveStreamingId: targetRoom,
-        admins: liveUser.admins,
-        targetUserId: targetStr,
-        action: action,
-      });
+      const roomKeys = getRoomKeys(liveUser, targetRoom);
+      for (const rk of roomKeys) {
+        global.io.in(rk).emit("roomAdminsUpdated", {
+          liveStreamingId: targetRoom,
+          admins: liveUser.admins,
+          targetUserId: targetStr,
+          action: action,
+        });
+      }
     }
 
     return res.status(200).json({
@@ -1303,7 +1313,7 @@ exports.submitFeedback = async (req, res) => {
 
 exports.getRoomProfile = async (req, res) => {
   try {
-    const { liveStreamingId } = req.query;
+    const { liveStreamingId, viewerId } = req.query;
     if (!liveStreamingId) {
       return res.status(200).json({ status: false, message: "liveStreamingId is required" });
     }
@@ -1333,7 +1343,12 @@ exports.getRoomProfile = async (req, res) => {
     const resolvedRoomName = liveUser.roomName || liveUser.roomTitle || hostUser.roomName || hostUser.name || "Live Room";
 
     const hostVipLevel = effectiveVipLevel(hostUser);
-    const hasPremium = await hasActiveRoomPremium(hostUser._id);
+    const [hasPremium, isFollowing] = await Promise.all([
+      hasActiveRoomPremium(hostUser._id),
+      viewerId && mongoose.Types.ObjectId.isValid(viewerId.toString()) && viewerId.toString() !== hostUser._id.toString()
+        ? Follow.exists({ from: viewerId.toString(), to: hostUser._id })
+        : Promise.resolve(false),
+    ]);
     const maxMicsAllowed = getMaxMicsForPolicy({
       vipLevel: hostVipLevel,
       roomLevel: liveUser.roomLevel || 1,
@@ -1351,6 +1366,7 @@ exports.getRoomProfile = async (req, res) => {
       profileImage: hostUser.profileImage,
       country: hostUser.country || "Unknown",
       followerCount: hostUser.followers || 0,
+      isFollowing: Boolean(isFollowing),
       level: hostUser.level || 1,
       currentXp: hostUser.xp || 0,
       targetXp: hostUser.targetXp || 1000,

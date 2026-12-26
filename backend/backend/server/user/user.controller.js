@@ -2969,23 +2969,40 @@ exports.getRelationshipRanking = async (req, res) => {
 // Direct Diamonds and Coins Transfer (Peer-to-Peer with 5% Platform Deduction)
 exports.directTransfer = async (req, res) => {
   try {
-    const { senderId, receiverId, currency, amount } = req.body;
-    if (!senderId || !receiverId || !currency || !amount) {
+    const senderIdRaw = req.body.senderId || req.body.fromUserId || req.body.sender;
+    const receiverIdRaw = req.body.receiverId || req.body.toUserId || req.body.receiver;
+    const currencyRaw = req.body.currency || req.body.currencyType || req.body.type;
+    const amountRaw = req.body.amount ?? req.body.coins ?? req.body.diamonds;
+
+    if (!senderIdRaw || !receiverIdRaw || !currencyRaw || amountRaw === undefined || amountRaw === null || amountRaw === "") {
       return res.status(200).json({ status: false, message: "Missing required transfer parameters!" });
     }
 
-    const numAmount = Math.abs(parseInt(amount));
+    const currency = currencyRaw.toString().trim().toLowerCase();
+    if (!currency.includes("diamond") && !currency.includes("coin")) {
+      return res.status(200).json({ status: false, message: "Invalid currency type. Must be 'coin' or 'diamond'." });
+    }
+
+    const numAmount = Math.floor(Number(amountRaw));
     if (isNaN(numAmount) || numAmount <= 0) {
       return res.status(200).json({ status: false, message: "Invalid transfer amount!" });
     }
 
-    if (senderId.toString() === receiverId.toString()) {
-      return res.status(200).json({ status: false, message: "You cannot transfer currency to yourself!" });
-    }
+    const findUserFlexible = async (rawId) => {
+      const idStr = rawId.toString().trim();
+      if (mongoose.Types.ObjectId.isValid(idStr)) {
+        const byId = await User.findById(idStr);
+        if (byId) return byId;
+      }
+      if (/^\d+$/.test(idStr)) {
+        return await User.findOne({ $or: [{ uniqueId: idStr }, { uniqueId: Number(idStr) }] });
+      }
+      return await User.findOne({ uniqueId: idStr });
+    };
 
     const [sender, receiver] = await Promise.all([
-      User.findById(senderId),
-      User.findById(receiverId)
+      findUserFlexible(senderIdRaw),
+      findUserFlexible(receiverIdRaw),
     ]);
 
     if (!sender) {
@@ -2993,6 +3010,10 @@ exports.directTransfer = async (req, res) => {
     }
     if (!receiver) {
       return res.status(200).json({ status: false, message: "Recipient account not found!" });
+    }
+
+    if (sender._id.toString() === receiver._id.toString()) {
+      return res.status(200).json({ status: false, message: "You cannot transfer currency to yourself!" });
     }
 
     const isDiamond = currency.toLowerCase().includes("diamond");
@@ -3061,10 +3082,17 @@ exports.directTransfer = async (req, res) => {
     return res.status(200).json({
       status: true,
       message: `Successfully sent ${numAmount} ${isDiamond ? "Diamonds" : "Coins"}! Recipient received ${receivedAmount} after 5% platform fee (${deduction}).`,
+      fee: deduction,
       deduction,
       sentAmount: numAmount,
       receivedAmount,
+      netReceived: receivedAmount,
       currency: isDiamond ? "diamond" : "coin",
+      type: isDiamond ? "diamond" : "coin",
+      senderBalance: {
+        coin: sender.coin,
+        diamond: sender.diamond,
+      },
       senderDiamond: sender.diamond,
       senderCoin: sender.coin,
       receiverDiamond: receiver.diamond,

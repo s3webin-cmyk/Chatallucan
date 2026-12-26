@@ -139,6 +139,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       liveSocket.emit("UserGift", {
         "liveStreamingId": widget.liveRoomId,
         "liveRoom": widget.liveRoomId,
+        "mongoId": widget.mongoID,
         "user": userName,
         "image": userProfile.value,
         "userID": userID,
@@ -2059,8 +2060,14 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     liveSocket.on("kickUser", (data) async {
       if (!mounted) return;
       if (data != null && data["userId"] != null) {
-        if (data["userId"].toString() == userID) {
+        final targetId = data["userId"].toString();
+        if (targetId == userID) {
           try {
+            (_mySocket ?? liveSocket).emit("lessView", {
+              "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+            });
             await _engine.muteLocalAudioStream(true);
             await _engine.setClientRole(ClientRole.Audience);
           } catch (_) {}
@@ -2075,7 +2082,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           Fluttertoast.showToast(msg: "${data["name"] ?? "A user"} was kicked from the room.");
           setState(() {
             for (var seat in seats) {
-              if (seat["userId"] != null && seat["userId"].toString() == data["userId"].toString()) {
+              if (seat["userId"] != null && seat["userId"].toString() == targetId) {
                 seat["userId"] = null;
                 seat["name"] = null;
                 seat["profileImage"] = null;
@@ -2084,6 +2091,12 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                 seat["isMuted"] = false;
               }
             }
+            viewData = viewData.where((v) {
+              final vid = (v is Map ? (v["userId"] ?? v["_id"] ?? "") : "").toString();
+              return vid != targetId;
+            }).toList();
+            liveStreamingController.viewerList.assignAll(viewData);
+            view = viewData.length;
           });
         }
       }
@@ -2093,6 +2106,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       if (!mounted) return;
       if (data != null && data["userId"] != null && data["userId"].toString() == userID) {
         try {
+          (_mySocket ?? liveSocket).emit("lessView", {
+            "liveStreamingId": widget.liveRoomId,
+            "mongoId": widget.mongoID,
+            "userId": userID,
+          });
           await _engine.muteLocalAudioStream(true);
           await _engine.setClientRole(ClientRole.Audience);
         } catch (_) {}
@@ -2109,8 +2127,14 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     liveSocket.on("blockUserFromRoom", (data) async {
       if (!mounted) return;
       if (data != null && data["userId"] != null) {
-        if (data["userId"].toString() == userID) {
+        final targetId = data["userId"].toString();
+        if (targetId == userID) {
           try {
+            (_mySocket ?? liveSocket).emit("lessView", {
+              "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+            });
             await _engine.muteLocalAudioStream(true);
             await _engine.setClientRole(ClientRole.Audience);
           } catch (_) {}
@@ -2125,7 +2149,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           Fluttertoast.showToast(msg: "${data["name"] ?? "A user"} was blocked and removed.");
           setState(() {
             for (var seat in seats) {
-              if (seat["userId"] != null && seat["userId"].toString() == data["userId"].toString()) {
+              if (seat["userId"] != null && seat["userId"].toString() == targetId) {
                 seat["userId"] = null;
                 seat["name"] = null;
                 seat["profileImage"] = null;
@@ -2134,6 +2158,12 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                 seat["isMuted"] = false;
               }
             }
+            viewData = viewData.where((v) {
+              final vid = (v is Map ? (v["userId"] ?? v["_id"] ?? "") : "").toString();
+              return vid != targetId;
+            }).toList();
+            liveStreamingController.viewerList.assignAll(viewData);
+            view = viewData.length;
           });
         }
       }
@@ -2143,6 +2173,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       if (!mounted) return;
       if (data != null && data["userId"] != null && data["userId"].toString() == userID) {
         try {
+          (_mySocket ?? liveSocket).emit("lessView", {
+            "liveStreamingId": widget.liveRoomId,
+            "mongoId": widget.mongoID,
+            "userId": userID,
+          });
           await _engine.muteLocalAudioStream(true);
           await _engine.setClientRole(ClientRole.Audience);
         } catch (_) {}
@@ -2192,9 +2227,8 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         setState(() {
           thisLiveCoin += gCoin;
 
-          // If current user is the recipient, notify and update diamond balance
+          // Notify recipient (gifts contribute to EXP & earnings leaderboard; spendable diamonds are transferred separately)
           if (rId == userID) {
-            userDiamond.value = (userDiamond.value) + gCoin;
             Fluttertoast.showToast(
               msg: "🎁 You received $gName x$multiplier from $sName!",
               backgroundColor: const Color(0xFF6B48FF),
@@ -2325,7 +2359,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     liveSocket.off("requestSeat");
     liveSocket.on("requestSeat", (data) {
       log("Seat Request Received (AudioLiveScreen): $data");
-      if ((widget.clientRole == ClientRole.Broadcaster || widget.liveHostId == userID) && mounted) {
+      if (_isHostOrRoomAdmin && mounted) {
         final requesterId = data['userId']?.toString() ?? "";
         final requesterName = data['name']?.toString() ?? "A viewer";
         int emptyIndex = (data['seatIndex'] != null && data['seatIndex'] is int && data['seatIndex'] > 0 && seats.length > data['seatIndex'] && seats[data['seatIndex']]['userId'] == null)
@@ -2483,7 +2517,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   Future<void> _fetchHostDetailsIfNeeded() async {
     try {
       final res = await http.get(
-        Uri.parse("${Constant.BASE_URL}liveUser/roomProfile?liveStreamingId=${widget.mongoID}"),
+        Uri.parse("${Constant.BASE_URL}liveUser/roomProfile?liveStreamingId=${widget.mongoID}&viewerId=$userID"),
         headers: {"key": Constant.SECRET_KEY},
       );
       if (res.statusCode == 200) {
@@ -2567,6 +2601,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               }
               if (p['roomFrame'] != null) {
                 _roomFrame = p['roomFrame'].toString();
+              }
+              if (p['isFollowing'] == true) {
+                _isFollowingRoom = true;
               }
             });
           }
@@ -2759,6 +2796,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
 
   @override
   void dispose() {
+    _stayTimer?.cancel();
     _intimacyTimer?.cancel();
     _pkTimer?.cancel();
     for (var t in _seatEmojiTimers.values) {
@@ -5091,7 +5129,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                             Get.bottomSheet(
                               ProfileDailog(
                                 userId: user['userId'],
-                                isBroadcaster: (widget.clientRole == ClientRole.Broadcaster || widget.liveHostId == userID),
+                                isBroadcaster: _isHostOrRoomAdmin,
                                 liveRoomId: widget.liveRoomId,
                                 hostId: widget.liveHostId,
                                 onKick: () {
@@ -5099,6 +5137,16 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                     "userId": user['userId'],
                                     "name": user['name'] ?? "User",
                                     "liveRoom": widget.liveRoomId,
+                                    "mongoId": widget.mongoID,
+                                  });
+                                },
+                                onBlock: () {
+                                  liveSocket.emit("blockUserFromRoom", {
+                                    "userId": user['userId'],
+                                    "hostId": userID,
+                                    "name": user['name'] ?? "User",
+                                    "liveRoom": widget.liveRoomId,
+                                    "mongoId": widget.mongoID,
                                   });
                                 },
                               ),
@@ -5149,7 +5197,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                     backgroundColor: ThemeColor.pink),
                                 child: const Text("Invite"),
                               ),
-                            if ((widget.clientRole == ClientRole.Broadcaster || widget.liveHostId == userID) && user['userId'] != userID) ...[
+                            if (_isHostOrRoomAdmin && user['userId'] != userID && user['userId'] != widget.liveHostId) ...[
                               const SizedBox(width: 8),
                               ElevatedButton(
                                 onPressed: () {
@@ -5169,6 +5217,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                         "userId": user['userId'],
                                         "name": user['name'] ?? "User",
                                         "liveRoom": widget.liveRoomId,
+                                        "mongoId": widget.mongoID,
                                       });
                                       Fluttertoast.showToast(
                                           msg: "Kicked ${user['name']}");
@@ -5223,18 +5272,27 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                   ),
                   title: Text(s['name'] ?? "User"),
                   onTap: () {
-                    if (userCoins.value >= giftItem.coin!) {
+                    final int price = giftItem.coin ?? 0;
+                    if (userCoins.value >= price || userDiamond.value >= price) {
+                      final bool useDiamond = userDiamond.value >= price && userCoins.value < price;
                       liveSocket.emit("UserGift", {
                         "senderUserId": userID,
                         "receiverUserId": s['userId'],
                         "gift": giftItem.toJson(),
                         "liveStreamingId": widget.liveRoomId,
-                        "coin": giftItem.coin,
+                        "liveRoom": widget.liveRoomId,
+                        "mongoId": widget.mongoID,
+                        "coin": price,
                         "count": 1,
+                        "isDiamond": useDiamond,
                       });
-                      userCoins.value =
-                          (userCoins.value - (giftItem.coin ?? 0)).toInt();
-                      getstorage.write("UserCoins", userCoins.value);
+                      if (useDiamond) {
+                        userDiamond.value = (userDiamond.value - price).toInt();
+                        getstorage.write("UserDiamond", userDiamond.value);
+                      } else {
+                        userCoins.value = (userCoins.value - price).toInt();
+                        getstorage.write("UserCoins", userCoins.value);
+                      }
                       Get.back(); // close dialog
                       Get.back(); // close gift sheet
                       Fluttertoast.showToast(msg: "Gift sent successfully!");
@@ -5988,6 +6046,7 @@ class SeatWidget extends StatelessWidget {
     bool isLocked = seat['isLocked'] == true;
     bool isMeHost = role == ClientRole.Broadcaster ||
                     (hostId.isNotEmpty && hostId == userID) ||
+                    roomAdmins.any((a) => a.toString() == userID) ||
                     (seats.isNotEmpty && seats[0] != null && seats[0]['userId'] != null && seats[0]['userId'].toString() == userID) ||
                     isAppAdmin.value ||
                     parseSafeBool(getstorage.read("isAppAdmin"));
@@ -6158,6 +6217,7 @@ class SeatWidget extends StatelessWidget {
                   "userId": seat['userId'],
                   "name": seat['name'] ?? "User",
                   "liveRoom": liveRoomId,
+                  "mongoId": mongoId,
                 });
               },
               onBlock: () {
@@ -6166,6 +6226,7 @@ class SeatWidget extends StatelessWidget {
                   "hostId": userID,
                   "name": seat['name'] ?? "User",
                   "liveRoom": liveRoomId,
+                  "mongoId": mongoId,
                 });
               },
             ),

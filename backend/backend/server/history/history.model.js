@@ -15,8 +15,8 @@ const historySchema = new mongoose.Schema(
     coin: { type: Number, default: 0 },
     diamond: { type: Number, default: 0 },
     dollar: { type: Number, default: 0 },
-    type: { type: Number, enum: [0, 1, 2, 3, 4, 5, 6] },
-    //0:gift, 1:call, 2:purchase [coin purchase], 3:admin 4:withdraw, 5:exchange, 6:Family Creation
+    type: { type: Number, enum: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] },
+    //0:gift, 1:call, 2:purchase [coin purchase], 3:admin 4:withdraw, 5:exchange, 6:Family Creation, 7:Direct currency transfer, 12:coin transfer, 13:diamond transfer
 
     //this fields for videoCall
     callUniqueId: { type: String, default: null }, //callRoomId

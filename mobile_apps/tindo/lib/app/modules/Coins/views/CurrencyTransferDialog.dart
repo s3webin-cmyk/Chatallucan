@@ -100,6 +100,7 @@ class _CurrencyTransferDialogState extends State<CurrencyTransferDialog> {
         body: jsonEncode({
           "senderId": userID,
           "receiverId": widget.targetUserId,
+          "currency": _currencyType,
           "currencyType": _currencyType,
           "amount": _amount,
         }),
@@ -110,17 +111,18 @@ class _CurrencyTransferDialogState extends State<CurrencyTransferDialog> {
       if (response.statusCode == 200 && data["status"] == true) {
         // Update local reactive balance
         if (_currencyType == 'coin') {
-          userCoins.value = (data["senderBalance"]?["coin"] ?? (userCoins.value - _amount)).toInt();
+          userCoins.value = (data["senderBalance"]?["coin"] ?? data["senderCoin"] ?? (userCoins.value - _amount)).toInt();
           getstorage.write("UserCoin", userCoins.value);
+          getstorage.write("UserCoins", userCoins.value);
         } else {
-          userDiamond.value = (data["senderBalance"]?["diamond"] ?? (userDiamond.value - _amount)).toInt();
+          userDiamond.value = (data["senderBalance"]?["diamond"] ?? data["senderDiamond"] ?? (userDiamond.value - _amount)).toInt();
           getstorage.write("UserDiamond", userDiamond.value);
         }
 
         Get.back();
 
         Fluttertoast.showToast(
-          msg: "Sent $_amount ${_currencyType == 'coin' ? 'Coins' : 'Diamonds'} to ${widget.targetUserName}! (${data['fee'] ?? _fee} fee deducted)",
+          msg: "Sent $_amount ${_currencyType == 'coin' ? 'Coins' : 'Diamonds'} to ${widget.targetUserName}! (${data['fee'] ?? data['deduction'] ?? _fee} fee deducted)",
           backgroundColor: Colors.green,
           toastLength: Toast.LENGTH_LONG,
         );
