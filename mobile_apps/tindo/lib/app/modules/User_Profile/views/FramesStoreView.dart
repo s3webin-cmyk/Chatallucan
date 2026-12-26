@@ -76,7 +76,9 @@ class FramesStoreView extends StatefulWidget {
 
 class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  final UserProfileController userProfileController = Get.find<UserProfileController>();
+  final UserProfileController userProfileController = Get.isRegistered<UserProfileController>()
+      ? Get.find<UserProfileController>()
+      : Get.put(UserProfileController(), permanent: true);
 
   // Filter selection
   String selectedFrameCategory = "All";
@@ -196,14 +198,29 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    var profile = userProfileController.profileData["userProfile"] ?? {};
-    selectedFrameId = (profile["currentFrame"] ?? "").toString();
+    final rawProfile = userProfileController.profileData?["userProfile"];
+    final Map<String, dynamic> profile = rawProfile is Map ? Map<String, dynamic>.from(rawProfile) : {};
+    selectedFrameId = (profile["currentFrame"] ?? getstorage.read("currentFrame") ?? "").toString();
     if (selectedFrameId == "") selectedFrameId = null;
     previewFrameId = selectedFrameId;
-    selectedAnimationId = (profile["equippedEntryAnimation"] ?? "").toString();
+    selectedAnimationId = (profile["equippedEntryAnimation"] ?? getstorage.read("equippedEntryAnimation") ?? "").toString();
     if (selectedAnimationId == "") selectedAnimationId = null;
     selectedBubbleId = (profile["chatBubble"] ?? getstorage.read("chatBubble") ?? "").toString();
     if (selectedBubbleId == "") selectedBubbleId = null;
+    if (userProfileController.profileData == null) {
+      userProfileController.profileget().then((_) {
+        if (!mounted) return;
+        final fetched = userProfileController.profileData?["userProfile"];
+        if (fetched is Map) {
+          setState(() {
+            selectedFrameId ??= (fetched["currentFrame"] ?? "").toString().isNotEmpty ? fetched["currentFrame"].toString() : null;
+            previewFrameId ??= selectedFrameId;
+            selectedAnimationId ??= (fetched["equippedEntryAnimation"] ?? "").toString().isNotEmpty ? fetched["equippedEntryAnimation"].toString() : null;
+            selectedBubbleId ??= (fetched["chatBubble"] ?? "").toString().isNotEmpty ? fetched["chatBubble"].toString() : null;
+          });
+        }
+      });
+    }
     _fetchLiveStoreCatalog();
   }
 
@@ -495,7 +512,8 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
 
   @override
   Widget build(BuildContext context) {
-    var profile = userProfileController.profileData["userProfile"] ?? {};
+    final rawProfile = userProfileController.profileData?["userProfile"];
+    final Map<String, dynamic> profile = rawProfile is Map ? Map<String, dynamic>.from(rawProfile) : {};
 
     return Scaffold(
       backgroundColor: const Color(0xFF0D111E),

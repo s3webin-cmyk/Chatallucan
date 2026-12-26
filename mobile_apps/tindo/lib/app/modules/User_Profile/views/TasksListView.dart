@@ -8,11 +8,13 @@ import 'package:chat_all_u_can/app/modules/User_Profile/views/Level_View.dart';
 class TasksListView extends StatelessWidget {
   TasksListView({Key? key}) : super(key: key);
 
-  final UserProfileController controller = Get.find<UserProfileController>();
+  final UserProfileController controller = Get.isRegistered<UserProfileController>()
+      ? Get.find<UserProfileController>()
+      : Get.put(UserProfileController(), permanent: true);
 
   @override
   Widget build(BuildContext context) {
-    var profile = controller.profileData["userProfile"] ?? {};
+    var profile = controller.profileData?["userProfile"] ?? {};
     int level = (profile["level"] ?? 1).toInt();
     int purchased = (profile["purchasedCoin"] ?? 0).toInt();
     int spent = (profile["spentCoin"] ?? 0).toInt();

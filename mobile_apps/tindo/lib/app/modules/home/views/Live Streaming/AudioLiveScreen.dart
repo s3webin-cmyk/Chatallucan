@@ -4231,7 +4231,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         index: 0,
         seat: hostSeatData,
         seats: seats,
-        engine: _engine,
+        engine: _isEngineInitialized ? _engine : null,
         mongoId: widget.mongoID,
         role: widget.clientRole,
         liveRoomId: widget.liveRoomId,
@@ -4262,7 +4262,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       index: index,
       seat: seatData,
       seats: seats,
-      engine: _engine,
+      engine: _isEngineInitialized ? _engine : null,
       mongoId: widget.mongoID,
       role: widget.clientRole,
       liveRoomId: widget.liveRoomId,
@@ -6128,7 +6128,7 @@ class SeatWidget extends StatelessWidget {
   final int index;
   final dynamic seat;
   final List<dynamic> seats;
-  final RtcEngine engine;
+  final RtcEngine? engine;
   final String mongoId;
   final ClientRole role;
   final String? liveRoomId;
@@ -6227,10 +6227,10 @@ class SeatWidget extends StatelessWidget {
                           "seatIndex": index,
                         });
                         try {
-                          engine.enableAudio();
-                          engine.setClientRole(ClientRole.Broadcaster);
-                          enableAgoraSpeakerphone(engine);
-                          engine.muteLocalAudioStream(false);
+                          engine?.enableAudio();
+                          engine?.setClientRole(ClientRole.Broadcaster);
+                          if (engine != null) enableAgoraSpeakerphone(engine!);
+                          engine?.muteLocalAudioStream(false);
                         } catch (_) {}
                         Fluttertoast.showToast(msg: "Moved to Seat ${index + 1}");
                       },
@@ -6300,9 +6300,9 @@ class SeatWidget extends StatelessWidget {
               "seatIndex": index,
             });
             try {
-              engine.enableAudio();
-              engine.setClientRole(ClientRole.Broadcaster);
-              enableAgoraSpeakerphone(engine);
+              engine?.enableAudio();
+              engine?.setClientRole(ClientRole.Broadcaster);
+              if (engine != null) enableAgoraSpeakerphone(engine!);
             } catch (_) {}
             Fluttertoast.showToast(msg: "Joined Seat ${index + 1}!");
           }
@@ -6322,7 +6322,7 @@ class SeatWidget extends StatelessWidget {
                 "userId": userID,
                 "seatIndex": index,
               });
-              engine.setClientRole(ClientRole.Audience);
+              engine?.setClientRole(ClientRole.Audience);
               Get.back();
             },
           );

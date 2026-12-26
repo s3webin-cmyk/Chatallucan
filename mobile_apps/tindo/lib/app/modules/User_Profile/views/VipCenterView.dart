@@ -20,7 +20,9 @@ class VipCenterView extends StatefulWidget {
 class _VipCenterViewState extends State<VipCenterView> {
   late PageController _pageController;
   late int viewedLevelIndex;
-  final UserProfileController userProfileController = Get.find<UserProfileController>();
+  final UserProfileController userProfileController = Get.isRegistered<UserProfileController>()
+      ? Get.find<UserProfileController>()
+      : Get.put(UserProfileController(), permanent: true);
 
   @override
   void initState() {
@@ -28,9 +30,12 @@ class _VipCenterViewState extends State<VipCenterView> {
     int currentLvl = userVipLevel.value;
     if (currentLvl < 1) currentLvl = 1;
     if (currentLvl > 16) currentLvl = 16;
-    
+
     viewedLevelIndex = currentLvl - 1;
     _pageController = PageController(initialPage: viewedLevelIndex, viewportFraction: 0.5);
+    if (userProfileController.profileData == null) {
+      userProfileController.profileget();
+    }
   }
 
   @override
@@ -173,9 +178,23 @@ class _VipCenterViewState extends State<VipCenterView> {
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 25,
-                backgroundImage: NetworkImage(userProfile.value.isNotEmpty ? userProfile.value : "https://via.placeholder.com/150"),
+              Container(
+                width: 50,
+                height: 50,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFF3A3A4E),
+                ),
+                clipBehavior: Clip.hardEdge,
+                child: userProfile.value.isNotEmpty && userProfile.value != "null"
+                    ? AppMediaImage(
+                        userProfile.value,
+                        width: 50,
+                        height: 50,
+                        fit: BoxFit.cover,
+                        fallback: const Icon(Icons.person, color: Colors.white70, size: 28),
+                      )
+                    : const Icon(Icons.person, color: Colors.white70, size: 28),
               ),
               const SizedBox(width: 15),
               Expanded(
@@ -483,22 +502,22 @@ class _VipCenterViewState extends State<VipCenterView> {
           );
           if (itemType == "avatar_frame" || itemType == "frame") {
             getstorage.write("currentFrame", item.id);
-            if (userProfileController.profileData["userProfile"] != null) {
+            if (userProfileController.profileData?["userProfile"] != null) {
               userProfileController.profileData["userProfile"]["currentFrame"] = item.id;
             }
           } else if (itemType == "entrance" || itemType == "animation") {
             getstorage.write("equippedEntryAnimation", item.id);
-            if (userProfileController.profileData["userProfile"] != null) {
+            if (userProfileController.profileData?["userProfile"] != null) {
               userProfileController.profileData["userProfile"]["equippedEntryAnimation"] = item.id;
             }
           } else if (itemType == "chat_bubble" || itemType == "bubble") {
             getstorage.write("chatBubble", item.id);
-            if (userProfileController.profileData["userProfile"] != null) {
+            if (userProfileController.profileData?["userProfile"] != null) {
               userProfileController.profileData["userProfile"]["chatBubble"] = item.id;
             }
           } else if (itemType == "couple_card" || itemType == "card") {
             getstorage.write("coupleCard", item.id);
-            if (userProfileController.profileData["userProfile"] != null) {
+            if (userProfileController.profileData?["userProfile"] != null) {
               userProfileController.profileData["userProfile"]["coupleCard"] = item.id;
             }
           }

@@ -51,7 +51,9 @@ class UserProfileView extends StatefulWidget {
 }
 
 class _UserProfileViewState extends State<UserProfileView> with SingleTickerProviderStateMixin {
-  UserProfileController userProfileController = Get.put(UserProfileController());
+  UserProfileController userProfileController = Get.isRegistered<UserProfileController>()
+      ? Get.find<UserProfileController>()
+      : Get.put(UserProfileController(), permanent: true);
   UserPostController userPostController = Get.put(UserPostController());
   late TabController _tabController;
   final AudioPlayer _bioAudioPlayer = AudioPlayer();

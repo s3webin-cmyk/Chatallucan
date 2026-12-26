@@ -136,8 +136,9 @@ class _DressupStoreBottomSheetState extends State<DressupStoreBottomSheet> {
             _selectedDressup = itemId;
           });
           Fluttertoast.showToast(msg: "Avatar outfit equipped!");
-          UserProfileController controller = Get.find<UserProfileController>();
-          controller.profileget();
+          if (Get.isRegistered<UserProfileController>()) {
+            Get.find<UserProfileController>().profileget();
+          }
           widget.onEquipped?.call();
         } else {
           Fluttertoast.showToast(msg: data['message'] ?? "Failed to equip");
@@ -167,8 +168,9 @@ class _DressupStoreBottomSheetState extends State<DressupStoreBottomSheet> {
             _selectedDressup = itemId;
           });
           Fluttertoast.showToast(msg: data['message'] ?? "Purchased & Equipped!");
-          UserProfileController controller = Get.find<UserProfileController>();
-          controller.profileget();
+          if (Get.isRegistered<UserProfileController>()) {
+            Get.find<UserProfileController>().profileget();
+          }
           widget.onEquipped?.call();
         } else {
           Fluttertoast.showToast(msg: data['message'] ?? "Failed to purchase");

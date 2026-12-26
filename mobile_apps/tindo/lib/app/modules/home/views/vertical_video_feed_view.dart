@@ -29,7 +29,9 @@ class VerticalVideoFeedView extends StatefulWidget {
 }
 
 class _VerticalVideoFeedViewState extends State<VerticalVideoFeedView> {
-  final ShowPostController controller = Get.put(ShowPostController());
+  final ShowPostController controller = Get.isRegistered<ShowPostController>()
+      ? Get.find<ShowPostController>()
+      : Get.put(ShowPostController(), permanent: true);
   late PageController _pageController;
   late PageController _horizontalController;
   int _horizontalIndex = 1;

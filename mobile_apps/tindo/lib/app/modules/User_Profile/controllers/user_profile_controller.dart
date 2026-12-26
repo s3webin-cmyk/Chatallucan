@@ -23,6 +23,10 @@ class UserProfileController extends GetxController {
     log("message:::::::::::");
     profileData =
         await UserProfileServices().userProfileServices(userID, userID);
+    if (profileData == null) {
+      isLoding.value = false;
+      return;
+    }
     getUserProfileModel = GetUserProfileModel.fromJson(profileData);
 
     if (getUserProfileModel?.userProfile?.userPost?.isEmpty ?? true) {

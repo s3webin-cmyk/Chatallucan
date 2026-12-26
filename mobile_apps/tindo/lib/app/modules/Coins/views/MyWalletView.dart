@@ -101,7 +101,7 @@ class MyWalletView extends GetView<CoinsController> {
               Obx(() => controller.hideDiamondsForVip1.value
                   ? _buildSmallBalance("VIP Stars (⭐)", controller.vipStars)
                   : _buildSmallBalance("Diamonds", controller.diamonds)),
-              Obx(() => _buildSmallBalance("VIP Coins", controller.vipCoins)),
+              _buildSmallBalance("VIP Coins", controller.vipCoins),
               GestureDetector(
                 onTap: () {
                   controller.fetchWalletStats();

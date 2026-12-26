@@ -29,7 +29,9 @@ class MemberGroupBottomSheet extends StatefulWidget {
 }
 
 class _MemberGroupBottomSheetState extends State<MemberGroupBottomSheet> {
-  UserProfileController userProfileController = Get.put(UserProfileController());
+  UserProfileController userProfileController = Get.isRegistered<UserProfileController>()
+      ? Get.find<UserProfileController>()
+      : Get.put(UserProfileController(), permanent: true);
   
   List<Map<String, dynamic>> dailyTasks = [];
   bool isLoading = true;

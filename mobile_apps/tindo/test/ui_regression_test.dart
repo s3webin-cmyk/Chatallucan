@@ -1,0 +1,140 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
+import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
+import 'package:chat_all_u_can/app/modules/Coins/views/MyWalletView.dart';
+import 'package:chat_all_u_can/app/modules/Show_Post/controllers/show_post_controller.dart';
+import 'package:chat_all_u_can/app/modules/Show_Post/views/show_post_view.dart';
+import 'package:chat_all_u_can/app/modules/User_Profile/views/FramesStoreView.dart';
+import 'package:chat_all_u_can/app/modules/User_Profile/views/VipCenterView.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
+      return '/tmp/chatallucan_test';
+    });
+    const prefsChannel = MethodChannel('plugins.flutter.io/shared_preferences');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(prefsChannel, (MethodCall methodCall) async {
+      if (methodCall.method == 'getAll') return <String, Object>{};
+      return true;
+    });
+    await GetStorage.init();
+    userID = '6a38e270ddc99dfbc63c2dfd';
+    userName = 'TestUser';
+    userVipLevel.value = 1;
+    userCoins.value = 5000;
+  });
+
+  setUp(() {
+    Get.reset();
+    Get.testMode = true;
+  });
+
+  testWidgets('FramesStoreView renders without UserProfileController pre-registered', (tester) async {
+    final errors = <FlutterErrorDetails>[];
+    final prev = FlutterError.onError;
+    FlutterError.onError = (d) => errors.add(d);
+    try {
+      await tester.pumpWidget(
+        const GetMaterialApp(home: FramesStoreView()),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Dress Up & Store'), findsOneWidget);
+      expect(find.text('Avatar Frames'), findsOneWidget);
+      expect(errors, isEmpty);
+    } finally {
+      FlutterError.onError = prev;
+    }
+  });
+
+  testWidgets('VipCenterView renders without UserProfileController pre-registered', (tester) async {
+    final errors = <FlutterErrorDetails>[];
+    final prev = FlutterError.onError;
+    FlutterError.onError = (d) => errors.add(d);
+    try {
+      await tester.pumpWidget(
+        const GetMaterialApp(home: VipCenterView()),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('VIP Center'), findsOneWidget);
+      expect(errors, isEmpty);
+    } finally {
+      FlutterError.onError = prev;
+    }
+  });
+
+  testWidgets('MyWalletView renders VIP Coins without GetX Obx error', (tester) async {
+    final errors = <FlutterErrorDetails>[];
+    final prev = FlutterError.onError;
+    FlutterError.onError = (d) => errors.add(d);
+    try {
+      await tester.pumpWidget(
+        const GetMaterialApp(home: MyWalletView()),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Wallet'), findsOneWidget);
+      expect(find.text('VIP Coins'), findsOneWidget);
+      expect(errors, isEmpty);
+    } finally {
+      FlutterError.onError = prev;
+    }
+  });
+
+  testWidgets('ShowPostView lays out feed posts without unbounded RenderFlex error', (tester) async {
+    final errors = <FlutterErrorDetails>[];
+    final prev = FlutterError.onError;
+    FlutterError.onError = (d) => errors.add(d);
+    try {
+      final ctrl = Get.put(ShowPostController(), permanent: true);
+      ctrl.isLoding.value = false;
+      ctrl.notData.value = false;
+      final fakePosts = [
+        {
+          '_id': 'post_1',
+          'userId': 'other_user',
+          'name': 'VeryLongUserNameThatMustTruncateCleanlyWithoutOverflowOrUnboundedFlexCrash',
+          'profileImage': '',
+          'postImage': 'https://example.com/photo.jpg',
+          'video': null,
+          'isLive': false,
+          'isLike': false,
+          'like': 12,
+          'comment': 2,
+          'description': 'Hello world post!',
+          'createdAt': '2026-12-26T17:00:00.000Z',
+          'totalViews': 100,
+        }
+      ];
+      ctrl.postData = fakePosts;
+      ctrl.typeSpecificData[0] = fakePosts;
+
+      await tester.pumpWidget(
+        const GetMaterialApp(
+          home: Scaffold(
+            body: ShowPostView(hideAppBar: true, postType: 0),
+          ),
+        ),
+      );
+      // Force post-loaded state even if ShowPostView.initState started async fetch
+      ctrl.isLoding.value = false;
+      ctrl.notData.value = false;
+      ctrl.postData = fakePosts;
+      ctrl.typeSpecificData[0] = fakePosts;
+      ctrl.update();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('12 likes'), findsOneWidget);
+      expect(find.text('View all 2 comments'), findsOneWidget);
+      expect(errors, isEmpty);
+    } finally {
+      FlutterError.onError = prev;
+    }
+  });
+}

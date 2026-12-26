@@ -143,9 +143,24 @@ class _SecondUserPostState extends State<SecondUserPost> {
   }
 
   Padding postView(int index) {
-    String date = secoundController.postData[index]["date"].toString();
-    List<String> dateParts = date.split(", ");
-    List datePartslist = dateParts[0].split("/");
+    final String rawDate = (secoundController.postData[index]["date"]?.toString().isNotEmpty == true
+        ? secoundController.postData[index]["date"]?.toString()
+        : secoundController.postData[index]["createdAt"]?.toString()) ?? "";
+    String displayDate = "";
+    try {
+      final dt = DateTime.tryParse(rawDate);
+      if (dt != null) {
+        displayDate = "${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}";
+      } else {
+        List<String> dateParts = rawDate.split(", ");
+        List datePartslist = dateParts.isNotEmpty ? dateParts[0].split("/") : [];
+        if (datePartslist.length >= 3) {
+          displayDate = "${datePartslist[1]}/${datePartslist[0]}/${datePartslist[2]}";
+        }
+      }
+    } catch (_) {
+      displayDate = "";
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
       child: ConstrainedBox(
@@ -194,7 +209,7 @@ class _SecondUserPostState extends State<SecondUserPost> {
                           height: 3,
                         ),
                         Text(
-                          "${datePartslist[1]}/${datePartslist[0]}/${datePartslist[2]}",
+                          displayDate,
                           style: TextStyle(
                               fontFamily: 'amidum',
                               fontSize: 15,

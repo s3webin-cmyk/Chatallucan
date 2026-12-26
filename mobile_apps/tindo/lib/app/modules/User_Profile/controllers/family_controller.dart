@@ -57,7 +57,9 @@ class FamilyController extends GetxController {
         fetchAllFamilies();
         
         // Refresh profile to show updated coins
-        Get.find<UserProfileController>().profileget();
+        if (Get.isRegistered<UserProfileController>()) {
+          Get.find<UserProfileController>().profileget();
+        }
         return true;
       } else {
         Fluttertoast.showToast(

@@ -51,9 +51,15 @@ class ShowPostView extends StatefulWidget {
 
 class _ShowPostViewState extends State<ShowPostView> with TickerProviderStateMixin {
   TextEditingController searchController = TextEditingController();
-  ShowPostController showPostController = Get.put(ShowPostController());
-  MyAppController myAppController = Get.put(MyAppController());
-  BranchIOController branchIOController = Get.put(BranchIOController());
+  ShowPostController showPostController = Get.isRegistered<ShowPostController>()
+      ? Get.find<ShowPostController>()
+      : Get.put(ShowPostController(), permanent: true);
+  MyAppController myAppController = Get.isRegistered<MyAppController>()
+      ? Get.find<MyAppController>()
+      : Get.put(MyAppController(), permanent: true);
+  BranchIOController branchIOController = Get.isRegistered<BranchIOController>()
+      ? Get.find<BranchIOController>()
+      : Get.put(BranchIOController(), permanent: true);
 
   String _resolveImage(String? url) {
     if (url == null || url.isEmpty || url == "null") return "";
@@ -395,70 +401,72 @@ class _ShowPostViewState extends State<ShowPostView> with TickerProviderStateMix
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
               child: Row(
                 children: [
-                  GestureDetector(
-                    onTap: () {
-                      if (currentPost["userId"].toString() == userID) {
-                        Get.to(() => const UserProfileView());
-                      } else {
-                        Get.to(() => SecondUserProfileView(
-                          userID: currentPost["userId"].toString(),
-                        ));
-                      }
-                    },
-                    child: Row(
-                      children: [
-                        Container(
-                          height: 40,
-                          width: 40,
-                          clipBehavior: Clip.hardEdge,
-                          decoration: const BoxDecoration(shape: BoxShape.circle),
-                          child: _resolveImage(currentPost["profileImage"]?.toString()).isNotEmpty
-                              ? CachedNetworkImage(
-                                  placeholder: (context, url) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
-                                  fit: BoxFit.cover,
-                                  imageUrl: _resolveImage(currentPost["profileImage"].toString()),
-                                  errorWidget: (context, url, error) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
-                                )
-                              : AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
-                        ).paddingOnly(right: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      currentPost["name"].toString(),
-                                      style: const TextStyle(
-                                          fontFamily: 'abold',
-                                          fontSize: 14.5,
-                                          color: Colors.black),
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () {
+                        if (currentPost["userId"].toString() == userID) {
+                          Get.to(() => const UserProfileView());
+                        } else {
+                          Get.to(() => SecondUserProfileView(
+                            userID: currentPost["userId"].toString(),
+                          ));
+                        }
+                      },
+                      child: Row(
+                        children: [
+                          Container(
+                            height: 40,
+                            width: 40,
+                            clipBehavior: Clip.hardEdge,
+                            decoration: const BoxDecoration(shape: BoxShape.circle),
+                            child: _resolveImage(currentPost["profileImage"]?.toString()).isNotEmpty
+                                ? CachedNetworkImage(
+                                    placeholder: (context, url) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                                    fit: BoxFit.cover,
+                                    imageUrl: _resolveImage(currentPost["profileImage"].toString()),
+                                    errorWidget: (context, url, error) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                                  )
+                                : AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                          ).paddingOnly(right: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        (currentPost["name"] ?? "User").toString(),
+                                        style: const TextStyle(
+                                            fontFamily: 'abold',
+                                            fontSize: 14.5,
+                                            color: Colors.black),
+                                        overflow: TextOverflow.ellipsis,
+                                        maxLines: 1,
+                                      ),
                                     ),
-                                  ),
-                                  VerificationTick(
-                                    totalViews: currentPost["totalViews"] ?? 0,
-                                    size: 14.5,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                displayDate,
-                                style: const TextStyle(
-                                    fontFamily: 'amidum',
-                                    fontSize: 12,
-                                    color: Colors.grey),
-                              ),
-                            ],
+                                    VerificationTick(
+                                      totalViews: currentPost["totalViews"] ?? 0,
+                                      size: 14.5,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  displayDate,
+                                  style: const TextStyle(
+                                      fontFamily: 'amidum',
+                                      fontSize: 12,
+                                      color: Colors.grey),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   GestureDetector(
                     onTap: () {
                       if (currentPost["userId"].toString() != userID) {

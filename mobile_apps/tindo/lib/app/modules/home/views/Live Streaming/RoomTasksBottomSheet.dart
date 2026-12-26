@@ -29,7 +29,9 @@ class RoomTasksBottomSheet extends StatefulWidget {
 }
 
 class _RoomTasksBottomSheetState extends State<RoomTasksBottomSheet> {
-  UserProfileController userProfileController = Get.put(UserProfileController());
+  UserProfileController userProfileController = Get.isRegistered<UserProfileController>()
+      ? Get.find<UserProfileController>()
+      : Get.put(UserProfileController(), permanent: true);
   
   List<Map<String, dynamic>> dailyTasks = [];
   bool isLoading = true;
