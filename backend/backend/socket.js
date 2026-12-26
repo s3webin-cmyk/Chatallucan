@@ -15,11 +15,15 @@ const Chat = require("./server/chat/chat.model");
 const Gift = require("./server/gift/gift.model");
 const Follow = require("./server/follow/follow.model");
 const {
+  MAX_SEATS_CAP,
+  effectiveVipLevel,
   getMaxMicsForLevel,
+  getMaxMicsForPolicy,
   normalizeMicCount,
   resizeSeatsArray,
   syncUserRoomProgress,
 } = require("./server/liveUser/roomLevelRules");
+const RoomPremium = require("./server/roomPremium/roomPremium.model");
 
 const {
   getRoomKeys,
@@ -97,20 +101,32 @@ global.io.on("connect", async (socket) => {
       }
 
       if (liveUser && data?.userId) {
+        let userDocForView = null;
+        if (mongoose.Types.ObjectId.isValid(data.userId)) {
+          try {
+            userDocForView = await User.findById(data.userId).select("uniqueId name profileImage vipLevel isVip currentFrame").lean();
+          } catch (_) {}
+        }
+        const resolvedName = (data.name && data.name !== "User" ? data.name : (userDocForView?.name || data.name || "User")).toString();
+        const resolvedImage = (data.profileImage || userDocForView?.profileImage || "").toString();
+        const resolvedUniqueId = userDocForView?.uniqueId ? userDocForView.uniqueId.toString() : (data.uniqueId ? data.uniqueId.toString() : "");
+
         const existingIdx = (liveUser.view || []).findIndex(
           (v) => v && v.userId && v.userId.toString() === data.userId.toString()
         );
         if (existingIdx >= 0) {
           liveUser.view[existingIdx].userId = data.userId;
-          liveUser.view[existingIdx].name = data.name || liveUser.view[existingIdx].name || "User";
-          liveUser.view[existingIdx].profileImage = data.profileImage ?? liveUser.view[existingIdx].profileImage ?? "";
+          liveUser.view[existingIdx].uniqueId = resolvedUniqueId || liveUser.view[existingIdx].uniqueId || "";
+          liveUser.view[existingIdx].name = resolvedName || liveUser.view[existingIdx].name || "User";
+          liveUser.view[existingIdx].profileImage = resolvedImage || liveUser.view[existingIdx].profileImage || "";
           liveUser.view[existingIdx].liveStreamingId = targetRoom;
           liveUser.view[existingIdx].isAdd = true;
         } else {
           liveUser.view.push({
             userId: data.userId,
-            name: data.name || "User",
-            profileImage: data.profileImage || "",
+            uniqueId: resolvedUniqueId,
+            name: resolvedName,
+            profileImage: resolvedImage,
             liveStreamingId: targetRoom,
             isAdd: true,
           });
@@ -1819,39 +1835,51 @@ global.io.on("connect", async (socket) => {
     emitter.emit(event, payload);
   };
 
+  const resolveSeatRoomKeys = async (data) => {
+    const keys = new Set();
+    if (data?.liveRoom) keys.add(data.liveRoom.toString());
+    if (data?.liveStreamingId) keys.add(data.liveStreamingId.toString());
+    if (data?.mongoId) keys.add(data.mongoId.toString());
+    if (liveRoom) keys.add(liveRoom.toString());
+    if (mongoRoomId) keys.add(mongoRoomId.toString());
+    return Array.from(keys).filter(Boolean);
+  };
+
   // Audience member requests to join a seat / stage / video call
-  socket.on("requestSeat", (data) => {
+  socket.on("requestSeat", async (data) => {
     console.log("========= requestSeat In Data =========", data);
     const targetHost = data?.liveUserRoom || data?.liveHostId || data?.liveUserId || liveUserRoom;
-    const targetRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
-    emitToUniqueRooms("requestSeat", data, [targetHost, targetRoom]);
+    const keys = await resolveSeatRoomKeys(data);
+    emitToUniqueRooms("requestSeat", data, [targetHost, ...keys]);
   });
 
   // Host invites an audience member to a seat / stage
-  socket.on("inviteSeat", (data) => {
+  socket.on("inviteSeat", async (data) => {
     console.log("========= inviteSeat In Data =========", data);
-    const targetRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
-    if (targetRoom && data?.userId) {
-      approvedSeatJoins.add(`${targetRoom}_${data.userId}`);
+    const targetRoom = data?.liveRoom || data?.liveStreamingId || data?.mongoId || liveRoom;
+    const keys = await resolveSeatRoomKeys(data);
+    if (data?.userId) {
+      for (const k of keys) approvedSeatJoins.add(`${k}_${data.userId}`);
     }
-    emitToUniqueRooms("inviteSeat", data, [data && data.userId, targetRoom]);
+    emitToUniqueRooms("inviteSeat", data, [data && data.userId, targetRoom, ...keys]);
   });
 
   // Host accepts a seat request
-  socket.on("acceptSeat", (data) => {
+  socket.on("acceptSeat", async (data) => {
     console.log("========= acceptSeat In Data =========", data);
-    const targetRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
-    if (targetRoom && data?.userId) {
-      approvedSeatJoins.add(`${targetRoom}_${data.userId}`);
+    const targetRoom = data?.liveRoom || data?.liveStreamingId || data?.mongoId || liveRoom;
+    const keys = await resolveSeatRoomKeys(data);
+    if (data?.userId) {
+      for (const k of keys) approvedSeatJoins.add(`${k}_${data.userId}`);
     }
-    emitToUniqueRooms("acceptSeat", data, [data && data.userId, targetRoom]);
+    emitToUniqueRooms("acceptSeat", data, [data && data.userId, targetRoom, ...keys]);
   });
 
   // Host declines a seat request
-  socket.on("declineSeat", (data) => {
+  socket.on("declineSeat", async (data) => {
     console.log("========= declineSeat In Data =========", data);
-    const targetRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
-    emitToUniqueRooms("declineSeat", data, [data && data.userId, targetRoom]);
+    const keys = await resolveSeatRoomKeys(data);
+    emitToUniqueRooms("declineSeat", data, [data && data.userId, ...keys]);
   });
 
   // User successfully joins a seat
@@ -1860,22 +1888,45 @@ global.io.on("connect", async (socket) => {
     const { mongoId, userId, agoraUID, name, profileImage, seatIndex, level } = data;
     
     let liveUser = null;
-    if (mongoId) {
+    if (mongoId && mongoose.Types.ObjectId.isValid(mongoId)) {
       try {
         liveUser = await LiveUser.findById(mongoId);
       } catch (err) {
         console.log("joinSeat findById error:", err.message);
       }
     }
-    if (!liveUser && (data.liveStreamingId || data.liveRoom)) {
-      const streamId = data.liveStreamingId || data.liveRoom;
-      liveUser = await LiveUser.findOne({ liveStreamingId: streamId });
+    const lookupStreamId = data.liveStreamingId || data.liveRoom || liveRoom;
+    if (!liveUser && lookupStreamId && mongoose.Types.ObjectId.isValid(lookupStreamId)) {
+      liveUser = await LiveUser.findOne({ $or: [{ liveStreamingId: lookupStreamId }, { _id: lookupStreamId }] });
     }
 
     if (liveUser) {
-      const targetRoom = data.liveRoom || data.liveStreamingId || liveUser.liveStreamingId || liveRoom;
+      const roomKeys = getRoomKeys(liveUser, data.liveRoom || data.liveStreamingId || liveRoom);
+      for (const rk of roomKeys) socket.join(rk);
       const roomLv = Math.max(1, Number(liveUser.roomLevel) || 1);
-      const effectiveMics = normalizeMicCount(liveUser.micCount || getMaxMicsForLevel(roomLv), roomLv);
+
+      // Resolve Host's true VIP level & Room Premium so seats 11-30 are NEVER truncated
+      let hostVipLevel = 0;
+      let hasPremium = false;
+      if (liveUser.userId && mongoose.Types.ObjectId.isValid(liveUser.userId)) {
+        try {
+          const [hostDoc, premExists] = await Promise.all([
+            User.findById(liveUser.userId).select("vipLevel isVip").lean(),
+            RoomPremium.exists({ userId: liveUser.userId, isActive: true, endDate: { $gt: new Date() } }),
+          ]);
+          hostVipLevel = effectiveVipLevel(hostDoc);
+          hasPremium = Boolean(premExists);
+        } catch (_) {}
+      }
+
+      const maxAllowed = getMaxMicsForPolicy({ vipLevel: hostVipLevel, roomLevel: roomLv, hasRoomPremium: hasPremium });
+      const currentMicTarget = Math.max(
+        Number(liveUser.micCount) || 0,
+        Array.isArray(liveUser.seats) ? liveUser.seats.length : 0,
+        Math.min(10, maxAllowed)
+      );
+      const effectiveMics = normalizeMicCount(currentMicTarget, roomLv, hostVipLevel, hasPremium);
+      liveUser.micCount = effectiveMics;
       liveUser.seats = resizeSeatsArray(liveUser.seats, effectiveMics);
 
       const idx = (seatIndex !== undefined && seatIndex >= 0 && seatIndex < liveUser.seats.length) ? seatIndex : 1;
@@ -1906,14 +1957,15 @@ global.io.on("connect", async (socket) => {
             }
           }
           if (micPerm === "invite only") {
-            const key1 = `${targetRoom}_${userId}`;
-            const key2 = `${liveUser.liveStreamingId}_${userId}`;
-            if (!approvedSeatJoins.has(key1) && !approvedSeatJoins.has(key2)) {
+            const candidateKeys = [
+              ...roomKeys.map((rk) => `${rk}_${userId}`),
+            ];
+            const approvedKey = candidateKeys.find((k) => approvedSeatJoins.has(k));
+            if (!approvedKey) {
               socket.emit("seatDenied", { reason: "invite_only", seatIndex: idx, message: "Host approval / invite is required to take a seat." });
               return;
             }
-            approvedSeatJoins.delete(key1);
-            approvedSeatJoins.delete(key2);
+            for (const k of candidateKeys) approvedSeatJoins.delete(k);
           }
         }
       }
@@ -1957,10 +2009,8 @@ global.io.on("connect", async (socket) => {
       liveUser.markModified('seats');
       await liveUser.save();
       
-      // Notify everyone in the room about the new seat occupant (no chat System spam)
-      if (targetRoom) {
-        io.in(targetRoom.toString()).emit("seatUpdate", liveUser.seats);
-      }
+      // Notify everyone in the room about the new seat occupant across all room keys
+      emitToUniqueRooms("seatUpdate", liveUser.seats, roomKeys);
     }
   });
 
@@ -1970,20 +2020,20 @@ global.io.on("connect", async (socket) => {
     const { mongoId, seatIndex, userId } = data;
     
     let liveUser = null;
-    if (mongoId) {
+    if (mongoId && mongoose.Types.ObjectId.isValid(mongoId)) {
       try {
         liveUser = await LiveUser.findById(mongoId);
       } catch (err) {
         console.log("leaveSeat findById error:", err.message);
       }
     }
-    if (!liveUser && (data.liveStreamingId || data.liveRoom)) {
-      const streamId = data.liveStreamingId || data.liveRoom;
-      liveUser = await LiveUser.findOne({ liveStreamingId: streamId });
+    const streamId = data.liveStreamingId || data.liveRoom || liveRoom;
+    if (!liveUser && streamId && mongoose.Types.ObjectId.isValid(streamId)) {
+      liveUser = await LiveUser.findOne({ $or: [{ liveStreamingId: streamId }, { _id: streamId }] });
     }
 
     if (liveUser && liveUser.seats && Array.isArray(liveUser.seats)) {
-      const targetRoom = data.liveRoom || data.liveStreamingId || liveUser.liveStreamingId || liveRoom;
+      const roomKeys = getRoomKeys(liveUser, data.liveRoom || data.liveStreamingId || liveRoom);
       let leavingUserName = "";
 
       if (seatIndex !== undefined && seatIndex >= 0 && seatIndex < liveUser.seats.length && liveUser.seats[seatIndex]) {
@@ -2001,9 +2051,7 @@ global.io.on("connect", async (socket) => {
       liveUser.markModified('seats');
       await liveUser.save();
       
-      if (targetRoom) {
-        io.in(targetRoom.toString()).emit("seatUpdate", liveUser.seats);
-      }
+      emitToUniqueRooms("seatUpdate", liveUser.seats, roomKeys);
     }
   });
 
@@ -2011,10 +2059,11 @@ global.io.on("connect", async (socket) => {
   socket.on("removeSeat", async (data) => {
     try {
       console.log("========= removeSeat In Data =========", data);
-      const { mongoId, seatIndex } = data || {};
+      const { mongoId, liveStreamingId, seatIndex } = data || {};
+      const lookupId = (mongoId || liveStreamingId || liveRoom || "").toString().trim();
 
-      if (liveUserRoom && mongoId && mongoose.Types.ObjectId.isValid(mongoId)) {
-        const liveUser = await LiveUser.findById(mongoId);
+      if (lookupId && mongoose.Types.ObjectId.isValid(lookupId)) {
+        const liveUser = await LiveUser.findOne({ $or: [{ _id: lookupId }, { liveStreamingId: lookupId }] });
         if (liveUser && liveUser.seats && liveUser.seats[seatIndex]) {
           const removedUserId = liveUser.seats[seatIndex].userId;
           if (removedUserId && liveUser.userId && removedUserId.toString() === liveUser.userId.toString()) {
@@ -2025,9 +2074,9 @@ global.io.on("connect", async (socket) => {
           liveUser.markModified('seats');
           await liveUser.save();
 
-          io.in(liveRoom).emit("seatUpdate", liveUser.seats);
+          emitToUniqueRooms("seatUpdate", liveUser.seats, getRoomKeys(liveUser, liveRoom));
           if (removedUserId) {
-            io.in(removedUserId).emit("removedFromSeat", { seatIndex });
+            io.to(removedUserId.toString()).emit("removedFromSeat", { seatIndex });
           }
         }
       }
@@ -2040,19 +2089,20 @@ global.io.on("connect", async (socket) => {
   socket.on("muteSeat", async (data) => {
     try {
       console.log("========= muteSeat In Data =========", data);
-      const { mongoId, seatIndex, mute } = data || {};
+      const { mongoId, liveStreamingId, seatIndex, mute } = data || {};
+      const lookupId = (mongoId || liveStreamingId || liveRoom || "").toString().trim();
       
-      if (liveUserRoom && mongoId && mongoose.Types.ObjectId.isValid(mongoId)) {
-        const liveUser = await LiveUser.findById(mongoId);
+      if (lookupId && mongoose.Types.ObjectId.isValid(lookupId)) {
+        const liveUser = await LiveUser.findOne({ $or: [{ _id: lookupId }, { liveStreamingId: lookupId }] });
         if (liveUser && liveUser.seats && liveUser.seats[seatIndex]) {
           const occupantId = liveUser.seats[seatIndex].userId;
           liveUser.seats[seatIndex].isMuted = mute;
           liveUser.markModified('seats');
           await liveUser.save();
           
-          io.in(liveRoom).emit("seatUpdate", liveUser.seats);
+          emitToUniqueRooms("seatUpdate", liveUser.seats, getRoomKeys(liveUser, liveRoom));
           if (occupantId) {
-            io.in(occupantId).emit("muteUpdate", { mute });
+            io.to(occupantId.toString()).emit("muteUpdate", { mute });
           }
         }
       }
@@ -2066,7 +2116,7 @@ global.io.on("connect", async (socket) => {
     try {
       console.log("========= lockSeat In Data =========", data);
       const { liveStreamingId, mongoId, seatIndex, lock } = data || {};
-      const lookupId = (mongoId || liveStreamingId || "").toString().trim();
+      const lookupId = (mongoId || liveStreamingId || liveRoom || "").toString().trim();
       if (!mongoose.Types.ObjectId.isValid(lookupId)) return;
 
       const liveUser = await LiveUser.findOne({ $or: [{ _id: lookupId }, { liveStreamingId: lookupId }] });
@@ -2075,11 +2125,7 @@ global.io.on("connect", async (socket) => {
         liveUser.markModified('seats');
         await liveUser.save();
         
-        if (liveRoom) {
-          io.in(liveRoom).emit("seatUpdate", liveUser.seats);
-        } else {
-          console.log("ERROR: No target room found for seatUpdate broadcast");
-        }
+        emitToUniqueRooms("seatUpdate", liveUser.seats, getRoomKeys(liveUser, liveRoom));
       }
     } catch (err) {
       console.error("lockSeat Error:", err);
@@ -2090,18 +2136,19 @@ global.io.on("connect", async (socket) => {
   socket.on("updateSeatVideo", async (data) => {
     try {
       console.log("========= updateSeatVideo In Data =========", data);
-      const { mongoId, seatIndex, isVideoMuted } = data || {};
-      if (!mongoId || !mongoose.Types.ObjectId.isValid(mongoId)) return;
+      const { mongoId, liveStreamingId, seatIndex, isVideoMuted } = data || {};
+      const lookupId = (mongoId || liveStreamingId || liveRoom || "").toString().trim();
+      if (!lookupId || !mongoose.Types.ObjectId.isValid(lookupId)) return;
       
-      const liveUser = await LiveUser.findById(mongoId);
+      const liveUser = await LiveUser.findOne({ $or: [{ _id: lookupId }, { liveStreamingId: lookupId }] });
       if (liveUser && liveUser.seats && liveUser.seats[seatIndex]) {
         liveUser.seats[seatIndex].isVideoMuted = isVideoMuted;
         liveUser.markModified('seats');
         await liveUser.save();
         
-        io.in(liveRoom).emit("seatUpdate", liveUser.seats);
-        // Also broadcast the specific update event if needed by frontends listening for delta
-        io.in(liveRoom).emit("updateSeatVideo", data);
+        const rKeys = getRoomKeys(liveUser, liveRoom);
+        emitToUniqueRooms("seatUpdate", liveUser.seats, rKeys);
+        emitToUniqueRooms("updateSeatVideo", data, rKeys);
       }
     } catch (err) {
       console.error("updateSeatVideo Error:", err);

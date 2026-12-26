@@ -323,6 +323,28 @@ exports.login = async (req, res) => {
   }
 };
 
+// Keep-alive session refresh [Backend]
+exports.refreshToken = async (req, res) => {
+  try {
+    const admin = req.admin;
+    if (!admin) {
+      return res.status(401).json({ status: false, message: "Admin session not found." });
+    }
+    const payload = {
+      _id: admin._id,
+      name: admin.name,
+      email: admin.email,
+      image: admin.image,
+      role: admin.role,
+    };
+    const token = jwt.sign(payload, config.JWT_SECRET);
+    return res.status(200).json({ status: true, message: "Session refreshed", token, admin });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
 //update admin code [Backend]
 exports.updateCode = async (req, res) => {
   try {

@@ -132,7 +132,7 @@ const userSchema = new mongoose.Schema(
     roomLevel: { type: Number, default: 1 },
     roomExp: { type: Number, default: 150 },
     roomTargetExp: { type: Number, default: 5250 },
-    roomMicCount: { type: Number, default: 4 },
+    roomMicCount: { type: Number, default: 10 },
     roomEnterPermission: { type: String, default: "Everyone" },
     micPermission: { type: String, default: "Everyone" },
     // Gift Earnings Tracking

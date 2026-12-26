@@ -4,24 +4,52 @@ import jwt_decode from "jwt-decode";
 import setToken from "../../util/setToken";
 import SetDevKey from "../../util/devkey";
 
-const initialState = {
-  admin: {},
-  admins: [],
-  isAuth: false,
+const getStoredSession = () => {
+  try {
+    const storedToken = localStorage.getItem("token");
+    if (storedToken && storedToken !== "null" && storedToken !== "undefined") {
+      const decoded = jwt_decode(storedToken);
+      if (decoded && decoded._id) {
+        setToken(storedToken);
+        SetDevKey(secretKey);
+        localStorage.setItem("key", secretKey);
+        localStorage.setItem("isAuth", "true");
+        return {
+          admin: decoded,
+          admins: [],
+          isAuth: true,
+        };
+      }
+    }
+  } catch (e) {
+    // Ignore invalid stored token and fall back to logged-out initial state
+  }
+  return {
+    admin: {},
+    admins: [],
+    isAuth: false,
+  };
 };
+
+const initialState = getStoredSession();
 
 export const adminReducer = (state = initialState, action) => {
   let decode;
   switch (action.type) {
     case ActionType.LOGIN_ADMIN:
-      if (action.payload) {
+      if (!action.payload || action.payload === "null" || action.payload === "undefined") {
+        return state;
+      }
+      try {
         decode = jwt_decode(action.payload);
+      } catch (e) {
+        return state;
       }
       setToken(action.payload);
       SetDevKey(secretKey);
       localStorage.setItem("token", action.payload);
       localStorage.setItem("key", secretKey);
-      localStorage.setItem("isAuth", true);
+      localStorage.setItem("isAuth", "true");
       return {
         ...state,
         admin: decode,
@@ -44,8 +72,9 @@ export const adminReducer = (state = initialState, action) => {
         },
       };
     case ActionType.LOGOUT_ADMIN:
-      localStorage.removeItem("key", secretKey);
-      localStorage.removeItem("token", setToken);
+      localStorage.removeItem("key");
+      localStorage.removeItem("token");
+      localStorage.removeItem("isAuth");
       setToken(null);
       SetDevKey(null);
       return {

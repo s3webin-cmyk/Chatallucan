@@ -216,7 +216,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   List seats = [];
   List viewData = [];
   String activeSkin = "Nature";
-  int activeMicCount = 4;
+  int activeMicCount = 10;
   String _roomMode = "chat";
   String _micPermission = "Everyone";
   String _roomEnterPermission = "Everyone";
@@ -697,18 +697,50 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     bool isHost = widget.liveHostId == userID;
 
     return GestureDetector(
-      onTap: () {
+      onTap: () async {
         if (isLocked && !isHost) {
           Fluttertoast.showToast(msg: "Seat ${index + 1} is locked by host");
           return;
         }
         if (isEmpty) {
+          if (!isHost) {
+            final action = await RoomPermissionHelper.checkMicJoinAction(
+              liveStreamingId: widget.mongoID,
+              hostId: widget.liveHostId,
+              localMicPermission: _micPermission,
+              admins: _roomAdmins,
+            );
+            if (action == "deny") return;
+            if (action == "request") {
+              liveSocket.emit("requestSeat", {
+                "liveRoom": widget.liveRoomId,
+                "liveStreamingId": widget.liveRoomId,
+                "mongoId": widget.mongoID,
+                "liveUserRoom": widget.liveHostId,
+                "userId": userID,
+                "uniqueId": userUniqueId,
+                "name": userName.isNotEmpty ? userName : "User",
+                "profileImage": userProfile.value,
+                "seatIndex": index,
+                "agoraUID": 0,
+              });
+              Fluttertoast.showToast(msg: "Seat request sent to host for Seat ${index + 1}");
+              return;
+            }
+          }
           int currentSeat = seats.indexWhere((s) => s != null && s['userId'] != null && s['userId'].toString() == userID);
           if (currentSeat != -1 && currentSeat != index) {
-            liveSocket.emit("leaveSeat", {"mongoId": widget.mongoID, "seatIndex": currentSeat});
+            liveSocket.emit("leaveSeat", {
+              "liveRoom": widget.liveRoomId,
+              "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+              "seatIndex": currentSeat,
+            });
           }
           liveSocket.emit("joinSeat", {
             "liveRoom": widget.liveRoomId,
+            "liveStreamingId": widget.liveRoomId,
             "mongoId": widget.mongoID,
             "userId": userID,
             "uniqueId": userUniqueId,
@@ -717,9 +749,10 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             "seatIndex": index,
           });
           try {
-            _engine?.enableAudio();
-            _engine?.setClientRole(ClientRole.Broadcaster);
-            enableAgoraSpeakerphone(_engine);
+            await _engine.enableAudio();
+            await _engine.setClientRole(ClientRole.Broadcaster);
+            await enableAgoraSpeakerphone(_engine);
+            await _engine.muteLocalAudioStream(false);
           } catch (_) {}
           Fluttertoast.showToast(msg: "Joined Seat ${index + 1}!");
         } else if (isMe || isHost) {
@@ -1581,12 +1614,14 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
 
     if (senderName != null && senderName.isNotEmpty) {
       setState(() {
-        dummyCommentList.add(HostComment(
+        _addRoomComment(HostComment(
           image: senderImage ?? userProfile.value,
           user: senderName,
           message: emoji,
           userID: senderId ?? userID,
           totalViews: 0,
+          chatBubble: (getstorage.read("chatBubble") ?? "").toString(),
+          msgId: "emoji_${senderId ?? userID}_${DateTime.now().microsecondsSinceEpoch}",
         ));
       });
     }
@@ -1710,6 +1745,12 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     liveSocket.off("chatCleared");
     liveSocket.off("hostOfflineStatus");
     liveSocket.off("roomEnded");
+    liveSocket.off("seatUpdate");
+    liveSocket.off("roomAdminsUpdated");
+    liveSocket.off("roomSettingsUpdate");
+    liveSocket.off("roomModeChanged");
+    liveSocket.off("roomProfileUpdate");
+    liveSocket.off("seatDenied");
 
     _stayTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) {
@@ -1956,13 +1997,10 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         }
       });
 
-      liveSocket.on("view", (data) {
-        final active = filterActiveViewers(data);
-        viewData = active;
-        liveStreamingController.viewerList.assignAll(active);
-        if (mounted) {
+      liveSocket.on("roomAdminsUpdated", (data) {
+        if (mounted && data != null && data['admins'] is List) {
           setState(() {
-            view = active.length;
+            _roomAdmins = List.from(data['admins']);
           });
         }
       });
@@ -1992,10 +2030,6 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         });
       }
     });
-    liveSocket.connect();
-    if (liveSocket.connected) {
-      emitJoinView();
-    }
 
     liveSocket.on("chatCleared", (data) {
       if (mounted) {
@@ -2339,9 +2373,12 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     });
 
     liveSocket.on("seatUpdate", (data) {
-      if (mounted) {
+      if (mounted && data is List) {
         setState(() {
-          seats = data;
+          seats = List.from(data);
+          if (seats.length > activeMicCount) {
+            activeMicCount = seats.length.clamp(1, RoomLevelRules.maxSeatsCap);
+          }
           if (seats.isNotEmpty && seats[0] != null) {
             if (currentHostName.isEmpty && seats[0]['name'] != null && seats[0]['name'].toString().isNotEmpty) {
               currentHostName = seats[0]['name'].toString();
@@ -2366,10 +2403,13 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         await _engine.setClientRole(ClientRole.Broadcaster);
         await enableAgoraSpeakerphone(_engine);
         await _engine.muteLocalAudioStream(false);
+        if (mounted) setState(() => isMicMuted = false);
       } catch (e) {
         log("Agora error on acceptSeat: $e");
       }
       liveSocket.emit("joinSeat", {
+        "liveRoom": widget.liveRoomId,
+        "liveStreamingId": widget.liveRoomId,
         "mongoId": widget.mongoID,
         "userId": userID,
         "uniqueId": userUniqueId,
@@ -2407,11 +2447,17 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         seatLabel: "the stage",
         onAccept: () async {
           int emptyIndex =
-              seats.indexWhere((element) => element['userId'] == null);
+              seats.indexWhere((element) => element != null && element['userId'] == null);
+          if (emptyIndex == -1 && seats.length < activeMicCount) {
+            emptyIndex = seats.length;
+          }
           if (emptyIndex != -1) {
             await _engine.setClientRole(ClientRole.Broadcaster);
             await enableAgoraSpeakerphone(_engine);
+            await _engine.muteLocalAudioStream(false);
             liveSocket.emit("joinSeat", {
+              "liveRoom": widget.liveRoomId,
+              "liveStreamingId": widget.liveRoomId,
               "mongoId": widget.mongoID,
               "userId": userID,
               "uniqueId": userUniqueId,
@@ -2427,6 +2473,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         onDecline: () {},
       );
     });
+
+    liveSocket.connect();
+    if (liveSocket.connected) {
+      emitJoinView();
+    }
   }
 
   Future<void> _fetchHostDetailsIfNeeded() async {
@@ -2482,11 +2533,24 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               if (p['roomTargetExp'] != null) {
                 _roomTargetExp = (p['roomTargetExp'] as num).toInt();
               }
+              if (p['seats'] is List && (p['seats'] as List).isNotEmpty) {
+                seats = List.from(p['seats']);
+              }
               if (p['micCount'] != null) {
                 final mc = int.tryParse(p['micCount'].toString()) ?? activeMicCount;
-                activeMicCount = mc.clamp(1, RoomLevelRules.maxSeatsCap);
+                activeMicCount = math.max(mc, seats.length).clamp(1, RoomLevelRules.maxSeatsCap);
+              } else if (seats.isNotEmpty) {
+                activeMicCount = seats.length.clamp(1, RoomLevelRules.maxSeatsCap);
               } else {
                 activeMicCount = activeMicCount.clamp(1, RoomLevelRules.maxSeatsCap);
+              }
+              if (p['view'] is List) {
+                final active = filterActiveViewers(p['view']);
+                if (active.isNotEmpty) {
+                  viewData = active;
+                  view = active.length;
+                  liveStreamingController.viewerList.assignAll(active);
+                }
               }
               if (p['micPermission'] != null && p['micPermission'].toString().isNotEmpty) {
                 _micPermission = p['micPermission'].toString();
@@ -3405,14 +3469,46 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                                   final vName = (v is Map ? (v['name'] ?? 'User') : 'User').toString();
                                                   final vImg = (v is Map ? (v['profileImage'] ?? v['image'] ?? '') : '').toString();
                                                   final vId = (v is Map ? (v['userId'] ?? v['_id'] ?? '') : '').toString();
+                                                  final vUnique = (v is Map ? (v['uniqueId'] ?? '') : '').toString().trim();
+                                                  final shownId = (vUnique.isNotEmpty && vUnique != 'null') ? vUnique : formatNumericId(vId);
                                                   return ListTile(
+                                                    onTap: () {
+                                                      if (vId.isEmpty) return;
+                                                      Get.back();
+                                                      Get.bottomSheet(
+                                                        ProfileDailog(
+                                                          userId: vId,
+                                                          isBroadcaster: widget.liveHostId == userID || _roomAdmins.any((a) => a.toString() == userID),
+                                                          liveRoomId: widget.liveRoomId,
+                                                          hostId: widget.liveHostId,
+                                                          onKick: () {
+                                                            liveSocket.emit("kickUser", {
+                                                              "userId": vId,
+                                                              "name": vName,
+                                                              "liveRoom": widget.liveRoomId,
+                                                              "mongoId": widget.mongoID,
+                                                            });
+                                                          },
+                                                          onBlock: () {
+                                                            liveSocket.emit("blockUserFromRoom", {
+                                                              "userId": vId,
+                                                              "hostId": userID,
+                                                              "name": vName,
+                                                              "liveRoom": widget.liveRoomId,
+                                                              "mongoId": widget.mongoID,
+                                                            });
+                                                          },
+                                                        ),
+                                                        isScrollControlled: true,
+                                                      );
+                                                    },
                                                     leading: CircleAvatar(
                                                       backgroundImage: safeNetworkImage(vImg),
                                                       backgroundColor: Colors.purple,
                                                       child: safeNetworkImage(vImg) == null ? const Icon(Icons.person, color: Colors.white) : null,
                                                     ),
                                                     title: Text(vName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-                                                    subtitle: Text("ID: ${formatNumericId(vId)}", style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                                                    subtitle: Text("ID: $shownId", style: const TextStyle(color: Colors.white54, fontSize: 11)),
                                                   );
                                                 },
                                               ),
@@ -3494,28 +3590,37 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                       ),
                     ),
                   ),
-                  // Red Armchair Seats (2 rows of 5) + Right Side Overlays matching Image 2
+                  // Red Armchair Seats (supports 10+ seats cleanly) + Right Side Overlays
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     child: Stack(
                       children: [
                         Padding(
                           padding: const EdgeInsets.only(right: 52),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // Row 1: Seats 1 to 5
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                                children: List.generate(5, (colIdx) => _buildRedChairSeat(colIdx)),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(maxHeight: activeMicCount > 10 ? 190 : 165),
+                            child: SingleChildScrollView(
+                              physics: activeMicCount > 10
+                                  ? const AlwaysScrollableScrollPhysics()
+                                  : const NeverScrollableScrollPhysics(),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: List.generate(
+                                  ((activeMicCount / 5).ceil()).clamp(2, 6),
+                                  (rowIdx) {
+                                    int startIdx = rowIdx * 5;
+                                    int endIdx = math.min(startIdx + 5, activeMicCount.clamp(10, RoomLevelRules.maxSeatsCap));
+                                    return Padding(
+                                      padding: const EdgeInsets.only(bottom: 5),
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                                        children: List.generate(endIdx - startIdx, (colIdx) => _buildRedChairSeat(startIdx + colIdx)),
+                                      ),
+                                    );
+                                  },
+                                ),
                               ),
-                              const SizedBox(height: 5),
-                              // Row 2: Seats 6 to 10
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                                children: List.generate(5, (colIdx) => _buildRedChairSeat(5 + colIdx)),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                         _buildVideoRoomRightOverlays(),
@@ -3525,9 +3630,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                 ] else ...[
                   // Normal Audio Room Seats (supports 10, 15, 20, 25, 30 seats cleanly)
                   ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: activeMicCount > 15 ? 255 : 215),
+                    constraints: BoxConstraints(maxHeight: activeMicCount > 10 ? 255 : 210),
                     child: SingleChildScrollView(
-                      physics: activeMicCount > 15 ? const BouncingScrollPhysics() : const NeverScrollableScrollPhysics(),
+                      physics: activeMicCount > 10 ? const AlwaysScrollableScrollPhysics() : const NeverScrollableScrollPhysics(),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                         child: Column(
@@ -5026,6 +5131,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                               ElevatedButton(
                                 onPressed: () {
                                   liveSocket.emit("inviteSeat", {
+                                    "liveRoom": widget.liveRoomId,
+                                    "liveStreamingId": widget.liveRoomId,
+                                    "mongoId": widget.mongoID,
                                     "userId": user['userId'],
                                     "name": userName,
                                     "seatIndex": seatIndex ??
@@ -5919,10 +6027,17 @@ class SeatWidget extends StatelessWidget {
                         Get.back();
                         int currentSeat = seats.indexWhere((s) => s != null && s['userId'] != null && s['userId'].toString() == userID);
                         if (currentSeat != -1 && currentSeat != index) {
-                          liveSocket.emit("leaveSeat", {"mongoId": mongoId, "seatIndex": currentSeat});
+                          liveSocket.emit("leaveSeat", {
+                            "liveRoom": liveRoomId,
+                            "liveStreamingId": liveRoomId,
+                            "mongoId": mongoId,
+                            "userId": userID,
+                            "seatIndex": currentSeat,
+                          });
                         }
                         liveSocket.emit("joinSeat", {
                           "liveRoom": liveRoomId,
+                          "liveStreamingId": liveRoomId,
                           "mongoId": mongoId,
                           "userId": userID,
                           "uniqueId": userUniqueId,
@@ -5930,6 +6045,12 @@ class SeatWidget extends StatelessWidget {
                           "profileImage": userProfile.value,
                           "seatIndex": index,
                         });
+                        try {
+                          engine.enableAudio();
+                          engine.setClientRole(ClientRole.Broadcaster);
+                          enableAgoraSpeakerphone(engine);
+                          engine.muteLocalAudioStream(false);
+                        } catch (_) {}
                         Fluttertoast.showToast(msg: "Moved to Seat ${index + 1}");
                       },
                     ),
@@ -5940,7 +6061,9 @@ class SeatWidget extends StatelessWidget {
                       onTap: () {
                         Get.back();
                         liveSocket.emit("lockSeat", {
+                          "liveRoom": liveRoomId,
                           "liveStreamingId": mongoId,
+                          "mongoId": mongoId,
                           "seatIndex": index,
                           "lock": !isLocked,
                         });
@@ -6011,8 +6134,13 @@ class SeatWidget extends StatelessWidget {
                 style: TextStyle(color: ThemeColor.offwhite)),
             backgroundColor: const Color(0xFF1A1A2E),
             onConfirm: () {
-              liveSocket
-                  .emit("leaveSeat", {"mongoId": mongoId, "seatIndex": index});
+              liveSocket.emit("leaveSeat", {
+                "liveRoom": liveRoomId,
+                "liveStreamingId": liveRoomId,
+                "mongoId": mongoId,
+                "userId": userID,
+                "seatIndex": index,
+              });
               engine.setClientRole(ClientRole.Audience);
               Get.back();
             },

@@ -225,8 +225,8 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
   String _currentVideoUrl = "https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4";
   String? _currentYoutubeVideoId;
   
-  // 10-20 Seats arranged as rows of 5 (All unlocked with mics by default)
-  int activeMicCount = 4;
+  // 10-30 Seats arranged as rows of 5 (All unlocked with mics by default)
+  int activeMicCount = 10;
   String activeSkin = "Nature";
   int _roomLevel = 1;
   String _roomMode = "videoRoom";

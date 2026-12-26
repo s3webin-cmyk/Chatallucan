@@ -198,14 +198,22 @@ exports.userIsLive = async (req, res) => {
     }
 
     // Seat count gated by VIP tier + Room Premium (10 normal; 15/25 Premium; VIP1=15, VIP2=20, VIP5=25, VIP10=30)
-    const maxSeatsForHost = getMaxMicsForPolicy({ vipLevel: hostVipLevel, roomLevel: hostRoomLevel, hasRoomPremium: hasPremium });
+    // Upgrade legacy user.roomMicCount === 4 default up to 10 seats unless host explicitly requested a count
+    const storedMicCount = Number(user.roomMicCount) || 0;
+    const defaultMinMics = Math.min(10, maxSeatsForHost);
+    const requestedOrSavedMics = req.body.micCount
+      ? Number(req.body.micCount)
+      : (storedMicCount <= 4 ? defaultMinMics : storedMicCount);
     const effectiveMicCount = normalizeMicCount(
-      req.body.micCount || user.roomMicCount || Math.min(10, maxSeatsForHost),
+      requestedOrSavedMics,
       hostRoomLevel,
       hostVipLevel,
       hasPremium
     );
     newLiveUser.micCount = effectiveMicCount;
+    if (storedMicCount <= 4 && effectiveMicCount > storedMicCount) {
+      await User.findByIdAndUpdate(user._id, { roomMicCount: effectiveMicCount });
+    }
 
     // VIP-gated enter permissions (Normal user = Everyone; VIP 1+ = VIP Only / Non-VIP Only / Girls Only / Followers Only / Request)
     const savedEnterPerm = matchPermissionKey(ROOM_ENTER_PERMISSIONS, user.roomEnterPermission) || "Everyone";
@@ -217,6 +225,18 @@ exports.userIsLive = async (req, res) => {
 
     newLiveUser.mode = req.body.mode || (newLiveUser.isVideoRoom ? "videoRoom" : "chat");
 
+    // Initialize host inside active view immediately so viewers/admins see host & live count
+    newLiveUser.view = [
+      {
+        userId: user._id,
+        uniqueId: user.uniqueId ? user.uniqueId.toString() : user._id.toString().substring(0, 8),
+        name: user.name || "Host",
+        profileImage: user.profileImage || "",
+        liveStreamingId: liveStreamingHistory._id.toString(),
+        isAdd: true,
+      },
+    ];
+
     // Initialize seats matching effectiveMicCount (host occupies seat 0)
     newLiveUser.seats = resizeSeatsArray([], effectiveMicCount);
     newLiveUser.seats[0] = {
@@ -225,6 +245,8 @@ exports.userIsLive = async (req, res) => {
       agoraUID: req.body.agoraUID || 0,
       name: user.name,
       profileImage: user.profileImage,
+      currentFrame: user.currentFrame || (hostVipLevel > 0 ? `vip_badge_${hostVipLevel}` : ""),
+      vipLevel: hostVipLevel,
       isMuted: false,
       isVideoMuted: false,
       isLocked: false,
@@ -361,7 +383,7 @@ exports.getLiveUserList = async (req, res) => {
       },
       {
         $lookup: {
-          from: "liveViews",
+          from: "liveviews",
           as: "totalUser",
           localField: "liveStreamingId",
           foreignField: "liveStreamingId",
@@ -1130,7 +1152,9 @@ exports.updateRoomSettings = async (req, res) => {
 
       const liveSocket = global.io;
       if (liveSocket) {
-        liveSocket.in(liveStreamingId.toString()).emit("seatUpdate", liveUser.seats);
+        for (const rk of getRoomKeys(liveUser, liveStreamingId)) {
+          liveSocket.in(rk).emit("seatUpdate", liveUser.seats);
+        }
       }
     }
 
@@ -1142,7 +1166,7 @@ exports.updateRoomSettings = async (req, res) => {
 
     const liveSocket = global.io;
     if (liveSocket) {
-      liveSocket.in(liveStreamingId.toString()).emit("roomSettingsUpdate", {
+      const settingsPayload = {
         theme: liveUser.theme,
         roomSkin: liveUser.roomSkin,
         mode: liveUser.mode,
@@ -1159,21 +1183,25 @@ exports.updateRoomSettings = async (req, res) => {
         roomImage: liveUser.roomImage,
         roomFrame: liveUser.roomFrame || "",
         roomLevel: liveUser.roomLevel,
-      });
-      if (mode !== undefined) {
-        liveSocket.in(liveStreamingId.toString()).emit("roomModeChanged", {
-          liveRoom: liveStreamingId.toString(),
-          mode: liveUser.mode,
-          entryDiamondFee: liveUser.entryDiamondFee || 0,
-        });
-      }
-      liveSocket.in(liveStreamingId.toString()).emit("roomProfileUpdate", {
+      };
+      const profilePayload = {
         liveRoom: liveStreamingId.toString(),
         roomName: liveUser.roomName,
         roomImage: liveUser.roomImage,
         roomFrame: liveUser.roomFrame || "",
         roomTitle: liveUser.roomTitle,
-      });
+      };
+      for (const rk of getRoomKeys(liveUser, liveStreamingId)) {
+        liveSocket.in(rk).emit("roomSettingsUpdate", settingsPayload);
+        if (mode !== undefined) {
+          liveSocket.in(rk).emit("roomModeChanged", {
+            liveRoom: rk,
+            mode: liveUser.mode,
+            entryDiamondFee: liveUser.entryDiamondFee || 0,
+          });
+        }
+        liveSocket.in(rk).emit("roomProfileUpdate", profilePayload);
+      }
     }
 
     return res.status(200).json({
@@ -1207,10 +1235,10 @@ exports.getLiveRoom = async (req, res) => {
       query = { channel: liveStreamingId };
     }
 
-    const liveUser = await LiveUser.findOne({ ...query, isHostOffline: { $ne: true } })
+    const liveUser = await LiveUser.findOne(query)
       .sort({ createdAt: -1 })
       .populate("userId");
-    if (!liveUser || liveUser.isHostOffline) {
+    if (!liveUser) {
       return res.status(200).json({
         status: false,
         isLive: false,
@@ -1357,6 +1385,12 @@ exports.getRoomProfile = async (req, res) => {
       mode: liveUser.mode || "chat",
       badge: "LV." + (hostUser.level || 1),
       pkState: liveUser.pkState || { isActive: false },
+      seats: resizeSeatsArray(
+        liveUser.seats || [],
+        Math.min(MAX_SEATS_CAP, liveUser.micCount || Math.min(10, maxMicsAllowed))
+      ),
+      view: getActiveViews(liveUser),
+      isHostOffline: liveUser.isHostOffline === true,
     };
 
     return res.status(200).json({

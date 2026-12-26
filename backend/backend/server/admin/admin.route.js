@@ -27,6 +27,9 @@ route.patch("/updateCode", adminController.updateCode);
 //get Profile
 route.get("/adminData", AdminMiddleware, adminController.getAdminData);
 
+//refresh session token
+route.get("/refreshToken", AdminMiddleware, adminController.refreshToken);
+
 //update email name
 route.patch("/updateAdmin", AdminMiddleware, adminController.update);
 

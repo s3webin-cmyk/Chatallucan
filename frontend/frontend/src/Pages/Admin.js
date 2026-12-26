@@ -1,6 +1,8 @@
 import React, { useEffect } from "react";
 import { useDispatch } from "react-redux";
 import { Route, Switch, useHistory, useRouteMatch } from "react-router-dom";
+import axios from "axios";
+import { LOGIN_ADMIN } from "../store/Admin/admin.type";
 import Navbar from "../Components/navbar/Navbar";
 import Sidebar from "../Components/navbar/Sidebar";
 import UserTable from "../Components/table/UserTable";
@@ -84,6 +86,22 @@ const Admin = () => {
     if (history.path === "/admin/dashboard") {
       history.push("/admin/dashboard");
     }
+
+    // Silent keep-alive heartbeat every 5 minutes so admin session never times out
+    const keepAlive = setInterval(() => {
+      const currentToken = localStorage.getItem("token");
+      if (!currentToken || currentToken === "null" || currentToken === "undefined") return;
+      axios
+        .get("admin/refreshToken")
+        .then((res) => {
+          if (res?.data?.status && res?.data?.token) {
+            dispatch({ type: LOGIN_ADMIN, payload: res.data.token });
+          }
+        })
+        .catch(() => {});
+    }, 5 * 60 * 1000);
+
+    return () => clearInterval(keepAlive);
   }, [dispatch]);
   return (
     <>

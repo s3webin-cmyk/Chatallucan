@@ -18,6 +18,13 @@ axios.defaults.headers.common["key"] = secretKey;
 
 axios.interceptors.request.use(
   (req) => {
+    const storedToken = localStorage.getItem("token");
+    if (storedToken && storedToken !== "null" && storedToken !== "undefined") {
+      req.headers = req.headers || {};
+      req.headers["Authorization"] = storedToken;
+    }
+    req.headers = req.headers || {};
+    req.headers["key"] = secretKey;
     store.dispatch({ type: LOADER_OPEN });
     return req;
   },

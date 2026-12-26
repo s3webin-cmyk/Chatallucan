@@ -36,19 +36,18 @@ const AuthRoute = lazy(() => import("./util/AuthRoute"));
 const PrivateRouter = lazy(() => import("./util/PrivateRoute"));
 
 function App() {
-  const isAuth = localStorage.getItem("isAuth");
-
+  const reduxAuth = useSelector((state) => state.admin.isAuth);
   const [login, setLogin] = useState(false);
 
   const dispatch = useDispatch();
   const key = localStorage.getItem("key");
   const token = localStorage.getItem("token");
+  const isAuth = reduxAuth || Boolean(token && token !== "null" && token !== "undefined");
 
   useEffect(() => {
     axios
       .get("/login")
       .then((res) => {
-        console.log("res.data", res.data);
         setLogin(res.data.login);
       })
       .catch((err) => {
@@ -57,9 +56,12 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!token && !key) return;
-    dispatch({ type: LOGIN_ADMIN, payload: token });
-  }, [setToken, key]);
+    if (!token || token === "null" || token === "undefined") return;
+    setToken(token);
+    if (!reduxAuth) {
+      dispatch({ type: LOGIN_ADMIN, payload: token });
+    }
+  }, [dispatch, token, key, reduxAuth]);
 
   return (
     <>

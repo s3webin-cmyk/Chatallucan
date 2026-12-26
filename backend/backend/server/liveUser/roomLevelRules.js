@@ -165,8 +165,8 @@ function normalizeMicCount(requestedCount, roomLevel = 1, vipLevel = 0, hasRoomP
   return Math.max(1, Math.min(MAX_SEATS_CAP, maxForPolicy, Math.floor(parsed)));
 }
 
-function resizeSeatsArray(seats = [], micCount = 4) {
-  const capped = Math.max(1, Math.min(MAX_SEATS_CAP, Number(micCount) || 4));
+function resizeSeatsArray(seats = [], micCount = 10) {
+  const capped = Math.max(1, Math.min(MAX_SEATS_CAP, Number(micCount) || 10));
   const next = Array.isArray(seats) ? [...seats] : [];
   while (next.length < capped) {
     next.push({
