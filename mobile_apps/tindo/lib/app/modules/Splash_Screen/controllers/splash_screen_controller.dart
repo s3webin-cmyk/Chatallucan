@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:developer';
 
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
@@ -338,7 +338,7 @@ class SplashScreenController extends GetxController {
           token: "${message.data["token"]}",
           channelName: "${message.data["channel"]}",
           liveUserId: "${message.data["_id"]}",
-          clientRole: ClientRole.Audience,
+          clientRole: ClientRoleType.clientRoleAudience,
           liveStreamingId: "${message.data["liveStreamingId"]}",
           liveUserName: "${message.data["name"]}",
           liveUserImage: "${message.data["profileImage"]}",

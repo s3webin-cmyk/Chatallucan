@@ -26,7 +26,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -60,7 +60,7 @@ class VideoRoomScreen extends StatefulWidget {
   final String token;
   final String liveHostId;
   final String liveRoomId;
-  final ClientRole clientRole;
+  final ClientRoleType clientRole;
   final String mongoID;
   final String? liveHostName;
   final String? liveHostImage;
@@ -322,7 +322,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
             });
           }
           _engine?.leaveChannel();
-          _engine?.destroy();
+          _engine?.release();
           liveSocket.disconnect();
         } catch (_) {}
       },
@@ -433,7 +433,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
   }
 
   void _changeVideoUrlDialog() {
-    if (widget.clientRole != ClientRole.Broadcaster && widget.liveHostId != userID) return;
+    if (widget.clientRole != ClientRoleType.clientRoleBroadcaster && widget.liveHostId != userID) return;
     YouTubeSearchBottomSheet.show(
       context,
       onVideoSelected: (vUrl, ytId, title, thumb) {
@@ -453,7 +453,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
   }
 
   Future<void> _pickVideo() async {
-    if (widget.clientRole != ClientRole.Broadcaster) return;
+    if (widget.clientRole != ClientRoleType.clientRoleBroadcaster) return;
     try {
       FilePickerResult? result = await FilePicker.platform.pickFiles(
         type: FileType.video,
@@ -481,7 +481,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       if (globalRoomManager.activeEngine != null) {
         try {
           await globalRoomManager.activeEngine?.leaveChannel();
-          await globalRoomManager.activeEngine?.destroy();
+          await globalRoomManager.activeEngine?.release();
         } catch (_) {}
         globalRoomManager.activeEngine = null;
         globalRoomManager.activeChannelName = null;
@@ -498,15 +498,20 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       } catch (_) {}
       DiagLog.send("VIDEO_ROOM", "before RtcEngine.create appIdLen=${appId.length}");
       if (appId.isNotEmpty) {
-        _engine = await RtcEngine.create(appId);
+        _engine = await createAndInitAgoraEngine(appId);
         DiagLog.send("VIDEO_ROOM", "after RtcEngine.create");
         await _engine?.enableAudio();
         DiagLog.send("VIDEO_ROOM", "after enableAudio");
-        await _engine?.setChannelProfile(ChannelProfile.LiveBroadcasting);
-        await _engine?.setClientRole(widget.clientRole);
+        await _engine?.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
+        await _engine?.setClientRole(role: widget.clientRole);
         await enableAgoraSpeakerphone(_engine);
-        final String? safeToken = (widget.token.isEmpty || widget.token == "null") ? null : widget.token;
-        await _engine?.joinChannel(safeToken, widget.channelName, null, 0);
+        final String safeToken = (widget.token == "null") ? "" : widget.token;
+        await _engine?.joinChannel(
+          token: safeToken,
+          channelId: widget.channelName,
+          uid: 0,
+          options: const ChannelMediaOptions(),
+        );
         await enableAgoraSpeakerphone(_engine);
         DiagLog.send("VIDEO_ROOM", "after joinChannel");
         globalRoomManager.activeEngine = _engine;
@@ -623,7 +628,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         int targetIndex = data['seatIndex'] ?? 0;
         try {
           await _engine?.enableAudio();
-          await _engine?.setClientRole(ClientRole.Broadcaster);
+          await _engine?.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
           await enableAgoraSpeakerphone(_engine);
           await _engine?.muteLocalAudioStream(false);
           setState(() {
@@ -1046,7 +1051,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         if (data["userId"].toString() == userID) {
           try {
             await _engine?.muteLocalAudioStream(true);
-            await _engine?.setClientRole(ClientRole.Audience);
+            await _engine?.setClientRole(role: ClientRoleType.clientRoleAudience);
           } catch (_) {}
           Fluttertoast.showToast(
             msg: "You have been kicked from the room by the host.",
@@ -1076,7 +1081,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       if (data != null && data["userId"] != null && data["userId"].toString() == userID) {
         try {
           await _engine?.muteLocalAudioStream(true);
-          await _engine?.setClientRole(ClientRole.Audience);
+          await _engine?.setClientRole(role: ClientRoleType.clientRoleAudience);
         } catch (_) {}
         Fluttertoast.showToast(
           msg: "You have been kicked from the room by the host.",
@@ -1094,7 +1099,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         if (data["userId"].toString() == userID) {
           try {
             await _engine?.muteLocalAudioStream(true);
-            await _engine?.setClientRole(ClientRole.Audience);
+            await _engine?.setClientRole(role: ClientRoleType.clientRoleAudience);
           } catch (_) {}
           Fluttertoast.showToast(
             msg: "You have been blocked from this room by the host.",
@@ -1124,7 +1129,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       if (data != null && data["userId"] != null && data["userId"].toString() == userID) {
         try {
           await _engine?.muteLocalAudioStream(true);
-          await _engine?.setClientRole(ClientRole.Audience);
+          await _engine?.setClientRole(role: ClientRoleType.clientRoleAudience);
         } catch (_) {}
         Fluttertoast.showToast(
           msg: "You have been blocked from this room by the host.",
@@ -1340,7 +1345,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     });
     try {
       await _engine?.enableAudio();
-      await _engine?.setClientRole(ClientRole.Broadcaster);
+      await _engine?.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
       await enableAgoraSpeakerphone(_engine);
       await _engine?.muteLocalAudioStream(false);
     } catch (e) {
@@ -1371,10 +1376,10 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       seats[index]["profileImage"] = null;
       seats[index]["isMuted"] = false;
     });
-    if (widget.clientRole != ClientRole.Broadcaster) {
+    if (widget.clientRole != ClientRoleType.clientRoleBroadcaster) {
       try {
         _engine?.muteLocalAudioStream(true);
-        _engine?.setClientRole(ClientRole.Audience);
+        _engine?.setClientRole(role: ClientRoleType.clientRoleAudience);
       } catch (e) {
         log("Error muting mic on Agora: $e");
       }
@@ -1415,7 +1420,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
           identical(globalRoomManager.activeRoom.value, widget)) {
         try {
           _engine?.leaveChannel();
-          _engine?.destroy();
+          _engine?.release();
         } catch (_) {}
       }
       globalRoomManager.closeRoom(callerWidget: widget);
@@ -2092,7 +2097,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     if (_currentYoutubeVideoId != null && _currentYoutubeVideoId!.isNotEmpty) {
       return RoomYouTubePlayerWidget(
         youtubeVideoId: _currentYoutubeVideoId!,
-        isHost: (widget.clientRole == ClientRole.Broadcaster || widget.liveHostId == userID),
+        isHost: (widget.clientRole == ClientRoleType.clientRoleBroadcaster || widget.liveHostId == userID),
         onChangeVideo: _changeVideoUrlDialog,
       );
     }
@@ -2223,7 +2228,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               ),
               
             // Video Source Switcher (Host only) - Paste URL or Pick from Internet
-            if (widget.clientRole == ClientRole.Broadcaster)
+            if (widget.clientRole == ClientRoleType.clientRoleBroadcaster)
               Positioned(
                 top: 8,
                 right: 8,
@@ -2277,7 +2282,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                 right: 0,
                 child: VideoProgressIndicator(
                   _videoPlayerController!,
-                  allowScrubbing: widget.clientRole == ClientRole.Broadcaster,
+                  allowScrubbing: widget.clientRole == ClientRoleType.clientRoleBroadcaster,
                   colors: const VideoProgressColors(
                     playedColor: Colors.redAccent,
                     bufferedColor: Colors.white38,
@@ -2299,7 +2304,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     return GestureDetector(
       onTap: () {
         if (isLocked) {
-          if (widget.clientRole == ClientRole.Broadcaster || widget.liveHostId == userID) {
+          if (widget.clientRole == ClientRoleType.clientRoleBroadcaster || widget.liveHostId == userID) {
             Get.defaultDialog(
               title: "Seat ${index + 1} Locked",
               titleStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
@@ -2347,7 +2352,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
             Get.bottomSheet(
               ProfileDailog(
                 userId: seat["userId"].toString(),
-                isBroadcaster: widget.clientRole == ClientRole.Broadcaster || widget.liveHostId == userID,
+                isBroadcaster: widget.clientRole == ClientRoleType.clientRoleBroadcaster || widget.liveHostId == userID,
                 liveRoomId: widget.liveRoomId,
                 hostId: widget.liveHostId,
                 onKick: () {
@@ -2373,7 +2378,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       },
       onLongPress: () {
         // Only host can lock/unlock seats
-        if (seat != null && (widget.clientRole == ClientRole.Broadcaster || widget.liveHostId == userID)) {
+        if (seat != null && (widget.clientRole == ClientRoleType.clientRoleBroadcaster || widget.liveHostId == userID)) {
           setState(() {
             bool curLocked = parseSafeBool(seat["isLocked"]);
             seat["isLocked"] = !curLocked;
@@ -2394,7 +2399,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               "isLocked": seat["isLocked"],
             });
           } catch (_) {}
-        } else if (widget.clientRole != ClientRole.Broadcaster && widget.liveHostId != userID) {
+        } else if (widget.clientRole != ClientRoleType.clientRoleBroadcaster && widget.liveHostId != userID) {
           Fluttertoast.showToast(msg: "Only the room host can lock or unlock seats");
         }
       },
@@ -3985,7 +3990,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                 bool isCurrentUserAdmin = isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
                 final bool isHostUser = widget.liveHostId == userID;
                 final bool isAppAdminNotHost = isCurrentUserAdmin && !isHostUser;
-                if (widget.clientRole == ClientRole.Broadcaster || isHostUser || isAppAdminNotHost) {
+                if (widget.clientRole == ClientRoleType.clientRoleBroadcaster || isHostUser || isAppAdminNotHost) {
                   liveSocket.emit("endRoom", {
                     "liveRoom": widget.liveRoomId,
                     "liveStreamingId": widget.liveRoomId,

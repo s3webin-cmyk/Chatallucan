@@ -6,13 +6,13 @@ import 'TruthDareAudioScreen.dart';
 import 'VideoRoomScreen.dart';
 import 'RoomMusicBottomSheet.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 
 class RoomModeBottomSheet extends StatelessWidget {
   final String token;
   final String channelName;
   final String mongoID;
-  final ClientRole clientRole;
+  final ClientRoleType clientRole;
   final String liveRoomId;
   final String liveHostId;
   final String? liveHostName;
@@ -49,7 +49,7 @@ class RoomModeBottomSheet extends StatelessWidget {
   bool get _isHost {
     return liveHostId.toString().trim() == userID.toString().trim() ||
         liveHostId.isEmpty ||
-        clientRole == ClientRole.Broadcaster ||
+        clientRole == ClientRoleType.clientRoleBroadcaster ||
         isAppAdmin.value ||
         parseSafeBool(getstorage.read("isAppAdmin"));
   }

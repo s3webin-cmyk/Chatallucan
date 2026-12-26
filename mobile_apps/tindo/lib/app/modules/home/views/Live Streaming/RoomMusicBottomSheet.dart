@@ -4,7 +4,7 @@ import 'package:get/get.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:fluttertoast/fluttertoast.dart';
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 
 class RoomMusicController extends GetxController {
   static RoomMusicController get to => Get.isRegistered<RoomMusicController>()
@@ -117,7 +117,11 @@ class RoomMusicController extends GetxController {
       if (_agoraEngine != null) {
         try {
           await _agoraEngine!.stopAudioMixing();
-          await _agoraEngine!.startAudioMixing(path, false, false, isLooping.value ? -1 : 1);
+          await _agoraEngine!.startAudioMixing(
+            filePath: path,
+            loopback: false,
+            cycle: isLooping.value ? -1 : 1,
+          );
           await _agoraEngine!.adjustAudioMixingVolume((volume.value * 100).round());
           _usingAgoraMixing = true;
           isPlaying.value = true;

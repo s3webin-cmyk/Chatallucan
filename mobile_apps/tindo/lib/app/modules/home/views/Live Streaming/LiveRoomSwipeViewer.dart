@@ -1,6 +1,6 @@
 import 'dart:developer';
 import 'package:flutter/material.dart';
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
@@ -72,7 +72,7 @@ class _LiveRoomSwipeViewerState extends State<LiveRoomSwipeViewer> {
         liveRoomId: liveRoomId,
         channelName: channelName,
         liveHostId: liveHostId,
-        clientRole: isMeHost ? ClientRole.Broadcaster : ClientRole.Audience,
+        clientRole: isMeHost ? ClientRoleType.clientRoleBroadcaster : ClientRoleType.clientRoleAudience,
         mongoID: mongoID,
         liveHostName: hostName,
         liveHostImage: hostImage,
@@ -90,7 +90,7 @@ class _LiveRoomSwipeViewerState extends State<LiveRoomSwipeViewer> {
         liveRoomId: liveRoomId,
         channelName: channelName,
         liveHostId: liveHostId,
-        clientRole: isMeHost ? ClientRole.Broadcaster : ClientRole.Audience,
+        clientRole: isMeHost ? ClientRoleType.clientRoleBroadcaster : ClientRoleType.clientRoleAudience,
         mongoID: mongoID,
         liveHostName: hostName,
         liveHostImage: hostImage,
@@ -107,7 +107,7 @@ class _LiveRoomSwipeViewerState extends State<LiveRoomSwipeViewer> {
         liveRoomId: liveRoomId,
         channelName: channelName,
         liveHostId: liveHostId,
-        clientRole: isMeHost ? ClientRole.Broadcaster : ClientRole.Audience,
+        clientRole: isMeHost ? ClientRoleType.clientRoleBroadcaster : ClientRoleType.clientRoleAudience,
         mongoID: mongoID,
         isMultiLive: user['isMultiLive'] == true || user['type'] == 1,
         liveHostName: hostName,

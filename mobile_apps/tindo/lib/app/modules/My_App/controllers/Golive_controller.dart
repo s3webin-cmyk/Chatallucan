@@ -4,7 +4,7 @@ import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manage
 
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:chat_all_u_can/app/services/diag_log.dart';
 import 'package:get/get.dart';
 import 'package:chat_all_u_can/app/API_Models/user_golive_model.dart';
@@ -71,7 +71,7 @@ class GoLiveController extends GetxController {
           await Get.to(() => AudioLiveScreen(
             token: hostData.token!,
             liveRoomId: hostData.liveStreamingId!,
-            clientRole: ClientRole.Broadcaster,
+            clientRole: ClientRoleType.clientRoleBroadcaster,
             channelName: hostData.channel!,
             liveHostId: hostData.userId!,
             mongoID: hostData.id!,
@@ -89,7 +89,7 @@ class GoLiveController extends GetxController {
           await Get.to(() => VideoRoomScreen(
             token: hostData.token!,
             liveRoomId: hostData.liveStreamingId!,
-            clientRole: ClientRole.Broadcaster,
+            clientRole: ClientRoleType.clientRoleBroadcaster,
             channelName: hostData.channel!,
             liveHostId: hostData.userId!,
             mongoID: hostData.id!,
@@ -106,7 +106,7 @@ class GoLiveController extends GetxController {
           await Get.to(()=>LiveUserScreen(
             token: hostData.token!,
             liveRoomId: hostData.liveStreamingId!,
-            clientRole: ClientRole.Broadcaster,
+            clientRole: ClientRoleType.clientRoleBroadcaster,
             channelName: hostData.channel!,
             liveHostId: hostData.userId!,
             mongoID: hostData.id!,

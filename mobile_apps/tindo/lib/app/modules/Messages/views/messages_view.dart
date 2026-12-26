@@ -11,7 +11,7 @@ import 'package:chat_all_u_can/app/modules/Messages/controllers/messageShow_cont
 import 'package:chat_all_u_can/app/modules/home/controllers/PartyController.dart';
 import 'Message_Show.dart';
 import "package:chat_all_u_can/app/routes/app_pages.dart";
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:chat_all_u_can/app/custom/AgeVerificationDialog.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live%20Streaming/AudioLiveScreen.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live%20Streaming/VideoRoomScreen.dart';
@@ -218,7 +218,7 @@ class _MessagesViewState extends State<MessagesView> {
             : (user['userId'] ?? user['_id'] ?? "host_id"))
         .toString();
     final bool isMeHost = hostId == userID;
-    final role = isMeHost ? ClientRole.Broadcaster : ClientRole.Audience;
+    final role = isMeHost ? ClientRoleType.clientRoleBroadcaster : ClientRoleType.clientRoleAudience;
     final String? effectiveTitle =
         (user['roomName'] != null && user['roomName'].toString().trim().isNotEmpty)
             ? user['roomName'].toString().trim()

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:developer';
 
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
@@ -72,7 +72,7 @@ class _RandomMatchingState extends State<RandomMatching> {
             "callId": widget.callId,
           });
           Get.off(() => LivevideoCall(
-                clientRole: ClientRole.Broadcaster,
+                clientRole: ClientRoleType.clientRoleBroadcaster,
                 token: data["token"],
                 channelName: data["channel"],
                 callId: data["callId"],

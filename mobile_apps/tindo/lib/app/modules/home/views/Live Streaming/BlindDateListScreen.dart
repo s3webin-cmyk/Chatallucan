@@ -1,4 +1,4 @@
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -280,7 +280,7 @@ class _BlindDateListScreenState extends State<BlindDateListScreen> {
       liveRoomId: room.liveStreamingId,
       channelName: room.channel,
       liveHostId: room.userId,
-      clientRole: ClientRole.Audience,
+      clientRole: ClientRoleType.clientRoleAudience,
       mongoID: room.id,
       liveHostName: room.name,
       liveHostImage: room.image,

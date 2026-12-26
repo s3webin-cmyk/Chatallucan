@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:developer';
 
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_branch_sdk/flutter_branch_sdk.dart';
 import 'package:get/get.dart';
@@ -57,7 +57,7 @@ class BranchIOController extends GetxController {
             token: data['token'],
             channelName: data['channelName'],
             liveUserId: data['liveuserid'],
-            clientRole: ClientRole.Audience,
+            clientRole: ClientRoleType.clientRoleAudience,
             liveStreamingId: data['liveStrimingid'],
             liveUserName: data['liveusername'],
             liveUserImage: data['liveuserimage'],

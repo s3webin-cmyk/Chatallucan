@@ -5,7 +5,7 @@ import 'package:chat_all_u_can/app/modules/pkBattle/controllers/pk_battle_contro
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 
 class PKBattlesView extends StatefulWidget {
@@ -111,7 +111,7 @@ class _PKBattlesViewState extends State<PKBattlesView> {
                 token: liveUserMock['token'] ?? '',
                 channelName: liveUserMock['channel'] ?? '',
                 liveUserId: liveUserMock['_id'] ?? '',
-                clientRole: ClientRole.Audience,
+                clientRole: ClientRoleType.clientRoleAudience,
                 liveStreamingId: liveUserMock['channel'] ?? '',
                 liveUserName: aName,
                 liveUserImage: liveUserMock['profileImage'] ?? '',

@@ -1,5 +1,5 @@
 name: chat_all_u_can
-version: 1.0.51+51
+version: 1.0.52+52
 publish_to: none
 description: A new Flutter project.
 environment: 
@@ -33,7 +33,7 @@ dependencies:
   firebase_auth: ^4.15.3
   google_sign_in: ^6.2.1
   device_info_plus: ^9.1.2
-  agora_rtc_engine: ^5.3.1
+  agora_rtc_engine: ^6.6.4
   socket_io_client: ^2.0.3+1
   just_audio: ^0.9.36
   record: ^5.0.4
@@ -168,8 +168,6 @@ dependency_overrides:
   sqflite_android: 2.4.0
   video_player_android: ^2.4.17
   archive: ^3.6.1
-  agora_rtc_engine:
-    path: third_party/agora_rtc_engine
   audio_session: ^0.1.25
   get: 4.6.6
 

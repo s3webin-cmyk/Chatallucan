@@ -20,7 +20,7 @@ import 'package:chat_all_u_can/app/custom/room_permission_helper.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/RoomLevelRules.dart';
 import 'package:chat_all_u_can/app/API_Services/follow_request_services.dart';
 
-import 'package:agora_rtc_engine/rtc_engine.dart' hide Rect;
+import 'package:agora_rtc_engine/agora_rtc_engine.dart' hide Rect;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -77,7 +77,7 @@ class AudioLiveScreen extends StatefulWidget {
   final String token;
   final String liveHostId;
   final String liveRoomId;
-  final ClientRole clientRole;
+  final ClientRoleType clientRole;
   final String mongoID;
   final String? backgroundSkin;
   final String? liveHostImage;
@@ -770,7 +770,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           });
           try {
             await _engine.enableAudio();
-            await _engine.setClientRole(ClientRole.Broadcaster);
+            await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
             await enableAgoraSpeakerphone(_engine);
             await _engine.muteLocalAudioStream(false);
           } catch (_) {}
@@ -802,7 +802,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                           "seatIndex": index,
                         });
                         try {
-                          _engine.setClientRole(ClientRole.Audience);
+                          _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
                         } catch (_) {}
                         Fluttertoast.showToast(msg: "Left Seat ${index + 1}");
                       } else {
@@ -2132,7 +2132,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               "userId": userID,
             });
             await _engine.muteLocalAudioStream(true);
-            await _engine.setClientRole(ClientRole.Audience);
+            await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
           } catch (_) {}
           Fluttertoast.showToast(
             msg: "You have been kicked from the room by the host.",
@@ -2175,7 +2175,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             "userId": userID,
           });
           await _engine.muteLocalAudioStream(true);
-          await _engine.setClientRole(ClientRole.Audience);
+          await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
         } catch (_) {}
         Fluttertoast.showToast(
           msg: "You have been kicked from the room by the host.",
@@ -2199,7 +2199,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               "userId": userID,
             });
             await _engine.muteLocalAudioStream(true);
-            await _engine.setClientRole(ClientRole.Audience);
+            await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
           } catch (_) {}
           Fluttertoast.showToast(
             msg: "You have been blocked from this room by the host.",
@@ -2242,7 +2242,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             "userId": userID,
           });
           await _engine.muteLocalAudioStream(true);
-          await _engine.setClientRole(ClientRole.Audience);
+          await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
         } catch (_) {}
         Fluttertoast.showToast(
           msg: "You have been blocked from this room by the host.",
@@ -2497,7 +2497,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       }
       try {
         await _engine.enableAudio();
-        await _engine.setClientRole(ClientRole.Broadcaster);
+        await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
         await enableAgoraSpeakerphone(_engine);
         await _engine.muteLocalAudioStream(false);
         if (mounted) setState(() => isMicMuted = false);
@@ -2535,7 +2535,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       }
       try {
         await _engine.muteLocalAudioStream(true);
-        await _engine.setClientRole(ClientRole.Audience);
+        await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
       } catch (_) {}
       if (mounted) {
         setState(() => isMicMuted = true);
@@ -2575,7 +2575,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             emptyIndex = seats.length;
           }
           if (emptyIndex != -1) {
-            await _engine.setClientRole(ClientRole.Broadcaster);
+            await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
             await enableAgoraSpeakerphone(_engine);
             await _engine.muteLocalAudioStream(false);
             liveSocket.emit("joinSeat", {
@@ -2779,7 +2779,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         }
         try {
           _engine.leaveChannel();
-          _engine.destroy();
+          _engine.release();
         } catch (_) {}
       },
     );
@@ -2819,7 +2819,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     if (globalRoomManager.activeEngine != null) {
       try {
         await globalRoomManager.activeEngine?.leaveChannel();
-        await globalRoomManager.activeEngine?.destroy();
+        await globalRoomManager.activeEngine?.release();
       } catch (_) {}
       globalRoomManager.activeEngine = null;
       globalRoomManager.activeChannelName = null;
@@ -2833,20 +2833,25 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       
       if (appId.isNotEmpty) {
         DiagLog.send("AUDIO_LIVE", "before RtcEngine.create");
-        _engine = await RtcEngine.create(appId);
+        _engine = await createAndInitAgoraEngine(appId);
         DiagLog.send("AUDIO_LIVE", "after RtcEngine.create");
         await _engine.enableAudio();
         await _engine.enableLocalAudio(true);
         await _engine.disableVideo();
-        await _engine.setChannelProfile(ChannelProfile.LiveBroadcasting);
-        await _engine.setClientRole(widget.clientRole);
+        await _engine.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
+        await _engine.setClientRole(role: widget.clientRole);
         await enableAgoraSpeakerphone(_engine);
         addAgoraEventHandlers();
-        final String? safeToken = (widget.token.isEmpty || widget.token == "null") ? null : widget.token;
-        await _engine.joinChannel(safeToken, widget.channelName, null, 0);
+        final String safeToken = (widget.token == "null") ? "" : widget.token;
+        await _engine.joinChannel(
+          token: safeToken,
+          channelId: widget.channelName,
+          uid: 0,
+          options: const ChannelMediaOptions(),
+        );
         await enableAgoraSpeakerphone(_engine);
         DiagLog.send("AUDIO_LIVE", "after joinChannel");
-        
+
         globalRoomManager.activeEngine = _engine;
         globalRoomManager.activeChannelName = widget.channelName;
         RoomMusicController.to.attachRoomContext(
@@ -2868,23 +2873,28 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   }
 
   void addAgoraEventHandlers() {
-    _engine.setEventHandler(RtcEngineEventHandler(error: (code) {
-      log("Agora Error: $code");
-    }, joinChannelSuccess: (channel, uid, elapsed) {
-      enableAgoraSpeakerphone(_engine);
-    }, userJoined: (uid, elapsed) {
-      if (mounted) {
-        setState(() {
-          _users.add(uid);
-        });
-      }
-    }, userOffline: (uid, elapsed) {
-      if (mounted) {
-        setState(() {
-          _users.remove(uid);
-        });
-      }
-    }));
+    _engine.registerEventHandler(RtcEngineEventHandler(
+      onError: (err, msg) {
+        log("Agora Error: $err $msg");
+      },
+      onJoinChannelSuccess: (connection, elapsed) {
+        enableAgoraSpeakerphone(_engine);
+      },
+      onUserJoined: (connection, uid, elapsed) {
+        if (mounted) {
+          setState(() {
+            _users.add(uid);
+          });
+        }
+      },
+      onUserOffline: (connection, uid, reason) {
+        if (mounted) {
+          setState(() {
+            _users.remove(uid);
+          });
+        }
+      },
+    ));
   }
 
   @override
@@ -2909,7 +2919,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           identical(globalRoomManager.activeRoom.value, widget)) {
         try {
           _engine.leaveChannel();
-          _engine.destroy();
+          _engine.release();
         } catch (_) {}
       }
       try {
@@ -4957,7 +4967,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             _bottomControl(Icons.emoji_emotions, () {
               LuxuryEmojiSheet.show(context, onSelectEmoji: (emoji) {
                 int mySeat = seats.indexWhere((s) => s != null && s['userId'] != null && s['userId'].toString() == userID);
-                if (mySeat == -1 && (widget.liveHostId == userID || widget.clientRole == ClientRole.Broadcaster)) {
+                if (mySeat == -1 && (widget.liveHostId == userID || widget.clientRole == ClientRoleType.clientRoleBroadcaster)) {
                   mySeat = 0;
                 }
                 final emojiMsgId = "emoji_${userID}_${DateTime.now().microsecondsSinceEpoch}";
@@ -6130,7 +6140,7 @@ class SeatWidget extends StatelessWidget {
   final List<dynamic> seats;
   final RtcEngine? engine;
   final String mongoId;
-  final ClientRole role;
+  final ClientRoleType role;
   final String? liveRoomId;
   final String hostId;
   final String micPermission;
@@ -6166,7 +6176,7 @@ class SeatWidget extends StatelessWidget {
     bool isMe = seat['userId'] == userID;
     bool isEmpty = seat['userId'] == null;
     bool isLocked = seat['isLocked'] == true;
-    bool isMeHost = role == ClientRole.Broadcaster ||
+    bool isMeHost = role == ClientRoleType.clientRoleBroadcaster ||
                     (hostId.isNotEmpty && hostId == userID) ||
                     roomAdmins.any((a) => a.toString() == userID) ||
                     (seats.isNotEmpty && seats[0] != null && seats[0]['userId'] != null && seats[0]['userId'].toString() == userID) ||
@@ -6228,7 +6238,7 @@ class SeatWidget extends StatelessWidget {
                         });
                         try {
                           engine?.enableAudio();
-                          engine?.setClientRole(ClientRole.Broadcaster);
+                          engine?.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
                           if (engine != null) enableAgoraSpeakerphone(engine!);
                           engine?.muteLocalAudioStream(false);
                         } catch (_) {}
@@ -6301,7 +6311,7 @@ class SeatWidget extends StatelessWidget {
             });
             try {
               engine?.enableAudio();
-              engine?.setClientRole(ClientRole.Broadcaster);
+              engine?.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
               if (engine != null) enableAgoraSpeakerphone(engine!);
             } catch (_) {}
             Fluttertoast.showToast(msg: "Joined Seat ${index + 1}!");
@@ -6322,7 +6332,7 @@ class SeatWidget extends StatelessWidget {
                 "userId": userID,
                 "seatIndex": index,
               });
-              engine?.setClientRole(ClientRole.Audience);
+              engine?.setClientRole(role: ClientRoleType.clientRoleAudience);
               Get.back();
             },
           );

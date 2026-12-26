@@ -11,10 +11,8 @@ import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:chat_all_u_can/app/custom/seat_request_dialog.dart';
 import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
-import 'package:agora_rtc_engine/rtc_engine.dart' hide Rect;
+import 'package:agora_rtc_engine/agora_rtc_engine.dart' hide Rect;
 import 'package:http/http.dart' as http;
-import 'package:agora_rtc_engine/rtc_local_view.dart' as rtclocalview;
-import 'package:agora_rtc_engine/rtc_remote_view.dart' as rtcremoteview;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -59,7 +57,7 @@ class LiveUserScreen extends StatefulWidget {
   final String token;
   final String liveHostId;
   final String liveRoomId;
-  final ClientRole clientRole;
+  final ClientRoleType clientRole;
   final String mongoID;
   final bool isMultiLive;
   final String? backgroundSkin;
@@ -560,7 +558,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
            try {
              await _engine.enableAudio();
              await _engine.enableVideo();
-             await _engine.setClientRole(ClientRole.Broadcaster);
+             await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
              await enableAgoraSpeakerphone(_engine);
              await _engine.startPreview();
              await _engine.muteLocalAudioStream(false);
@@ -598,7 +596,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
               if (invitedIndex != -1) {
                 await _engine.enableAudio();
                 await _engine.enableVideo();
-                await _engine.setClientRole(ClientRole.Broadcaster);
+                await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
                 await enableAgoraSpeakerphone(_engine);
                 await _engine.startPreview();
                 await _engine.muteLocalAudioStream(false);
@@ -625,7 +623,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
       liveSocket.off("requestSeat");
       liveSocket.on("requestSeat", (data) {
         log("Seat Request Received: $data");
-        if (widget.clientRole == ClientRole.Broadcaster && widget.liveHostId == userID && mounted) {
+        if (widget.clientRole == ClientRoleType.clientRoleBroadcaster && widget.liveHostId == userID && mounted) {
           final requesterId = data['userId']?.toString() ?? "";
           final requesterName = data['name']?.toString() ?? "A viewer";
           int requestedIndex = (data['seatIndex'] != null && data['seatIndex'] is int && data['seatIndex'] > 0 && data['seatIndex'] < seats.length && seats[data['seatIndex']]['userId'] == null && seats[data['seatIndex']]['isLocked'] != true)
@@ -686,7 +684,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
         if (data['userId'] == userID || data['seatIndex'] != null) {
            // If I am the one removed OR if the index matches my current seat
            // we need logic to check if it's ME. For now, assuming direct targeting
-           await _engine.setClientRole(ClientRole.Audience);
+           await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
            Fluttertoast.showToast(msg: "You were removed from the seat");
         }
       });
@@ -758,7 +756,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
           try {
             await _engine.muteLocalAudioStream(true);
             await _engine.muteLocalVideoStream(true);
-            await _engine.setClientRole(ClientRole.Audience);
+            await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
           } catch (_) {}
           Fluttertoast.showToast(
             msg: "You have been kicked from the room by the host.",
@@ -791,7 +789,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
         try {
           await _engine.muteLocalAudioStream(true);
           await _engine.muteLocalVideoStream(true);
-          await _engine.setClientRole(ClientRole.Audience);
+          await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
         } catch (_) {}
         Fluttertoast.showToast(
           msg: "You have been kicked from the room by the host.",
@@ -810,7 +808,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
           try {
             await _engine.muteLocalAudioStream(true);
             await _engine.muteLocalVideoStream(true);
-            await _engine.setClientRole(ClientRole.Audience);
+            await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
           } catch (_) {}
           Fluttertoast.showToast(
             msg: "You have been blocked from this room by the host.",
@@ -843,7 +841,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
         try {
           await _engine.muteLocalAudioStream(true);
           await _engine.muteLocalVideoStream(true);
-          await _engine.setClientRole(ClientRole.Audience);
+          await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
         } catch (_) {}
         Fluttertoast.showToast(
           msg: "You have been blocked from this room by the host.",
@@ -1043,7 +1041,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
       onLeave: () {
         try {
           _engine.leaveChannel();
-          _engine.destroy();
+          _engine.release();
           liveSocket.disconnect();
           liveSocket.dispose();
         } catch (_) {}
@@ -1096,7 +1094,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
         globalRoomManager.activeChannelName == widget.channelName) {
       _engine = globalRoomManager.activeEngine!;
       addAgoraEventHandlers();
-      if (widget.clientRole == ClientRole.Broadcaster) {
+      if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
         try {
           await _engine.muteLocalVideoStream(false);
           await _engine.startPreview();
@@ -1115,7 +1113,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
     if (globalRoomManager.activeEngine != null) {
       try {
         await globalRoomManager.activeEngine?.leaveChannel();
-        await globalRoomManager.activeEngine?.destroy();
+        await globalRoomManager.activeEngine?.release();
       } catch (_) {}
       globalRoomManager.activeEngine = null;
       globalRoomManager.activeChannelName = null;
@@ -1129,45 +1127,56 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
       
       if (appId.isNotEmpty) {
         DiagLog.send("LIVE_USER", "before RtcEngine.create");
-        _engine = await RtcEngine.create(appId);
+        _engine = await createAndInitAgoraEngine(appId);
         DiagLog.send("LIVE_USER", "after RtcEngine.create");
-        
+
         // NATIVE FORCING: Ensures the Agora C++ renderer defaults to black instead of "ash-gray"
         // This is critical for Android 14 devices where the internal buffer can flash gray during init.
         await _engine.setParameters("{\"che.video.renderer.background_color\":0}");
-        
+
         await _engine.enableAudio();
         await _engine.enableVideo();
-        await _engine.setChannelProfile(ChannelProfile.LiveBroadcasting);
-        await _engine.setClientRole(widget.clientRole);
+        await _engine.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
+        await _engine.setClientRole(role: widget.clientRole);
         await enableAgoraSpeakerphone(_engine);
-        
+
         // Beauty (Broadcaster only — calling on Audience triggers internal Agora errors
         // that can delay the video pipeline startup and cause gray-screen hangs)
-        if (widget.clientRole == ClientRole.Broadcaster) {
-          await _engine.setBeautyEffectOptions(true, BeautyOptions(
-            lighteningContrastLevel: LighteningContrastLevel.Normal,
-            lighteningLevel: 0.7, smoothnessLevel: 0.5, rednessLevel: 0.1,
-          ));
+        if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
+          await _engine.setBeautyEffectOptions(
+            enabled: true,
+            options: const BeautyOptions(
+              lighteningContrastLevel: LighteningContrastLevel.lighteningContrastNormal,
+              lighteningLevel: 0.7,
+              smoothnessLevel: 0.5,
+              rednessLevel: 0.1,
+            ),
+          );
         }
 
-        if (widget.clientRole == ClientRole.Audience) {
+        if (widget.clientRole == ClientRoleType.clientRoleAudience) {
           await _engine.muteLocalAudioStream(true);
           await _engine.muteLocalVideoStream(true);
         }
         addAgoraEventHandlers();
-        VideoEncoderConfiguration configuration = VideoEncoderConfiguration();
-        configuration.dimensions = const VideoDimensions(width: 1280, height: 720);
+        const VideoEncoderConfiguration configuration = VideoEncoderConfiguration(
+          dimensions: VideoDimensions(width: 1280, height: 720),
+        );
         await _engine.setVideoEncoderConfiguration(configuration);
-        
+
         // Explicitly start camera preview before joining to reserve hardware
-        if (widget.clientRole == ClientRole.Broadcaster) {
+        if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
           log("Explicitly starting camera preview for host...");
           await _engine.startPreview();
         }
-        
-        final String? safeToken = (widget.token.isEmpty || widget.token == "null") ? null : widget.token;
-        await _engine.joinChannel(safeToken, widget.channelName, null, 0);
+
+        final String safeToken = (widget.token == "null") ? "" : widget.token;
+        await _engine.joinChannel(
+          token: safeToken,
+          channelId: widget.channelName,
+          uid: 0,
+          options: const ChannelMediaOptions(),
+        );
         await enableAgoraSpeakerphone(_engine);
         globalRoomManager.activeEngine = _engine;
         globalRoomManager.activeChannelName = widget.channelName;
@@ -1185,95 +1194,100 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
   }
 
   void addAgoraEventHandlers() {
-    _engine.setEventHandler(RtcEngineEventHandler(error: (code) {
-      log("Agora ERROR: $code");
-      // Explicit check for camera-related startup errors (1000 range)
-      if (code == ErrorCode.StartCamera || code.toString().contains("1002") || code.toString().contains("1103")) {
-         Fluttertoast.showToast(msg: "Media initialization failed. Please restart the app.", backgroundColor: ThemeColor.red);
-         Get.back();
-      }
-    }, joinChannelSuccess: (channel, uid, elapsed) {
-      log("Join Channel Success: uid=$uid");
-      enableAgoraSpeakerphone(_engine);
-      if (mounted) setState(() { localUid = uid; });
-      if (widget.clientRole == ClientRole.Broadcaster) {
-        try {
-          liveSocket.emit("joinSeat", {
-            "liveRoom": widget.liveRoomId,
-            "liveUserRoom": widget.liveHostId,
-            "mongoId": widget.mongoID,
-            "userId": userID,
-            "agoraUID": uid,
-            "name": userName,
-            "profileImage": userProfile.value,
-            "seatIndex": 0,
-          });
-        } catch (e) {
-          log("Error emitting host joinSeat: $e");
+    _engine.registerEventHandler(RtcEngineEventHandler(
+      onError: (err, msg) {
+        log("Agora ERROR: $err $msg");
+        if (err == ErrorCodeType.errVdmCameraNotAuthorized ||
+            err.toString().contains("1002") ||
+            err.toString().contains("1103")) {
+          Fluttertoast.showToast(msg: "Media initialization failed. Please restart the app.", backgroundColor: ThemeColor.red);
+          Get.back();
         }
-      }
-      // Fallback: if firstLocalVideoFrame or firstRemoteVideoFrame haven't fired
-      // within 3 seconds of joining, force the overlay away.
-      // This handles devices where first-frame events are delayed or missed.
-      _fallbackTimer?.cancel();
-      _fallbackTimer = Timer(const Duration(seconds: 3), () {
-        if (mounted && !_isFirstFrameReceived) {
-          log("[FallbackTimer] First-frame event not received after 3s — forcing overlay clear.");
-          setState(() { _isFirstFrameReceived = true; });
+      },
+      onJoinChannelSuccess: (connection, elapsed) {
+        final uid = connection.localUid ?? 0;
+        log("Join Channel Success: uid=$uid");
+        enableAgoraSpeakerphone(_engine);
+        if (mounted) setState(() { localUid = uid; });
+        if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
+          try {
+            liveSocket.emit("joinSeat", {
+              "liveRoom": widget.liveRoomId,
+              "liveUserRoom": widget.liveHostId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+              "agoraUID": uid,
+              "name": userName,
+              "profileImage": userProfile.value,
+              "seatIndex": 0,
+            });
+          } catch (e) {
+            log("Error emitting host joinSeat: $e");
+          }
         }
-      });
-    }, leaveChannel: (stats) {
-      if(mounted) {
-        setState(() {
-          _users.clear();
+        _fallbackTimer?.cancel();
+        _fallbackTimer = Timer(const Duration(seconds: 3), () {
+          if (mounted && !_isFirstFrameReceived) {
+            log("[FallbackTimer] First-frame event not received after 3s — forcing overlay clear.");
+            setState(() { _isFirstFrameReceived = true; });
+          }
         });
-      }
-    }, userJoined: (uid, elapsed) {
-      log("Agora remote user joined: uid=$uid");
-      if (mounted) {
-        setState(() {
-          if (!_users.contains(uid)) _users.add(uid);
-          for (var s in seats) {
-            if (s != null && s['userId'] != null && s['userId'].toString() != userID) {
-              if (s['agoraUID'] == null || s['agoraUID'] == 0) {
-                s['agoraUID'] = uid;
-                break;
+      },
+      onLeaveChannel: (connection, stats) {
+        if (mounted) {
+          setState(() {
+            _users.clear();
+          });
+        }
+      },
+      onUserJoined: (connection, uid, elapsed) {
+        log("Agora remote user joined: uid=$uid");
+        if (mounted) {
+          setState(() {
+            if (!_users.contains(uid)) _users.add(uid);
+            for (var s in seats) {
+              if (s != null && s['userId'] != null && s['userId'].toString() != userID) {
+                if (s['agoraUID'] == null || s['agoraUID'] == 0) {
+                  s['agoraUID'] = uid;
+                  break;
+                }
               }
             }
-          }
-        });
-      }
-    }, userOffline: (uid, elapsed) {
-      log("Agora remote user offline: uid=$uid");
-      if (mounted) {
-        setState(() {
-          _users.remove(uid);
-          for (var s in seats) {
-            if (s != null && s['agoraUID'] == uid) {
-              s['agoraUID'] = null;
+          });
+        }
+      },
+      onUserOffline: (connection, uid, reason) {
+        log("Agora remote user offline: uid=$uid");
+        if (mounted) {
+          setState(() {
+            _users.remove(uid);
+            for (var s in seats) {
+              if (s != null && s['agoraUID'] == uid) {
+                s['agoraUID'] = null;
+              }
             }
-          }
-        });
-      }
-    }, firstRemoteVideoFrame: (uid, width, height, elapsed) {
-      log("[Agora] firstRemoteVideoFrame uid=$uid ${width}x$height");
-      _fallbackTimer?.cancel(); // First frame arrived — cancel fallback
-      if (mounted && !_isFirstFrameReceived) {
-        // 100ms micro-delay ensures the TextureView buffer swap completes
-        // before we fade the overlay. This prevents a single-frame flash.
-        Future.delayed(const Duration(milliseconds: 100), () {
-          if (mounted) setState(() { _isFirstFrameReceived = true; });
-        });
-      }
-    }, firstLocalVideoFrame: (width, height, elapsed) {
-      log("[Agora] firstLocalVideoFrame ${width}x$height");
-      _fallbackTimer?.cancel(); // First frame arrived — cancel fallback
-      if (mounted && !_isFirstFrameReceived) {
-        Future.delayed(const Duration(milliseconds: 100), () {
-          if (mounted) setState(() { _isFirstFrameReceived = true; });
-        });
-      }
-    }));
+          });
+        }
+      },
+      onFirstRemoteVideoFrame: (connection, uid, width, height, elapsed) {
+        log("[Agora] firstRemoteVideoFrame uid=$uid ${width}x$height");
+        _fallbackTimer?.cancel();
+        if (mounted && !_isFirstFrameReceived) {
+          Future.delayed(const Duration(milliseconds: 100), () {
+            if (mounted) setState(() { _isFirstFrameReceived = true; });
+          });
+        }
+      },
+      onFirstLocalVideoFrame: (source, width, height, elapsed) {
+        log("[Agora] firstLocalVideoFrame ${width}x$height");
+        _fallbackTimer?.cancel();
+        if (mounted && !_isFirstFrameReceived) {
+          Future.delayed(const Duration(milliseconds: 100), () {
+            if (mounted) setState(() { _isFirstFrameReceived = true; });
+          });
+        }
+      },
+    ));
   }
 
   @override
@@ -1291,7 +1305,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
             identical(globalRoomManager.activeEngine, _engine) ||
             identical(globalRoomManager.activeRoom.value, widget)) {
           _engine.leaveChannel();
-          _engine.destroy();
+          _engine.release();
         }
         _mySocket?.disconnect();
         _mySocket?.dispose();
@@ -1344,7 +1358,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
     }
     return WillPopScope(
       onWillPop: () async {
-        if (widget.clientRole == ClientRole.Broadcaster) {
+        if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
           showDialog(context: context, builder: (context) => BackDialog());
           return false;
         }
@@ -1390,9 +1404,9 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
                     ),
                   ),
                 )
-              : (widget.clientRole == ClientRole.Broadcaster
+              : (widget.clientRole == ClientRoleType.clientRoleBroadcaster
                   ? (!isVideoMuted
-                      ? const rtclocalview.TextureView()
+                      ? agoraLocalVideoView(engine: _engine)
                       : (resolvedImage.isNotEmpty
                           ? CachedNetworkImage(
                               imageUrl: resolvedImage,
@@ -1403,7 +1417,8 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
                             )
                           : Container(color: Colors.black)))
                   : (_users.isNotEmpty
-                      ? rtcremoteview.TextureView(
+                      ? agoraRemoteVideoView(
+                          engine: _engine,
                           uid: _users.first,
                           channelId: widget.channelName,
                         )
@@ -1467,13 +1482,13 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(14),
-                child: const rtclocalview.SurfaceView(),
+                child: agoraLocalVideoView(engine: _engine, useSurfaceView: true),
               ),
             ),
           ),
 
         // Floating Video Tile for Caller (if host is in solo live and has a remote caller on stage)
-        if (!widget.isMultiLive && widget.clientRole == ClientRole.Broadcaster && _users.isNotEmpty)
+        if (!widget.isMultiLive && widget.clientRole == ClientRoleType.clientRoleBroadcaster && _users.isNotEmpty)
           Positioned(
             top: 95,
             right: 15,
@@ -1489,9 +1504,11 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(14),
-                child: rtcremoteview.SurfaceView(
+                child: agoraRemoteVideoView(
+                  engine: _engine,
                   uid: _users.first,
                   channelId: widget.channelName,
+                  useSurfaceView: true,
                 ),
               ),
             ),
@@ -1843,7 +1860,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
     if (isOccupied && !seatMuted) {
        if (isMe) {
          contentWidget = _isEngineInitialized
-             ? const rtclocalview.SurfaceView()
+             ? agoraLocalVideoView(engine: _engine, useSurfaceView: true)
              : (imageUrl != null && imageUrl.isNotEmpty
                  ? CachedNetworkImage(
                      imageUrl: Constant.resolveImage(imageUrl),
@@ -1870,7 +1887,12 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
            }
          }
          if (uidToUse > 0) {
-           contentWidget = rtcremoteview.SurfaceView(uid: uidToUse, channelId: widget.channelName);
+           contentWidget = agoraRemoteVideoView(
+             engine: _engine,
+             uid: uidToUse,
+             channelId: widget.channelName,
+             useSurfaceView: true,
+           );
          } else if (imageUrl != null && imageUrl.isNotEmpty) {
            contentWidget = CachedNetworkImage(
              imageUrl: Constant.resolveImage(imageUrl), 
@@ -2001,7 +2023,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
 
   void _handleSeatLongPress(int index) {
     if (index == 0) return; // Cannot lock host seat
-    if (widget.clientRole == ClientRole.Broadcaster && widget.liveHostId == userID) {
+    if (widget.clientRole == ClientRoleType.clientRoleBroadcaster && widget.liveHostId == userID) {
       var seat = seats[index];
       if (seat['userId'] != null) {
         Fluttertoast.showToast(msg: "Cannot lock an occupied seat!");
@@ -2022,7 +2044,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
     var seat = seats[index];
     bool isLocked = seat['isLocked'] == true;
 
-    if (widget.clientRole == ClientRole.Broadcaster && widget.liveHostId == userID) {
+    if (widget.clientRole == ClientRoleType.clientRoleBroadcaster && widget.liveHostId == userID) {
        // Host actions
        if (seat['userId'] != null) {
           Get.bottomSheet(
@@ -2111,7 +2133,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
             title: "Leave Stage",
             content: const Text("Are you sure you want to leave the stage?"),
             onConfirm: () async {
-               await _engine.setClientRole(ClientRole.Audience);
+               await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
                liveSocket.emit("leaveSeat", {"userId": userID, "seatIndex": index});
                Get.back();
             },
@@ -2415,7 +2437,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
                   // Red-Gold Power Exit Button (Inset, won't overflow screen)
                   GestureDetector(
                     onTap: () {
-                      if (widget.clientRole == ClientRole.Broadcaster) {
+                      if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
                         showDialog(context: context, builder: (context) => BackDialog());
                       } else {
                         Get.back();
@@ -2903,7 +2925,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (widget.clientRole == ClientRole.Broadcaster) ...[
+          if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) ...[
             _sideIcon(Icons.favorite, "Treasure", Colors.pink, () {
               if (_intimacyActive) {
                 Fluttertoast.showToast(msg: "Intimacy already active!");
@@ -2932,7 +2954,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
             const SizedBox(height: 15),
           ],
           // Call / Stage Button for Audience
-          if (widget.clientRole != ClientRole.Broadcaster) ...[
+          if (widget.clientRole != ClientRoleType.clientRoleBroadcaster) ...[
             _sideIcon(
               seats.any((s) => s['userId'] != null && s['userId'].toString() == userID)
                   ? Icons.call_end
@@ -2964,7 +2986,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
                           "liveStreamingId": widget.liveRoomId,
                         });
                       }
-                      _engine.setClientRole(ClientRole.Audience);
+                      _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
                       Get.back();
                       Fluttertoast.showToast(msg: "Left stage");
                     },
@@ -3002,7 +3024,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
           ],
 
           // Camera/Mic options (Host or Co-host on stage)
-          if (widget.clientRole == ClientRole.Broadcaster || seats.any((s) => s['userId'] != null && s['userId'].toString() == userID)) ...[
+          if (widget.clientRole == ClientRoleType.clientRoleBroadcaster || seats.any((s) => s['userId'] != null && s['userId'].toString() == userID)) ...[
             _sideIcon(isVideoMuted ? Icons.videocam_off : Icons.videocam, "Video", isVideoMuted ? Colors.red : Colors.green, () {
                setState(() { isVideoMuted = !isVideoMuted; });
                _engine.muteLocalVideoStream(isVideoMuted);
@@ -3190,7 +3212,7 @@ Widget _sideIcon(IconData icon, String label, Color color, VoidCallback onTap) {
                       bool isCurrentUserAdmin = isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
                       final bool isHostUser = widget.liveHostId == userID;
                       final bool isAppAdminNotHost = isCurrentUserAdmin && !isHostUser;
-                      if (widget.clientRole == ClientRole.Broadcaster || isHostUser || isAppAdminNotHost) {
+                      if (widget.clientRole == ClientRoleType.clientRoleBroadcaster || isHostUser || isAppAdminNotHost) {
                         liveSocket.emit("endRoom", {
                           "liveRoom": widget.liveRoomId,
                           "liveStreamingId": widget.liveRoomId,
@@ -3609,7 +3631,7 @@ class _SingleSeatWidget extends StatelessWidget {
   final Map<String, dynamic> seat;
   final RtcEngine engine;
   final String mongoId;
-  final ClientRole clientRole;
+  final ClientRoleType clientRole;
   final Function(int) onInvite;
   final String channelName;
   final Function(int)? onLongPress;
@@ -3635,7 +3657,7 @@ class _SingleSeatWidget extends StatelessWidget {
     return GestureDetector(
       onLongPress: () {
         // Host can long-press any empty seat to lock/unlock it
-        if (clientRole == ClientRole.Broadcaster && onLongPress != null) {
+        if (clientRole == ClientRoleType.clientRoleBroadcaster && onLongPress != null) {
           onLongPress!(index);
         }
       },
@@ -3646,7 +3668,7 @@ class _SingleSeatWidget extends StatelessWidget {
               Fluttertoast.showToast(msg: "This seat is locked");
               return;
           }
-          if (clientRole == ClientRole.Broadcaster) {
+          if (clientRole == ClientRoleType.clientRoleBroadcaster) {
             onInvite(index);
           } else {
             liveSocket.emit("requestSeat", {
@@ -3664,7 +3686,7 @@ class _SingleSeatWidget extends StatelessWidget {
             content: Text("Leave the stage?"),
             onConfirm: () {
               liveSocket.emit("leaveSeat", {"mongoId": mongoId, "seatIndex": index});
-              engine.setClientRole(ClientRole.Audience);
+              engine.setClientRole(role: ClientRoleType.clientRoleAudience);
               Get.back();
             },
           );
@@ -3673,7 +3695,7 @@ class _SingleSeatWidget extends StatelessWidget {
           Get.bottomSheet(
             ProfileDailog(
               userId: seat['userId'].toString(),
-              isBroadcaster: clientRole == ClientRole.Broadcaster,
+              isBroadcaster: clientRole == ClientRoleType.clientRoleBroadcaster,
               liveRoomId: channelName,
               onKick: () {
                 liveSocket.emit("kickUser", {
@@ -3726,15 +3748,15 @@ class _SingleSeatWidget extends StatelessWidget {
                                   Icon(Icons.person_add_rounded, color: ThemeColor.pink, size: 28),
                                   const SizedBox(height: 4),
                                   Text(
-                                    clientRole == ClientRole.Broadcaster ? "INVITE" : "JOIN",
+                                    clientRole == ClientRoleType.clientRoleBroadcaster ? "INVITE" : "JOIN",
                                     style: TextStyle(color: ThemeColor.white, fontSize: 8, fontWeight: FontWeight.bold),
                                   ),
                                 ],
                               )
                           : (isMe && seat['isVideoMuted'] == false
-                            ? const rtclocalview.TextureView(key: ValueKey('local'))
+                            ? agoraLocalVideoView(key: const ValueKey('local'), engine: engine)
                             : (agoraUID != null && agoraUID != 0
-                                ? rtcremoteview.TextureView(uid: agoraUID, channelId: channelName, key: ValueKey('remote'))
+                                ? agoraRemoteVideoView(key: const ValueKey('remote'), engine: engine, uid: agoraUID, channelId: channelName)
                                 : CachedNetworkImage(imageUrl: seat['profileImage'] ?? "", fit: BoxFit.cover, key: ValueKey('image')))),
                     ),
                     

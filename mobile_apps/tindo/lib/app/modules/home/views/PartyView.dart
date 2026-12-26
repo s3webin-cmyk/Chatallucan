@@ -11,7 +11,7 @@ import 'package:chat_all_u_can/app/modules/User_Profile/views/FamilyView.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Family/FamilyHubScreen.dart';
 import 'package:chat_all_u_can/app/modules/home/views/GameView.dart';
 import 'package:chat_all_u_can/app/modules/home/views/CreateRoomBottomSheet.dart';
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
 import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/AudioLiveScreen.dart';
@@ -911,7 +911,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
         liveRoomId: user['liveStreamingId'] ?? user['_id'] ?? "room_${user['name']}",
         channelName: user['channel'] ?? "room_${user['name']}",
         liveHostId: extractedHostId,
-        clientRole: isMeHost ? ClientRole.Broadcaster : ClientRole.Audience,
+        clientRole: isMeHost ? ClientRoleType.clientRoleBroadcaster : ClientRoleType.clientRoleAudience,
         mongoID: user['_id'] ?? "room_mongo_id",
         liveHostName: user['name'] ?? user['hostName'],
         liveHostImage: user['image'] ?? user['profileImage'] ?? user['avatar'],
@@ -929,7 +929,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
         liveRoomId: user['liveStreamingId'] ?? user['_id'] ?? "room_${user['name']}",
         channelName: user['channel'] ?? "room_${user['name']}",
         liveHostId: extractedHostId,
-        clientRole: isMeHost ? ClientRole.Broadcaster : ClientRole.Audience,
+        clientRole: isMeHost ? ClientRoleType.clientRoleBroadcaster : ClientRoleType.clientRoleAudience,
         mongoID: user['_id'] ?? "room_mongo_id",
         liveHostName: user['name'] ?? user['hostName'],
         liveHostImage: user['image'] ?? user['profileImage'] ?? user['avatar'],
@@ -946,7 +946,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
         liveRoomId: user['liveStreamingId'] ?? user['_id'] ?? "room_${user['name']}",
         channelName: user['channel'] ?? "room_${user['name']}",
         liveHostId: extractedHostId,
-        clientRole: isMeHost ? ClientRole.Broadcaster : ClientRole.Audience,
+        clientRole: isMeHost ? ClientRoleType.clientRoleBroadcaster : ClientRoleType.clientRoleAudience,
         mongoID: user['_id'] ?? "room_mongo_id",
         isMultiLive: user['isMultiLive'] == true || user['type'] == 1,
         liveHostName: user['name'] ?? user['hostName'] ?? user['userName'],

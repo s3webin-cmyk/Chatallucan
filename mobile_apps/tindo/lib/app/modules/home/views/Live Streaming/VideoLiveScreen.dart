@@ -4,7 +4,7 @@ import 'dart:developer';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 
-import 'package:agora_rtc_engine/rtc_engine.dart' hide Rect;
+import 'package:agora_rtc_engine/agora_rtc_engine.dart' hide Rect;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -47,7 +47,7 @@ class VideoLiveScreen extends StatefulWidget {
   final String token;
   final String liveHostId;
   final String liveRoomId;
-  final ClientRole clientRole;
+  final ClientRoleType clientRole;
   final String mongoID;
   final String? backgroundSkin;
 
@@ -366,7 +366,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
     liveSocket.off("requestSeat");
     liveSocket.on("requestSeat", (data) {
       log("Seat Request Received (VideoLiveScreen): $data");
-      if (widget.clientRole == ClientRole.Broadcaster && widget.liveHostId == userID && mounted) {
+      if (widget.clientRole == ClientRoleType.clientRoleBroadcaster && widget.liveHostId == userID && mounted) {
         final requesterId = data['userId']?.toString() ?? "";
         final requesterName = data['name']?.toString() ?? "A viewer";
         showSeatRequestDialog(
@@ -429,7 +429,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       if (data['userId'] == userID) {
         try {
           await _engine.enableAudio();
-          await _engine.setClientRole(ClientRole.Broadcaster);
+          await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
           await enableAgoraSpeakerphone(_engine);
           await _engine.muteLocalAudioStream(false);
           liveSocket.emit("joinSeat", {
@@ -454,7 +454,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
     });
 
     liveSocket.on("removedFromSeat", (data) async {
-      await _engine.setClientRole(ClientRole.Audience);
+      await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
       Fluttertoast.showToast(msg: "You were removed from the seat");
     });
 
@@ -477,7 +477,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
           int emptyIndex =
               seats.indexWhere((element) => element['userId'] == null);
           if (emptyIndex != -1) {
-            await _engine.setClientRole(ClientRole.Broadcaster);
+            await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
             await enableAgoraSpeakerphone(_engine);
             liveSocket.emit("joinSeat", {
               "mongoId": widget.mongoID,
@@ -527,15 +527,20 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       ].request();
       
       if (appId.isNotEmpty) {
-        _engine = await RtcEngine.create(appId);
+        _engine = await createAndInitAgoraEngine(appId);
         await _engine.enableAudio();
         await _engine.enableLocalAudio(true);
         await _engine.disableVideo();
-        await _engine.setChannelProfile(ChannelProfile.LiveBroadcasting);
-        await _engine.setClientRole(widget.clientRole);
+        await _engine.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
+        await _engine.setClientRole(role: widget.clientRole);
         await enableAgoraSpeakerphone(_engine);
         addAgoraEventHandlers();
-        await _engine.joinChannel(widget.token, widget.channelName, null, 0);
+        await _engine.joinChannel(
+          token: widget.token == "null" ? "" : widget.token,
+          channelId: widget.channelName,
+          uid: 0,
+          options: const ChannelMediaOptions(),
+        );
         await enableAgoraSpeakerphone(_engine);
       }
       if (mounted) {
@@ -555,23 +560,28 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
   }
 
   void addAgoraEventHandlers() {
-    _engine.setEventHandler(RtcEngineEventHandler(error: (code) {
-      log("Agora Error: $code");
-    }, joinChannelSuccess: (channel, uid, elapsed) {
-      enableAgoraSpeakerphone(_engine);
-    }, userJoined: (uid, elapsed) {
-      if (mounted) {
-        setState(() {
-          _users.add(uid);
-        });
-      }
-    }, userOffline: (uid, elapsed) {
-      if (mounted) {
-        setState(() {
-          _users.remove(uid);
-        });
-      }
-    }));
+    _engine.registerEventHandler(RtcEngineEventHandler(
+      onError: (err, msg) {
+        log("Agora Error: $err $msg");
+      },
+      onJoinChannelSuccess: (connection, elapsed) {
+        enableAgoraSpeakerphone(_engine);
+      },
+      onUserJoined: (connection, uid, elapsed) {
+        if (mounted) {
+          setState(() {
+            _users.add(uid);
+          });
+        }
+      },
+      onUserOffline: (connection, uid, reason) {
+        if (mounted) {
+          setState(() {
+            _users.remove(uid);
+          });
+        }
+      },
+    ));
   }
 
   void _initializeVideo(String url) {
@@ -597,7 +607,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       _videoController!.dispose();
     }
     _engine.leaveChannel();
-    _engine.destroy();
+    _engine.release();
     dummyCommentList.clear();
     super.dispose();
   }
@@ -630,7 +640,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
             child: _videoController != null && _videoController!.value.isInitialized
                 ? GestureDetector(
                     onTap: () {
-                      if (widget.clientRole == ClientRole.Broadcaster) {
+                      if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
                         if (isVideoPlaying) {
                           _videoController!.pause();
                           liveSocket.emit("pauseVideo", {"liveStreamingId": widget.liveRoomId});
@@ -1228,7 +1238,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                 ),
               ),
 
-              if (widget.clientRole == ClientRole.Broadcaster)
+              if (widget.clientRole == ClientRoleType.clientRoleBroadcaster)
                 _bottomControl(Icons.video_library, () async {
                   final ImagePicker picker = ImagePicker();
                   final XFile? video = await picker.pickVideo(source: ImageSource.gallery);
@@ -1400,7 +1410,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                             Get.bottomSheet(
                               ProfileDailog(
                                 userId: user['userId'],
-                                isBroadcaster: widget.clientRole == ClientRole.Broadcaster,
+                                isBroadcaster: widget.clientRole == ClientRoleType.clientRoleBroadcaster,
                                 liveRoomId: widget.liveRoomId,
                                 onKick: () {
                                   liveSocket.emit("kickUser", {
@@ -1454,7 +1464,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                                     backgroundColor: ThemeColor.pink),
                                 child: const Text("Invite"),
                               ),
-                            if (widget.clientRole == ClientRole.Broadcaster && user['userId'] != userID) ...[
+                            if (widget.clientRole == ClientRoleType.clientRoleBroadcaster && user['userId'] != userID) ...[
                               const SizedBox(width: 8),
                               ElevatedButton(
                                 onPressed: () {
@@ -1729,7 +1739,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                       // Exit
                       Navigator.of(context).pop(); // close the dialog
                       try {
-                        if (widget.clientRole == ClientRole.Broadcaster && widget.liveHostId == userID) {
+                        if (widget.clientRole == ClientRoleType.clientRoleBroadcaster && widget.liveHostId == userID) {
                           await liveStreamingController.closeLive(widget.liveRoomId);
                         }
                       } catch (e) {
@@ -1898,7 +1908,7 @@ class SeatWidget extends StatelessWidget {
   final dynamic seat;
   final RtcEngine engine;
   final String mongoId;
-  final ClientRole role;
+  final ClientRoleType role;
   final String? liveRoomId;
   final Function(int?)? onInvite;
 
@@ -1918,7 +1928,7 @@ class SeatWidget extends StatelessWidget {
     bool isMe = seat['userId'] == userID;
     bool isEmpty = seat['userId'] == null;
     bool isLocked = seat['isLocked'] == true;
-    bool isHost = role == ClientRole.Broadcaster;
+    bool isHost = role == ClientRoleType.clientRoleBroadcaster;
 
     return GestureDetector(
       onTap: () {
@@ -1949,7 +1959,7 @@ class SeatWidget extends StatelessWidget {
             onConfirm: () {
               liveSocket
                   .emit("leaveSeat", {"mongoId": mongoId, "seatIndex": index});
-              engine.setClientRole(ClientRole.Audience);
+              engine.setClientRole(role: ClientRoleType.clientRoleAudience);
               Get.back();
             },
           );

@@ -25,7 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LuxuryGiftSheet.dart';
 
 import '../../../API_Services/app_url.dart';
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:chat_all_u_can/app/custom/AgeVerificationDialog.dart';
 import '../../home/views/Live Streaming/AudioLiveScreen.dart';
 import '../../home/views/Live Streaming/VideoRoomScreen.dart';
@@ -522,7 +522,7 @@ class _ShowPostViewState extends State<ShowPostView> with TickerProviderStateMix
                         final String rChannel = (userData['channel'] ?? userData['liveStreamingId'] ?? userData['_id'] ?? '').toString();
                         final String rLiveId = (userData['liveStreamingId'] ?? userData['_id'] ?? '').toString();
                         final String rMongoId = (userData['_id'] ?? rLiveId).toString();
-                        final ClientRole rRole = extractedUserId == userID ? ClientRole.Broadcaster : ClientRole.Audience;
+                        final ClientRoleType rRole = extractedUserId == userID ? ClientRoleType.clientRoleBroadcaster : ClientRoleType.clientRoleAudience;
                         final String? rTitle = (userData['roomName'] != null && userData['roomName'].toString().trim().isNotEmpty)
                             ? userData['roomName'].toString().trim()
                             : userData['roomTitle']?.toString();

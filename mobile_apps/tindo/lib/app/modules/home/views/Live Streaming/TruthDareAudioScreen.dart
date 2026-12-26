@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:developer';
 import 'dart:math' as math;
 
-import 'package:agora_rtc_engine/rtc_engine.dart' hide Rect;
+import 'package:agora_rtc_engine/agora_rtc_engine.dart' hide Rect;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -39,7 +39,7 @@ class TruthDareAudioScreen extends StatefulWidget {
   final String token;
   final String liveHostId;
   final String liveRoomId;
-  final ClientRole clientRole;
+  final ClientRoleType clientRole;
   final String mongoID;
   final String? liveHostName;
   final String? liveHostImage;
@@ -118,7 +118,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
     _initSocket();
     _fetchTruthDarePrompts();
 
-    if (widget.clientRole == ClientRole.Broadcaster) {
+    if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
       seats[0] = {
         "userId": userID,
         "agoraUID": null,
@@ -130,29 +130,30 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   }
 
   Future<void> _initAgora() async {
-    _engine = await RtcEngine.create(appId);
+    _engine = await createAndInitAgoraEngine(appId);
     await _engine.enableAudio();
-    await _engine.setChannelProfile(ChannelProfile.LiveBroadcasting);
-    await _engine.setClientRole(widget.clientRole);
+    await _engine.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
+    await _engine.setClientRole(role: widget.clientRole);
     await enableAgoraSpeakerphone(_engine);
-    
-    _engine.setEventHandler(RtcEngineEventHandler(
-      joinChannelSuccess: (channel, uid, elapsed) {
+
+    _engine.registerEventHandler(RtcEngineEventHandler(
+      onJoinChannelSuccess: (connection, elapsed) {
         enableAgoraSpeakerphone(_engine);
-        if (widget.clientRole == ClientRole.Broadcaster) {
-          // Host automatically gets seat 0? Or is host separate?
-          // In the UI, host is at top left, but they might also take a seat.
-        }
       },
-      userJoined: (uid, elapsed) {
+      onUserJoined: (connection, uid, elapsed) {
         // Find empty seat
       },
-      userOffline: (uid, reason) {
+      onUserOffline: (connection, uid, reason) {
         // Clear seat
       },
     ));
 
-    await _engine.joinChannel(widget.token, widget.channelName, null, 0);
+    await _engine.joinChannel(
+      token: widget.token == "null" ? "" : widget.token,
+      channelId: widget.channelName,
+      uid: 0,
+      options: const ChannelMediaOptions(),
+    );
     await enableAgoraSpeakerphone(_engine);
     setState(() => _isEngineInitialized = true);
   }
@@ -809,7 +810,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
     _spinController.dispose();
     _auraController.dispose();
     _engine.leaveChannel();
-    _engine.destroy();
+    _engine.release();
     liveSocket.disconnect();
     super.dispose();
   }
@@ -1138,7 +1139,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   }
 
   Widget _buildTurntable(double tableSize) {
-    final bool isReadyToSpin = occupiedSeatsCount >= 1 || widget.clientRole == ClientRole.Broadcaster;
+    final bool isReadyToSpin = occupiedSeatsCount >= 1 || widget.clientRole == ClientRoleType.clientRoleBroadcaster;
 
     return GestureDetector(
       onTap: () {
@@ -2013,7 +2014,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                             : null,
                       ),
                       title: Text(user['name'] ?? "Unknown", style: const TextStyle(color: Colors.white)),
-                      trailing: widget.clientRole == ClientRole.Broadcaster 
+                      trailing: widget.clientRole == ClientRoleType.clientRoleBroadcaster 
                         ? ElevatedButton(
                             onPressed: () {
                               liveSocket.emit("kickUser", { "userId": user['userId'], "liveRoom": widget.liveRoomId });

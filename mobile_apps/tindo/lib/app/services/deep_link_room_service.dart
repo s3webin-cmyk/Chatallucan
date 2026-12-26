@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:developer';
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -132,7 +132,7 @@ class DeepLinkRoomService {
 
       final hostId = (roomData['userId'] ?? roomData['_id'] ?? "host_id").toString();
       final bool isMeHost = hostId == userID;
-      final ClientRole role = isMeHost ? ClientRole.Broadcaster : ClientRole.Audience;
+      final ClientRoleType role = isMeHost ? ClientRoleType.clientRoleBroadcaster : ClientRoleType.clientRoleAudience;
 
       final bool isVideoRoom = roomData['isVideoRoom'] == true || roomData['liveType'] == 'videoRoom';
       final bool isAudioRoom = roomData['isAudioLive'] == true || roomData['liveType'] == 'audio' || roomData['type'] == 2;

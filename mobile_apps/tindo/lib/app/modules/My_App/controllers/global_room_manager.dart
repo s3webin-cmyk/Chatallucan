@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 
 class GlobalRoomManager extends GetxController {
   Rx<Widget?> activeRoom = Rx<Widget?>(null);
@@ -43,7 +43,7 @@ class GlobalRoomManager extends GetxController {
     } catch (_) {}
     try {
       activeEngine?.leaveChannel();
-      activeEngine?.destroy();
+      activeEngine?.release();
     } catch (_) {}
     activeEngine = null;
     activeChannelName = null;

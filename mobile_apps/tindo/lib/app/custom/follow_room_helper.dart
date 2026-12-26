@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:agora_rtc_engine/rtc_engine.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
@@ -74,7 +74,7 @@ class FollowRoomHelper {
           liveRoomId: liveStreamingId,
           channelName: channel,
           liveHostId: hostId,
-          clientRole: isMeHost ? ClientRole.Broadcaster : ClientRole.Audience,
+          clientRole: isMeHost ? ClientRoleType.clientRoleBroadcaster : ClientRoleType.clientRoleAudience,
           mongoID: mongoId,
           liveHostName: hostName,
           liveHostImage: room["image"]?.toString(),
@@ -91,7 +91,7 @@ class FollowRoomHelper {
           liveRoomId: liveStreamingId,
           channelName: channel,
           liveHostId: hostId,
-          clientRole: isMeHost ? ClientRole.Broadcaster : ClientRole.Audience,
+          clientRole: isMeHost ? ClientRoleType.clientRoleBroadcaster : ClientRoleType.clientRoleAudience,
           mongoID: mongoId,
           liveHostName: hostName,
           liveHostImage: room["image"]?.toString(),
@@ -107,7 +107,7 @@ class FollowRoomHelper {
           liveRoomId: liveStreamingId,
           channelName: channel,
           liveHostId: hostId,
-          clientRole: isMeHost ? ClientRole.Broadcaster : ClientRole.Audience,
+          clientRole: isMeHost ? ClientRoleType.clientRoleBroadcaster : ClientRoleType.clientRoleAudience,
           mongoID: mongoId,
           isMultiLive: room["isMultiLive"] == true || room["type"] == 1,
           liveHostName: hostName,
