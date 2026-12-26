@@ -119,10 +119,24 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   String? _roomNumber;
   io.Socket? _mySocket;
   final List<HostComment> _roomComments = [];
+  final Set<String> _seenEmojiIds = {};
+  final Map<String, int> _recentCommentKeys = {};
+  String _lastSentCommentText = "";
+  int _lastSentCommentAtMs = 0;
 
   void _addRoomComment(HostComment comment) {
     if (comment.msgId.isNotEmpty && _roomComments.any((c) => c.msgId == comment.msgId)) {
       return;
+    }
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final contentKey = "${comment.userID ?? ''}_${comment.user ?? ''}_${comment.message}";
+    final prevMs = _recentCommentKeys[contentKey];
+    if (prevMs != null && (nowMs - prevMs) < 1500) {
+      return;
+    }
+    _recentCommentKeys[contentKey] = nowMs;
+    if (_recentCommentKeys.length > 80) {
+      _recentCommentKeys.removeWhere((_, ts) => (nowMs - ts) > 5000);
     }
     _roomComments.insert(0, comment);
     if (_roomComments.length > 40) {
@@ -1597,8 +1611,18 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     String? senderName,
     String? senderImage,
     String? senderId,
+    String? msgId,
   }) {
     if (!mounted) return;
+    final resolvedMsgId = (msgId != null && msgId.isNotEmpty)
+        ? msgId
+        : "emoji_${senderId ?? userID}_${DateTime.now().microsecondsSinceEpoch}";
+    if (!_seenEmojiIds.add(resolvedMsgId)) {
+      return;
+    }
+    if (_seenEmojiIds.length > 100) {
+      _seenEmojiIds.remove(_seenEmojiIds.first);
+    }
     if (seatIndex >= 0) {
       _seatEmojiTimers[seatIndex]?.cancel();
       setState(() {
@@ -1622,7 +1646,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           userID: senderId ?? userID,
           totalViews: 0,
           chatBubble: (getstorage.read("chatBubble") ?? "").toString(),
-          msgId: "emoji_${senderId ?? userID}_${DateTime.now().microsecondsSinceEpoch}",
+          msgId: resolvedMsgId,
         ));
       });
     }
@@ -1635,6 +1659,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     String sId = data["userID"]?.toString() ?? data["userId"]?.toString() ?? "";
     String sName = data["userName"]?.toString() ?? data["name"]?.toString() ?? "";
     String sImage = data["userImage"]?.toString() ?? data["profileImage"]?.toString() ?? "";
+    String? msgId = data["msgId"]?.toString();
 
     int sIndex = -1;
     if (data["seatIndex"] != null && data["seatIndex"] is int) {
@@ -1652,6 +1677,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       senderName: sName,
       senderImage: sImage,
       senderId: sId,
+      msgId: msgId,
     );
   }
 
@@ -1733,6 +1759,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       "showUserRoom": userID,
     }.map((key, value) => MapEntry(key, value.toString())));
 
+    try {
+      _mySocket?.disconnect();
+      _mySocket?.dispose();
+    } catch (_) {}
+
     liveSocket = io.io(
         Constant.BASE_URL,
         io.OptionBuilder()
@@ -1752,6 +1783,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     liveSocket.off("roomModeChanged");
     liveSocket.off("roomProfileUpdate");
     liveSocket.off("seatDenied");
+    liveSocket.off("roomEmoji");
+    liveSocket.off("reaction");
+    liveSocket.off("gift");
 
     _stayTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) {
@@ -2455,18 +2489,44 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       Fluttertoast.showToast(msg: "You joined the stage! Mic is live 🎙️");
     });
 
+    liveSocket.off("declineSeat");
     liveSocket.on("declineSeat", (data) {
+      if (!mounted) return;
+      if (data is Map && data['userId'] != null && data['userId'].toString() != userID) {
+        return;
+      }
       Fluttertoast.showToast(msg: "Host declined your seat request");
     });
 
+    liveSocket.off("removedFromSeat");
     liveSocket.on("removedFromSeat", (data) async {
-      await _engine.setClientRole(ClientRole.Audience);
+      if (!mounted) return;
+      if (data is Map && data['userId'] != null && data['userId'].toString() != userID) {
+        return;
+      }
+      try {
+        await _engine.muteLocalAudioStream(true);
+        await _engine.setClientRole(ClientRole.Audience);
+      } catch (_) {}
+      if (mounted) {
+        setState(() => isMicMuted = true);
+      }
       Fluttertoast.showToast(msg: "You were removed from the seat");
     });
 
+    liveSocket.off("muteUpdate");
     liveSocket.on("muteUpdate", (data) {
-      bool mute = data['mute'];
-      _engine.muteLocalAudioStream(mute);
+      if (!mounted || data == null) return;
+      if (data is Map && data['userId'] != null && data['userId'].toString() != userID) {
+        return;
+      }
+      bool mute = data['mute'] == true;
+      try {
+        _engine.muteLocalAudioStream(mute);
+      } catch (_) {}
+      if (mounted) {
+        setState(() => isMicMuted = mute);
+      }
       Fluttertoast.showToast(msg: mute ? "Host muted you" : "Host unmuted you");
     });
 
@@ -4844,23 +4904,16 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                 if (mySeat == -1 && (widget.liveHostId == userID || widget.clientRole == ClientRole.Broadcaster)) {
                   mySeat = 0;
                 }
+                final emojiMsgId = "emoji_${userID}_${DateTime.now().microsecondsSinceEpoch}";
                 _triggerSeatEmoji(
                   seatIndex: mySeat,
                   emoji: emoji,
                   senderName: userName,
                   senderImage: userProfile.value,
                   senderId: userID,
+                  msgId: emojiMsgId,
                 );
                 try {
-                  liveSocket.emit("roomEmoji", {
-                    "liveRoom": widget.liveRoomId,
-                    "liveStreamingId": widget.liveRoomId,
-                    "emoji": emoji,
-                    "userID": userID,
-                    "userName": userName,
-                    "userImage": userProfile.value,
-                    "seatIndex": mySeat,
-                  });
                   liveSocket.emit("reaction", {
                     "liveRoom": widget.liveRoomId,
                     "liveStreamingId": widget.liveRoomId,
@@ -4869,6 +4922,8 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                     "userName": userName,
                     "userImage": userProfile.value,
                     "seatIndex": mySeat,
+                    "msgId": emojiMsgId,
+                    "clientRendered": true,
                   });
                 } catch (_) {}
               });
@@ -4905,24 +4960,29 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                           icon: const Icon(Icons.send, color: ThemeColor.pink),
                           onPressed: () {
                             final msgText = commentController.text.trim();
-                            if (msgText.isNotEmpty) {
-                              liveSocket.emit("comment", {
-                                "liveStreamingId": widget.liveRoomId,
-                                "liveRoom": widget.mongoID,
-                                "mongoId": widget.mongoID,
-                                "message": msgText,
-                                "user": userName.isNotEmpty ? userName : "User",
-                                "image": userProfile.value,
-                                'userID': userID,
-                                "level": userLevel.value,
-                                "vipLevel": userVipLevel.value,
-                                "totalViews": userTotalViews.value,
-                                "chatBubble": (getstorage.read("chatBubble") ?? "").toString(),
-                                "msgId": "${userID}_${DateTime.now().microsecondsSinceEpoch}",
-                              });
-                              commentController.clear();
-                              Get.back();
+                            if (msgText.isEmpty) return;
+                            final nowMs = DateTime.now().millisecondsSinceEpoch;
+                            if (msgText == _lastSentCommentText && (nowMs - _lastSentCommentAtMs) < 1200) {
+                              return;
                             }
+                            _lastSentCommentText = msgText;
+                            _lastSentCommentAtMs = nowMs;
+                            commentController.clear();
+                            Get.back();
+                            liveSocket.emit("comment", {
+                              "liveStreamingId": widget.liveRoomId,
+                              "liveRoom": widget.mongoID,
+                              "mongoId": widget.mongoID,
+                              "message": msgText,
+                              "user": userName.isNotEmpty ? userName : "User",
+                              "image": userProfile.value,
+                              'userID': userID,
+                              "level": userLevel.value,
+                              "vipLevel": userVipLevel.value,
+                              "totalViews": userTotalViews.value,
+                              "chatBubble": (getstorage.read("chatBubble") ?? "").toString(),
+                              "msgId": "${userID}_$nowMs",
+                            });
                           },
                         )
                       ],
@@ -5506,17 +5566,21 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                             isAdminClose: isAppAdminNotHost,
                           );
                         } else {
+                          final mySeatIdx = seats.indexWhere((s) => s != null && s['userId'] != null && s['userId'].toString() == userID);
+                          if (mySeatIdx != -1) {
+                            liveSocket.emit("leaveSeat", {
+                              "liveRoom": widget.liveRoomId,
+                              "liveStreamingId": widget.liveRoomId,
+                              "mongoId": widget.mongoID,
+                              "userId": userID,
+                              "seatIndex": mySeatIdx,
+                            });
+                          }
                           liveSocket.emit("lessView", {
                             "liveStreamingId": widget.liveRoomId,
                             "mongoId": widget.mongoID,
                             "userId": userID,
                           });
-                          await liveStreamingController.closeLive(
-                            widget.liveRoomId,
-                            liveUserMongoId: widget.mongoID,
-                            userId: userID,
-                            isAdminClose: false,
-                          );
                         }
                       } catch (e) {
                         log("Error closing live: $e");

@@ -1136,6 +1136,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       }
     });
 
+    liveSocket.off("reaction");
     liveSocket.on("reaction", (data) {
       if (mounted && (data["liveRoom"] == widget.liveRoomId || data["liveStreamingId"] == widget.liveRoomId)) {
         setState(() {
@@ -3826,24 +3827,23 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                 icon: const Icon(Icons.send, color: ThemeColor.pink),
                 onPressed: () {
                   final msgText = commentController.text.trim();
-                  if (msgText.isNotEmpty) {
-                    liveSocket.emit("comment", {
-                      "liveStreamingId": widget.liveRoomId,
-                      "liveRoom": widget.mongoID,
-                      "mongoId": widget.mongoID,
-                      "message": msgText,
-                      "user": userName.isNotEmpty ? userName : "User",
-                      "image": userProfile.value,
-                      'userID': userID,
-                      "level": userLevel.value,
-                      "vipLevel": userVipLevel.value,
-                      "totalViews": userTotalViews.value,
-                      "chatBubble": (getstorage.read("chatBubble") ?? "").toString(),
-                      "msgId": "${userID}_${DateTime.now().microsecondsSinceEpoch}",
-                    });
-                    commentController.clear();
-                    Get.back();
-                  }
+                  if (msgText.isEmpty) return;
+                  commentController.clear();
+                  Get.back();
+                  liveSocket.emit("comment", {
+                    "liveStreamingId": widget.liveRoomId,
+                    "liveRoom": widget.mongoID,
+                    "mongoId": widget.mongoID,
+                    "message": msgText,
+                    "user": userName.isNotEmpty ? userName : "User",
+                    "image": userProfile.value,
+                    'userID': userID,
+                    "level": userLevel.value,
+                    "vipLevel": userVipLevel.value,
+                    "totalViews": userTotalViews.value,
+                    "chatBubble": (getstorage.read("chatBubble") ?? "").toString(),
+                    "msgId": "${userID}_${DateTime.now().microsecondsSinceEpoch}",
+                  });
                 },
               )
             ],
@@ -4042,12 +4042,15 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
 
   void _showEmojiPicker() {
     LuxuryEmojiSheet.show(context, onSelectEmoji: (emoji) {
+      final msgId = "emoji_${userID}_${DateTime.now().microsecondsSinceEpoch}";
       try {
         liveSocket.emit("reaction", {
           "liveRoom": widget.liveRoomId,
           "liveStreamingId": widget.liveRoomId,
           "emoji": emoji,
           'userID': userID,
+          "msgId": msgId,
+          "clientRendered": true,
         });
       } catch (_) {}
       _showReaction(emoji);

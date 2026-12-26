@@ -277,6 +277,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       }
     });
 
+    liveSocket.off("reaction");
     liveSocket.on("reaction", (data) {
       if (mounted && data["liveRoom"] == widget.liveRoomId) {
         _showReaction(data["emoji"]);
@@ -1470,6 +1471,8 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                       icon: const Icon(Icons.send, color: Colors.purpleAccent),
                       onPressed: () {
                         final msgText = liveUserController.commentController.text.trim();
+                        liveUserController.commentController.clear();
+                        Get.back();
                         if (msgText.isNotEmpty) {
                           liveSocket.emit("comment", {
                             "liveStreamingId": widget.liveRoomId,
@@ -1485,9 +1488,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                             "chatBubble": (getstorage.read("chatBubble") ?? "").toString(),
                             "msgId": "${userID}_${DateTime.now().microsecondsSinceEpoch}",
                           });
-                          liveUserController.commentController.clear();
                         }
-                        Get.back();
                       },
                     )
                   ],
@@ -1568,6 +1569,8 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
         "liveStreamingId": widget.liveRoomId,
         "emoji": emoji,
         'userID': userID,
+        "msgId": "emoji_${userID}_${DateTime.now().microsecondsSinceEpoch}",
+        "clientRendered": true,
       });
       _showReaction(emoji);
     });

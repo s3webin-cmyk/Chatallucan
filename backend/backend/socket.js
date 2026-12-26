@@ -670,6 +670,21 @@ global.io.on("connect", async (socket) => {
         : liveRoom || "").toString();
       if (!targetRoom && !data?.mongoId) return;
 
+      const dedupSender = (data?.userID || data?.userId || showUserRoom || socket.id || "").toString();
+      const dedupMsg = (data?.message || "").toString().trim();
+      const nowMs = Date.now();
+      if (data?.msgId) {
+        if (!socket._seenCommentIds) socket._seenCommentIds = new Set();
+        if (socket._seenCommentIds.has(data.msgId.toString())) return;
+        socket._seenCommentIds.add(data.msgId.toString());
+        if (socket._seenCommentIds.size > 100) socket._seenCommentIds.clear();
+      }
+      if (dedupMsg && socket._lastCommentKey === `${dedupSender}:${dedupMsg}` && (nowMs - (socket._lastCommentTs || 0)) < 1200) {
+        return;
+      }
+      socket._lastCommentKey = `${dedupSender}:${dedupMsg}`;
+      socket._lastCommentTs = nowMs;
+
       let liveUser = null;
       if (data?.mongoId && mongoose.Types.ObjectId.isValid(data.mongoId)) {
         liveUser = await LiveUser.findById(data.mongoId).select("_id liveStreamingId").lean();
@@ -1266,9 +1281,25 @@ global.io.on("connect", async (socket) => {
 
   socket.on("reaction", (data) => {
     console.log("========= reaction In Data =========", data);
+    if (!data) return;
+    const nowMs = Date.now();
+    if (data.msgId) {
+      if (!socket._seenReactionIds) socket._seenReactionIds = new Set();
+      if (socket._seenReactionIds.has(data.msgId.toString())) return;
+      socket._seenReactionIds.add(data.msgId.toString());
+      if (socket._seenReactionIds.size > 100) socket._seenReactionIds.clear();
+    }
     const targetRoom = data.liveRoom || data.liveStreamingId || liveRoom;
     if (targetRoom) {
-      io.in(targetRoom).emit("reaction", data);
+      const payload = {
+        ...data,
+        msgId: data.msgId || `emoji_${data.userID || data.userId || socket.id}_${nowMs}`,
+      };
+      if (data.clientRendered === true) {
+        socket.to(targetRoom.toString()).emit("reaction", payload);
+      } else {
+        io.in(targetRoom.toString()).emit("reaction", payload);
+      }
     } else {
       console.log("ERROR: No target room found for reaction");
     }
@@ -2120,7 +2151,7 @@ global.io.on("connect", async (socket) => {
 
           emitToUniqueRooms("seatUpdate", liveUser.seats, getRoomKeys(liveUser, liveRoom));
           if (removedUserId) {
-            io.to(removedUserId.toString()).emit("removedFromSeat", { seatIndex });
+            io.to(removedUserId.toString()).emit("removedFromSeat", { seatIndex, userId: removedUserId.toString() });
           }
         }
       }
@@ -2146,7 +2177,7 @@ global.io.on("connect", async (socket) => {
           
           emitToUniqueRooms("seatUpdate", liveUser.seats, getRoomKeys(liveUser, liveRoom));
           if (occupantId) {
-            io.to(occupantId.toString()).emit("muteUpdate", { mute });
+            io.to(occupantId.toString()).emit("muteUpdate", { mute, seatIndex, userId: occupantId.toString() });
           }
         }
       }
