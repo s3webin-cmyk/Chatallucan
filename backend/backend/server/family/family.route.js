@@ -15,5 +15,6 @@ route.get("/all", checkAccess(), FamilyController.getFamilies);
 route.get("/details", checkAccess(), FamilyController.getFamilyDetails);
 route.post("/join", checkAccess(), FamilyController.joinFamily);
 route.post("/leave", checkAccess(), FamilyController.leaveFamily);
+route.post("/toggleRoomAccess", checkAccess(), FamilyController.toggleFamilyRoomAccess);
 
 module.exports = route;

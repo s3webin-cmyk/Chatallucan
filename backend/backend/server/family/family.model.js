@@ -18,7 +18,10 @@ const familySchema = new mongoose.Schema(
     maxMembers: { type: Number, default: 50 },
     totalStars: { type: Number, default: 0 },
     level: { type: Number, default: 1 },
-    diamondsSpent: { type: Number, default: 30 }
+    diamondsSpent: { type: Number, default: 30 },
+    liveUserId: { type: mongoose.Schema.Types.ObjectId, ref: "LiveUser", default: null },
+    roomNumber: { type: Number, default: null },
+    roomAccessMode: { type: String, enum: ["Family Only", "Any Users"], default: "Family Only" }
   },
   {
     timestamps: true,

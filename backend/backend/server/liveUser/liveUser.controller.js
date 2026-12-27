@@ -4,6 +4,7 @@ const Block = require("../block/block.model");
 const User = require("../user/user.model");
 const Follow = require("../follow/follow.model");
 const RoomPremium = require("../roomPremium/roomPremium.model");
+const Family = require("../family/family.model");
 
 const { RtcRole, RtcTokenBuilder } = require("agora-access-token");
 
@@ -385,8 +386,13 @@ exports.getLiveUserList = async (req, res) => {
 
     const filter = req.query.filter || "recently";
     const blockUser = [...array1, ...array2];
+    const isLoginAdmin = Boolean(loginUser.isAppAdmin || loginUser.isAdmin);
 
     let matchQuery = { userId: { $nin: blockUser } };
+    if (!isLoginAdmin) {
+      // Strictly hide 20 continuous Admin-only rooms from non-admin users
+      matchQuery.isPermanentAdminRoom = { $ne: true };
+    }
 
     if (filter === "following") {
       const followingIds = await Follow.find({ from: loginUserId }).distinct("to");
@@ -400,7 +406,7 @@ exports.getLiveUserList = async (req, res) => {
         $match: matchQuery,
       },
       {
-        $sort: { createdAt: -1 },
+        $sort: { isPermanentAdminRoom: -1, permanentRoomIndex: 1, createdAt: -1 },
       },
       {
         $lookup: {
@@ -484,6 +490,12 @@ exports.getLiveUserList = async (req, res) => {
           isAudioLive: 1,
           isMultiLive: 1,
           isVideoRoom: 1,
+          isPermanentAdminRoom: 1,
+          permanentRoomIndex: 1,
+          isFamilyRoom: 1,
+          familyId: 1,
+          familyRoomAccess: 1,
+          roomEnterPermission: 1,
           liveStreamingId: 1,
           view: 1,
           theme: 1,
@@ -645,6 +657,52 @@ exports.closeLive = async (req, res) => {
       const isHost = Boolean(hostIdStr && (!callerStr || hostIdStr === callerStr));
       const isAppAdminForce = Boolean(forceEndRoom || (isAdminClose && !isHost));
       const activeAdmins = getActiveNonHostAdminsInRoom(liveUser, global.io, callerStr);
+
+      if (liveUser.isPermanentAdminRoom === true || liveUser.isFamilyRoom === true) {
+        if (callerStr && Array.isArray(liveUser.view)) {
+          for (const v of liveUser.view) {
+            if (v && v.userId && v.userId.toString() === callerStr) {
+              v.isAdd = false;
+            }
+          }
+          liveUser.markModified("view");
+        }
+        if (callerStr && Array.isArray(liveUser.seats)) {
+          for (let i = 0; i < liveUser.seats.length; i++) {
+            const s = liveUser.seats[i];
+            if (s && s.userId && s.userId.toString() === callerStr) {
+              liveUser.seats[i] = {
+                ...(s.toObject ? s.toObject() : s),
+                userId: null,
+                name: null,
+                image: null,
+                frame: "",
+                uniqueId: "",
+                agoraUid: null,
+                isMute: false,
+                isMuted: false,
+              };
+            }
+          }
+          liveUser.markModified("seats");
+        }
+        liveUser.isHostOffline = true;
+        await liveUser.save();
+        if (global.io) {
+          const activeViews = getActiveViews(liveUser);
+          for (const key of getRoomKeys(liveUser, liveStreamingId)) {
+            global.io.in(key).emit("view", activeViews);
+            global.io.in(key).emit("seatUpdate", liveUser.seats);
+          }
+        }
+        return res.status(200).json({
+          status: true,
+          roomActive: true,
+          isPermanentAdminRoom: liveUser.isPermanentAdminRoom === true,
+          isFamilyRoom: liveUser.isFamilyRoom === true,
+          message: "Exited continuous room; room remains live.",
+        });
+      }
 
       if (!isAppAdminForce && isHost && activeAdmins.length > 0) {
         console.log(`[closeLive] Host ${hostIdStr} left room ${liveUser._id}; keeping live under admins:`, activeAdmins);
@@ -932,7 +990,7 @@ exports.adminUpdateRoomDetails = async (req, res) => {
       const trimmedTitle = roomTitle.toString().trim();
       liveUser.roomTitle = trimmedTitle;
       liveUser.roomName = trimmedTitle;
-      if (liveUser.userId) {
+      if (liveUser.userId && !liveUser.isPermanentAdminRoom && !liveUser.isFamilyRoom) {
         await User.findByIdAndUpdate(liveUser.userId, { roomName: trimmedTitle });
       }
     }
@@ -1057,15 +1115,34 @@ exports.updateRoomSettings = async (req, res) => {
     const actorId = userId ? userId.toString() : "";
     const isHostUser = !actorId || (liveUser.userId && liveUser.userId.toString() === actorId);
     const isRoomAdmin = Array.isArray(liveUser.admins) && liveUser.admins.map((a) => a.toString()).includes(actorId);
-    const actorUser = (!isHostUser && actorId && mongoose.Types.ObjectId.isValid(actorId)) ? await User.findById(actorId) : null;
+    const actorUser = (actorId && mongoose.Types.ObjectId.isValid(actorId)) ? await User.findById(actorId) : null;
     const isAppAdmin = Boolean(actorUser && (actorUser.isAppAdmin || actorUser.isAdmin));
+
+    let isFamilyMemberActor = false;
+    let familyDoc = null;
+    if (liveUser.isFamilyRoom && liveUser.familyId) {
+      familyDoc = await Family.findById(liveUser.familyId);
+      if (familyDoc && actorId) {
+        isFamilyMemberActor =
+          (familyDoc.ownerId && familyDoc.ownerId.toString() === actorId) ||
+          (Array.isArray(familyDoc.members) &&
+            familyDoc.members.some((m) => m.userId && m.userId.toString() === actorId));
+      }
+    }
+
+    const isAdminRoomPrivileged = Boolean(liveUser.isPermanentAdminRoom && (isAppAdmin || isRoomAdmin));
+    const onlyToggleFamilyAccess =
+      req.body.familyRoomAccess !== undefined ||
+      (roomEnterPermission !== undefined &&
+        liveUser.isFamilyRoom &&
+        ["family only", "any users", "everyone"].includes(roomEnterPermission.toString().trim().toLowerCase()));
 
     // Mode switching (PK, Music, Video Room) is restricted to Host / Room Admin / App Admin
     if (mode !== undefined && !isHostUser && !isRoomAdmin && !isAppAdmin) {
       return res.status(200).json({ status: false, message: "Only Host or Room Admins can switch PK, Music, or Video Room mode!" });
     }
-    // Other settings require Host / Room Admin / App Admin
-    if (!isHostUser && !isRoomAdmin && !isAppAdmin) {
+    // Family members can toggle Family Room access ("Family Only" vs "Any Users")
+    if (!isHostUser && !isRoomAdmin && !isAppAdmin && !(isFamilyMemberActor && onlyToggleFamilyAccess)) {
       return res.status(200).json({ status: false, message: "Only the room host or admin can customize room settings!" });
     }
 
@@ -1098,6 +1175,8 @@ exports.updateRoomSettings = async (req, res) => {
         const feeToLock = Math.max(0, Number(lockDiamondFee ?? 50) || 50);
         const now = new Date();
         const hasFreeLockPass =
+          isAdminRoomPrivileged ||
+          isAppAdmin ||
           hostVipLevel >= 10 ||
           (hostVipLevel >= 6 && hostUser && hostUser.roomFreeLockExpiry && hostUser.roomFreeLockExpiry > now);
 
@@ -1158,8 +1237,27 @@ exports.updateRoomSettings = async (req, res) => {
       userUpdate.micPermission = matchedMic;
     }
 
-    if (roomEnterPermission !== undefined) {
-      const checkPerm = canUseEnterPermission(roomEnterPermission, hostVipLevel);
+    if (req.body.familyRoomAccess !== undefined || (liveUser.isFamilyRoom && roomEnterPermission !== undefined)) {
+      const rawFamAccess = (req.body.familyRoomAccess ?? roomEnterPermission ?? "Family Only").toString().trim().toLowerCase();
+      if (rawFamAccess === "any users" || rawFamAccess === "everyone") {
+        liveUser.familyRoomAccess = "Any Users";
+        liveUser.roomEnterPermission = "Any Users";
+        if (familyDoc) {
+          familyDoc.roomAccessMode = "Any Users";
+          await familyDoc.save();
+        }
+      } else if (rawFamAccess === "family only") {
+        liveUser.familyRoomAccess = "Family Only";
+        liveUser.roomEnterPermission = "Family Only";
+        if (familyDoc) {
+          familyDoc.roomAccessMode = "Family Only";
+          await familyDoc.save();
+        }
+      }
+    } else if (roomEnterPermission !== undefined) {
+      const checkPerm = (isAdminRoomPrivileged || isAppAdmin)
+        ? { allowed: true, key: roomEnterPermission }
+        : canUseEnterPermission(roomEnterPermission, hostVipLevel);
       if (!checkPerm.allowed) {
         return res.status(200).json({
           status: false,
@@ -1173,15 +1271,17 @@ exports.updateRoomSettings = async (req, res) => {
 
     if (micCount !== undefined) {
       const parsedMic = Math.floor(Number(micCount));
-      const hasPremium = await hasActiveRoomPremium(liveUser.userId);
-      const maxAllowed = getMaxMicsForPolicy({ vipLevel: hostVipLevel, roomLevel, hasRoomPremium: hasPremium });
+      const hasPremium = (isAdminRoomPrivileged || isAppAdmin) ? true : await hasActiveRoomPremium(liveUser.userId);
+      const maxAllowed = (isAdminRoomPrivileged || isAppAdmin)
+        ? MAX_SEATS_CAP
+        : getMaxMicsForPolicy({ vipLevel: hostVipLevel, roomLevel, hasRoomPremium: hasPremium });
       if (!Number.isFinite(parsedMic) || parsedMic < 1 || parsedMic > MAX_SEATS_CAP) {
         return res.status(200).json({
           status: false,
           message: `Number of seats must be between 1 and ${MAX_SEATS_CAP}!`,
         });
       }
-      if (parsedMic > maxAllowed) {
+      if (parsedMic > maxAllowed && !isAdminRoomPrivileged && !isAppAdmin) {
         return res.status(200).json({
           status: false,
           needsRoomPremium: !hasPremium && parsedMic <= 25,
@@ -1202,7 +1302,7 @@ exports.updateRoomSettings = async (req, res) => {
       }
     }
 
-    if (Object.keys(userUpdate).length > 0 && liveUser.userId) {
+    if (Object.keys(userUpdate).length > 0 && liveUser.userId && !liveUser.isPermanentAdminRoom && !liveUser.isFamilyRoom) {
       await User.findByIdAndUpdate(liveUser.userId, userUpdate);
     }
 
@@ -1227,6 +1327,10 @@ exports.updateRoomSettings = async (req, res) => {
         roomImage: liveUser.roomImage,
         roomFrame: liveUser.roomFrame || "",
         roomLevel: liveUser.roomLevel,
+        isPermanentAdminRoom: liveUser.isPermanentAdminRoom === true,
+        isFamilyRoom: liveUser.isFamilyRoom === true,
+        familyId: liveUser.familyId ? liveUser.familyId.toString() : null,
+        familyRoomAccess: liveUser.familyRoomAccess || "Family Only",
       };
       const profilePayload = {
         liveRoom: liveStreamingId.toString(),
@@ -1450,12 +1554,18 @@ exports.getRoomProfile = async (req, res) => {
       lockDiamondFee: liveUser.lockDiamondFee || 0,
       entryDiamondFee: liveUser.entryDiamondFee || 0,
       theme: liveUser.theme,
-      roomThemePictureLimit: themeLimit,
+      roomSkin: liveUser.roomSkin || liveUser.theme || "Nature",
+      roomThemePictureLimit: liveUser.isPermanentAdminRoom ? -1 : themeLimit,
       roomSkinsGallery: Array.isArray(hostUser.roomSkinsGallery) ? hostUser.roomSkinsGallery : [],
       roomTopic: liveUser.roomTopic || "Chat",
       roomEnterPermission: liveUser.roomEnterPermission || "Everyone",
+      isPermanentAdminRoom: liveUser.isPermanentAdminRoom === true,
+      permanentRoomIndex: liveUser.permanentRoomIndex || null,
+      isFamilyRoom: liveUser.isFamilyRoom === true,
+      familyId: liveUser.familyId ? liveUser.familyId.toString() : null,
+      familyRoomAccess: liveUser.familyRoomAccess || (liveUser.isFamilyRoom ? "Family Only" : null),
       micCount: Math.min(MAX_SEATS_CAP, liveUser.micCount || Math.min(10, maxMicsAllowed)),
-      maxAllowedMics: maxMicsAllowed,
+      maxAllowedMics: liveUser.isPermanentAdminRoom ? MAX_SEATS_CAP : maxMicsAllowed,
       micPermission: liveUser.micPermission || "Everyone",
       mode: liveUser.mode || "chat",
       badge: "LV." + (hostUser.level || 1),
@@ -1530,6 +1640,68 @@ exports.checkRoomEntry = async (req, res) => {
         : (liveUser.roomEnterPermission || "Everyone")
     ).toString().trim();
 
+    const viewer = (userId && mongoose.Types.ObjectId.isValid(userId))
+      ? await User.findById(userId).select("isAppAdmin isAdmin isVip vipLevel name gender uniqueId diamond starBalance")
+      : null;
+
+    // 1. Strict Admin-Only check for the 20 continuous Admin Audio Rooms
+    if (liveUser.isPermanentAdminRoom === true) {
+      const isGlobalAdmin = Boolean(viewer && (viewer.isAppAdmin || viewer.isAdmin));
+      if (!isGlobalAdmin && !isAdminUser) {
+        return res.status(200).json({
+          status: true,
+          allowed: false,
+          reason: "admin_only_room",
+          hostId,
+          message: "Restricted: This continuous audio live room is strictly for Admins only.",
+        });
+      }
+      return res.status(200).json({
+        status: true,
+        allowed: true,
+        permission: "Admin Only",
+        roomEnterPermission: "Admin Only",
+        micPermission: liveUser.micPermission || "Everyone",
+        isPermanentAdminRoom: true,
+      });
+    }
+
+    // 2. Family Audio Room access check ("Family Only" vs "Any Users")
+    if (liveUser.isFamilyRoom === true && liveUser.familyId) {
+      const accessMode = (liveUser.familyRoomAccess || liveUser.roomEnterPermission || "Family Only").trim();
+      const fam = await Family.findById(liveUser.familyId).select("ownerId members name roomAccessMode").lean();
+      const isFamMember = Boolean(
+        fam && userId && (
+          (fam.ownerId && fam.ownerId.toString() === userId) ||
+          (Array.isArray(fam.members) && fam.members.some((m) => m.userId && m.userId.toString() === userId))
+        )
+      );
+      if (accessMode.toLowerCase() === "family only" && !isFamMember && !(viewer && (viewer.isAppAdmin || viewer.isAdmin))) {
+        return res.status(200).json({
+          status: true,
+          allowed: false,
+          reason: "family_only",
+          familyId: liveUser.familyId.toString(),
+          familyName: fam?.name || "Family",
+          hostId,
+          roomEnterPermission: "Family Only",
+          message: `Only members of "${fam?.name || "this family"}" can join while the room is set to Family Only!`,
+        });
+      }
+      if (checkType !== "mic") {
+        return res.status(200).json({
+          status: true,
+          allowed: true,
+          isFamilyRoom: true,
+          isFamilyMember: isFamMember,
+          familyRoomAccess: accessMode,
+          roomEnterPermission: accessMode,
+          paidEntryRequired: false,
+          entryDiamondFee: 0,
+        });
+      }
+    }
+
     if (isHostUser || isAdminUser) {
       return res.status(200).json({
         status: true,
@@ -1557,10 +1729,6 @@ exports.checkRoomEntry = async (req, res) => {
         });
       }
     }
-
-    const viewer = (userId && mongoose.Types.ObjectId.isValid(userId))
-      ? await User.findById(userId).select("isAppAdmin isAdmin isVip vipLevel name gender uniqueId diamond starBalance")
-      : null;
 
     if (viewer && (viewer.isAppAdmin || viewer.isAdmin)) {
       return res.status(200).json({ status: true, allowed: true, permission, roomEnterPermission: liveUser.roomEnterPermission || "Everyone", micPermission: liveUser.micPermission || "Everyone" });
@@ -1822,6 +1990,7 @@ exports.findUserRoom = async (req, res) => {
 
     const liveUser = await LiveUser.findOne({
       isHostOffline: { $ne: true },
+      isPermanentAdminRoom: { $ne: true },
       $or: [
         ...(targetObjId ? [{ userId: targetObjId }] : []),
         { "seats.userId": { $in: idCandidates } },

@@ -11,6 +11,7 @@ import 'package:chat_all_u_can/app/data/APP_variables/RoomLevelRules.dart';
 import 'package:chat_all_u_can/app/custom/refer_earn_event_card.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/API_Services/edite_profile_service.dart';
+import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'RoomAnnouncementScreen.dart';
 
 class RoomProfileBottomSheet extends StatefulWidget {
@@ -95,10 +96,15 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
   List<String> _roomAdminIds = [];
   int _realFollowerCount = 0;
   String? _displayNumericId;
+  bool _isPermanentAdminRoom = false;
+  bool _isFamilyRoom = false;
+  String? _familyId;
+  String _familyRoomAccess = "Family Only";
 
-  bool get isOwnerOnly => widget.hostId.toString().trim() == userID.toString().trim();
+  bool get isGlobalAppAdmin => isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
+  bool get isOwnerOnly => widget.hostId.toString().trim() == userID.toString().trim() || isGlobalAppAdmin;
   bool get isRoomAdminActor => _roomAdminIds.contains(userID.toString().trim());
-  bool get isHostOrAdmin => isHost || isRoomAdminActor;
+  bool get isHostOrAdmin => isHost || isRoomAdminActor || isGlobalAppAdmin;
 
   @override
   void initState() {
@@ -179,6 +185,14 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
               }
               if (p["isLocked"] != null) {
                 _isLocked = p["isLocked"] == true;
+              }
+              _isPermanentAdminRoom = p["isPermanentAdminRoom"] == true;
+              _isFamilyRoom = p["isFamilyRoom"] == true;
+              _familyId = p["familyId"]?.toString();
+              if (p["familyRoomAccess"] != null && p["familyRoomAccess"].toString().isNotEmpty) {
+                _familyRoomAccess = p["familyRoomAccess"].toString();
+              } else if (_isFamilyRoom && p["roomEnterPermission"] != null) {
+                _familyRoomAccess = p["roomEnterPermission"].toString();
               }
               if (p["admins"] is List) {
                 final list = p["admins"] as List;
@@ -770,17 +784,26 @@ Widget _buildProfileTab() {
           ),
         _buildListTile("Follower", trailingText: "${_followersList.isNotEmpty ? _followersList.length : (_realFollowerCount > 0 ? _realFollowerCount : widget.followerCount)}"),
         _buildListTile("Country", trailingText: "India"),
-        _buildListTile(
-          "Room enter permission",
-          trailingText: _roomEnterPermission,
-          onTap: () {
-            if (isHost) {
-              _showRoomEnterPermissionSelector();
-            } else {
-              Fluttertoast.showToast(msg: "Only the room host/admin can change permissions");
-            }
-          },
-        ),
+        if (_isFamilyRoom)
+          _buildListTile(
+            "Family Room Access",
+            trailingText: _familyRoomAccess.toLowerCase() == "family only"
+                ? "Family Only 🔒"
+                : "Any Users 🌐",
+            onTap: _showFamilyRoomAccessSelector,
+          )
+        else
+          _buildListTile(
+            "Room enter permission",
+            trailingText: _roomEnterPermission,
+            onTap: () {
+              if (isHostOrAdmin) {
+                _showRoomEnterPermissionSelector();
+              } else {
+                Fluttertoast.showToast(msg: "Only the room host/admin can change permissions");
+              }
+            },
+          ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text("Number of Mic", style: TextStyle(color: Colors.black54)),
@@ -1391,6 +1414,85 @@ Widget _buildProfileTab() {
     );
   }
 
+  void _showFamilyRoomAccessSelector() {
+    final options = [
+      {
+        "key": "Family Only",
+        "title": "Family Members Only 🔒",
+        "sub": "Only members of this family can join this audio room",
+      },
+      {
+        "key": "Any Users",
+        "title": "Any Users 🌐",
+        "sub": "Open to everyone — any user in the app can join",
+      },
+    ];
+    Get.bottomSheet(
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Family Audio Room Access",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                "Family members can toggle who is allowed to join anytime.",
+                style: TextStyle(fontSize: 13, color: Colors.black54),
+              ),
+              const SizedBox(height: 14),
+              ...options.map((opt) {
+                final k = opt["key"]!;
+                final isSelected = _familyRoomAccess.toLowerCase() == k.toLowerCase();
+                return ListTile(
+                  title: Text(opt["title"]!, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
+                  subtitle: Text(opt["sub"]!, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                  trailing: isSelected ? const Icon(Icons.check_circle, color: Color(0xFF7B3AF5)) : null,
+                  onTap: () async {
+                    try {
+                      final res = await http.post(
+                        Uri.parse("${Constant.BASE_URL}family/toggleRoomAccess"),
+                        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+                        body: jsonEncode({
+                          "userId": userID,
+                          "familyId": _familyId ?? "",
+                          "liveStreamingId": widget.mongoID,
+                          "accessMode": k,
+                        }),
+                      );
+                      final data = jsonDecode(res.body);
+                      if (data["status"] == true) {
+                        setState(() {
+                          _familyRoomAccess = (data["familyRoomAccess"] ?? k).toString();
+                          _roomEnterPermission = _familyRoomAccess;
+                        });
+                        widget.onRoomEnterPermissionChanged?.call(_familyRoomAccess);
+                        Fluttertoast.showToast(msg: data["message"] ?? "Updated!");
+                        Get.back();
+                      } else {
+                        Fluttertoast.showToast(msg: data["message"] ?? "Only family members can toggle this", backgroundColor: Colors.redAccent);
+                      }
+                    } catch (_) {
+                      Fluttertoast.showToast(msg: "Network error toggling room access");
+                    }
+                  },
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showRoomEnterPermissionSelector() {
     final options = RoomLevelRules.roomEnterPermissionLevels.keys.toList();
     Get.bottomSheet(
@@ -1406,20 +1508,24 @@ Widget _buildProfileTab() {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                "Room Enter Permission (${_hostVipLevel > 0 ? 'VIP $_hostVipLevel' : 'Normal User'})",
+                _isPermanentAdminRoom
+                    ? "Room Enter Permission (Admin Unlocked)"
+                    : "Room Enter Permission (${_hostVipLevel > 0 ? 'VIP $_hostVipLevel' : 'Normal User'})",
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
               ),
               const SizedBox(height: 6),
               Text(
-                _hostVipLevel > 0
-                    ? "VIP unlocked: Restrict room to Everyone, VIP Only, Non-VIP, or Girls Only"
-                    : "Normal rooms allow Everyone. Upgrade to VIP to unlock VIP/Girls Only filters!",
+                isGlobalAppAdmin
+                    ? "Admin full permissions: Switch any room entry restriction freely"
+                    : (_hostVipLevel > 0
+                        ? "VIP unlocked: Restrict room to Everyone, VIP Only, Non-VIP, or Girls Only"
+                        : "Normal rooms allow Everyone. Upgrade to VIP to unlock VIP/Girls Only filters!"),
                 style: const TextStyle(fontSize: 13, color: Colors.black54),
               ),
               const SizedBox(height: 15),
               ...options.map((opt) {
                 final reqVip = RoomLevelRules.requiredLevelForEnterPermission(opt);
-                final isUnlocked = _hostVipLevel >= reqVip;
+                final isUnlocked = isGlobalAppAdmin || _isPermanentAdminRoom || _hostVipLevel >= reqVip;
                 final isSelected = _roomEnterPermission.toLowerCase() == opt.toLowerCase();
                 return ListTile(
                   title: Row(
@@ -1654,11 +1760,13 @@ Widget _buildProfileTab() {
       Fluttertoast.showToast(msg: "Only the room host or admin can customize seat count");
       return;
     }
-    final int maxUnlockedMics = RoomLevelRules.maxMicsForLevel(
-      _level,
-      vipLevel: _hostVipLevel,
-      hasRoomPremium: _hasRoomPremium,
-    );
+    final int maxUnlockedMics = (isGlobalAppAdmin || _isPermanentAdminRoom)
+        ? RoomLevelRules.maxSeatsCap
+        : RoomLevelRules.maxMicsForLevel(
+            _level,
+            vipLevel: _hostVipLevel,
+            hasRoomPremium: _hasRoomPremium,
+          );
     final List<int> seatOptions = [2, 4, 6, 8, 10, 15, 20, 25, 30];
     Get.bottomSheet(
       Container(
@@ -1751,7 +1859,14 @@ Widget _buildProfileTab() {
       Fluttertoast.showToast(msg: "Only the room host or admin can change room themes");
       return;
     }
-    final int limit = RoomLevelRules.roomThemeLimitForVip(_hostVipLevel, _level);
+    final int limit = (isGlobalAppAdmin || _isPermanentAdminRoom)
+        ? -1
+        : RoomLevelRules.roomThemeLimitForVip(_hostVipLevel, _level);
+    final dynamicSkins = RemoteAssetService.instance.getSkins();
+    final List<String> allSkinOptions = {
+      ...availableThemes,
+      ...dynamicSkins.map((s) => (s["name"] ?? "").toString()).where((n) => n.isNotEmpty),
+    }.toList();
     final String quotaLabel = limit == 0
         ? "VIP Only for custom pictures"
         : (limit < 0 ? "Unlimited Theme Pictures (VIP 10+)" : "${_roomSkinsGallery.length}/$limit Custom Pictures (+10 per Room LV)");
@@ -1809,7 +1924,7 @@ Widget _buildProfileTab() {
               Expanded(
                 child: ListView(
                   children: [
-                    ...availableThemes.map((theme) => ListTile(
+                    ...allSkinOptions.map((theme) => ListTile(
                           title: Text(theme, style: TextStyle(fontWeight: currentTheme == theme ? FontWeight.bold : FontWeight.normal, color: Colors.black87)),
                           trailing: currentTheme == theme ? const Icon(Icons.check, color: Color(0xFF7B3AF5)) : null,
                           onTap: () {

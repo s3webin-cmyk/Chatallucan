@@ -51,6 +51,11 @@ const liveUserSchema = new mongoose.Schema(
     adminImage: { type: String, default: "" },
     admins: { type: Array, default: [] },
     isHostOffline: { type: Boolean, default: false },
+    isPermanentAdminRoom: { type: Boolean, default: false },
+    permanentRoomIndex: { type: Number, default: null },
+    isFamilyRoom: { type: Boolean, default: false },
+    familyId: { type: mongoose.Schema.Types.ObjectId, ref: "Family", default: null },
+    familyRoomAccess: { type: String, enum: ["Family Only", "Any Users"], default: "Family Only" },
     roomName: { type: String, default: "" },
     roomImage: { type: String, default: "" },
     roomFrame: { type: String, default: "" },
@@ -82,5 +87,7 @@ const liveUserSchema = new mongoose.Schema(
 
 liveUserSchema.index({ userId: 1 });
 liveUserSchema.index({ liveStreamingId: 1 });
+liveUserSchema.index({ isPermanentAdminRoom: 1, permanentRoomIndex: 1 });
+liveUserSchema.index({ familyId: 1 });
 
 module.exports = mongoose.model("LiveUser", liveUserSchema);

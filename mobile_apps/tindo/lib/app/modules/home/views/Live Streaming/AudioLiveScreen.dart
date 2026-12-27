@@ -87,6 +87,10 @@ class AudioLiveScreen extends StatefulWidget {
   final String? adminImage;
   final String? roomTitle;
   final String? roomNumber;
+  final bool isPermanentAdminRoom;
+  final bool isFamilyRoom;
+  final String? familyId;
+  final String? familyRoomAccess;
 
   const AudioLiveScreen({
     super.key,
@@ -104,6 +108,10 @@ class AudioLiveScreen extends StatefulWidget {
     this.adminImage,
     this.roomTitle,
     this.roomNumber,
+    this.isPermanentAdminRoom = false,
+    this.isFamilyRoom = false,
+    this.familyId,
+    this.familyRoomAccess,
   });
 
   @override
@@ -114,6 +122,12 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     with SingleTickerProviderStateMixin {
   Widget? _activeGiftAnimation;
   bool _isHostOffline = false;
+  bool _isPermanentAdminRoom = false;
+  bool _isFamilyRoom = false;
+  String? _familyId;
+  String _familyRoomAccess = "Family Only";
+  bool _isFamilyMember = false;
+  bool _isTogglingFamilyAccess = false;
   String? _currentRoomTitle;
   String? _currentSkin;
   String? _roomNumber;
@@ -1865,6 +1879,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             if (data['roomEnterPermission'] != null) {
               _roomEnterPermission = data['roomEnterPermission'].toString();
             }
+            if (data['familyRoomAccess'] != null) {
+              _familyRoomAccess = data['familyRoomAccess'].toString();
+            } else if (_isFamilyRoom && data['roomEnterPermission'] != null) {
+              _familyRoomAccess = data['roomEnterPermission'].toString();
+            }
             if (data['roomLevel'] != null) {
               _roomLevel = int.tryParse(data['roomLevel'].toString()) ?? _roomLevel;
             }
@@ -1890,6 +1909,34 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               }
             }
           });
+        }
+      });
+
+      liveSocket.on("familyRoomAccessUpdated", (data) {
+        if (mounted && data != null) {
+          final nextAccess = (data["familyRoomAccess"] ?? data["roomEnterPermission"] ?? "").toString();
+          if (nextAccess.isNotEmpty) {
+            setState(() {
+              _familyRoomAccess = nextAccess;
+              _roomEnterPermission = nextAccess;
+            });
+            Fluttertoast.showToast(
+              msg: nextAccess.toLowerCase() == "family only"
+                  ? "Room switched to Family Members Only 🔒"
+                  : "Room opened to Any Users 🌐",
+            );
+          }
+        }
+      });
+
+      liveSocket.on("roomAccessDenied", (data) {
+        if (mounted && data != null) {
+          Fluttertoast.showToast(
+            msg: (data["message"] ?? "Entry restricted").toString(),
+            backgroundColor: Colors.redAccent,
+            textColor: Colors.white,
+          );
+          Get.back();
         }
       });
 
@@ -2695,7 +2742,24 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               if (p['isFollowing'] == true) {
                 _isFollowingRoom = true;
               }
+              if (p['isPermanentAdminRoom'] == true) {
+                _isPermanentAdminRoom = true;
+              }
+              if (p['isFamilyRoom'] == true) {
+                _isFamilyRoom = true;
+              }
+              if (p['familyId'] != null && p['familyId'].toString().isNotEmpty) {
+                _familyId = p['familyId'].toString();
+              }
+              if (p['familyRoomAccess'] != null && p['familyRoomAccess'].toString().isNotEmpty) {
+                _familyRoomAccess = p['familyRoomAccess'].toString();
+              } else if (_isFamilyRoom && p['roomEnterPermission'] != null) {
+                _familyRoomAccess = p['roomEnterPermission'].toString();
+              }
             });
+          }
+          if (_isFamilyRoom && _familyId != null && _familyId!.isNotEmpty) {
+            _checkMyFamilyMembership(_familyId!);
           }
           if (!_entryCheckRan && mounted) {
             _entryCheckRan = true;
@@ -2715,9 +2779,147 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     }
   }
 
+  Future<void> _checkMyFamilyMembership(String familyId) async {
+    if (userID.isEmpty || familyId.isEmpty) return;
+    if (widget.liveHostId == userID || isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))) {
+      if (mounted && !_isFamilyMember) {
+        setState(() => _isFamilyMember = true);
+      }
+      return;
+    }
+    try {
+      final res = await http
+          .get(
+            Uri.parse("${Constant.BASE_URL}family/my?userId=$userID"),
+            headers: {"key": Constant.SECRET_KEY},
+          )
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data["status"] == true && data["family"] is Map) {
+          final myFamId = (data["family"]["_id"] ?? "").toString();
+          if (myFamId == familyId && mounted) {
+            setState(() => _isFamilyMember = true);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleFamilyAccessInRoom(String targetMode) async {
+    if (_isTogglingFamilyAccess) return;
+    if (!_isFamilyMember && !_isHostOrRoomAdmin) {
+      Fluttertoast.showToast(
+        msg: "Only family members can toggle this setting.",
+        backgroundColor: Colors.deepOrange,
+        textColor: Colors.white,
+      );
+      return;
+    }
+    setState(() => _isTogglingFamilyAccess = true);
+    try {
+      final res = await http
+          .post(
+            Uri.parse("${Constant.BASE_URL}family/toggleRoomAccess"),
+            headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+            body: jsonEncode({
+              "userId": userID,
+              "familyId": _familyId ?? "",
+              "liveStreamingId": widget.mongoID,
+              "accessMode": targetMode,
+            }),
+          )
+          .timeout(const Duration(seconds: 6));
+      final data = jsonDecode(res.body);
+      if (data["status"] == true && mounted) {
+        setState(() {
+          _familyRoomAccess = (data["familyRoomAccess"] ?? targetMode).toString();
+          _roomEnterPermission = _familyRoomAccess;
+        });
+        Fluttertoast.showToast(
+          msg: data["message"] ?? "Room access updated",
+          backgroundColor: Colors.green,
+          textColor: Colors.white,
+        );
+      } else {
+        Fluttertoast.showToast(msg: data["message"] ?? "Unable to update room access");
+      }
+    } catch (_) {
+      Fluttertoast.showToast(msg: "Network error toggling access mode");
+    } finally {
+      if (mounted) setState(() => _isTogglingFamilyAccess = false);
+    }
+  }
+
+  Widget _buildFamilyAccessTogglePill() {
+    final bool isFamOnly = _familyRoomAccess.trim().toLowerCase() == "family only";
+    final bool canToggle = _isFamilyMember || _isHostOrRoomAdmin;
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: Colors.black54,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white24, width: 0.8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GestureDetector(
+            onTap: canToggle ? () => _toggleFamilyAccessInRoom("Family Only") : null,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: isFamOnly ? const Color(0xFF7C4DFF) : Colors.transparent,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Text(
+                "🔒 Family",
+                style: TextStyle(
+                  color: isFamOnly ? Colors.white : Colors.white60,
+                  fontSize: 9,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+          GestureDetector(
+            onTap: canToggle ? () => _toggleFamilyAccessInRoom("Any Users") : null,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: !isFamOnly ? const Color(0xFF00897B) : Colors.transparent,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Text(
+                "🌐 Any Users",
+                style: TextStyle(
+                  color: !isFamOnly ? Colors.white : Colors.white60,
+                  fontSize: 9,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _isPermanentAdminRoom = widget.isPermanentAdminRoom;
+    _isFamilyRoom = widget.isFamilyRoom;
+    _familyId = widget.familyId;
+    if (widget.familyRoomAccess != null && widget.familyRoomAccess!.isNotEmpty) {
+      _familyRoomAccess = widget.familyRoomAccess!;
+    }
+    if (widget.liveHostId == userID) {
+      _isFamilyMember = true;
+    }
+    if (_isFamilyRoom && _familyId != null && _familyId!.isNotEmpty) {
+      _checkMyFamilyMembership(_familyId!);
+    }
     DiagLog.send("AUDIO_LIVE", "initState start channel=${widget.channelName}");
     _roomComments.clear();
     dummyCommentList.clear();
@@ -2752,7 +2954,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       name: (_currentRoomTitle != null && _currentRoomTitle!.isNotEmpty) ? _currentRoomTitle! : "Party Room",
       onLeave: () {
         try {
-          if (widget.liveHostId == userID) {
+          if (widget.liveHostId == userID && !_isPermanentAdminRoom && !_isFamilyRoom) {
             liveSocket.emit("endRoom", {
               "liveRoom": widget.liveRoomId,
               "liveStreamingId": widget.liveRoomId,
@@ -3389,6 +3591,31 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                       // Subrow: Room EXP ★ 150/5,250 & Trophy & Click here to get room task!
                       Row(
                         children: [
+                          if (_isPermanentAdminRoom) ...[
+                            Container(
+                              margin: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(colors: [Color(0xFFFFB300), Color(0xFFFF6F00)]),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.shield, color: Colors.white, size: 11),
+                                  SizedBox(width: 3),
+                                  Text(
+                                    "ADMIN 24/7",
+                                    style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          if (_isFamilyRoom) ...[
+                            _buildFamilyAccessTogglePill(),
+                            const SizedBox(width: 6),
+                          ],
                           if (_isVideoRoomMode) ...[
                             // Trophy < 0 >
                             Container(
@@ -3604,7 +3831,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                                       Get.bottomSheet(
                                                         ProfileDailog(
                                                           userId: vId,
-                                                          isBroadcaster: widget.liveHostId == userID || _roomAdmins.any((a) => a.toString() == userID),
+                                                          isBroadcaster: widget.liveHostId == userID || isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin")) || _roomAdmins.any((a) => a.toString() == userID),
                                                           liveRoomId: widget.liveRoomId,
                                                           hostId: widget.liveHostId,
                                                           onKick: () {
@@ -4095,7 +4322,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           if (_showGiftPkOverlay && _currentGiftPkState != null)
             GiftPkOverlay(
               liveStreamingId: widget.liveRoomId,
-              isHost: widget.liveHostId == userID,
+              isHost: _isHostOrRoomAdmin,
               initialPkState: _currentGiftPkState,
             ),
 
@@ -4205,7 +4432,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       Map<String, dynamic> hostSeatData;
       if (seats.isNotEmpty && seats[0] != null && seats[0]['userId'] != null && seats[0]['userId'].toString().isNotEmpty) {
         hostSeatData = Map<String, dynamic>.from(seats[0]);
-      } else if (!hostSeatedElsewhere) {
+      } else if (!hostSeatedElsewhere && !_isPermanentAdminRoom && !_isFamilyRoom) {
         hostSeatData = {
           "userId": widget.liveHostId,
           "uniqueId": (widget.liveHostId == userID && userUniqueId.isNotEmpty) ? userUniqueId : "",
@@ -5613,7 +5840,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                         bool isCurrentUserAdmin = isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
                         final bool isHostUser = widget.liveHostId == userID;
                         final bool isAppAdminNotHost = isCurrentUserAdmin && !isHostUser;
-                        if (isHostUser || isAppAdminNotHost) {
+                        if (!_isPermanentAdminRoom && !_isFamilyRoom && (isHostUser || isAppAdminNotHost)) {
                           liveSocket.emit("endRoom", {
                             "liveRoom": widget.liveRoomId,
                             "liveStreamingId": widget.liveRoomId,

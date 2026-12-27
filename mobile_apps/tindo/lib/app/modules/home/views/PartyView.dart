@@ -921,6 +921,10 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
         adminImage: user['adminImage'],
         roomTitle: effectiveTitle,
         roomNumber: effectiveRoomNumber,
+        isPermanentAdminRoom: user['isPermanentAdminRoom'] == true,
+        isFamilyRoom: user['isFamilyRoom'] == true,
+        familyId: user['familyId']?.toString(),
+        familyRoomAccess: (user['familyRoomAccess'] ?? user['roomEnterPermission'])?.toString(),
       ));
       partyController.fetchPartyData();
     } else if (isVideoRoom) {
@@ -1152,6 +1156,37 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                           style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
                         ),
                       ),
+                      if (user['isPermanentAdminRoom'] == true) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.amber.shade700,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            "ADMIN 24/7",
+                            style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ] else if (user['isFamilyRoom'] == true) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: ((user['familyRoomAccess'] ?? user['roomEnterPermission'] ?? 'Family Only').toString().toLowerCase() == 'family only')
+                                ? const Color(0xFF4527A0)
+                                : const Color(0xFF00897B),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            ((user['familyRoomAccess'] ?? user['roomEnterPermission'] ?? 'Family Only').toString().toLowerCase() == 'family only')
+                                ? "FAMILY • 🔒 Members"
+                                : "FAMILY • 🌐 Any Users",
+                            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ],

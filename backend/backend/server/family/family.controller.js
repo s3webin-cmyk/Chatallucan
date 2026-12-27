@@ -1,6 +1,121 @@
 const Family = require("./family.model");
 const User = require("../user/user.model");
 const History = require("../history/history.model");
+const LiveUser = require("../liveUser/liveUser.model");
+const LiveStreamingHistory = require("../liveStreamingHistory/liveStreamingHistory.model");
+const { buildAgoraRoomToken } = require("../liveUser/permanentRoomsService");
+const { resizeSeatsArray } = require("../liveUser/roomLevelRules");
+const { getRoomKeys } = require("../liveUser/roomLifecycleHelper");
+
+function deriveFamilyRoomNumber(familyIdStr) {
+  let hash = 0;
+  for (let i = 0; i < familyIdStr.length; i++) {
+    hash = ((hash * 33) + familyIdStr.charCodeAt(i)) & 0x7fffffff;
+  }
+  return 700000 + (hash % 180000);
+}
+
+async function createFamilyAudioRoom(family, ownerUser) {
+  try {
+    const history = await LiveStreamingHistory.create({
+      userId: ownerUser._id,
+      coverImage: family.image || ownerUser.profileImage || "",
+      profileImage: family.image || ownerUser.profileImage || "",
+      startTime: new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
+      isPrivateLive: false,
+    });
+
+    const channelId = history._id.toString();
+    const token = buildAgoraRoomToken(channelId);
+    const roomNumber = deriveFamilyRoomNumber(family._id.toString());
+    const roomName = `${family.name} Audio Room`;
+    const roomImage = family.image || ownerUser.profileImage || "";
+    const announcement =
+      family.announcement ||
+      family.bio ||
+      `Welcome to ${family.name}'s Official Family Audio Room!`;
+
+    const liveRoom = await LiveUser.create({
+      name: roomName,
+      country: family.country || "India",
+      profileImage: roomImage,
+      coverImage: roomImage,
+      token,
+      channel: channelId,
+      coin: 0,
+      diamond: 0,
+      agoraUID: 0,
+      view: [],
+      userId: ownerUser._id,
+      liveStreamingId: history._id,
+      seats: resizeSeatsArray([], 10),
+      isMultiLive: false,
+      isAudioLive: true,
+      isVideoRoom: false,
+      isPrivateLive: false,
+      isFamilyRoom: true,
+      familyId: family._id,
+      familyRoomAccess: "Family Only",
+      isHostOffline: true,
+      type: 2,
+      micCount: 10,
+      micPermission: "Everyone",
+      roomEnterPermission: "Family Only",
+      mode: "chat",
+      roomName,
+      roomTitle: roomName,
+      roomImage,
+      roomSkin: "Party",
+      theme: "Party",
+      roomTopic: "Family",
+      announcement,
+      roomPresentation: `Official Audio Room of ${family.name}. Family members can toggle entry between Family Only & Any Users.`,
+      roomNumber,
+      roomLevel: family.level || 1,
+      roomExp: 150,
+      roomTargetExp: 5250,
+      adminId: ownerUser._id,
+      adminName: ownerUser.name || "Family Leader",
+      adminImage: ownerUser.profileImage || "",
+      admins: [ownerUser._id.toString()],
+    });
+
+    family.liveUserId = liveRoom._id;
+    family.roomNumber = roomNumber;
+    family.roomAccessMode = "Family Only";
+    await family.save();
+    return liveRoom;
+  } catch (err) {
+    console.error("[createFamilyAudioRoom] error:", err);
+    return null;
+  }
+}
+
+function formatFamilyLiveRoom(liveRoom) {
+  if (!liveRoom) return null;
+  return {
+    _id: liveRoom._id,
+    liveStreamingId: liveRoom.liveStreamingId || liveRoom._id,
+    channel: liveRoom.channel,
+    token: liveRoom.token,
+    userId: liveRoom.userId,
+    name: liveRoom.roomName || liveRoom.roomTitle || liveRoom.name,
+    roomName: liveRoom.roomName || liveRoom.roomTitle || "Family Audio Room",
+    roomTitle: liveRoom.roomTitle || liveRoom.roomName || "Family Audio Room",
+    roomImage: liveRoom.roomImage || liveRoom.coverImage || "",
+    profileImage: liveRoom.profileImage || liveRoom.roomImage || "",
+    roomSkin: liveRoom.roomSkin || "Party",
+    announcement: liveRoom.announcement || "",
+    roomNumber: liveRoom.roomNumber,
+    isAudioLive: true,
+    isFamilyRoom: true,
+    familyId: liveRoom.familyId,
+    familyRoomAccess: liveRoom.familyRoomAccess || liveRoom.roomEnterPermission || "Family Only",
+    roomEnterPermission: liveRoom.roomEnterPermission || liveRoom.familyRoomAccess || "Family Only",
+    micCount: liveRoom.micCount || 10,
+    admins: liveRoom.admins || [],
+  };
+}
 
 // Create Family (Costs 30 Diamonds)
 exports.createFamily = async (req, res) => {
@@ -56,6 +171,7 @@ exports.createFamily = async (req, res) => {
     family.diamondsSpent = 30;
     family.level = 1;
     family.maxMembers = 50;
+    family.roomAccessMode = "Family Only";
 
     // Create Transaction History
     const history = new History();
@@ -67,11 +183,15 @@ exports.createFamily = async (req, res) => {
 
     await Promise.all([family.save(), history.save()]);
 
+    // Auto-create dedicated Family Audio Room (default: Family Only)
+    const liveRoom = await createFamilyAudioRoom(family, user);
+
     return res.status(200).json({
       status: true,
-      message: "Family created successfully!",
+      message: "Family & Family Audio Room created successfully!",
       remainingDiamonds: user.diamond,
-      family
+      family,
+      liveRoom: formatFamilyLiveRoom(liveRoom)
     });
   } catch (error) {
     console.error("createFamily error:", error);
@@ -97,10 +217,17 @@ exports.getMyFamily = async (req, res) => {
       return res.status(200).json({ status: false, message: "You are not in any family!", family: null });
     }
 
+    const liveRoom = family.liveUserId
+      ? await LiveUser.findById(family.liveUserId)
+      : await LiveUser.findOne({ familyId: family._id, isFamilyRoom: true });
+
+    const familyObj = family.toObject();
+    familyObj.liveRoom = formatFamilyLiveRoom(liveRoom);
+
     return res.status(200).json({
       status: true,
       message: "Success!",
-      family
+      family: familyObj
     });
   } catch (error) {
     return res.status(500).json({
@@ -271,6 +398,7 @@ exports.leaveFamily = async (req, res) => {
     );
 
     if (family.members.length === 0) {
+      await LiveUser.deleteMany({ familyId: family._id, isFamilyRoom: true });
       await Family.findByIdAndDelete(family._id);
     } else {
       if (family.ownerId && family.ownerId.toString() === userId.toString()) {
@@ -299,8 +427,111 @@ exports.getFamilyDetails = async (req, res) => {
     if (!family) {
       return res.status(200).json({ status: false, message: "Family not found!" });
     }
-    return res.status(200).json({ status: true, family });
+    const liveRoom = family.liveUserId
+      ? await LiveUser.findById(family.liveUserId)
+      : await LiveUser.findOne({ familyId: family._id, isFamilyRoom: true });
+    const familyObj = family.toObject();
+    familyObj.liveRoom = formatFamilyLiveRoom(liveRoom);
+
+    return res.status(200).json({ status: true, family: familyObj });
   } catch (error) {
+    return res.status(500).json({ status: false, message: error.message || "Internal Server Error!" });
+  }
+};
+
+// Toggle Family Audio Room access between "Family Only" and "Any Users" (any family member or admin)
+exports.toggleFamilyRoomAccess = async (req, res) => {
+  try {
+    const { userId, familyId, liveStreamingId, accessMode } = req.body;
+    if (!userId) {
+      return res.status(200).json({ status: false, message: "userId is required!" });
+    }
+
+    let liveUser = null;
+    if (liveStreamingId) {
+      liveUser = await LiveUser.findOne({
+        $or: [{ _id: liveStreamingId }, { liveStreamingId: liveStreamingId }],
+      });
+    }
+    const resolvedFamilyId = familyId || (liveUser ? liveUser.familyId : null);
+    if (!resolvedFamilyId) {
+      return res.status(200).json({ status: false, message: "Family room reference not found!" });
+    }
+
+    const family = await Family.findById(resolvedFamilyId);
+    if (!family) {
+      return res.status(200).json({ status: false, message: "Family not found!" });
+    }
+
+    if (!liveUser) {
+      liveUser = family.liveUserId
+        ? await LiveUser.findById(family.liveUserId)
+        : await LiveUser.findOne({ familyId: family._id, isFamilyRoom: true });
+    }
+
+    const user = await User.findById(userId).select("isAppAdmin isAdmin name");
+    const isAdmin = Boolean(user && (user.isAppAdmin || user.isAdmin));
+    const isFamilyMember =
+      (family.ownerId && family.ownerId.toString() === userId.toString()) ||
+      (Array.isArray(family.members) &&
+        family.members.some((m) => m.userId && m.userId.toString() === userId.toString()));
+
+    if (!isFamilyMember && !isAdmin) {
+      return res.status(200).json({
+        status: false,
+        message: "Only members of this family can switch room access mode!",
+      });
+    }
+
+    const normalizedNext =
+      accessMode && accessMode.toString().trim().toLowerCase() === "any users"
+        ? "Any Users"
+        : accessMode && accessMode.toString().trim().toLowerCase() === "everyone"
+        ? "Any Users"
+        : accessMode && accessMode.toString().trim().toLowerCase() === "family only"
+        ? "Family Only"
+        : ((liveUser?.familyRoomAccess || family.roomAccessMode || "Family Only") === "Family Only"
+            ? "Any Users"
+            : "Family Only");
+
+    family.roomAccessMode = normalizedNext;
+    await family.save();
+
+    if (liveUser) {
+      liveUser.familyRoomAccess = normalizedNext;
+      liveUser.roomEnterPermission = normalizedNext;
+      await liveUser.save();
+
+      if (global.io) {
+        const payload = {
+          liveStreamingId: liveUser.liveStreamingId ? liveUser.liveStreamingId.toString() : liveUser._id.toString(),
+          familyId: family._id.toString(),
+          familyRoomAccess: normalizedNext,
+          roomEnterPermission: normalizedNext,
+          toggledBy: user?.name || "Family Member",
+        };
+        for (const rk of getRoomKeys(liveUser, liveStreamingId)) {
+          global.io.in(rk).emit("roomSettingsUpdate", {
+            roomEnterPermission: normalizedNext,
+            familyRoomAccess: normalizedNext,
+          });
+          global.io.in(rk).emit("familyRoomAccessUpdated", payload);
+        }
+        global.io.emit("familyRoomAccessUpdated", payload);
+      }
+    }
+
+    return res.status(200).json({
+      status: true,
+      message:
+        normalizedNext === "Family Only"
+          ? "Family Audio Room set to Family Members Only 🔒"
+          : "Family Audio Room opened to Any Users 🌐",
+      familyRoomAccess: normalizedNext,
+      roomEnterPermission: normalizedNext,
+    });
+  } catch (error) {
+    console.error("toggleFamilyRoomAccess error:", error);
     return res.status(500).json({ status: false, message: error.message || "Internal Server Error!" });
   }
 };

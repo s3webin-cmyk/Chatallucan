@@ -110,6 +110,8 @@ class RoomPermissionHelper {
             if (reason == "vip_only") title = "VIP Only Room";
             else if (reason == "non_vip_only") title = "Non-VIP Only Room";
             else if (reason == "girls_only") title = "Girls Only Room";
+            else if (reason == "admin_only_room") title = "Admin-Only Room 🔒";
+            else if (reason == "family_only") title = "Family Members Only 🔒";
             else if (reason == "kicked_blocked") title = "Access Removed";
             else if (reason == "room_locked") title = "Room Locked 🔒";
             await Get.dialog(

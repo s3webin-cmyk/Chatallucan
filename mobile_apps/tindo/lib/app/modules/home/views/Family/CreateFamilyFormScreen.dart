@@ -83,7 +83,7 @@ class _CreateFamilyFormScreenState extends State<CreateFamilyFormScreen> {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data["status"] == true) {
-          Fluttertoast.showToast(msg: "Family created successfully!");
+          Fluttertoast.showToast(msg: data["message"] ?? "Family & Audio Room created!");
           // Go back to Family Hub
           Get.until((route) => route.isFirst || route.settings.name == "/family");
           Get.back();

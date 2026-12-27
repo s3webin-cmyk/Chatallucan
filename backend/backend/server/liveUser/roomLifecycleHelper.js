@@ -152,6 +152,22 @@ async function markHostOfflineKeepRoom(liveUser, { activeAdmins, io = null, extr
 }
 
 async function closeAndDeleteRoom(liveUser, { io = null, extraRoomId = null, message = "The room has been ended." } = {}) {
+  if (liveUser && (liveUser.isPermanentAdminRoom === true || liveUser.isFamilyRoom === true)) {
+    // Persistent continuous admin rooms and family audio rooms are never deleted by room-exit flows.
+    liveUser.isHostOffline = true;
+    await liveUser.save();
+    const keys = getRoomKeys(liveUser, extraRoomId);
+    const activeViews = getActiveViews(liveUser);
+    if (io) {
+      for (const key of keys) {
+        io.in(key).emit("view", activeViews);
+        if (Array.isArray(liveUser.seats)) {
+          io.in(key).emit("seatUpdate", liveUser.seats);
+        }
+      }
+    }
+    return;
+  }
   const keys = getRoomKeys(liveUser, extraRoomId);
   if (liveUser?.userId) {
     await User.findByIdAndUpdate(liveUser.userId, { isLive: false, isBusy: false });

@@ -301,6 +301,18 @@ db.once("open", async () => {
 
   //Initialize settings before starting the server
   await initializeSettings();
+
+  // Initialize and keep 20 continuous Admin-only audio live rooms online
+  try {
+    const {
+      ensurePermanentAdminRooms,
+      startPermanentRoomsMonitor,
+    } = require("./server/liveUser/permanentRoomsService");
+    await ensurePermanentAdminRooms();
+    startPermanentRoomsMonitor();
+  } catch (permErr) {
+    console.error("Failed to initialize permanent admin rooms:", permErr);
+  }
 });
 
 //start the server

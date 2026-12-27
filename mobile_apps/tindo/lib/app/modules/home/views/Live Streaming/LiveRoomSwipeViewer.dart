@@ -82,6 +82,10 @@ class _LiveRoomSwipeViewerState extends State<LiveRoomSwipeViewer> {
         adminImage: adminImage,
         roomTitle: roomTitle,
         roomNumber: roomNumber,
+        isPermanentAdminRoom: user['isPermanentAdminRoom'] == true,
+        isFamilyRoom: user['isFamilyRoom'] == true,
+        familyId: user['familyId']?.toString(),
+        familyRoomAccess: (user['familyRoomAccess'] ?? user['roomEnterPermission'])?.toString(),
       );
     } else if (isVideoRoom) {
       return VideoRoomScreen(
