@@ -102,6 +102,25 @@ android {
 flutter {
     source '../..'
 }
+
+configurations.all {
+    // Exclude unused Agora optional extensions & screen-sharing (eliminates FOREGROUND_SERVICE_MEDIA_PROJECTION & ~22 MB/ABI bloat)
+    exclude group: 'io.agora.rtc', module: 'full-screen-sharing'
+    exclude group: 'io.agora.rtc', module: 'screen-capture'
+    exclude group: 'io.agora.rtc', module: 'full-voice-drive'
+    exclude group: 'io.agora.rtc', module: 'spatial-audio'
+    exclude group: 'io.agora.rtc', module: 'clear-vision'
+    exclude group: 'io.agora.rtc', module: 'ains'
+    exclude group: 'io.agora.rtc', module: 'aiaec'
+    exclude group: 'io.agora.rtc', module: 'full-virtual-background'
+    exclude group: 'io.agora.rtc', module: 'full-face-capture'
+    exclude group: 'io.agora.rtc', module: 'full-content-inspect'
+    exclude group: 'io.agora.rtc', module: 'full-vqa'
+    exclude group: 'io.agora.rtc', module: 'audio-beauty'
+    exclude group: 'io.agora.rtc', module: 'full-face-detect'
+    exclude group: 'io.agora.rtc', module: 'full-video-av1-codec-enc'
+}
+
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
     // required for all Android apps
