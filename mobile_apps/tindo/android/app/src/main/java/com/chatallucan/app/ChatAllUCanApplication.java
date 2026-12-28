@@ -60,7 +60,13 @@ public class ChatAllUCanApplication extends FlutterApplication {
         super.onCreate();
         CrashDiag.installWithContext(this);
         CrashDiag.step("APP_ONCREATE");
-        sendDiagAsync("APP_START", "v1.0.36+36 sdk=" + Build.VERSION.SDK_INT
+        String appVer = "unknown";
+        try {
+            android.content.pm.PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+            long vCode = (Build.VERSION.SDK_INT >= 28) ? pInfo.getLongVersionCode() : pInfo.versionCode;
+            appVer = "v" + pInfo.versionName + "+" + vCode;
+        } catch (Throwable ignored) {}
+        sendDiagAsync("APP_START", appVer + " sdk=" + Build.VERSION.SDK_INT
                 + " model=" + Build.MANUFACTURER + " " + Build.MODEL
                 + " abis=" + Arrays.toString(Build.SUPPORTED_ABIS));
         try {

@@ -17,9 +17,12 @@ class CreateChatTopicModel {
   }
 
   CreateChatTopicModel.fromJson(dynamic json) {
-    _status = json['status'];
-    _message = json['message'];
-    _chatTopic = json['chatTopic'] != null
+    final rawStatus = json['status'];
+    _status = rawStatus is bool
+        ? rawStatus
+        : (rawStatus?.toString().toLowerCase().trim() == 'true' || rawStatus?.toString().trim() == '1');
+    _message = json['message']?.toString();
+    _chatTopic = json['chatTopic'] != null && json['chatTopic'] is Map
         ? ChatTopic.fromJson(json['chatTopic'])
         : null;
   }

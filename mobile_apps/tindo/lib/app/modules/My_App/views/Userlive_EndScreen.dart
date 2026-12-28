@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/modules/My_App/controllers/Userlive_EndController.dart';
+import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
 import 'package:chat_all_u_can/app/modules/My_App/views/my_app_view.dart';
 
 class UerLiveEndScreen extends StatefulWidget {
@@ -30,7 +31,10 @@ class _UerLiveEndScreenState extends State<UerLiveEndScreen> {
   Widget build(BuildContext context) {
     return WillPopScope(
       onWillPop: () async {
-        Get.offAll(const MyApp());
+        globalRoomManager.exitRoomToApp(
+          context: mounted ? context : null,
+          fallbackHome: () => const MyApp(),
+        );
         return false;
       },
       child: Scaffold(
@@ -273,7 +277,10 @@ class _UerLiveEndScreenState extends State<UerLiveEndScreen> {
                       Padding(
                         padding: const EdgeInsets.only(left: 60, right: 60),
                         child: GestureDetector(
-                          onTap: () => Get.offAll(const MyApp()),
+                          onTap: () => globalRoomManager.exitRoomToApp(
+                            context: mounted ? context : null,
+                            fallbackHome: () => const MyApp(),
+                          ),
                           child: Container(
                             height: 50,
                             width: Get.width,

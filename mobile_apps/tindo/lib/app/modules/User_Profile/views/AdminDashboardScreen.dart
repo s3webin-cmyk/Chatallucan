@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'own_balance_transfer_dialog.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({Key? key}) : super(key: key);
@@ -17,6 +18,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   late TabController _tabController;
   bool isVerifying = true;
   bool isAuthorized = false;
+  bool isOwner = false;
+
+  Map<String, dynamic> myBalance = {
+    "diamond": 0,
+    "coin": 0,
+    "purchasedFrames": <dynamic>[],
+    "purchasedAnimations": <dynamic>[],
+    "purchasedChatBubbles": <dynamic>[],
+  };
 
   // Requests Tab
   bool isLoadingRequests = false;
@@ -69,9 +79,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
         final data = jsonDecode(response.body);
         if (data["status"] == true && data["isAdmin"] == true) {
           if (mounted) {
+            final bool ownerFlag = data["isOwner"] == true;
             setState(() {
               isAuthorized = true;
+              isOwner = ownerFlag;
               isVerifying = false;
+              if (data["balance"] is Map) {
+                myBalance = Map<String, dynamic>.from(data["balance"]);
+              } else {
+                myBalance["diamond"] = userDiamond.value;
+                myBalance["coin"] = userCoins.value;
+              }
             });
             _fetchAllData();
           }
@@ -80,12 +98,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
       }
       _denyAccess("Server verification failed. Access denied.");
     } catch (e) {
-      // In case of timeout/network glitch, allow if locally flagged
+      // In case of timeout/network glitch, never grant owner unless email strictly matches Dipak
       if (isAppAdmin.value) {
+        final storedEmail = (getstorage.read("UserEmail") ?? "").toString().toLowerCase().trim();
         if (mounted) {
           setState(() {
             isAuthorized = true;
+            isOwner = storedEmail == "droy1998dipak@gmail.com";
             isVerifying = false;
+            myBalance["diamond"] = userDiamond.value;
+            myBalance["coin"] = userCoins.value;
           });
           _fetchAllData();
         }
@@ -105,10 +127,31 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   }
 
   void _fetchAllData() {
-    fetchRequests();
-    fetchUsers();
-    fetchAgents();
-    fetchAdmins();
+    fetchUsers(_searchController.text.trim());
+    _fetchMyInventory();
+    if (isOwner) {
+      fetchRequests();
+      fetchAgents();
+      fetchAdmins();
+    }
+  }
+
+  Future<void> _fetchMyInventory() async {
+    try {
+      final response = await http.get(
+        Uri.parse("${Constant.BASE_URL}appAdmin/myBalance?adminId=$userID"),
+        headers: {"key": Constant.SECRET_KEY},
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data["status"] == true && data["balance"] is Map && mounted) {
+          setState(() {
+            isOwner = data["isOwner"] == true;
+            myBalance = Map<String, dynamic>.from(data["balance"]);
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   // ----------------- TAB 1: REQUESTS -----------------
@@ -214,9 +257,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
 
   void _showEditUserDialog(Map<String, dynamic> user) {
     final nameCtrl = TextEditingController(text: user["name"] ?? "");
+    final uidCtrl = TextEditingController(text: "${user["uniqueId"] ?? ""}");
+    final phoneCtrl = TextEditingController(text: "${user["mobileNumber"] ?? ""}");
+    final emailCtrl = TextEditingController(text: "${user["email"] ?? ""}");
+    final bioCtrl = TextEditingController(text: "${user["bio"] ?? ""}");
+    final levelCtrl = TextEditingController(text: "${user["level"] ?? 1}");
+    final roomLevelCtrl = TextEditingController(text: "${user["roomLevel"] ?? 1}");
     final coinsCtrl = TextEditingController(text: "${user["coin"] ?? 0}");
     final diamondCtrl = TextEditingController(text: "${user["diamond"] ?? 0}");
-    final levelCtrl = TextEditingController(text: "${user["level"] ?? 1}");
 
     showDialog(
       context: context,
@@ -230,11 +278,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
             children: [
               _buildTextField("Name", nameCtrl),
               const SizedBox(height: 10),
-              _buildTextField("Coins", coinsCtrl, isNum: true),
+              _buildTextField("ID Number (Unique ID)", uidCtrl, isNum: true),
               const SizedBox(height: 10),
-              _buildTextField("Diamonds", diamondCtrl, isNum: true),
+              _buildTextField("Contact Number", phoneCtrl),
               const SizedBox(height: 10),
-              _buildTextField("Level", levelCtrl, isNum: true),
+              _buildTextField("Mail ID", emailCtrl),
+              const SizedBox(height: 10),
+              _buildTextField("Bio", bioCtrl),
+              const SizedBox(height: 10),
+              _buildTextField("ID Level", levelCtrl, isNum: true),
+              const SizedBox(height: 10),
+              _buildTextField("Room Level", roomLevelCtrl, isNum: true),
+              if (isOwner) ...[
+                const SizedBox(height: 10),
+                _buildTextField("Coins (Owner Only)", coinsCtrl, isNum: true),
+                const SizedBox(height: 10),
+                _buildTextField("Diamonds (Owner Only)", diamondCtrl, isNum: true),
+              ],
             ],
           ),
         ),
@@ -244,17 +304,225 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF6B48FF)),
             onPressed: () async {
               Navigator.pop(ctx);
-              await _updateUserDetails(user["_id"], {
+              final payload = <String, dynamic>{
                 "name": nameCtrl.text.trim(),
-                "coin": int.tryParse(coinsCtrl.text) ?? user["coin"],
-                "diamond": int.tryParse(diamondCtrl.text) ?? user["diamond"],
-                "level": int.tryParse(levelCtrl.text) ?? user["level"],
-              });
+                "uniqueId": int.tryParse(uidCtrl.text.trim()) ?? user["uniqueId"],
+                "mobileNumber": phoneCtrl.text.trim(),
+                "email": emailCtrl.text.trim(),
+                "bio": bioCtrl.text.trim(),
+                "level": int.tryParse(levelCtrl.text.trim()) ?? user["level"],
+                "roomLevel": int.tryParse(roomLevelCtrl.text.trim()) ?? user["roomLevel"] ?? 1,
+              };
+              if (isOwner) {
+                payload["coin"] = int.tryParse(coinsCtrl.text.trim()) ?? user["coin"];
+                payload["diamond"] = int.tryParse(diamondCtrl.text.trim()) ?? user["diamond"];
+              }
+              await _updateUserDetails(user["_id"], payload);
             },
             child: const Text("Save Changes"),
           )
         ],
       ),
+    );
+  }
+
+  Future<void> _showUserInboxDialog(Map<String, dynamic> user) async {
+    bool loadingThreads = true;
+    bool loadingMessages = false;
+    List<dynamic> threads = [];
+    List<dynamic> messages = [];
+    Map<String, dynamic>? selectedThread;
+    String? errorMsg;
+    bool didInitFetch = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          if (!didInitFetch) {
+            didInitFetch = true;
+            http.get(
+              Uri.parse("${Constant.BASE_URL}appAdmin/user/inbox?adminId=$userID&targetUserId=${user['_id']}"),
+              headers: {"key": Constant.SECRET_KEY},
+            ).then((res) {
+              if (!ctx.mounted) return;
+              final data = jsonDecode(res.body);
+              setDialogState(() {
+                loadingThreads = false;
+                if (res.statusCode == 200 && data["status"] == true) {
+                  threads = data["threads"] ?? [];
+                } else {
+                  errorMsg = data["message"] ?? "Failed to load inbox";
+                }
+              });
+            }).catchError((_) {
+              if (!ctx.mounted) return;
+              setDialogState(() {
+                loadingThreads = false;
+                errorMsg = "Network error loading inbox";
+              });
+            });
+          }
+
+          Future<void> openThread(Map<String, dynamic> t) async {
+            setDialogState(() {
+              selectedThread = t;
+              loadingMessages = true;
+              messages = [];
+            });
+            try {
+              final res = await http.get(
+                Uri.parse(
+                  "${Constant.BASE_URL}appAdmin/user/inbox?adminId=$userID&targetUserId=${user['_id']}&topicId=${t['topicId']}",
+                ),
+                headers: {"key": Constant.SECRET_KEY},
+              );
+              if (!ctx.mounted) return;
+              final data = jsonDecode(res.body);
+              setDialogState(() {
+                loadingMessages = false;
+                messages = data["messages"] ?? [];
+              });
+            } catch (_) {
+              if (!ctx.mounted) return;
+              setDialogState(() => loadingMessages = false);
+            }
+          }
+
+          return AlertDialog(
+            backgroundColor: const Color(0xFF1E1E2C),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Row(
+              children: [
+                if (selectedThread != null)
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back, color: Colors.white70, size: 20),
+                    onPressed: () => setDialogState(() {
+                      selectedThread = null;
+                      messages = [];
+                    }),
+                  )
+                else
+                  const Icon(Icons.inbox, color: Colors.cyanAccent, size: 22),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    selectedThread != null
+                        ? "Chat with ${(selectedThread!['peer']?['name'] ?? 'User')}"
+                        : "Inbox: ${user['name'] ?? 'User'}",
+                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: double.maxFinite,
+              height: 360,
+              child: loadingThreads
+                  ? const Center(child: CircularProgressIndicator(color: Colors.cyanAccent))
+                  : errorMsg != null
+                      ? Center(child: Text(errorMsg!, style: const TextStyle(color: Colors.redAccent)))
+                      : selectedThread != null
+                          ? (loadingMessages
+                              ? const Center(child: CircularProgressIndicator(color: Colors.cyanAccent))
+                              : messages.isEmpty
+                                  ? const Center(child: Text("No messages in thread.", style: TextStyle(color: Colors.white54)))
+                                  : ListView.builder(
+                                      itemCount: messages.length,
+                                      itemBuilder: (_, i) {
+                                        final m = messages[i];
+                                        final isUserSender = m["senderId"]?.toString() == user["_id"]?.toString();
+                                        return Align(
+                                          alignment: isUserSender ? Alignment.centerRight : Alignment.centerLeft,
+                                          child: Container(
+                                            margin: const EdgeInsets.symmetric(vertical: 4),
+                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                            decoration: BoxDecoration(
+                                              color: isUserSender ? const Color(0xFF4A148C) : const Color(0xFF2C2C3E),
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  (m["message"] ?? "[Media/Gift]").toString(),
+                                                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                                                ),
+                                                if (m["date"] != null)
+                                                  Text(
+                                                    m["date"].toString(),
+                                                    style: const TextStyle(color: Colors.white38, fontSize: 9),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ))
+                          : threads.isEmpty
+                              ? const Center(child: Text("Inbox is empty.", style: TextStyle(color: Colors.white54)))
+                              : ListView.separated(
+                                  itemCount: threads.length,
+                                  separatorBuilder: (_, __) => const Divider(color: Colors.white12),
+                                  itemBuilder: (_, i) {
+                                    final t = threads[i];
+                                    final peer = t["peer"] ?? {};
+                                    return ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: CircleAvatar(
+                                        backgroundColor: const Color(0xFF2C2C3E),
+                                        child: Text(
+                                          ((peer["name"] ?? "U").toString().isNotEmpty ? peer["name"].toString()[0] : "U").toUpperCase(),
+                                          style: const TextStyle(color: Colors.cyanAccent),
+                                        ),
+                                      ),
+                                      title: Text(
+                                        "${peer['name'] ?? 'User'} (UID: ${peer['uniqueId'] ?? 'N/A'})",
+                                        style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                                      ),
+                                      subtitle: Text(
+                                        "${t['lastMessage'] ?? ''}",
+                                        style: const TextStyle(color: Colors.white54, fontSize: 12),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      trailing: const Icon(Icons.chevron_right, color: Colors.white38),
+                                      onTap: () => openThread(Map<String, dynamic>.from(t)),
+                                    );
+                                  },
+                                ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text("Close", style: TextStyle(color: Colors.white70)),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showTransferOwnBalanceDialog(Map<String, dynamic> targetUser) {
+    showOwnBalanceTransferDialog(
+      context: context,
+      targetUser: targetUser,
+      senderBalance: myBalance,
+      endpointUrl: "${Constant.BASE_URL}appAdmin/transferOwn",
+      senderIdFieldName: "adminId",
+      senderIdValue: userID,
+      onTransferred: (updatedBalance) {
+        if (mounted) {
+          setState(() {
+            if (updatedBalance.isNotEmpty) {
+              myBalance = updatedBalance;
+            }
+          });
+          fetchUsers(_searchController.text.trim());
+        }
+      },
     );
   }
 
@@ -1128,11 +1396,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
           icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
           onPressed: () => Get.back(),
         ),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.shield, color: Colors.amberAccent, size: 22),
-            SizedBox(width: 8),
-            Text("Admin Dashboard", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+            Icon(isOwner ? Icons.shield : Icons.manage_accounts, color: Colors.amberAccent, size: 22),
+            const SizedBox(width: 8),
+            Text(
+              isOwner ? "Owner Admin Dashboard" : "Limited Admin Panel",
+              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+            ),
           ],
         ),
         actions: [
@@ -1141,29 +1412,51 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
             onPressed: _fetchAllData,
           )
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: const Color(0xFF6B48FF),
-          indicatorWeight: 3,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white54,
-          tabs: const [
-            Tab(icon: Icon(Icons.paid_outlined), text: "Coins/Req"),
-            Tab(icon: Icon(Icons.people_alt_outlined), text: "Users"),
-            Tab(icon: Icon(Icons.business_center_outlined), text: "Agencies"),
-            Tab(icon: Icon(Icons.admin_panel_settings_outlined), text: "Admins"),
-          ],
-        ),
+        bottom: isOwner
+            ? TabBar(
+                controller: _tabController,
+                indicatorColor: const Color(0xFF6B48FF),
+                indicatorWeight: 3,
+                labelColor: Colors.white,
+                unselectedLabelColor: Colors.white54,
+                tabs: const [
+                  Tab(icon: Icon(Icons.paid_outlined), text: "Coins/Req"),
+                  Tab(icon: Icon(Icons.people_alt_outlined), text: "Users"),
+                  Tab(icon: Icon(Icons.business_center_outlined), text: "Agencies"),
+                  Tab(icon: Icon(Icons.admin_panel_settings_outlined), text: "Admins"),
+                ],
+              )
+            : null,
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildRequestsTab(),
-          _buildUsersTab(),
-          _buildAgentsTab(),
-          _buildAdminsTab(),
-        ],
-      ),
+      body: isOwner
+          ? TabBarView(
+              controller: _tabController,
+              children: [
+                _buildRequestsTab(),
+                _buildUsersTab(),
+                _buildAgentsTab(),
+                _buildAdminsTab(),
+              ],
+            )
+          : Column(
+              children: [
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1E1E2C),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.amberAccent.withOpacity(0.3)),
+                  ),
+                  child: Text(
+                    "My Own Balance: 💎 ${myBalance['diamond'] ?? 0}  •  🪙 ${myBalance['coin'] ?? 0} (Transfers deduct from your own ID)",
+                    style: const TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                Expanded(child: _buildUsersTab()),
+              ],
+            ),
     );
   }
 
@@ -1470,7 +1763,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                                             ]
                                           ],
                                         ),
-                                        Text("UID: ${u["uniqueId"] ?? "N/A"} | ${u["email"] ?? "No Email"}", style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                                        Text("UID: ${u["uniqueId"] ?? "N/A"} | Room Lv.${u["roomLevel"] ?? 1} | ${u["email"] ?? "No Email"}", style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                                        if ((u["mobileNumber"] ?? "").toString().trim().isNotEmpty)
+                                          Text("📞 ${u["mobileNumber"]}", style: const TextStyle(color: Colors.white38, fontSize: 11)),
                                         if (rawAgent != null)
                                           Text(
                                             "Agency: ${rawAgent is Map ? (rawAgent["name"] ?? "Assigned") : "Assigned"}",
@@ -1502,52 +1797,66 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                                     onPressed: () => _showEditUserDialog(u),
                                   ),
                                   ActionChip(
-                                    backgroundColor: (u["isOfficial"] == true || u["isAgent"] == true || u["isAppAdmin"] == true)
-                                        ? const Color(0xFF7B1FA2).withOpacity(0.35)
-                                        : const Color(0xFF2C2C3E),
-                                    avatar: const Icon(Icons.verified, size: 14, color: Color(0xFFE040FB)),
-                                    label: Text(
-                                      u["isOfficial"] == true ? "★ Official" : "Official Badge",
-                                      style: const TextStyle(color: Color(0xFFE040FB), fontSize: 11, fontWeight: FontWeight.bold),
+                                    backgroundColor: const Color(0xFF2C2C3E),
+                                    avatar: const Icon(Icons.inbox, size: 14, color: Colors.cyanAccent),
+                                    label: const Text("Check Inbox", style: TextStyle(color: Colors.cyanAccent, fontSize: 11)),
+                                    onPressed: () => _showUserInboxDialog(u),
+                                  ),
+                                  ActionChip(
+                                    backgroundColor: const Color(0xFF2C2C3E),
+                                    avatar: const Icon(Icons.send, size: 14, color: Colors.lightGreenAccent),
+                                    label: const Text("Send My Reward", style: TextStyle(color: Colors.lightGreenAccent, fontSize: 11)),
+                                    onPressed: () => _showTransferOwnBalanceDialog(Map<String, dynamic>.from(u)),
+                                  ),
+                                  if (isOwner) ...[
+                                    ActionChip(
+                                      backgroundColor: (u["isOfficial"] == true || u["isAgent"] == true || u["isAppAdmin"] == true)
+                                          ? const Color(0xFF7B1FA2).withOpacity(0.35)
+                                          : const Color(0xFF2C2C3E),
+                                      avatar: const Icon(Icons.verified, size: 14, color: Color(0xFFE040FB)),
+                                      label: Text(
+                                        u["isOfficial"] == true ? "★ Official" : "Official Badge",
+                                        style: const TextStyle(color: Color(0xFFE040FB), fontSize: 11, fontWeight: FontWeight.bold),
+                                      ),
+                                      onPressed: () => _showToggleOfficialBadgeDialog(u),
                                     ),
-                                    onPressed: () => _showToggleOfficialBadgeDialog(u),
-                                  ),
-                                  ActionChip(
-                                    backgroundColor: const Color(0xFF2C2C3E),
-                                    avatar: const Icon(Icons.checkroom, size: 14, color: Color(0xFF00E5FF)),
-                                    label: const Text("Dressup", style: TextStyle(color: Color(0xFF00E5FF), fontSize: 11)),
-                                    onPressed: () => _showAssignDressupDialog(u),
-                                  ),
-                                  ActionChip(
-                                    backgroundColor: const Color(0xFF2C2C3E),
-                                    avatar: const Icon(Icons.workspace_premium, size: 14, color: Colors.amberAccent),
-                                    label: const Text("Grant Frame", style: TextStyle(color: Colors.amberAccent, fontSize: 11)),
-                                    onPressed: () => _showAssignFrameDialog(u),
-                                  ),
-                                  ActionChip(
-                                    backgroundColor: const Color(0xFF2C2C3E),
-                                    avatar: const Icon(Icons.diamond, size: 14, color: Colors.amber),
-                                    label: const Text("Assign VIP", style: TextStyle(color: Colors.amber, fontSize: 11)),
-                                    onPressed: () => _showAssignVipDialog(u),
-                                  ),
-                                  ActionChip(
-                                    backgroundColor: const Color(0xFF2C2C3E),
-                                    avatar: const Icon(Icons.paid, size: 14, color: Colors.greenAccent),
-                                    label: const Text("Credit Coins", style: TextStyle(color: Colors.greenAccent, fontSize: 11)),
-                                    onPressed: () => _showDirectApproveCoinsDialog(u),
-                                  ),
-                                  ActionChip(
-                                    backgroundColor: const Color(0xFF2C2C3E),
-                                    avatar: const Icon(Icons.business_center, size: 14, color: Colors.cyanAccent),
-                                    label: const Text("Agency", style: TextStyle(color: Colors.cyanAccent, fontSize: 11)),
-                                    onPressed: () => _showAssignAgencyDialog(u),
-                                  ),
-                                  ActionChip(
-                                    backgroundColor: const Color(0xFF2C2C3E),
-                                    avatar: const Icon(Icons.wallpaper, size: 14, color: Colors.cyanAccent),
-                                    label: const Text("Skin", style: TextStyle(color: Colors.cyanAccent, fontSize: 11)),
-                                    onPressed: () => _showAssignSkinDialog(u),
-                                  ),
+                                    ActionChip(
+                                      backgroundColor: const Color(0xFF2C2C3E),
+                                      avatar: const Icon(Icons.checkroom, size: 14, color: Color(0xFF00E5FF)),
+                                      label: const Text("Dressup", style: TextStyle(color: Color(0xFF00E5FF), fontSize: 11)),
+                                      onPressed: () => _showAssignDressupDialog(u),
+                                    ),
+                                    ActionChip(
+                                      backgroundColor: const Color(0xFF2C2C3E),
+                                      avatar: const Icon(Icons.workspace_premium, size: 14, color: Colors.amberAccent),
+                                      label: const Text("Grant Frame", style: TextStyle(color: Colors.amberAccent, fontSize: 11)),
+                                      onPressed: () => _showAssignFrameDialog(u),
+                                    ),
+                                    ActionChip(
+                                      backgroundColor: const Color(0xFF2C2C3E),
+                                      avatar: const Icon(Icons.diamond, size: 14, color: Colors.amber),
+                                      label: const Text("Assign VIP", style: TextStyle(color: Colors.amber, fontSize: 11)),
+                                      onPressed: () => _showAssignVipDialog(u),
+                                    ),
+                                    ActionChip(
+                                      backgroundColor: const Color(0xFF2C2C3E),
+                                      avatar: const Icon(Icons.paid, size: 14, color: Colors.greenAccent),
+                                      label: const Text("Credit Coins", style: TextStyle(color: Colors.greenAccent, fontSize: 11)),
+                                      onPressed: () => _showDirectApproveCoinsDialog(u),
+                                    ),
+                                    ActionChip(
+                                      backgroundColor: const Color(0xFF2C2C3E),
+                                      avatar: const Icon(Icons.business_center, size: 14, color: Colors.cyanAccent),
+                                      label: const Text("Agency", style: TextStyle(color: Colors.cyanAccent, fontSize: 11)),
+                                      onPressed: () => _showAssignAgencyDialog(u),
+                                    ),
+                                    ActionChip(
+                                      backgroundColor: const Color(0xFF2C2C3E),
+                                      avatar: const Icon(Icons.wallpaper, size: 14, color: Colors.cyanAccent),
+                                      label: const Text("Skin", style: TextStyle(color: Colors.cyanAccent, fontSize: 11)),
+                                      onPressed: () => _showAssignSkinDialog(u),
+                                    ),
+                                  ],
                                   ActionChip(
                                     backgroundColor: isBlocked ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
                                     avatar: Icon(isBlocked ? Icons.lock_open : Icons.block, size: 14, color: isBlocked ? Colors.greenAccent : Colors.redAccent),

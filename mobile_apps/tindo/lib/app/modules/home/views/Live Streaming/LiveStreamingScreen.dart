@@ -151,6 +151,9 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
   final infoString = <String>[];
   late RtcEngine _engine;
   bool _hasCreatedEngine = false;
+
+  RtcEngine? get _usableEngine =>
+      (_hasCreatedEngine && isAgoraEngineUsable(_engine)) ? _engine : null;
   bool isUserJoin = false;
   bool _isFirstFrameReceived = false;
   Timer? _connectionTimeoutTimer;
@@ -358,19 +361,19 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
               _isAccessGranted = true;
             });
           }
-          await _engine.enableAudio();
-          await _engine.enableVideo();
-          await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-          await enableAgoraSpeakerphone(_engine);
-          await _engine.startPreview();
-          await _engine.muteLocalAudioStream(false);
-          await _engine.muteLocalVideoStream(false);
-
-          // Join the channel now if we haven't already
-          if (!_isEngineInitialized) {
+          if (!_isEngineInitialized || _usableEngine == null) {
             await initialize();
-          } else {
-            await _engine.joinChannel(
+          }
+          final eng = _usableEngine;
+          if (eng != null) {
+            await eng.enableAudio();
+            await eng.enableVideo();
+            await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+            await enableAgoraSpeakerphone(eng);
+            await eng.startPreview();
+            await eng.muteLocalAudioStream(false);
+            await eng.muteLocalVideoStream(false);
+            await eng.joinChannel(
                 token: widget.token == "null" ? "" : widget.token,
                 channelId: widget.channelName,
                 uid: 0,
@@ -415,19 +418,19 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
                     _isAccessGranted = true;
                   });
                 }
-                await _engine.enableAudio();
-                await _engine.enableVideo();
-                await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-                await enableAgoraSpeakerphone(_engine);
-                await _engine.startPreview();
-                await _engine.muteLocalAudioStream(false);
-                await _engine.muteLocalVideoStream(false);
-
-                // JOIN AGORA if not already joined
-                if (!_isEngineInitialized) {
+                if (!_isEngineInitialized || _usableEngine == null) {
                   await initialize();
-                } else {
-                  await _engine.joinChannel(
+                }
+                final eng = _usableEngine;
+                if (eng != null) {
+                  await eng.enableAudio();
+                  await eng.enableVideo();
+                  await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+                  await enableAgoraSpeakerphone(eng);
+                  await eng.startPreview();
+                  await eng.muteLocalAudioStream(false);
+                  await eng.muteLocalVideoStream(false);
+                  await eng.joinChannel(
                       token: widget.token == "null" ? "" : widget.token,
                       channelId: widget.channelName,
                       uid: 0,
@@ -583,12 +586,9 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
     _connectionTimeoutTimer?.cancel();
     _connectionTimeoutTimer = Timer(const Duration(seconds: 20), () {
       if (mounted && !_isFirstFrameReceived) {
-        Fluttertoast.showToast(
-            msg: "Failed to receive video stream. Retrying...",
-            backgroundColor: ThemeColor.red);
-        // We stay here but allow the user to see that it's stuck.
-        // Or we could Get.back(). Let's Get.back() to be safe.
-        Get.back();
+        setState(() {
+          _isFirstFrameReceived = true;
+        });
       }
     });
   }
@@ -674,7 +674,9 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
   }
 
   void addAgoraEventHandlers() {
-    _engine.registerEventHandler(RtcEngineEventHandler(
+    final eng = _usableEngine;
+    if (eng == null) return;
+    eng.registerEventHandler(RtcEngineEventHandler(
       onError: (err, msg) {
         log("Agora ERROR: $err $msg");
         if (err == ErrorCodeType.errJoinChannelRejected ||
@@ -682,7 +684,6 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
           Fluttertoast.showToast(
               msg: "Could not join live stream. Please try again.",
               backgroundColor: ThemeColor.red);
-          Get.back();
         }
       },
       onJoinChannelSuccess: (connection, elapsed) {

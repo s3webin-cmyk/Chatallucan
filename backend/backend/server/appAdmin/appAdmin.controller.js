@@ -1,79 +1,94 @@
 const User = require("../user/user.model");
 const Admin = require("../admin/admin.model");
+const LiveUser = require("../liveUser/liveUser.model");
+const ChatTopic = require("../chatTopic/chatTopic.model");
+const Chat = require("../chat/chat.model");
 const AppAdminLog = require("./appAdminLog.model");
 const AppAdminEmail = require("./appAdminEmail.model");
 const History = require("../history/history.model");
 const moment = require("moment");
+const {
+  OWNER_EMAIL,
+  isOwnerEmail,
+  isOwnerUser,
+  resolveAppAdminContext,
+  transferOwnedRewards,
+} = require("./roleAccess.helper");
 
-// Helper to check if requester is app admin
-const verifyAppAdmin = async (adminId) => {
-  if (!adminId) return false;
-  const admin = await User.findById(adminId);
-  if (!admin) return false;
-  if (admin.isAppAdmin === true) return true;
-
-  if (admin.email) {
-    const emailNorm = admin.email.toLowerCase().trim();
-    const isConfiguredEmail = await AppAdminEmail.findOne({ email: emailNorm });
-    if (isConfiguredEmail) {
-      admin.isAppAdmin = true;
-      await admin.save();
-      return true;
-    }
-    const systemAdmin = await Admin.findOne({ email: emailNorm, role: { $in: [0, 1] } });
-    if (systemAdmin) {
-      admin.isAppAdmin = true;
-      await admin.save();
-      return true;
-    }
-  }
-  return false;
-};
+const ownerDeniedResponse = (res, message = "Only Dipak Roy (Primary Owner) has permission for this action.") =>
+  res.status(403).json({ status: false, message });
 
 // Check admin status for App
 exports.checkAdminStatus = async (req, res) => {
   try {
     const { userId, email } = req.query;
     let isAdmin = false;
+    let isOwner = false;
     let user = null;
+
     if (userId) {
-      user = await User.findById(userId);
+      const ctx = await resolveAppAdminContext(userId);
+      user = ctx.user;
+      isAdmin = ctx.isAdmin;
+      isOwner = ctx.isOwner;
     }
+
     if (!user && email) {
-      user = await User.findOne({ email: { $regex: new RegExp(`^${email.trim()}$`, "i") } });
-    }
-
-    if (user) {
-      if (user.isAppAdmin === true) {
-        isAdmin = true;
-      } else if (user.email) {
-        const emailNorm = user.email.toLowerCase().trim();
-        const emailExists = await AppAdminEmail.findOne({ email: emailNorm });
-        if (emailExists) {
-          user.isAppAdmin = true;
-          await user.save();
-          isAdmin = true;
-        } else {
-          const sysAdmin = await Admin.findOne({ email: emailNorm, role: { $in: [0, 1] } });
-          if (sysAdmin) {
-            user.isAppAdmin = true;
-            await user.save();
-            isAdmin = true;
-          }
-        }
-      }
-    } else if (email) {
       const emailNorm = email.toLowerCase().trim();
-      const emailExists = await AppAdminEmail.findOne({ email: emailNorm });
-      const sysAdmin = await Admin.findOne({ email: emailNorm, role: { $in: [0, 1] } });
-      if (emailExists || sysAdmin) {
-        isAdmin = true;
+      user = await User.findOne({ email: { $regex: new RegExp(`^${emailNorm}$`, "i") } });
+      if (user) {
+        const ctx = await resolveAppAdminContext(user._id);
+        user = ctx.user;
+        isAdmin = ctx.isAdmin;
+        isOwner = ctx.isOwner;
+      } else {
+        isOwner = isOwnerEmail(emailNorm);
+        const emailExists = await AppAdminEmail.findOne({ email: emailNorm });
+        const sysAdmin = await Admin.findOne({ email: emailNorm, role: { $in: [0, 1] } });
+        isAdmin = Boolean(isOwner || emailExists || sysAdmin);
       }
     }
 
-    return res.status(200).json({ status: true, isAdmin });
+    return res.status(200).json({
+      status: true,
+      isAdmin,
+      isOwner,
+      ownerEmail: OWNER_EMAIL,
+      balance: user
+        ? {
+            diamond: user.diamond || 0,
+            coin: user.coin || 0,
+            purchasedFrames: user.purchasedFrames || [],
+            purchasedAnimations: user.purchasedAnimations || [],
+            purchasedChatBubbles: user.purchasedChatBubbles || [],
+          }
+        : null,
+    });
   } catch (error) {
     console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+exports.getMyInventory = async (req, res) => {
+  try {
+    const { adminId } = req.query;
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isAdmin || !ctx.user) {
+      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    }
+    return res.status(200).json({
+      status: true,
+      isOwner: ctx.isOwner,
+      balance: {
+        diamond: ctx.user.diamond || 0,
+        coin: ctx.user.coin || 0,
+        purchasedFrames: ctx.user.purchasedFrames || [],
+        purchasedAnimations: ctx.user.purchasedAnimations || [],
+        purchasedChatBubbles: ctx.user.purchasedChatBubbles || [],
+      },
+    });
+  } catch (error) {
     return res.status(500).json({ status: false, error: error.message || "Server Error" });
   }
 };
@@ -81,31 +96,36 @@ exports.checkAdminStatus = async (req, res) => {
 exports.getUsers = async (req, res) => {
   try {
     const { adminId, search } = req.query;
-    if (!(await verifyAppAdmin(adminId))) {
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
 
-    let query = { isAppAdmin: { $ne: true } };
+    const baseFilter = { _id: { $ne: ctx.user._id } };
+    if (!ctx.isOwner) {
+      // Non-owners cannot view/edit the Primary Owner account
+      baseFilter.email = { $ne: OWNER_EMAIL };
+    }
+
+    let query = { ...baseFilter };
     if (search) {
-      query = {
-        isAppAdmin: { $ne: true },
-        $or: [
-          { name: { $regex: search, $options: "i" } },
-          { email: { $regex: search, $options: "i" } }
-        ]
-      };
-      
-      // If search is a valid number, also search by uniqueId
+      const orConds = [
+        { name: { $regex: search, $options: "i" } },
+        { email: { $regex: search, $options: "i" } },
+        { mobileNumber: { $regex: search, $options: "i" } },
+      ];
       if (!isNaN(search)) {
-        query.$or.push({ uniqueId: Number(search) });
+        orConds.push({ uniqueId: Number(search) });
+        orConds.push({ roomNumber: Number(search) });
       }
+      query = { $and: [baseFilter, { $or: orConds }] };
     }
 
     const users = await User.find(query)
       .populate("agentId", "name uniqueId email")
       .sort({ createdAt: -1 })
       .limit(100);
-    return res.status(200).json({ status: true, message: "Success", users });
+    return res.status(200).json({ status: true, message: "Success", users, isOwner: ctx.isOwner });
   } catch (error) {
     console.log(error);
     return res.status(500).json({ status: false, error: error.message || "Server Error" });
@@ -115,12 +135,16 @@ exports.getUsers = async (req, res) => {
 exports.toggleBlockUser = async (req, res) => {
   try {
     const { adminId, targetUserId } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
 
     const user = await User.findById(targetUserId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
+    if (!ctx.isOwner && isOwnerUser(user)) {
+      return ownerDeniedResponse(res, "Cannot block the Primary Owner account.");
+    }
 
     user.isBlock = !user.isBlock;
     await user.save();
@@ -129,7 +153,11 @@ exports.toggleBlockUser = async (req, res) => {
       action: user.isBlock ? "BLOCK_USER" : "UNBLOCK_USER",
       targetUserId,
     });
-    return res.status(200).json({ status: true, message: user.isBlock ? "User blocked successfully" : "User unblocked successfully", user });
+    return res.status(200).json({
+      status: true,
+      message: user.isBlock ? "User blocked successfully" : "User unblocked successfully",
+      user,
+    });
   } catch (error) {
     console.log(error);
     return res.status(500).json({ status: false, error: error.message || "Server Error" });
@@ -139,12 +167,16 @@ exports.toggleBlockUser = async (req, res) => {
 exports.deleteUser = async (req, res) => {
   try {
     const { adminId, targetUserId } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
 
     const user = await User.findById(targetUserId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
+    if (!ctx.isOwner && isOwnerUser(user)) {
+      return ownerDeniedResponse(res, "Cannot delete the Primary Owner account.");
+    }
 
     user.isDelete = true;
     await user.save();
@@ -163,7 +195,8 @@ exports.deleteUser = async (req, res) => {
 exports.recoverUser = async (req, res) => {
   try {
     const { adminId, targetUserId } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
 
@@ -186,30 +219,106 @@ exports.recoverUser = async (req, res) => {
 
 exports.updateUser = async (req, res) => {
   try {
-    const { adminId, targetUserId, name, email, bio, coin, diamond, level } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
+    const {
+      adminId,
+      targetUserId,
+      name,
+      idName,
+      uniqueId,
+      mobileNumber,
+      email,
+      bio,
+      coin,
+      diamond,
+      level,
+      roomLevel,
+      roomName,
+      roomNumber,
+      wealthLevel,
+      charmLevel,
+      guardianLevel,
+    } = req.body;
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
+    }
+
+    // Strict check: non-owners CANNOT alter coins, diamonds, or VIP status
+    if (!ctx.isOwner && (coin !== undefined || diamond !== undefined || req.body.isVip !== undefined || req.body.vipLevel !== undefined)) {
+      return ownerDeniedResponse(res, "Limited Admins cannot modify Coins, Diamonds, or VIP status.");
     }
 
     const user = await User.findById(targetUserId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
+    if (!ctx.isOwner && isOwnerUser(user)) {
+      return ownerDeniedResponse(res, "Cannot modify the Primary Owner account.");
+    }
+
+    if (uniqueId !== undefined && String(uniqueId).trim() !== "") {
+      const parsedUid = Number(uniqueId);
+      if (isNaN(parsedUid) || parsedUid <= 0) {
+        return res.status(200).json({ status: false, message: "Invalid numeric ID number." });
+      }
+      if (parsedUid !== user.uniqueId) {
+        const clash = await User.findOne({ uniqueId: parsedUid, _id: { $ne: user._id } }).select("_id");
+        if (clash) {
+          return res.status(200).json({ status: false, message: `ID number ${parsedUid} is already taken.` });
+        }
+        user.uniqueId = parsedUid;
+      }
+    }
 
     if (name !== undefined) user.name = name;
-    if (email !== undefined) user.email = email;
+    if (idName !== undefined) user.idName = idName;
+    if (mobileNumber !== undefined) user.mobileNumber = mobileNumber;
+    if (email !== undefined) user.email = String(email).trim();
     if (bio !== undefined) user.bio = bio;
-    if (coin !== undefined) user.coin = Number(coin);
-    if (diamond !== undefined) user.diamond = Number(diamond);
-    if (level !== undefined) user.level = Number(level);
+    if (level !== undefined) user.level = Math.max(1, Number(level) || 1);
+    if (wealthLevel !== undefined) user.wealthLevel = Math.max(1, Number(wealthLevel) || 1);
+    if (charmLevel !== undefined) user.charmLevel = Math.max(1, Number(charmLevel) || 1);
+    if (guardianLevel !== undefined) user.guardianLevel = Math.max(0, Number(guardianLevel) || 0);
+    if (roomLevel !== undefined) user.roomLevel = Math.max(1, Number(roomLevel) || 1);
+    if (roomName !== undefined) user.roomName = roomName;
+    if (roomNumber !== undefined && String(roomNumber).trim() !== "") {
+      const parsedRoomNo = Number(roomNumber);
+      if (!isNaN(parsedRoomNo) && parsedRoomNo > 0) user.roomNumber = parsedRoomNo;
+    }
+
+    if (ctx.isOwner) {
+      if (coin !== undefined) user.coin = Number(coin);
+      if (diamond !== undefined) user.diamond = Number(diamond);
+    }
 
     await user.save();
+
+    // Sync room properties to any live room document for this host
+    if (roomLevel !== undefined || roomName !== undefined || roomNumber !== undefined) {
+      const liveSet = {};
+      if (roomLevel !== undefined) liveSet.roomLevel = user.roomLevel;
+      if (roomName !== undefined) {
+        liveSet.roomName = user.roomName;
+        liveSet.roomTitle = user.roomName;
+      }
+      if (roomNumber !== undefined && user.roomNumber) liveSet.roomNumber = user.roomNumber;
+      await LiveUser.updateMany({ userId: user._id }, { $set: liveSet });
+      if (global.io) {
+        global.io.emit("roomDetailsUpdated", {
+          userId: user._id.toString(),
+          roomLevel: user.roomLevel,
+          roomName: user.roomName,
+          roomNumber: user.roomNumber,
+        });
+      }
+    }
+
     await AppAdminLog.create({
       adminId,
       action: "UPDATE_USER",
       targetUserId,
-      details: `Coins: ${coin}, Diamonds: ${diamond}, Level: ${level}`,
+      details: `Updated Name:${user.name}, UID:${user.uniqueId}, Level:${user.level}, RoomLv:${user.roomLevel}`,
     });
 
-    if (global.io && (coin !== undefined || diamond !== undefined)) {
+    if (global.io && ctx.isOwner && (coin !== undefined || diamond !== undefined)) {
       const userRoom = user._id.toString();
       global.io.to(userRoom).emit("balanceUpdated", {
         userId: userRoom,
@@ -230,11 +339,99 @@ exports.updateUser = async (req, res) => {
   }
 };
 
+// Read-only Inbox Inspection for App Admins
+exports.getUserInbox = async (req, res) => {
+  try {
+    const { adminId, targetUserId, topicId } = req.query;
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isAdmin) {
+      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    }
+    if (!targetUserId) {
+      return res.status(400).json({ status: false, message: "targetUserId is required" });
+    }
+
+    const targetUser = await User.findById(targetUserId).select("name uniqueId email mobileNumber level roomLevel");
+    if (!targetUser) {
+      return res.status(200).json({ status: false, message: "User not found" });
+    }
+    if (!ctx.isOwner && isOwnerUser(targetUser)) {
+      return ownerDeniedResponse(res, "Cannot inspect the Primary Owner's inbox.");
+    }
+
+    if (topicId) {
+      const topic = await ChatTopic.findById(topicId).lean();
+      if (!topic || (String(topic.senderId) !== String(targetUserId) && String(topic.receiverId) !== String(targetUserId))) {
+        return res.status(403).json({ status: false, message: "Conversation does not belong to this user." });
+      }
+      const messages = await Chat.find({ topicId }).sort({ createdAt: -1 }).limit(100).lean();
+      return res.status(200).json({
+        status: true,
+        targetUser,
+        messages: messages.reverse(),
+      });
+    }
+
+    const topics = await ChatTopic.find({
+      $or: [{ senderId: targetUserId }, { receiverId: targetUserId }],
+    })
+      .populate("senderId", "name uniqueId profileImage email")
+      .populate("receiverId", "name uniqueId profileImage email")
+      .populate("chat")
+      .sort({ updatedAt: -1 })
+      .limit(50)
+      .lean();
+
+    const threads = topics.map((t) => {
+      const isSenderTarget = t.senderId && String(t.senderId._id) === String(targetUserId);
+      const peer = isSenderTarget ? t.receiverId : t.senderId;
+      return {
+        topicId: t._id,
+        peer: peer || { name: "Unknown User", uniqueId: "N/A" },
+        lastMessage: t.chat ? t.chat.message || "[Media/Gift]" : "No messages",
+        lastMessageDate: t.chat ? t.chat.date || t.updatedAt : t.updatedAt,
+        updatedAt: t.updatedAt,
+      };
+    });
+
+    return res.status(200).json({ status: true, targetUser, threads });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+// Transfer Diamonds, Coins, or Owned Backpack Rewards FROM Admin's Own Balance ONLY
+exports.transferOwnBalance = async (req, res) => {
+  try {
+    const { adminId, targetUserId, diamondAmount, coinAmount, rewardType, rewardId, reason } = req.body;
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isAdmin) {
+      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    }
+    const result = await transferOwnedRewards({
+      senderId: adminId,
+      targetUserId,
+      diamondAmount,
+      coinAmount,
+      rewardType,
+      rewardId,
+      actionPrefix: "ADMIN_OWN",
+      reason,
+    });
+    return res.status(result.statusCode).json(result);
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
 exports.assignFrame = async (req, res) => {
   try {
     const { adminId, targetUserId, frameId } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Limited Admins cannot create/grant free frames. Use Transfer From Own Balance instead.");
     }
 
     const user = await User.findById(targetUserId);
@@ -245,7 +442,7 @@ exports.assignFrame = async (req, res) => {
       user.purchasedFrames.push(frameId);
     }
     user.currentFrame = frameId;
-    
+
     await user.save();
     await AppAdminLog.create({
       adminId,
@@ -263,8 +460,9 @@ exports.assignFrame = async (req, res) => {
 exports.assignSkin = async (req, res) => {
   try {
     const { adminId, targetUserId, skinId } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Limited Admins cannot grant room skins.");
     }
 
     const user = await User.findById(targetUserId);
@@ -275,7 +473,7 @@ exports.assignSkin = async (req, res) => {
       user.purchasedSkins.push(skinId);
     }
     user.currentSkin = skinId;
-    
+
     await user.save();
     await AppAdminLog.create({
       adminId,
@@ -290,11 +488,13 @@ exports.assignSkin = async (req, res) => {
   }
 };
 
+// STRICTLY OWNER-ONLY: Add / Remove / List Admins
 exports.addAdminEmail = async (req, res) => {
   try {
     const { adminId, email, label } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Only Dipak Roy (droy1998dipak@gmail.com) can assign Admin access.");
     }
     if (!email || !email.includes("@")) {
       return res.status(400).json({ status: false, message: "Valid email is required" });
@@ -318,16 +518,20 @@ exports.addAdminEmail = async (req, res) => {
 exports.removeAdminEmail = async (req, res) => {
   try {
     const { adminId, email } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Only Dipak Roy (droy1998dipak@gmail.com) can revoke Admin access.");
     }
     const emailNorm = email ? email.toLowerCase().trim() : "";
+    if (isOwnerEmail(emailNorm)) {
+      return res.status(400).json({ status: false, message: "Cannot remove the Primary Owner email." });
+    }
     await AppAdminEmail.deleteOne({ email: emailNorm });
     await User.updateMany(
       { email: { $regex: new RegExp(`^${emailNorm}$`, "i") } },
-      { $set: { isAppAdmin: false } }
+      { $set: { isAppAdmin: false, isAdmin: false } }
     );
-    return res.status(200).json({ status: true, message: `Admin email ${emailNorm} removed successfully!` });
+    return res.status(200).json({ status: true, message: `Admin access revoked for ${emailNorm}!` });
   } catch (error) {
     return res.status(500).json({ status: false, error: error.message });
   }
@@ -336,12 +540,13 @@ exports.removeAdminEmail = async (req, res) => {
 exports.listAdmins = async (req, res) => {
   try {
     const { adminId } = req.query;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Only Dipak Roy (Primary Owner) can view or manage the Admin directory.");
     }
     const configuredEmails = await AppAdminEmail.find().sort({ createdAt: -1 });
     const appAdmins = await User.find({ isAppAdmin: true }).select("name email uniqueId profileImage isAppAdmin");
-    return res.status(200).json({ status: true, configuredEmails, appAdmins });
+    return res.status(200).json({ status: true, configuredEmails, appAdmins, ownerEmail: OWNER_EMAIL });
   } catch (error) {
     return res.status(500).json({ status: false, error: error.message });
   }
@@ -349,21 +554,20 @@ exports.listAdmins = async (req, res) => {
 
 exports.listAdminEmails = exports.listAdmins;
 
-// ----------------- AGENT MANAGEMENT UNDER ADMIN -----------------
+// ----------------- AGENT MANAGEMENT (OWNER ONLY) -----------------
 exports.getAgents = async (req, res) => {
   try {
     const { adminId } = req.query;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Only Dipak Roy (Primary Owner) can manage Agencies.");
     }
 
-    // Find all agents (or agents under this admin)
     const agents = await User.find({ isAgent: true })
-      .select("name email uniqueId profileImage isAgent isBlock createdAt")
+      .select("name email uniqueId profileImage isAgent isBlock diamond coin createdAt")
       .sort({ createdAt: -1 })
       .lean();
 
-    // Attach user count for each agent
     const agentsWithCounts = await Promise.all(
       agents.map(async (agent) => {
         const userCount = await User.countDocuments({ agentId: agent._id });
@@ -381,8 +585,9 @@ exports.getAgents = async (req, res) => {
 exports.createAgent = async (req, res) => {
   try {
     const { adminId, targetUserId, uniqueId, email } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Only Dipak Roy (Primary Owner) can designate Agencies.");
     }
 
     let user = null;
@@ -406,10 +611,10 @@ exports.createAgent = async (req, res) => {
       adminId,
       action: "CREATE_AGENT",
       targetUserId: user._id,
-      details: `Designated user ${user.name} (${user.uniqueId}) as Agent`,
+      details: `Designated user ${user.name} (${user.uniqueId}) as Agency Transfer ID`,
     });
 
-    return res.status(200).json({ status: true, message: `User ${user.name} is now an Agent!`, user });
+    return res.status(200).json({ status: true, message: `User ${user.name} is now in Agencies!`, user });
   } catch (error) {
     console.log(error);
     return res.status(500).json({ status: false, error: error.message || "Server Error" });
@@ -419,8 +624,9 @@ exports.createAgent = async (req, res) => {
 exports.removeAgent = async (req, res) => {
   try {
     const { adminId, targetUserId } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Only Dipak Roy (Primary Owner) can remove Agencies.");
     }
 
     const user = await User.findById(targetUserId);
@@ -428,18 +634,16 @@ exports.removeAgent = async (req, res) => {
 
     user.isAgent = false;
     await user.save();
-
-    // Optionally unassign users under this agent
     await User.updateMany({ agentId: user._id }, { $set: { agentId: null } });
 
     await AppAdminLog.create({
       adminId,
       action: "REMOVE_AGENT",
       targetUserId: user._id,
-      details: `Revoked agent privileges for ${user.name}`,
+      details: `Revoked agency transfer privileges for ${user.name}`,
     });
 
-    return res.status(200).json({ status: true, message: `Agent privileges revoked for ${user.name}` });
+    return res.status(200).json({ status: true, message: `Agency privileges revoked for ${user.name}` });
   } catch (error) {
     console.log(error);
     return res.status(500).json({ status: false, error: error.message || "Server Error" });
@@ -449,8 +653,9 @@ exports.removeAgent = async (req, res) => {
 exports.assignUserToAgent = async (req, res) => {
   try {
     const { adminId, targetUserId, agentId } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Only Dipak Roy (Primary Owner) can assign users to Agencies.");
     }
 
     const user = await User.findById(targetUserId);
@@ -459,7 +664,7 @@ exports.assignUserToAgent = async (req, res) => {
     if (agentId) {
       const agent = await User.findById(agentId);
       if (!agent || !agent.isAgent) {
-        return res.status(200).json({ status: false, message: "Selected agent does not exist or is invalid" });
+        return res.status(200).json({ status: false, message: "Selected agency does not exist or is invalid" });
       }
       user.agentId = agent._id;
     } else {
@@ -482,11 +687,13 @@ exports.assignUserToAgent = async (req, res) => {
   }
 };
 
+// ----------------- OWNER-ONLY VIP / COIN MINTING / BADGE / DRESSUP -----------------
 exports.assignVipFrame = async (req, res) => {
   try {
     const { adminId, targetUserId, frameId, vipLevel, days } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Limited Admins cannot transfer or grant VIP.");
     }
 
     const user = await User.findById(targetUserId);
@@ -519,7 +726,6 @@ exports.assignVipFrame = async (req, res) => {
       details: `VIP Level: ${user.vipLevel}, Frame: ${frameId || "None"}, Duration: ${expiryDays} days`,
     });
 
-    // Real-time socket notification to target user
     if (global.io) {
       global.io.to(user._id.toString()).emit("vipUpdated", {
         isVip: true,
@@ -552,8 +758,9 @@ exports.assignVipFrame = async (req, res) => {
 exports.approveCoins = async (req, res) => {
   try {
     const { adminId, targetUserId, coinAmount, diamondAmount, reason } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Limited Admins cannot create/mint Coins or Diamonds. You can only transfer from your own ID balance.");
     }
 
     const addCoins = Number(coinAmount) || 0;
@@ -577,7 +784,6 @@ exports.approveCoins = async (req, res) => {
     const user = await User.findByIdAndUpdate(targetUserId, updateQuery, { new: true });
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
 
-    // Save transaction histories
     try {
       if (addCoins > 0) {
         await History.create({
@@ -607,10 +813,9 @@ exports.approveCoins = async (req, res) => {
       adminId,
       action: "APPROVE_COINS_DIAMONDS",
       targetUserId: user._id,
-      details: `Approved +${addCoins} Coins, +${addDiamonds} Diamonds. Reason: ${reason || "Direct Admin Approval"}`,
+      details: `Approved +${addCoins} Coins, +${addDiamonds} Diamonds. Reason: ${reason || "Direct Owner Credit"}`,
     });
 
-    // Real-time socket notification to the user
     if (global.io) {
       const userRoom = user._id.toString();
       global.io.to(userRoom).emit("balanceUpdated", {
@@ -621,13 +826,11 @@ exports.approveCoins = async (req, res) => {
         creditedDiamonds: addDiamonds,
         message: `🎉 Admin credited +${addCoins} Coins and +${addDiamonds} Diamonds to your account!`,
       });
-
       global.io.to(userRoom).emit("walletUpdate", {
         userId: userRoom,
         coin: user.coin,
         diamond: user.diamond,
       });
-
       global.io.to(userRoom).emit("currencyReceived", {
         senderName: "Admin",
         type: addCoins > 0 ? "Coins" : "Diamonds",
@@ -649,8 +852,9 @@ exports.approveCoins = async (req, res) => {
 exports.toggleOfficialBadge = async (req, res) => {
   try {
     const { adminId, targetUserId, isOfficial, officialBadgeTitle, officialBadgeType, squadName, squadLevel } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Limited Admins cannot assign Official Badges.");
     }
 
     const user = await User.findById(targetUserId);
@@ -698,8 +902,9 @@ exports.toggleOfficialBadge = async (req, res) => {
 exports.updateSquad = async (req, res) => {
   try {
     const { adminId, targetUserId, squadName, squadLevel } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Limited Admins cannot update Official Squads.");
     }
 
     const user = await User.findById(targetUserId);
@@ -723,8 +928,9 @@ exports.updateSquad = async (req, res) => {
 exports.assignDressup = async (req, res) => {
   try {
     const { adminId, targetUserId, dressupId } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isOwner) {
+      return ownerDeniedResponse(res, "Limited Admins cannot create/grant free Dressups.");
     }
 
     const user = await User.findById(targetUserId);
@@ -757,27 +963,53 @@ exports.assignDressup = async (req, res) => {
 
 exports.updateLevels = async (req, res) => {
   try {
-    const { adminId, targetUserId, level, wealthLevel, guardianLevel, charmLevel, honorLevel, honorPoints } = req.body;
-    if (!(await verifyAppAdmin(adminId))) {
+    const {
+      adminId,
+      targetUserId,
+      level,
+      roomLevel,
+      wealthLevel,
+      guardianLevel,
+      charmLevel,
+      honorLevel,
+      honorPoints,
+    } = req.body;
+    const ctx = await resolveAppAdminContext(adminId);
+    if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
 
     const user = await User.findById(targetUserId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
+    if (!ctx.isOwner && isOwnerUser(user)) {
+      return ownerDeniedResponse(res, "Cannot modify the Primary Owner account.");
+    }
 
-    if (level !== undefined) user.level = Number(level);
-    if (wealthLevel !== undefined) user.wealthLevel = Number(wealthLevel);
-    if (guardianLevel !== undefined) user.guardianLevel = Number(guardianLevel);
-    if (charmLevel !== undefined) user.charmLevel = Number(charmLevel);
-    if (honorLevel !== undefined) user.honorLevel = Number(honorLevel);
-    if (honorPoints !== undefined) user.honorPoints = Number(honorPoints);
+    if (level !== undefined) user.level = Math.max(1, Number(level) || 1);
+    if (roomLevel !== undefined) user.roomLevel = Math.max(1, Number(roomLevel) || 1);
+    if (wealthLevel !== undefined) user.wealthLevel = Math.max(1, Number(wealthLevel) || 1);
+    if (guardianLevel !== undefined) user.guardianLevel = Math.max(0, Number(guardianLevel) || 0);
+    if (charmLevel !== undefined) user.charmLevel = Math.max(1, Number(charmLevel) || 1);
+    if (honorLevel !== undefined) user.honorLevel = Math.max(1, Number(honorLevel) || 1);
+    if (honorPoints !== undefined) user.honorPoints = Math.max(0, Number(honorPoints) || 0);
 
     await user.save();
+
+    if (roomLevel !== undefined) {
+      await LiveUser.updateMany({ userId: user._id }, { $set: { roomLevel: user.roomLevel } });
+      if (global.io) {
+        global.io.emit("roomDetailsUpdated", {
+          userId: user._id.toString(),
+          roomLevel: user.roomLevel,
+        });
+      }
+    }
+
     await AppAdminLog.create({
       adminId,
       action: "UPDATE_LEVELS",
       targetUserId,
-      details: `Level: ${user.level}, Wealth: ${user.wealthLevel}, Charm: ${user.charmLevel}, Guardian: ${user.guardianLevel}`,
+      details: `Level: ${user.level}, RoomLevel: ${user.roomLevel}, Wealth: ${user.wealthLevel}, Charm: ${user.charmLevel}`,
     });
 
     return res.status(200).json({
@@ -790,4 +1022,3 @@ exports.updateLevels = async (req, res) => {
     return res.status(500).json({ status: false, error: error.message || "Server Error" });
   }
 };
-

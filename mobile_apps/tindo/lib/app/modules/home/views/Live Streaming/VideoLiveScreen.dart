@@ -522,10 +522,10 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
     }
     
     try {
-      await [
+      await requestPermissionsSafely([
         Permission.camera,
         Permission.microphone,
-      ].request();
+      ]);
       
       if (appId.isNotEmpty) {
         _engine = await createAndInitAgoraEngine(appId);

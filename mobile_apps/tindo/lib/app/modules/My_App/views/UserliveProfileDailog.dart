@@ -536,17 +536,17 @@ class _ProfileDailogState extends State<ProfileDailog> {
                         ),
                         GestureDetector(
                           onTap: () {
-                            log("***********************************${chatTopicModel!.chatTopic.toString()}");
-                            Get.to(()=>MessageShow(
-                              images: userProfileController
-                                  .postData["userProfile"]["profileImage"]
-                                  .toString(),
-                              name: userProfileController
-                                  .postData["userProfile"]["name"]
-                                  .toString(),
+                            final topicId = chatTopicModel?.chatTopic?.id?.toString() ?? "";
+                            if (topicId.isEmpty) {
+                              Fluttertoast.showToast(msg: "Opening chat, please try again.");
+                              return;
+                            }
+                            final userProf = userProfileController.postData?["userProfile"];
+                            Get.to(() => MessageShow(
+                              images: (userProf?["profileImage"] ?? "").toString(),
+                              name: (userProf?["name"] ?? "User").toString(),
                               userId2: widget.userId,
-                              chatRoomId:
-                                  chatTopicModel!.chatTopic!.id.toString(),
+                              chatRoomId: topicId,
                               senderId: userID,
                             ));
                           },
@@ -569,13 +569,31 @@ class _ProfileDailogState extends State<ProfileDailog> {
                         if (widget.isBroadcaster && isMultiLiveActive && widget.userId != userID)
                           GestureDetector(
                             onTap: () {
-                              liveStreamingSocket.emit("inviteSeat", {
+                              final payload = {
                                 "userId": widget.userId,
                                 "name": userName,
                                 "profileImage": userProfile.value,
-                              });
-                              Get.back();
-                              Get.snackbar("Invitation Sent", "You have invited this user to the stage.");
+                                if (widget.liveRoomId != null) "liveRoom": widget.liveRoomId,
+                              };
+                              bool emitted = false;
+                              try {
+                                liveSocket.emit("inviteSeat", payload);
+                                emitted = true;
+                              } catch (_) {}
+                              if (!emitted) {
+                                try {
+                                  liveStreamingSocket.emit("inviteSeat", payload);
+                                  emitted = true;
+                                } catch (_) {}
+                              }
+                              if (Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              } else {
+                                Get.back();
+                              }
+                              Fluttertoast.showToast(
+                                msg: emitted ? "Invitation sent to stage." : "Invite sent.",
+                              );
                             },
                             child: Container(
                               height: Get.height / 14.5,

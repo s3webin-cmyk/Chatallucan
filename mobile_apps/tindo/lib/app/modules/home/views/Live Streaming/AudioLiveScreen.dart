@@ -242,6 +242,35 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   BranchIOController branchIOController = Get.put(BranchIOController());
   late RtcEngine _engine;
   bool _hasCreatedEngine = false;
+  bool _isUiReady = false;
+  bool _isExitingRoom = false;
+  bool _leaveSent = false;
+
+  RtcEngine? get _usableEngine =>
+      (_hasCreatedEngine && isAgoraEngineUsable(_engine)) ? _engine : null;
+
+  void _safeExitRoom({String? toastMsg}) {
+    if (_isExitingRoom) return;
+    _isExitingRoom = true;
+    if (toastMsg != null && toastMsg.isNotEmpty) {
+      Fluttertoast.showToast(
+        msg: toastMsg,
+        toastLength: Toast.LENGTH_LONG,
+        gravity: ToastGravity.CENTER,
+        backgroundColor: Colors.redAccent,
+        textColor: Colors.white,
+        fontSize: 15.0,
+      );
+    }
+    try {
+      RoomMusicController.to.stopMusic();
+    } catch (_) {}
+    globalRoomManager.closeRoom(callerWidget: widget);
+    globalRoomManager.exitRoomToApp(
+      context: mounted ? context : null,
+      fallbackHome: () => const MyApp(),
+    );
+  }
   int view = 0;
   List seats = [];
   List viewData = [];
@@ -345,16 +374,17 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
 
   String? _extractYouTubeVideoId(String url) {
     if (url.isEmpty) return null;
+    final trimmed = url.trim();
+    if (trimmed.length == 11 && RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(trimmed)) {
+      return trimmed;
+    }
     final regExp = RegExp(
-      r'(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})',
+      r'(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})',
       caseSensitive: false,
     );
-    final match = regExp.firstMatch(url);
+    final match = regExp.firstMatch(trimmed);
     if (match != null && match.groupCount >= 1) {
       return match.group(1);
-    }
-    if (url.length == 11 && RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(url)) {
-      return url;
     }
     return null;
   }
@@ -494,9 +524,10 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       _videoPlayerController?.pause();
       _videoPlayerController?.dispose();
       _videoPlayerController = null;
-      if (_isEngineInitialized) {
+      final eng = _usableEngine;
+      if (eng != null) {
         RoomMusicController.to.attachRoomContext(
-          engine: _engine,
+          engine: eng,
           liveRoomId: widget.liveRoomId,
           socket: liveSocket,
         );
@@ -784,10 +815,13 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             "seatIndex": index,
           });
           try {
-            await _engine.enableAudio();
-            await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-            await enableAgoraSpeakerphone(_engine);
-            await _engine.muteLocalAudioStream(false);
+            final eng = _usableEngine;
+            if (eng != null) {
+              await eng.enableAudio();
+              await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+              await enableAgoraSpeakerphone(eng);
+              await eng.muteLocalAudioStream(false);
+            }
           } catch (_) {}
           Fluttertoast.showToast(msg: "Joined Seat ${index + 1}!");
         } else if (isMe || isHost) {
@@ -817,7 +851,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                           "seatIndex": index,
                         });
                         try {
-                          _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+                          _usableEngine?.setClientRole(role: ClientRoleType.clientRoleAudience);
                         } catch (_) {}
                         Fluttertoast.showToast(msg: "Left Seat ${index + 1}");
                       } else {
@@ -1831,6 +1865,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     liveSocket.off("reaction");
     liveSocket.off("gift");
 
+    _stayTimer?.cancel();
     _stayTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) {
         _staySeconds++;
@@ -1863,6 +1898,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     liveSocket.onConnect((data1) {
       emitJoinView();
 
+      liveSocket.off("roomSettingsUpdate");
       liveSocket.on("roomSettingsUpdate", (data) {
         if (mounted) {
           setState(() {
@@ -1912,6 +1948,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         }
       });
 
+      liveSocket.off("familyRoomAccessUpdated");
       liveSocket.on("familyRoomAccessUpdated", (data) {
         if (mounted && data != null) {
           final nextAccess = (data["familyRoomAccess"] ?? data["roomEnterPermission"] ?? "").toString();
@@ -1929,17 +1966,14 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         }
       });
 
+      liveSocket.off("roomAccessDenied");
       liveSocket.on("roomAccessDenied", (data) {
         if (mounted && data != null) {
-          Fluttertoast.showToast(
-            msg: (data["message"] ?? "Entry restricted").toString(),
-            backgroundColor: Colors.redAccent,
-            textColor: Colors.white,
-          );
-          Get.back();
+          _safeExitRoom(toastMsg: (data["message"] ?? "Entry restricted").toString());
         }
       });
 
+      liveSocket.off("roomModeChanged");
       liveSocket.on("roomModeChanged", (data) {
         if (mounted && data != null) {
           final mode = data['mode']?.toString() ?? "";
@@ -2001,12 +2035,14 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
 
       liveSocket.on("videoUrlChanged", (data) {
         if (mounted && data != null) {
-          final vUrl = data['videoUrl']?.toString();
-          if (vUrl != null && vUrl.isNotEmpty && vUrl != _currentVideoUrl) {
-            setState(() {
-              _currentVideoUrl = vUrl;
-            });
-            _initVideoPlayer(_currentVideoUrl);
+          final vUrl = data['videoUrl']?.toString() ?? "";
+          final ytId = data['youtubeVideoId']?.toString();
+          if (vUrl.isNotEmpty &&
+              (vUrl != _currentVideoUrl ||
+                  (ytId != null && ytId.isNotEmpty && ytId != _currentYoutubeVideoId))) {
+            _initVideoPlayer(vUrl, ytId: ytId);
+          } else if (ytId != null && ytId.isNotEmpty && ytId != _currentYoutubeVideoId) {
+            _initVideoPlayer("https://www.youtube.com/watch?v=$ytId", ytId: ytId);
           }
         }
       });
@@ -2102,13 +2138,14 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         }
       });
 
+      liveSocket.off("userKickedByAdmin");
       liveSocket.on("userKickedByAdmin", (data) {
         if (mounted) {
-          Fluttertoast.showToast(msg: data?["message"] ?? "You were removed from this room by the Admin.");
-          Get.back();
+          _safeExitRoom(toastMsg: (data?["message"] ?? "You were removed from this room by the Admin.").toString());
         }
       });
 
+      liveSocket.off("roomAdminsUpdated");
       liveSocket.on("roomAdminsUpdated", (data) {
         if (mounted && data != null && data['admins'] is List) {
           setState(() {
@@ -2174,21 +2211,18 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         final targetId = data["userId"].toString();
         if (targetId == userID) {
           try {
-            (_mySocket ?? liveSocket).emit("lessView", {
-              "liveStreamingId": widget.liveRoomId,
-              "mongoId": widget.mongoID,
-              "userId": userID,
-            });
-            await _engine.muteLocalAudioStream(true);
-            await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+            if (!_leaveSent) {
+              _leaveSent = true;
+              (_mySocket ?? liveSocket).emit("lessView", {
+                "liveStreamingId": widget.liveRoomId,
+                "mongoId": widget.mongoID,
+                "userId": userID,
+              });
+            }
+            await _usableEngine?.muteLocalAudioStream(true);
+            await _usableEngine?.setClientRole(role: ClientRoleType.clientRoleAudience);
           } catch (_) {}
-          Fluttertoast.showToast(
-            msg: "You have been kicked from the room by the host.",
-            backgroundColor: Colors.red,
-            textColor: Colors.white,
-            toastLength: Toast.LENGTH_LONG,
-          );
-          Get.back();
+          _safeExitRoom(toastMsg: "You have been kicked from the room by the host.");
         } else {
           Fluttertoast.showToast(msg: "${data["name"] ?? "A user"} was kicked from the room.");
           setState(() {
@@ -2217,21 +2251,18 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       if (!mounted) return;
       if (data != null && data["userId"] != null && data["userId"].toString() == userID) {
         try {
-          (_mySocket ?? liveSocket).emit("lessView", {
-            "liveStreamingId": widget.liveRoomId,
-            "mongoId": widget.mongoID,
-            "userId": userID,
-          });
-          await _engine.muteLocalAudioStream(true);
-          await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+          if (!_leaveSent) {
+            _leaveSent = true;
+            (_mySocket ?? liveSocket).emit("lessView", {
+              "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+            });
+          }
+          await _usableEngine?.muteLocalAudioStream(true);
+          await _usableEngine?.setClientRole(role: ClientRoleType.clientRoleAudience);
         } catch (_) {}
-        Fluttertoast.showToast(
-          msg: "You have been kicked from the room by the host.",
-          backgroundColor: Colors.red,
-          textColor: Colors.white,
-          toastLength: Toast.LENGTH_LONG,
-        );
-        Get.back();
+        _safeExitRoom(toastMsg: "You have been kicked from the room by the host.");
       }
     });
 
@@ -2241,21 +2272,18 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         final targetId = data["userId"].toString();
         if (targetId == userID) {
           try {
-            (_mySocket ?? liveSocket).emit("lessView", {
-              "liveStreamingId": widget.liveRoomId,
-              "mongoId": widget.mongoID,
-              "userId": userID,
-            });
-            await _engine.muteLocalAudioStream(true);
-            await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+            if (!_leaveSent) {
+              _leaveSent = true;
+              (_mySocket ?? liveSocket).emit("lessView", {
+                "liveStreamingId": widget.liveRoomId,
+                "mongoId": widget.mongoID,
+                "userId": userID,
+              });
+            }
+            await _usableEngine?.muteLocalAudioStream(true);
+            await _usableEngine?.setClientRole(role: ClientRoleType.clientRoleAudience);
           } catch (_) {}
-          Fluttertoast.showToast(
-            msg: "You have been blocked from this room by the host.",
-            backgroundColor: Colors.red,
-            textColor: Colors.white,
-            toastLength: Toast.LENGTH_LONG,
-          );
-          Get.back();
+          _safeExitRoom(toastMsg: "You have been blocked from this room by the host.");
         } else {
           Fluttertoast.showToast(msg: "${data["name"] ?? "A user"} was blocked and removed.");
           setState(() {
@@ -2284,21 +2312,18 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       if (!mounted) return;
       if (data != null && data["userId"] != null && data["userId"].toString() == userID) {
         try {
-          (_mySocket ?? liveSocket).emit("lessView", {
-            "liveStreamingId": widget.liveRoomId,
-            "mongoId": widget.mongoID,
-            "userId": userID,
-          });
-          await _engine.muteLocalAudioStream(true);
-          await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+          if (!_leaveSent) {
+            _leaveSent = true;
+            (_mySocket ?? liveSocket).emit("lessView", {
+              "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+            });
+          }
+          await _usableEngine?.muteLocalAudioStream(true);
+          await _usableEngine?.setClientRole(role: ClientRoleType.clientRoleAudience);
         } catch (_) {}
-        Fluttertoast.showToast(
-          msg: "You have been blocked from this room by the host.",
-          backgroundColor: Colors.red,
-          textColor: Colors.white,
-          toastLength: Toast.LENGTH_LONG,
-        );
-        Get.back();
+        _safeExitRoom(toastMsg: "You have been blocked from this room by the host.");
       }
     });
 
@@ -2393,17 +2418,16 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
 
     liveSocket.on("roomEnded", (data) {
       log("Received roomEnded in AudioLiveScreen: $data");
+      if (_isPermanentAdminRoom || _isFamilyRoom) return;
+      final endedId = (data is Map ? (data['liveStreamingId'] ?? data['mongoId'] ?? data['liveRoom'] ?? '') : '').toString().trim();
+      if (endedId.isNotEmpty &&
+          endedId != widget.liveRoomId &&
+          endedId != widget.mongoID &&
+          endedId != widget.channelName) {
+        return;
+      }
       if (widget.liveHostId != userID && mounted) {
-        Fluttertoast.showToast(
-          msg: "The host has ended this live room.",
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.CENTER,
-          backgroundColor: Colors.redAccent,
-          textColor: Colors.white,
-          fontSize: 15.0,
-        );
-        globalRoomManager.closeRoom();
-        Get.offAll(() => MyApp());
+        _safeExitRoom(toastMsg: "The host has ended this live room.");
       }
     });
 
@@ -2544,10 +2568,13 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         return;
       }
       try {
-        await _engine.enableAudio();
-        await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-        await enableAgoraSpeakerphone(_engine);
-        await _engine.muteLocalAudioStream(false);
+        final eng = _usableEngine;
+        if (eng != null) {
+          await eng.enableAudio();
+          await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+          await enableAgoraSpeakerphone(eng);
+          await eng.muteLocalAudioStream(false);
+        }
         if (mounted) setState(() => isMicMuted = false);
       } catch (e) {
         log("Agora error on acceptSeat: $e");
@@ -2582,8 +2609,8 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         return;
       }
       try {
-        await _engine.muteLocalAudioStream(true);
-        await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+        await _usableEngine?.muteLocalAudioStream(true);
+        await _usableEngine?.setClientRole(role: ClientRoleType.clientRoleAudience);
       } catch (_) {}
       if (mounted) {
         setState(() => isMicMuted = true);
@@ -2599,7 +2626,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       }
       bool mute = data['mute'] == true;
       try {
-        _engine.muteLocalAudioStream(mute);
+        _usableEngine?.muteLocalAudioStream(mute);
       } catch (_) {}
       if (mounted) {
         setState(() => isMicMuted = mute);
@@ -2623,9 +2650,14 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             emptyIndex = seats.length;
           }
           if (emptyIndex != -1) {
-            await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-            await enableAgoraSpeakerphone(_engine);
-            await _engine.muteLocalAudioStream(false);
+            try {
+              final eng = _usableEngine;
+              if (eng != null) {
+                await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+                await enableAgoraSpeakerphone(eng);
+                await eng.muteLocalAudioStream(false);
+              }
+            } catch (_) {}
             liveSocket.emit("joinSeat", {
               "liveRoom": widget.liveRoomId,
               "liveStreamingId": widget.liveRoomId,
@@ -2769,7 +2801,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               hostName: currentHostName,
             );
             if (!allowed && mounted) {
-              Get.back();
+              _safeExitRoom();
             }
           }
         }
@@ -2954,8 +2986,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       name: (_currentRoomTitle != null && _currentRoomTitle!.isNotEmpty) ? _currentRoomTitle! : "Party Room",
       onLeave: () {
         try {
+          if (_leaveSent) return;
+          _leaveSent = true;
+          RoomMusicController.to.stopMusic();
           if (widget.liveHostId == userID && !_isPermanentAdminRoom && !_isFamilyRoom) {
-            liveSocket.emit("endRoom", {
+            (_mySocket ?? liveSocket).emit("endRoom", {
               "liveRoom": widget.liveRoomId,
               "liveStreamingId": widget.liveRoomId,
               "mongoId": widget.mongoID,
@@ -2971,7 +3006,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               isAdminClose: false,
             );
           } else {
-            liveSocket.emit("lessView", {
+            (_mySocket ?? liveSocket).emit("lessView", {
               "liveStreamingId": widget.liveRoomId,
               "mongoId": widget.mongoID,
               "userId": userID,
@@ -2993,9 +3028,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   Future<void> initialize() async {
     // Safety fallback so UI never gets stuck on Initializing Stream indefinitely
     Future.delayed(const Duration(seconds: 4), () {
-      if (mounted && !_isEngineInitialized) {
+      if (mounted && !_isEngineInitialized && !_isUiReady) {
         log("[AudioLiveScreen] Agora init safety timer triggered");
-        setState(() => _isEngineInitialized = true);
+        setState(() => _isUiReady = true);
       }
     });
 
@@ -3004,7 +3039,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     }
     
     // Check if we are resuming an active stream that was minimized
-    if (globalRoomManager.activeEngine != null &&
+    if (isAgoraEngineUsable(globalRoomManager.activeEngine) &&
         globalRoomManager.activeChannelName == widget.channelName) {
       _engine = globalRoomManager.activeEngine!;
       _hasCreatedEngine = true;
@@ -3012,6 +3047,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       if (mounted) {
         setState(() {
           _isEngineInitialized = true;
+          _isUiReady = true;
           _hasEngineError = false;
         });
       }
@@ -3029,7 +3065,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     try {
       // Request permissions before accessing mic
       DiagLog.send("AUDIO_LIVE", "before Permission.microphone");
-      await [Permission.microphone].request().timeout(const Duration(seconds: 3));
+      await requestPermissionsSafely([Permission.microphone], timeout: const Duration(seconds: 4));
       DiagLog.send("AUDIO_LIVE", "after Permission.microphone appIdLen=${appId.length}");
       
       if (appId.isNotEmpty) {
@@ -3067,7 +3103,8 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     } finally {
       if (mounted) {
         setState(() {
-          _isEngineInitialized = true;
+          _isEngineInitialized = _hasCreatedEngine;
+          _isUiReady = true;
           _hasEngineError = false;
         });
       }
@@ -3075,12 +3112,14 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   }
 
   void addAgoraEventHandlers() {
-    _engine.registerEventHandler(RtcEngineEventHandler(
+    final eng = _usableEngine;
+    if (eng == null) return;
+    eng.registerEventHandler(RtcEngineEventHandler(
       onError: (err, msg) {
         log("Agora Error: $err $msg");
       },
       onJoinChannelSuccess: (connection, elapsed) {
-        enableAgoraSpeakerphone(_engine);
+        enableAgoraSpeakerphone(_usableEngine);
       },
       onUserJoined: (connection, uid, elapsed) {
         if (mounted) {
@@ -3104,17 +3143,24 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     _stayTimer?.cancel();
     _intimacyTimer?.cancel();
     _pkTimer?.cancel();
+    _fanLevelUpDismissTimer?.cancel();
     for (var t in _seatEmojiTimers.values) {
       t.cancel();
     }
     _seatEmojiTimers.clear();
     if (!globalRoomManager.isMinimized.value) {
       try {
-        (_mySocket ?? liveSocket).emit("lessView", {
-          "liveStreamingId": widget.liveRoomId,
-          "mongoId": widget.mongoID,
-          "userId": userID,
-        });
+        RoomMusicController.to.stopMusic();
+      } catch (_) {}
+      try {
+        if (!_leaveSent) {
+          _leaveSent = true;
+          (_mySocket ?? liveSocket).emit("lessView", {
+            "liveStreamingId": widget.liveRoomId,
+            "mongoId": widget.mongoID,
+            "userId": userID,
+          });
+        }
       } catch (_) {}
       if (_hasCreatedEngine &&
           (globalRoomManager.activeEngine == null ||
@@ -3156,7 +3202,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               ),
               const SizedBox(height: 30),
               ElevatedButton(
-                onPressed: () => globalRoomManager.closeRoom(),
+                onPressed: () => _safeExitRoom(),
                 style: ElevatedButton.styleFrom(backgroundColor: ThemeColor.pink),
                 child: const Text("Go Back"),
               )
@@ -3166,7 +3212,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       );
     }
     
-    if (!_isEngineInitialized) {
+    if (!_isEngineInitialized && !_isUiReady) {
       return Scaffold(
         backgroundColor: Colors.black,
         body: Center(
@@ -4002,7 +4048,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                       final double cellW = (availW / 5).floorToDouble();
                       final double maxAllowedSize = activeMicCount >= 16 ? 46.0 : (activeMicCount >= 12 ? 50.0 : 54.0);
                       final double dynamicSeatSize = (cellW * 0.72).clamp(32.0, maxAllowedSize);
-                      final double maxGridH = (screenH * (activeMicCount > 10 ? 0.30 : 0.24)).clamp(150.0, 260.0);
+                      final double maxGridH = (screenH * (activeMicCount > 10 ? 0.34 : 0.28)).clamp(182.0, 290.0);
                       return ConstrainedBox(
                         constraints: BoxConstraints(maxHeight: maxGridH),
                         child: SingleChildScrollView(
@@ -4024,10 +4070,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                     ),
                                     child: Row(
                                       mainAxisAlignment: MainAxisAlignment.center,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
                                       children: List.generate(endIdx - startIdx, (colIndex) {
                                         return SizedBox(
                                           width: cellW,
-                                          child: Center(
+                                          child: RepaintBoundary(
                                             child: _getSeat(
                                               startIdx + colIndex,
                                               customSize: dynamicSeatSize,
@@ -4068,7 +4115,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                           return;
                         }
                         ctrl.attachRoomContext(
-                          engine: _engine,
+                          engine: _usableEngine,
                           liveRoomId: widget.liveRoomId,
                           socket: liveSocket,
                         );
@@ -4466,7 +4513,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         index: 0,
         seat: hostSeatData,
         seats: seats,
-        engine: _isEngineInitialized ? _engine : null,
+        engine: _usableEngine,
         mongoId: widget.mongoID,
         role: widget.clientRole,
         liveRoomId: widget.liveRoomId,
@@ -4497,7 +4544,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       index: index,
       seat: seatData,
       seats: seats,
-      engine: _isEngineInitialized ? _engine : null,
+      engine: _usableEngine,
       mongoId: widget.mongoID,
       role: widget.clientRole,
       liveRoomId: widget.liveRoomId,
@@ -5179,14 +5226,18 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               setState(() {
                 isSpeakerMuted = !isSpeakerMuted;
               });
-              _engine.muteAllRemoteAudioStreams(isSpeakerMuted);
+              try {
+                _usableEngine?.muteAllRemoteAudioStreams(isSpeakerMuted);
+              } catch (_) {}
               Fluttertoast.showToast(msg: isSpeakerMuted ? "Speaker muted" : "Speaker unmuted");
             }),
             _bottomControl(isMicMuted ? Icons.mic_off : Icons.mic, () {
               setState(() {
                 isMicMuted = !isMicMuted;
               });
-              _engine.muteLocalAudioStream(isMicMuted);
+              try {
+                _usableEngine?.muteLocalAudioStream(isMicMuted);
+              } catch (_) {}
               Fluttertoast.showToast(msg: isMicMuted ? "Mic muted" : "Mic unmuted");
             }),
             _bottomControl(Icons.emoji_emotions, () {
@@ -5835,13 +5886,20 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                     behavior: HitTestBehavior.opaque,
                     onTap: () async {
                       // Exit
-                      Navigator.of(context).pop(); // close the dialog
+                      try {
+                        Navigator.of(context, rootNavigator: true).pop(); // close the dialog safely using dialog builder context
+                      } catch (_) {}
+                      if (_leaveSent) {
+                        _safeExitRoom();
+                        return;
+                      }
+                      _leaveSent = true;
                       try {
                         bool isCurrentUserAdmin = isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
                         final bool isHostUser = widget.liveHostId == userID;
                         final bool isAppAdminNotHost = isCurrentUserAdmin && !isHostUser;
                         if (!_isPermanentAdminRoom && !_isFamilyRoom && (isHostUser || isAppAdminNotHost)) {
-                          liveSocket.emit("endRoom", {
+                          (_mySocket ?? liveSocket).emit("endRoom", {
                             "liveRoom": widget.liveRoomId,
                             "liveStreamingId": widget.liveRoomId,
                             "mongoId": widget.mongoID,
@@ -5859,7 +5917,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                         } else {
                           final mySeatIdx = seats.indexWhere((s) => s != null && s['userId'] != null && s['userId'].toString() == userID);
                           if (mySeatIdx != -1) {
-                            liveSocket.emit("leaveSeat", {
+                            (_mySocket ?? liveSocket).emit("leaveSeat", {
                               "liveRoom": widget.liveRoomId,
                               "liveStreamingId": widget.liveRoomId,
                               "mongoId": widget.mongoID,
@@ -5867,7 +5925,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                               "seatIndex": mySeatIdx,
                             });
                           }
-                          liveSocket.emit("lessView", {
+                          (_mySocket ?? liveSocket).emit("lessView", {
                             "liveStreamingId": widget.liveRoomId,
                             "mongoId": widget.mongoID,
                             "userId": userID,
@@ -5876,12 +5934,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                       } catch (e) {
                         log("Error closing live: $e");
                       }
-                      globalRoomManager.closeRoom();
-                      if (Navigator.of(context).canPop()) {
-                        Navigator.of(context).pop();
-                      } else {
-                        Get.back();
-                      }
+                      _safeExitRoom();
                     },
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -6606,154 +6659,171 @@ class SeatWidget extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              if (!isEmpty)
-                AvatarFrameWidget(
-                  imageUrl: (seat['profileImage'] != null && seat['profileImage'].toString().isNotEmpty)
-                      ? Constant.resolveImage(seat['profileImage'].toString())
-                      : null,
-                  size: size * 0.82,
-                  frameId: seat['currentFrame'] ?? seat['frame'] ?? (isMe ? getstorage.read("currentFrame") : null),
-                  vipLevel: seat['vipLevel'] is int ? seat['vipLevel'] : (isMe ? userVipLevel.value : null),
-                  placeholder: Container(
-                    width: size * 0.82,
-                    height: size * 0.82,
-                    color: const Color(0xFF151525),
-                    child: const Icon(Icons.person, color: ThemeColor.white54, size: 24),
-                  ),
-                )
-              else
-                Container(
-                  height: size,
-                  width: size,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.rectangle,
-                    borderRadius: BorderRadius.circular(size / 2),
-                    color: const Color(0xFF151525),
-                    border: Border.all(
-                      color: isLocked ? Colors.redAccent : ThemeColor.white24,
-                      width: 1.5,
-                    ),
-                    boxShadow: isLocked
-                        ? [
-                            BoxShadow(
-                                color: Colors.redAccent.withOpacity(0.2),
-                                blurRadius: 5)
-                          ]
+          SizedBox(
+            width: size,
+            height: size,
+            child: Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
+                if (!isEmpty)
+                  AvatarFrameWidget(
+                    imageUrl: (seat['profileImage'] != null && seat['profileImage'].toString().isNotEmpty)
+                        ? Constant.resolveImage(seat['profileImage'].toString())
                         : null,
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(size / 2),
-                    child: isLocked
-                        ? Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            key: const ValueKey('lock'),
-                            children: [
-                              Icon(Icons.lock_rounded,
-                                  color: Colors.redAccent, size: size * 0.45),
-                              Text("LOCKED",
-                                  style: TextStyle(
-                                      color: Colors.redAccent,
-                                      fontSize: size * 0.12,
-                                      fontWeight: FontWeight.bold)),
-                            ],
-                          )
-                        : Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            key: const ValueKey('join'),
-                            children: [
-                              Icon(Icons.mic_none,
-                                  color: ThemeColor.pink.withOpacity(0.8),
-                                  size: size * 0.42),
-                            ],
-                          ),
-                  ),
-                ),
-              if (!isEmpty && seat['isMuted'] == true)
-                Positioned(
-                  bottom: 0,
-                  right: 0,
-                  child: Container(
-                    padding: const EdgeInsets.all(2),
-                    decoration: const BoxDecoration(
-                        color: Colors.red, shape: BoxShape.circle),
-                    child: const Icon(Icons.mic_off,
-                        color: Colors.white, size: 10),
-                  ),
-                ),
-              if (activeEmoji != null && activeEmoji!.isNotEmpty)
-                Positioned.fill(
-                  child: TweenAnimationBuilder<double>(
-                    key: ValueKey('${index}_$activeEmoji'),
-                    duration: const Duration(milliseconds: 350),
-                    curve: Curves.elasticOut,
-                    tween: Tween<double>(begin: 0.1, end: 1.0),
-                    builder: (context, scale, child) {
-                      return Transform.scale(
-                        scale: scale,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.black.withOpacity(0.4),
-                            boxShadow: [
+                    size: size * 0.78,
+                    frameScale: 1.24,
+                    frameId: seat['currentFrame'] ?? seat['frame'] ?? (isMe ? getstorage.read("currentFrame") : null),
+                    vipLevel: seat['vipLevel'] is int ? seat['vipLevel'] : (isMe ? userVipLevel.value : null),
+                    placeholder: Container(
+                      width: size * 0.78,
+                      height: size * 0.78,
+                      color: const Color(0xFF151525),
+                      child: const Icon(Icons.person, color: ThemeColor.white54, size: 22),
+                    ),
+                  )
+                else
+                  Container(
+                    height: size,
+                    width: size,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.rectangle,
+                      borderRadius: BorderRadius.circular(size / 2),
+                      color: const Color(0xFF151525),
+                      border: Border.all(
+                        color: isLocked ? Colors.redAccent : ThemeColor.white24,
+                        width: 1.5,
+                      ),
+                      boxShadow: isLocked
+                          ? [
                               BoxShadow(
-                                color: Colors.amber.withOpacity(0.4),
-                                blurRadius: 10,
-                                spreadRadius: 1,
+                                  color: Colors.redAccent.withOpacity(0.2),
+                                  blurRadius: 5)
+                            ]
+                          : null,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(size / 2),
+                      child: isLocked
+                          ? Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              key: const ValueKey('lock'),
+                              children: [
+                                Icon(Icons.lock_rounded,
+                                    color: Colors.redAccent, size: size * 0.45),
+                                Text("LOCKED",
+                                    style: TextStyle(
+                                        color: Colors.redAccent,
+                                        fontSize: size * 0.12,
+                                        fontWeight: FontWeight.bold)),
+                              ],
+                            )
+                          : Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              key: const ValueKey('join'),
+                              children: [
+                                Icon(Icons.mic_none,
+                                    color: ThemeColor.pink.withOpacity(0.8),
+                                    size: size * 0.42),
+                              ],
+                            ),
+                    ),
+                  ),
+                if (!isEmpty && seat['isMuted'] == true)
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: const BoxDecoration(
+                          color: Colors.red, shape: BoxShape.circle),
+                      child: const Icon(Icons.mic_off,
+                          color: Colors.white, size: 10),
+                    ),
+                  ),
+                if (activeEmoji != null && activeEmoji!.isNotEmpty)
+                  Positioned.fill(
+                    child: TweenAnimationBuilder<double>(
+                      key: ValueKey('${index}_$activeEmoji'),
+                      duration: const Duration(milliseconds: 350),
+                      curve: Curves.elasticOut,
+                      tween: Tween<double>(begin: 0.1, end: 1.0),
+                      builder: (context, scale, child) {
+                        return Transform.scale(
+                          scale: scale,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.black.withOpacity(0.45),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              activeEmoji!,
+                              style: TextStyle(
+                                fontSize: size * 0.72,
                               ),
-                            ],
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            activeEmoji!,
-                            style: TextStyle(
-                              fontSize: size * 0.72,
                             ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 2),
-          if (!isEmpty) ...[
-            SizedBox(
-              width: (maxCellWidth != null ? (maxCellWidth! - 2) : (size + 8)).clamp(34.0, 74.0),
-              child: Text(
-                seat['name'] ?? "User",
-                style: TextStyle(
-                    color: ThemeColor.white,
-                    fontSize: fontSize,
-                    fontWeight: FontWeight.w500),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            SizedBox(
-              width: (maxCellWidth != null ? (maxCellWidth! - 2) : (size + 8)).clamp(34.0, 74.0),
-              child: Text(
-                () {
-                  final uq = (seat['uniqueId'] ?? "").toString().trim();
-                  if (uq.isNotEmpty && uq != "null") return "ID:$uq";
-                  final uid = (seat['userId'] ?? "").toString().trim();
-                  return uid.isNotEmpty ? "ID:${uid.length > 7 ? uid.substring(0, 7) : uid}" : "";
-                }(),
-                style: TextStyle(
-                  color: Colors.amberAccent,
-                  fontSize: (fontSize - 1.5).clamp(6.5, 9.0),
-                  fontWeight: FontWeight.w600,
-                ),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+          SizedBox(
+            height: 24,
+            width: (maxCellWidth != null ? (maxCellWidth! - 2) : (size + 8)).clamp(34.0, 74.0),
+            child: !isEmpty
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        seat['name'] ?? "User",
+                        style: TextStyle(
+                            color: ThemeColor.white,
+                            fontSize: fontSize,
+                            height: 1.15,
+                            fontWeight: FontWeight.w500),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        () {
+                          final uq = (seat['uniqueId'] ?? "").toString().trim();
+                          if (uq.isNotEmpty && uq != "null") return "ID:$uq";
+                          final uid = (seat['userId'] ?? "").toString().trim();
+                          return uid.isNotEmpty ? "ID:${uid.length > 7 ? uid.substring(0, 7) : uid}" : "";
+                        }(),
+                        style: TextStyle(
+                          color: Colors.amberAccent,
+                          fontSize: (fontSize - 1.5).clamp(6.5, 9.0),
+                          height: 1.15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  )
+                : Align(
+                    alignment: Alignment.topCenter,
+                    child: Text(
+                      "${index + 1}",
+                      style: TextStyle(
+                        color: Colors.white60,
+                        fontSize: (fontSize - 1.0).clamp(7.0, 9.5),
+                        height: 1.2,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                    ),
+                  ),
+          ),
         ],
       ),
     );
@@ -6808,22 +6878,25 @@ class _ReactionItemState extends State<ReactionItem>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return Positioned(
-          bottom: 100, // Fixed bottom anchor
-          left: (MediaQuery.of(context).size.width / 2 -
-              25), // Fixed center anchor
-          child: Transform.translate(
-            offset: Offset(_xAnimation.value, _yAnimation.value),
-            child: Opacity(
-              opacity: _fadeAnimation.value,
-              child: Text(widget.emoji, style: const TextStyle(fontSize: 45)),
-            ),
-          ),
-        );
-      },
+    final startLeft = MediaQuery.of(context).size.width / 2 - 25;
+    return Positioned(
+      bottom: 100,
+      left: startLeft,
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _controller,
+          child: Text(widget.emoji, style: const TextStyle(fontSize: 45)),
+          builder: (context, child) {
+            return Transform.translate(
+              offset: Offset(_xAnimation.value, _yAnimation.value),
+              child: Opacity(
+                opacity: _fadeAnimation.value.clamp(0.0, 1.0),
+                child: child,
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }

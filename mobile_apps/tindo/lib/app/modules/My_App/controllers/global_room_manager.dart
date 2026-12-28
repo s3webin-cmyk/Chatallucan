@@ -17,6 +17,7 @@ class GlobalRoomManager extends GetxController {
   RtcEngine? activeEngine;
   String? activeChannelName;
   VoidCallback? onLeaveRoom;
+  bool _isClosingRoom = false;
 
   void openRoom(Widget roomWidget, {String image = "", String name = "", VoidCallback? onLeave}) {
     activeRoom.value = roomWidget;
@@ -24,6 +25,14 @@ class GlobalRoomManager extends GetxController {
     hostImage.value = image;
     roomName.value = name;
     onLeaveRoom = onLeave;
+  }
+
+  /// Replaces only the leave callback without closing the live session (used during in-room mode transitions).
+  void clearLeaveHandler({Widget? callerWidget}) {
+    if (callerWidget != null && activeRoom.value != null && !identical(activeRoom.value, callerWidget)) {
+      return;
+    }
+    onLeaveRoom = null;
   }
 
   void minimizeRoom() {
@@ -41,18 +50,63 @@ class GlobalRoomManager extends GetxController {
     if (callerWidget != null && activeRoom.value != null && !identical(activeRoom.value, callerWidget)) {
       return;
     }
+    if (_isClosingRoom) return;
+    _isClosingRoom = true;
     try {
-      onLeaveRoom?.call();
-    } catch (_) {}
+      final leaveCb = onLeaveRoom;
+      onLeaveRoom = null;
+      try {
+        leaveCb?.call();
+      } catch (_) {}
+      try {
+        final eng = activeEngine;
+        activeEngine = null;
+        activeChannelName = null;
+        unawaited(releaseAgoraEngineSafely(eng));
+      } catch (_) {}
+      activeRoom.value = null;
+      isMinimized.value = false;
+    } finally {
+      _isClosingRoom = false;
+    }
+  }
+
+  /// Safely pops the current room (and any open room dialogs/sheets) back to the previous app
+  /// screen without calling `Get.offAll(() => MyApp())` (which destroys active controllers)
+  /// and without ever popping the root route (which would close the Android Activity).
+  void exitRoomToApp({BuildContext? context, Widget Function()? fallbackHome}) {
     try {
-      final eng = activeEngine;
-      activeEngine = null;
-      activeChannelName = null;
-      unawaited(releaseAgoraEngineSafely(eng));
-    } catch (_) {}
-    onLeaveRoom = null;
-    activeRoom.value = null;
-    isMinimized.value = false;
+      final NavigatorState? nav = (context != null)
+          ? Navigator.maybeOf(context, rootNavigator: false)
+          : Get.key.currentState;
+      if (nav != null) {
+        if (nav.canPop()) {
+          nav.popUntil((route) {
+            if (route.isFirst) return true;
+            final name = route.settings.name ?? "";
+            if (name == "/" || name.toLowerCase().contains("myapp")) return true;
+            return false;
+          });
+          return;
+        }
+        if (fallbackHome != null) {
+          Get.offAll(fallbackHome);
+        }
+        return;
+      }
+      if (fallbackHome != null) {
+        Get.offAll(fallbackHome);
+      }
+    } catch (_) {
+      try {
+        final nav = Get.key.currentState;
+        if (nav != null && nav.canPop()) {
+          nav.pop();
+        } else if (fallbackHome != null) {
+          Get.offAll(fallbackHome);
+        }
+      } catch (_) {}
+    }
   }
 }
 

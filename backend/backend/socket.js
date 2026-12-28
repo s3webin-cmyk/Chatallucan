@@ -2752,6 +2752,21 @@ global.io.on("connect", async (socket) => {
               }
               const activeAdmins = getActiveNonHostAdminsInRoom(latestDoc, io, disconnectingUid);
               const activeViewers = getActiveViews(latestDoc);
+              const hasNonHostViewer = activeViewers.some(
+                (v) => v && v.userId && v.userId.toString() !== disconnectingUid
+              );
+              let hasConnectedRoomSocket = false;
+              try {
+                const keys = getRoomKeys(latestDoc, trackedStreamId || liveRoom);
+                for (const key of keys) {
+                  const sids = io?.sockets?.adapter?.rooms?.get(key);
+                  if (sids && sids.size > 0) {
+                    hasConnectedRoomSocket = true;
+                    break;
+                  }
+                }
+              } catch (_) {}
+
               if (activeAdmins.length > 0) {
                 await markHostOfflineKeepRoom(latestDoc, {
                   activeAdmins,
@@ -2765,16 +2780,16 @@ global.io.on("connect", async (socket) => {
                   io,
                   extraRoomId: trackedStreamId || liveRoom,
                 });
-              } else if (activeViewers.length > 1) {
-                // Viewers are still inside the room; keep room alive as hostOffline instead of kicking everyone out
+              } else if (hasNonHostViewer || activeViewers.length > 1 || hasConnectedRoomSocket) {
+                // Viewers or connected room sockets are still active; preserve room instead of kicking users out
                 await markHostOfflineKeepRoom(latestDoc, {
                   activeAdmins: [],
                   io,
                   extraRoomId: trackedStreamId || liveRoom,
                 });
-                console.log("[disconnect grace] Viewers still active; preserving room instead of force-closing.");
+                console.log("[disconnect grace] Active viewers/sockets remain; preserving room instead of closing.");
               } else {
-                // Truly abandoned room with no host reconnect, no admins, and no viewers after 2 minutes
+                // Truly abandoned room with no host reconnect, no admins, no viewers, and no sockets after 2 minutes
                 await closeAndDeleteRoom(latestDoc, { io, extraRoomId: trackedStreamId || liveRoom });
                 console.log("[disconnect grace] Cleaned up abandoned LiveUser:", trackedDocId);
               }

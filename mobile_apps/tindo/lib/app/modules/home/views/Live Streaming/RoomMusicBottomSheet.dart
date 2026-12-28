@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
+import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
 
 class RoomMusicController extends GetxController {
   static RoomMusicController get to => Get.isRegistered<RoomMusicController>()
@@ -114,7 +115,7 @@ class RoomMusicController extends GetxController {
       final String path = playlist[index]['path'];
       final String name = (playlist[index]['name'] ?? 'Audio Track').toString();
       await audioPlayer.stop();
-      if (_agoraEngine != null) {
+      if (isAgoraEngineUsable(_agoraEngine)) {
         try {
           await _agoraEngine!.stopAudioMixing();
           await _agoraEngine!.startAudioMixing(
@@ -152,15 +153,20 @@ class RoomMusicController extends GetxController {
     final name = (currentPlayingIndex.value >= 0 && currentPlayingIndex.value < playlist.length)
         ? (playlist[currentPlayingIndex.value]['name'] ?? 'Audio Track').toString()
         : currentTrackTitle.value;
-    if (_usingAgoraMixing && _agoraEngine != null) {
-      if (isPlaying.value) {
-        await _agoraEngine!.pauseAudioMixing();
+    if (_usingAgoraMixing && isAgoraEngineUsable(_agoraEngine)) {
+      try {
+        if (isPlaying.value) {
+          await _agoraEngine!.pauseAudioMixing();
+          isPlaying.value = false;
+          _emitMusicState(name, false);
+        } else {
+          await _agoraEngine!.resumeAudioMixing();
+          isPlaying.value = true;
+          _emitMusicState(name, true);
+        }
+      } catch (_) {
+        _usingAgoraMixing = false;
         isPlaying.value = false;
-        _emitMusicState(name, false);
-      } else {
-        await _agoraEngine!.resumeAudioMixing();
-        isPlaying.value = true;
-        _emitMusicState(name, true);
       }
       return;
     }
@@ -174,13 +180,15 @@ class RoomMusicController extends GetxController {
   }
 
   Future<void> stopMusic() async {
-    if (_usingAgoraMixing && _agoraEngine != null) {
+    if (_usingAgoraMixing && isAgoraEngineUsable(_agoraEngine)) {
       try {
         await _agoraEngine!.stopAudioMixing();
       } catch (_) {}
-      _usingAgoraMixing = false;
     }
-    await audioPlayer.stop();
+    _usingAgoraMixing = false;
+    try {
+      await audioPlayer.stop();
+    } catch (_) {}
     currentPosition.value = Duration.zero;
     isPlaying.value = false;
     _emitMusicState("", false);

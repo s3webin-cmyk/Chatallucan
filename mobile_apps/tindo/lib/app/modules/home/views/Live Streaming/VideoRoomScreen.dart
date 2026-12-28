@@ -93,6 +93,9 @@ class VideoRoomScreen extends StatefulWidget {
 
 class _VideoRoomScreenState extends State<VideoRoomScreen> {
   bool _isHostOffline = false;
+  bool _isExitingRoom = false;
+  bool _leaveSent = false;
+  bool _switchingToOtherRoom = false;
   String? _currentRoomTitle;
   String? _currentRoomImage;
   String? _roomNumber;
@@ -208,6 +211,29 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     Fluttertoast.showToast(msg: "Sent ${gift.name} x$multiplier!");
   }
 
+  void _safeExitRoom({String? toastMsg}) {
+    if (_isExitingRoom) return;
+    _isExitingRoom = true;
+    if (toastMsg != null && toastMsg.isNotEmpty) {
+      Fluttertoast.showToast(
+        msg: toastMsg,
+        toastLength: Toast.LENGTH_LONG,
+        gravity: ToastGravity.CENTER,
+        backgroundColor: Colors.redAccent,
+        textColor: Colors.white,
+        fontSize: 15.0,
+      );
+    }
+    try {
+      RoomMusicController.to.stopMusic();
+    } catch (_) {}
+    globalRoomManager.closeRoom(callerWidget: widget);
+    globalRoomManager.exitRoomToApp(
+      context: mounted ? context : null,
+      fallbackHome: () => const MyApp(),
+    );
+  }
+
   Widget? _activeGiftAnimation;
 
   RtcEngine? _engine;
@@ -297,9 +323,12 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       image: userProfile.value,
       name: userName.isNotEmpty ? userName : "Live Room",
       onLeave: () {
+        if (_switchingToOtherRoom || _leaveSent) return;
+        _leaveSent = true;
         try {
+          RoomMusicController.to.stopMusic();
           if (widget.liveHostId == userID) {
-            liveSocket.emit("endRoom", {
+            (_mySocket ?? liveSocket).emit("endRoom", {
               "liveRoom": widget.liveRoomId,
               "liveStreamingId": widget.liveRoomId,
               "mongoId": widget.mongoID,
@@ -315,14 +344,14 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               isAdminClose: false,
             );
           } else {
-            liveSocket.emit("lessView", {
+            (_mySocket ?? liveSocket).emit("lessView", {
               "liveStreamingId": widget.liveRoomId,
               "mongoId": widget.mongoID,
               "userId": userID,
             });
           }
           releaseAgoraEngineSafely(_engine);
-          liveSocket.disconnect();
+          (_mySocket ?? liveSocket).disconnect();
         } catch (_) {}
       },
     );
@@ -344,22 +373,23 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     _roomComments.clear();
 
     _stayTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (mounted) setState(() => _staySeconds++);
+      if (mounted) _staySeconds++;
     });
   }
 
   String? _extractYouTubeVideoId(String url) {
     if (url.isEmpty) return null;
+    final trimmed = url.trim();
+    if (trimmed.length == 11 && RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(trimmed)) {
+      return trimmed;
+    }
     final regExp = RegExp(
-      r'(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})',
+      r'(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})',
       caseSensitive: false,
     );
-    final match = regExp.firstMatch(url);
+    final match = regExp.firstMatch(trimmed);
     if (match != null && match.groupCount >= 1) {
       return match.group(1);
-    }
-    if (url.length == 11 && RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(url)) {
-      return url;
     }
     return null;
   }
@@ -470,7 +500,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
 
   Future<void> _initAgora() async {
     try {
-      if (globalRoomManager.activeEngine != null &&
+      if (isAgoraEngineUsable(globalRoomManager.activeEngine) &&
           globalRoomManager.activeChannelName == widget.channelName) {
         _engine = globalRoomManager.activeEngine!;
         if (mounted) setState(() => _isEngineInitialized = true);
@@ -490,9 +520,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       if (appId.isEmpty) {
         appId = "1157aaab348246c98c316680d6e8ebac";
       }
-      try {
-        await [Permission.microphone].request().timeout(const Duration(seconds: 3));
-      } catch (_) {}
+      await requestPermissionsSafely([Permission.microphone], timeout: const Duration(seconds: 4));
       DiagLog.send("VIDEO_ROOM", "before RtcEngine.create appIdLen=${appId.length}");
       if (appId.isNotEmpty) {
         _engine = await createAndInitAgoraEngine(appId);
@@ -836,19 +864,18 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       }
     });
 
+    liveSocket.off("roomEnded");
     liveSocket.on("roomEnded", (data) {
       log("Received roomEnded in VideoRoomScreen: $data");
+      final endedId = (data is Map ? (data['liveStreamingId'] ?? data['mongoId'] ?? data['liveRoom'] ?? '') : '').toString().trim();
+      if (endedId.isNotEmpty &&
+          endedId != widget.liveRoomId &&
+          endedId != widget.mongoID &&
+          endedId != widget.channelName) {
+        return;
+      }
       if (widget.liveHostId != userID && mounted) {
-        Fluttertoast.showToast(
-          msg: "The host has ended this live room.",
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.CENTER,
-          backgroundColor: Colors.redAccent,
-          textColor: Colors.white,
-          fontSize: 15.0,
-        );
-        globalRoomManager.closeRoom();
-        Get.offAll(() => const MyApp());
+        _safeExitRoom(toastMsg: "The host has ended this live room.");
       }
     });
 
@@ -957,8 +984,12 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       if (mounted && data != null) {
         final vUrl = data['videoUrl']?.toString() ?? "";
         final ytId = data['youtubeVideoId']?.toString();
-        if (vUrl.isNotEmpty && vUrl != _currentVideoUrl) {
+        if (vUrl.isNotEmpty &&
+            (vUrl != _currentVideoUrl ||
+                (ytId != null && ytId.isNotEmpty && ytId != _currentYoutubeVideoId))) {
           _initVideoPlayer(vUrl, ytId: ytId);
+        } else if (ytId != null && ytId.isNotEmpty && ytId != _currentYoutubeVideoId) {
+          _initVideoPlayer("https://www.youtube.com/watch?v=$ytId", ytId: ytId);
         }
       }
     });
@@ -1255,7 +1286,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               hostName: displayHostName,
             );
             if (!allowed && mounted) {
-              Get.back();
+              _safeExitRoom();
             }
           }
         }
@@ -1267,6 +1298,8 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     final norm = mode.trim().toLowerCase();
     setState(() => _roomMode = mode);
     if (norm == "chat" || norm == "audio") {
+      _switchingToOtherRoom = true;
+      globalRoomManager.clearLeaveHandler(callerWidget: widget);
       Get.off(() => AudioLiveScreen(
         token: widget.token,
         liveRoomId: widget.liveRoomId,
@@ -1412,13 +1445,19 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     try {
       _videoPlayerController?.dispose();
     } catch (_) {}
-    if (!globalRoomManager.isMinimized.value) {
+    if (!globalRoomManager.isMinimized.value && !_switchingToOtherRoom) {
       try {
-        (_mySocket ?? liveSocket).emit("lessView", {
-          "liveStreamingId": widget.liveRoomId,
-          "mongoId": widget.mongoID,
-          "userId": userID,
-        });
+        RoomMusicController.to.stopMusic();
+      } catch (_) {}
+      try {
+        if (!_leaveSent) {
+          _leaveSent = true;
+          (_mySocket ?? liveSocket).emit("lessView", {
+            "liveStreamingId": widget.liveRoomId,
+            "mongoId": widget.mongoID,
+            "userId": userID,
+          });
+        }
         _mySocket?.disconnect();
         _mySocket?.dispose();
         _mySocket = null;
@@ -1429,6 +1468,13 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         releaseAgoraEngineSafely(_engine);
       }
       globalRoomManager.closeRoom(callerWidget: widget);
+    } else if (_switchingToOtherRoom) {
+      try {
+        _mySocket?.disconnect();
+        _mySocket?.dispose();
+        _mySocket = null;
+      } catch (_) {}
+      globalRoomManager.clearLeaveHandler(callerWidget: widget);
     }
     _users.clear();
     _roomComments.clear();
@@ -1870,6 +1916,8 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () {
+                      _switchingToOtherRoom = true;
+                      globalRoomManager.clearLeaveHandler(callerWidget: widget);
                       Get.off(() => AudioLiveScreen(
                         token: widget.token,
                         liveRoomId: widget.liveRoomId,
@@ -2493,6 +2541,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                               : Constant.resolveImage(seat["profileImage"].toString()))
                           : null,
                       size: 32,
+                      frameScale: 1.26,
                       frameId: seat["currentFrame"] ?? seat["frame"] ?? (seat["userId"] == userID ? getstorage.read("currentFrame") : null),
                       vipLevel: seat["vipLevel"] is int ? seat["vipLevel"] : (seat["userId"] == userID ? userVipLevel.value : null),
                       placeholder: const Icon(Icons.person, color: Colors.white70, size: 20),
@@ -3990,13 +4039,20 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
           ),
           TextButton(
             onPressed: () async {
-              Get.back();
+              try {
+                Navigator.of(context, rootNavigator: true).pop();
+              } catch (_) {}
+              if (_leaveSent) {
+                _safeExitRoom();
+                return;
+              }
+              _leaveSent = true;
               try {
                 bool isCurrentUserAdmin = isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
                 final bool isHostUser = widget.liveHostId == userID;
                 final bool isAppAdminNotHost = isCurrentUserAdmin && !isHostUser;
                 if (widget.clientRole == ClientRoleType.clientRoleBroadcaster || isHostUser || isAppAdminNotHost) {
-                  liveSocket.emit("endRoom", {
+                  (_mySocket ?? liveSocket).emit("endRoom", {
                     "liveRoom": widget.liveRoomId,
                     "liveStreamingId": widget.liveRoomId,
                     "mongoId": widget.mongoID,
@@ -4012,7 +4068,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                     isAdminClose: isAppAdminNotHost,
                   );
                 } else {
-                  liveSocket.emit("lessView", {
+                  (_mySocket ?? liveSocket).emit("lessView", {
                     "liveStreamingId": widget.liveRoomId,
                     "mongoId": widget.mongoID,
                     "userId": userID,
@@ -4021,8 +4077,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               } catch (e) {
                 debugPrint("Error closing live: $e");
               }
-              globalRoomManager.closeRoom();
-              Get.offAll(() => const MyApp());
+              _safeExitRoom();
             },
             child: const Text("End Session", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
           ),

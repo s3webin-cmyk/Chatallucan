@@ -129,23 +129,26 @@ class SecondUserProfileController extends GetxController {
   Future profileget(String userID2) async {
     log("+++$userID+++++$userID2");
     postData = await UserProfileServices().userProfileServices(userID, userID2);
+    if (postData == null || postData is! Map) {
+      isLoding.value = false;
+      update();
+      return;
+    }
     getUserProfileModel = GetUserProfileModel.fromJson(postData);
-    if (getUserProfileModel!.userProfile!.userPost!.isEmpty) {
-      isPostNull.value = true;
-    } else {
-      isPostNull.value = false;
-    }
-    if (postData["status"] == true) {
-      if (postData["userProfile"]["friends"].toString() == "Following" ||
-          postData["userProfile"]["friends"].toString() == "Friends") {
-        isfollow.value = true;
-        isLoding.value = false;
-      } else {
-        isfollow.value = false;
-        isLoding.value = false;
+    final posts = getUserProfileModel?.userProfile?.userPost;
+    isPostNull.value = posts == null || posts.isEmpty;
+    final prof = postData["userProfile"];
+    if (postData["status"] == true && prof is Map) {
+      final rel = prof["friends"]?.toString() ?? "";
+      isfollow.value = (rel == "Following" || rel == "Friends");
+      isLoding.value = false;
+      final targetId = prof["_id"]?.toString() ?? "";
+      if (targetId.isNotEmpty) {
+        chatTopic(userID2: targetId);
       }
+    } else {
+      isLoding.value = false;
     }
-    chatTopic(userID2: postData["userProfile"]["_id"].toString());
     update();
   }
 

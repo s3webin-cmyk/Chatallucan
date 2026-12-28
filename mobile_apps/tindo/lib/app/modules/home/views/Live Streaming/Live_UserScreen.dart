@@ -100,6 +100,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
   bool muted = false;
   Timer? _connectionTimeoutTimer;
   Timer? _fallbackTimer;
+  Timer? _uiClockTimer;
   bool _isLiked = false; // New: track like state
   bool _isEngineInitialized = false;
   bool _hasEngineError = false;
@@ -108,6 +109,31 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
   bool _isFirstFrameReceived = false;
   late RtcEngine _engine;
   bool _hasCreatedEngine = false;
+  bool _isExitingRoom = false;
+  bool _leaveSent = false;
+
+  RtcEngine? get _usableEngine =>
+      (_hasCreatedEngine && isAgoraEngineUsable(_engine)) ? _engine : null;
+
+  void _safeExitRoom({String? toastMsg}) {
+    if (_isExitingRoom) return;
+    _isExitingRoom = true;
+    if (toastMsg != null && toastMsg.isNotEmpty) {
+      Fluttertoast.showToast(
+        msg: toastMsg,
+        toastLength: Toast.LENGTH_LONG,
+        gravity: ToastGravity.CENTER,
+        backgroundColor: Colors.redAccent,
+        textColor: Colors.white,
+        fontSize: 15.0,
+      );
+    }
+    globalRoomManager.closeRoom(callerWidget: widget);
+    globalRoomManager.exitRoomToApp(
+      context: mounted ? context : null,
+      fallbackHome: () => const MyApp(),
+    );
+  }
   int view = 0;
   final _users = <int>[];
     int localUid = 0;
@@ -557,13 +583,16 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
         if (data['userId'] == userID) {
            int targetSeat = (data['seatIndex'] != null && data['seatIndex'] is int) ? (data['seatIndex'] as int) : 1;
            try {
-             await _engine.enableAudio();
-             await _engine.enableVideo();
-             await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-             await enableAgoraSpeakerphone(_engine);
-             await _engine.startPreview();
-             await _engine.muteLocalAudioStream(false);
-             await _engine.muteLocalVideoStream(false);
+             final eng = _usableEngine;
+             if (eng != null) {
+               await eng.enableAudio();
+               await eng.enableVideo();
+               await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+               await enableAgoraSpeakerphone(eng);
+               await eng.startPreview();
+               await eng.muteLocalAudioStream(false);
+               await eng.muteLocalVideoStream(false);
+             }
              liveSocket.emit("joinSeat", {
                "liveRoom": widget.liveRoomId,
                "liveUserRoom": widget.liveHostId,
@@ -595,13 +624,18 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
             seatLabel: invitedIndex > 0 ? 'Seat ${invitedIndex + 1}' : 'the stage',
             onAccept: () async {
               if (invitedIndex != -1) {
-                await _engine.enableAudio();
-                await _engine.enableVideo();
-                await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-                await enableAgoraSpeakerphone(_engine);
-                await _engine.startPreview();
-                await _engine.muteLocalAudioStream(false);
-                await _engine.muteLocalVideoStream(false);
+                final eng = _usableEngine;
+                if (eng != null) {
+                  try {
+                    await eng.enableAudio();
+                    await eng.enableVideo();
+                    await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+                    await enableAgoraSpeakerphone(eng);
+                    await eng.startPreview();
+                    await eng.muteLocalAudioStream(false);
+                    await eng.muteLocalVideoStream(false);
+                  } catch (_) {}
+                }
                 liveSocket.emit("joinSeat", {
                   "liveRoom": widget.liveRoomId,
                   "liveUserRoom": widget.liveHostId,
@@ -681,18 +715,22 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
         }
       });
 
+      liveSocket.off("removedFromSeat");
       liveSocket.on("removedFromSeat", (data) async {
         if (data['userId'] == userID || data['seatIndex'] != null) {
-           // If I am the one removed OR if the index matches my current seat
-           // we need logic to check if it's ME. For now, assuming direct targeting
-           await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+           try {
+             await _usableEngine?.setClientRole(role: ClientRoleType.clientRoleAudience);
+           } catch (_) {}
            Fluttertoast.showToast(msg: "You were removed from the seat");
         }
       });
 
+      liveSocket.off("muteUpdate");
       liveSocket.on("muteUpdate", (data) {
-        bool mute = data['mute'];
-        _engine.muteLocalAudioStream(mute);
+        bool mute = data['mute'] == true;
+        try {
+          _usableEngine?.muteLocalAudioStream(mute);
+        } catch (_) {}
         Fluttertoast.showToast(msg: mute ? "Host muted you" : "Host unmuted you");
       });
 
@@ -996,17 +1034,15 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
 
     liveSocket.on("roomEnded", (data) {
       log("Received roomEnded in LiveUserScreen: $data");
+      final endedId = (data is Map ? (data['liveStreamingId'] ?? data['mongoId'] ?? data['liveRoom'] ?? '') : '').toString().trim();
+      if (endedId.isNotEmpty &&
+          endedId != widget.liveRoomId &&
+          endedId != widget.mongoID &&
+          endedId != widget.channelName) {
+        return;
+      }
       if (widget.liveHostId != userID && mounted) {
-        Fluttertoast.showToast(
-          msg: "The host has ended this live room.",
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.CENTER,
-          backgroundColor: Colors.redAccent,
-          textColor: Colors.white,
-          fontSize: 15.0,
-        );
-        globalRoomManager.closeRoom();
-        Get.offAll(() => const MyApp());
+        _safeExitRoom(toastMsg: "The host has ended this live room.");
       }
     });
 
@@ -1040,12 +1076,38 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
       image: hostDisplayImage,
       name: hostDisplayName,
       onLeave: () {
+        if (_leaveSent) return;
+        _leaveSent = true;
         try {
+          if (widget.liveHostId == userID) {
+            (_mySocket ?? liveSocket).emit("endRoom", {
+              "liveRoom": widget.liveRoomId,
+              "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+              "callerId": userID,
+              "isHostExit": true,
+              "isAdminClose": false,
+            });
+            liveStreamingController.closeLive(
+              widget.liveRoomId,
+              liveUserMongoId: widget.mongoID,
+              userId: userID,
+              isAdminClose: false,
+            );
+          } else {
+            (_mySocket ?? liveSocket).emit("lessView", {
+              "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+            });
+          }
           if (_hasCreatedEngine) {
             releaseAgoraEngineSafely(_engine);
           }
-          liveSocket.disconnect();
-          liveSocket.dispose();
+          _mySocket?.disconnect();
+          _mySocket?.dispose();
+          _mySocket = null;
         } catch (_) {}
       },
     );
@@ -1054,8 +1116,9 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
     _fetchRoomIdentity();
     tabController1 = TabController(length: 2, vsync: this, initialIndex: 0);
 
-    Timer.periodic(const Duration(seconds: 1), (Timer timer) {
-      if(mounted) {
+    _uiClockTimer?.cancel();
+    _uiClockTimer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+      if (mounted) {
         setState(() {});
       }
     });
@@ -1067,8 +1130,9 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
     _connectionTimeoutTimer?.cancel();
     _connectionTimeoutTimer = Timer(const Duration(seconds: 20), () {
       if (mounted && !_isFirstFrameReceived) {
-        Fluttertoast.showToast(msg: "Connection timeout. Please try again.", backgroundColor: ThemeColor.red);
-        Get.back();
+        setState(() {
+          _isFirstFrameReceived = true;
+        });
       }
     });
   }
@@ -1077,7 +1141,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
     // Safety fallback so UI never gets stuck on Initializing Stream indefinitely
     Future.delayed(const Duration(seconds: 3), () {
       if (mounted) {
-        if (!_isEngineInitialized) {
+        if (!_isEngineInitialized && _hasCreatedEngine) {
           log("[Live_UserScreen] Agora init safety timer triggered");
           setState(() => _isEngineInitialized = true);
         }
@@ -1092,7 +1156,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
     }
 
     // Check if we are resuming an active stream that was minimized
-    if (globalRoomManager.activeEngine != null &&
+    if (isAgoraEngineUsable(globalRoomManager.activeEngine) &&
         globalRoomManager.activeChannelName == widget.channelName) {
       _engine = globalRoomManager.activeEngine!;
       _hasCreatedEngine = true;
@@ -1123,7 +1187,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
     try {
       // Request permissions before accessing camera/mic
       DiagLog.send("LIVE_USER", "before Permission cam+mic");
-      await [Permission.camera, Permission.microphone].request().timeout(const Duration(seconds: 3));
+      await requestPermissionsSafely([Permission.camera, Permission.microphone], timeout: const Duration(seconds: 4));
       DiagLog.send("LIVE_USER", "after Permission appIdLen=${appId.length}");
       
       if (appId.isNotEmpty) {
@@ -1202,20 +1266,21 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
   }
 
   void addAgoraEventHandlers() {
-    _engine.registerEventHandler(RtcEngineEventHandler(
+    final eng = _usableEngine;
+    if (eng == null) return;
+    eng.registerEventHandler(RtcEngineEventHandler(
       onError: (err, msg) {
         log("Agora ERROR: $err $msg");
         if (err == ErrorCodeType.errVdmCameraNotAuthorized ||
             err.toString().contains("1002") ||
             err.toString().contains("1103")) {
-          Fluttertoast.showToast(msg: "Media initialization failed. Please restart the app.", backgroundColor: ThemeColor.red);
-          Get.back();
+          Fluttertoast.showToast(msg: "Media permission/hardware notice: check camera & mic permissions.", backgroundColor: ThemeColor.red);
         }
       },
       onJoinChannelSuccess: (connection, elapsed) {
         final uid = connection.localUid ?? 0;
         log("Join Channel Success: uid=$uid");
-        enableAgoraSpeakerphone(_engine);
+        enableAgoraSpeakerphone(_usableEngine);
         if (mounted) setState(() { localUid = uid; });
         if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
           try {
@@ -1302,13 +1367,17 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
   void dispose() {
     _connectionTimeoutTimer?.cancel();
     _fallbackTimer?.cancel();
+    _uiClockTimer?.cancel();
     if (!globalRoomManager.isMinimized.value) {
       try {
-        (_mySocket ?? liveSocket).emit("lessView", {
-          "liveStreamingId": widget.liveRoomId,
-          "mongoId": widget.mongoID,
-          "userId": userID,
-        });
+        if (!_leaveSent) {
+          _leaveSent = true;
+          (_mySocket ?? liveSocket).emit("lessView", {
+            "liveStreamingId": widget.liveRoomId,
+            "mongoId": widget.mongoID,
+            "userId": userID,
+          });
+        }
         if (_hasCreatedEngine &&
             (globalRoomManager.activeEngine == null ||
                 identical(globalRoomManager.activeEngine, _engine) ||
@@ -1322,7 +1391,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
       globalRoomManager.closeRoom(callerWidget: widget);
     } else if (_hasCreatedEngine) {
       try {
-        _engine.muteLocalVideoStream(true);
+        _usableEngine?.muteLocalVideoStream(true);
       } catch (_) {}
     }
     _roomComments.clear();
@@ -3215,13 +3284,20 @@ Widget _sideIcon(IconData icon, String label, Color color, VoidCallback onTap) {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () async {
-                    Get.back();
+                    try {
+                      Navigator.of(context, rootNavigator: true).pop();
+                    } catch (_) {}
+                    if (_leaveSent) {
+                      _safeExitRoom();
+                      return;
+                    }
+                    _leaveSent = true;
                     try {
                       bool isCurrentUserAdmin = isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
                       final bool isHostUser = widget.liveHostId == userID;
                       final bool isAppAdminNotHost = isCurrentUserAdmin && !isHostUser;
                       if (widget.clientRole == ClientRoleType.clientRoleBroadcaster || isHostUser || isAppAdminNotHost) {
-                        liveSocket.emit("endRoom", {
+                        (_mySocket ?? liveSocket).emit("endRoom", {
                           "liveRoom": widget.liveRoomId,
                           "liveStreamingId": widget.liveRoomId,
                           "mongoId": widget.mongoID,
@@ -3237,7 +3313,7 @@ Widget _sideIcon(IconData icon, String label, Color color, VoidCallback onTap) {
                           isAdminClose: isAppAdminNotHost,
                         );
                       } else {
-                        liveSocket.emit("lessView", {
+                        (_mySocket ?? liveSocket).emit("lessView", {
                           "liveStreamingId": widget.liveRoomId,
                           "mongoId": widget.mongoID,
                           "userId": userID,
@@ -3246,8 +3322,7 @@ Widget _sideIcon(IconData icon, String label, Color color, VoidCallback onTap) {
                     } catch (e) {
                       log("Error closing live: $e");
                     }
-                    globalRoomManager.closeRoom();
-                    Get.offAll(() => const MyApp());
+                    _safeExitRoom();
                   },
                   child: Column(
                     mainAxisSize: MainAxisSize.min,

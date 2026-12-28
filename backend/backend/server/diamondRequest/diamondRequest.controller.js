@@ -3,6 +3,7 @@ const User = require("../user/user.model");
 const History = require("../history/history.model");
 const dayjs = require("dayjs");
 const admin = require("../../util/privateKey");
+const { resolveAppAdminContext } = require("../appAdmin/roleAccess.helper");
 
 exports.createRequest = async (req, res) => {
   try {
@@ -81,6 +82,16 @@ exports.getUserRequests = async (req, res) => {
 
 exports.getAdminRequests = async (req, res) => {
   try {
+    const adminId = req.query.adminId || req.body.adminId;
+    if (adminId) {
+      const ctx = await resolveAppAdminContext(adminId);
+      if (!ctx.isOwner) {
+        return res.status(403).json({
+          status: false,
+          message: "Only Dipak Roy (Primary Owner) can manage coin/diamond mint requests.",
+        });
+      }
+    }
     const status = req.query.status !== undefined ? parseInt(req.query.status) : null;
     let query = {};
     if (status !== null && !isNaN(status)) {
@@ -100,6 +111,16 @@ exports.getAdminRequests = async (req, res) => {
 
 exports.approveRequest = async (req, res) => {
   try {
+    const adminId = req.body.adminId || req.query.adminId;
+    if (adminId) {
+      const ctx = await resolveAppAdminContext(adminId);
+      if (!ctx.isOwner) {
+        return res.status(403).json({
+          status: false,
+          message: "Only Dipak Roy (Primary Owner) can approve coin/diamond mint requests.",
+        });
+      }
+    }
     const requestId = req.body.requestId || req.query.requestId;
     if (!requestId) {
       return res.status(200).json({ status: false, message: "requestId is required" });
@@ -234,6 +255,16 @@ exports.approveRequest = async (req, res) => {
 
 exports.rejectRequest = async (req, res) => {
   try {
+    const adminId = req.body.adminId || req.query.adminId;
+    if (adminId) {
+      const ctx = await resolveAppAdminContext(adminId);
+      if (!ctx.isOwner) {
+        return res.status(403).json({
+          status: false,
+          message: "Only Dipak Roy (Primary Owner) can reject coin/diamond mint requests.",
+        });
+      }
+    }
     const requestId = req.body.requestId || req.query.requestId;
     if (!requestId) {
       return res.status(200).json({ status: false, message: "requestId is required" });

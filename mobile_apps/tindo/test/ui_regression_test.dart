@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
+import 'package:chat_all_u_can/app/API_Models/createchat_topic_model.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/modules/Coins/views/MyWalletView.dart';
+import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
 import 'package:chat_all_u_can/app/modules/Show_Post/controllers/show_post_controller.dart';
 import 'package:chat_all_u_can/app/modules/Show_Post/views/show_post_view.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/FramesStoreView.dart';
@@ -136,5 +138,58 @@ void main() {
     } finally {
       FlutterError.onError = prev;
     }
+  });
+
+  testWidgets('GlobalRoomManager.exitRoomToApp returns cleanly to root route without popping app', (tester) async {
+    final errors = <FlutterErrorDetails>[];
+    final prev = FlutterError.onError;
+    FlutterError.onError = (d) => errors.add(d);
+    try {
+      await tester.pumpWidget(
+        GetMaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () {
+                  Get.to(() => Scaffold(
+                        body: Builder(
+                          builder: (roomCtx) => ElevatedButton(
+                            onPressed: () {
+                              globalRoomManager.exitRoomToApp(context: roomCtx);
+                              globalRoomManager.exitRoomToApp(context: roomCtx);
+                            },
+                            child: const Text('ExitRoom'),
+                          ),
+                        ),
+                      ));
+                },
+                child: const Text('OpenRoom'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('OpenRoom'));
+      await tester.pumpAndSettle();
+      expect(find.text('ExitRoom'), findsOneWidget);
+
+      await tester.tap(find.text('ExitRoom'));
+      await tester.pumpAndSettle();
+      expect(find.text('OpenRoom'), findsOneWidget);
+      expect(errors, isEmpty);
+    } finally {
+      FlutterError.onError = prev;
+    }
+  });
+
+  test('CreateChatTopicModel handles String status cleanly without type cast error', () {
+    final model = CreateChatTopicModel.fromJson({
+      'status': 'true',
+      'message': 'Success',
+      'chatTopic': {'_id': 'topic_123'},
+    });
+    expect(model.status, isTrue);
+    expect(model.chatTopic?.id, 'topic_123');
   });
 }

@@ -353,6 +353,12 @@ class SplashScreenController extends GetxController {
   }
 
   Future _showNotificationWithSound(RemoteMessage message) async {
+    final notif = message.notification;
+    if (notif == null && message.data.isEmpty) return;
+    final title = notif?.title ?? (message.data['title']?.toString() ?? 'Chat All U Can');
+    final body = notif?.body ?? (message.data['body']?.toString() ?? message.data['message']?.toString() ?? '');
+    if (title.isEmpty && body.isEmpty) return;
+
     var androidPlatformChannelSpecifics = const AndroidNotificationDetails(
       '0',
       'tiki_india',
@@ -367,8 +373,8 @@ class SplashScreenController extends GetxController {
     );
     await flutterLocalNotificationsPlugin?.show(
       message.hashCode,
-      message.notification!.title.toString(),
-      message.notification!.body.toString(),
+      title,
+      body,
       platformChannelSpecifics,
       payload: 'Custom_Sound',
     );

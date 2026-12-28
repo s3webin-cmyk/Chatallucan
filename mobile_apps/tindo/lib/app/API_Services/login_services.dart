@@ -64,6 +64,7 @@ class LoginServices extends GetxService {
         if (userdata["status"] == true && userdata["user"] != null) {
           getstorage.write("UserID", userdata["user"]["_id"]);
           getstorage.write("UserUniqueId", (userdata["user"]["uniqueId"] ?? "").toString());
+          getstorage.write("UserEmail", (userdata["user"]["email"] ?? "").toString());
           getstorage.write("UserProfile", userdata["user"]["profileImage"]);
           getstorage.write('UserName', userdata["user"]["name"]);
           getstorage.write('Gender', userdata["user"]["gender"]);
@@ -158,6 +159,7 @@ class LoginServices extends GetxService {
         if (userdata["status"] == true && userdata["user"] != null) {
           getstorage.write("UserID", userdata["user"]["_id"]);
           getstorage.write("UserUniqueId", (userdata["user"]["uniqueId"] ?? "").toString());
+          getstorage.write("UserEmail", (userdata["user"]["email"] ?? "").toString());
           getstorage.write("UserProfile", userdata["user"]["profileImage"]);
           getstorage.write('UserName', userdata["user"]["name"]);
           getstorage.write('Gender', userdata["user"]["gender"]);

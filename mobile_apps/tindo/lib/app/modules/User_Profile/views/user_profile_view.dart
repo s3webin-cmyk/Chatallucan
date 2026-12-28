@@ -1166,12 +1166,12 @@ class _UserProfileViewState extends State<UserProfileView> with SingleTickerProv
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: const [
                                   Text(
-                                    "Agent Dashboard",
+                                    "Agency Transfer Panel",
                                     style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
                                   ),
                                   SizedBox(height: 2),
                                   Text(
-                                    "Monitor users under your agency & live performance",
+                                    "Transfer diamonds & owned rewards to users",
                                     style: TextStyle(color: Colors.white70, fontSize: 12),
                                   ),
                                 ],

@@ -1725,9 +1725,14 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                 leading: const Icon(Icons.power_settings_new, color: Colors.redAccent),
                 title: const Text("End Live Room Completely", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w600)),
                 onTap: () {
-                  Get.back();
+                  try {
+                    Navigator.of(context, rootNavigator: true).pop();
+                  } catch (_) {}
                   globalRoomManager.closeRoom();
-                  Get.offAll(() => const MyApp());
+                  globalRoomManager.exitRoomToApp(
+                    context: mounted ? context : null,
+                    fallbackHome: () => const MyApp(),
+                  );
                 },
               ),
             ],

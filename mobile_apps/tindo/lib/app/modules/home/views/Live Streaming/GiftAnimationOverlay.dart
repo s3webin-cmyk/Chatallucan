@@ -301,7 +301,8 @@ class _GiftAnimationOverlayState extends State<GiftAnimationOverlay>
     final senderProvider = _resolveSenderImageProvider(widget.senderImage);
     final particles = _styleParticles();
 
-    return SizedBox.expand(
+    return RepaintBoundary(
+      child: SizedBox.expand(
       child: IgnorePointer(
         child: FadeTransition(
           opacity: _fadeAnimation,
@@ -468,6 +469,7 @@ class _GiftAnimationOverlayState extends State<GiftAnimationOverlay>
             ],
           ),
         ),
+      ),
       ),
     );
   }

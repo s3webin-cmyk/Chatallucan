@@ -9,10 +9,15 @@ route.use(checkAccessWithSecretKey());
 
 // Verification & Status
 route.get("/checkAgent", AppAgentController.checkAgentStatus);
+route.get("/users", AppAgentController.searchUsersForTransfer);
+route.get("/transfers", AppAgentController.getTransferHistory);
 route.get("/myUsers", AppAgentController.getMyUsers);
 route.get("/monitor", AppAgentController.getLiveMonitoring);
 
-// User Management (restricted to assigned users)
+// Transfer Diamonds & Owned Rewards (from Agent's own balance)
+route.post("/transfer", AppAgentController.transferToUser);
+
+// Restricted legacy endpoints (locked on backend)
 route.post("/user/update", AppAgentController.updateAssignedUser);
 route.post("/user/assignFrame", AppAgentController.assignFrame);
 route.post("/user/assignVip", AppAgentController.assignVipBadge);

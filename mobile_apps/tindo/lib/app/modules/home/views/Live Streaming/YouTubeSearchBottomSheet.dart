@@ -120,18 +120,18 @@ class _YouTubeSearchBottomSheetState extends State<YouTubeSearchBottomSheet> {
   }
 
   String? _extractYouTubeVideoId(String url) {
-    if (url.isEmpty) return null;
+    final s = url.trim();
+    if (s.isEmpty) return null;
     final regExp = RegExp(
-      r'(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})',
+      r'(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})',
       caseSensitive: false,
     );
-    final match = regExp.firstMatch(url);
+    final match = regExp.firstMatch(s);
     if (match != null && match.groupCount >= 1) {
       return match.group(1);
     }
-    // If user passed just the 11-char ID
-    if (url.length == 11 && RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(url)) {
-      return url;
+    if (s.length == 11 && RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(s)) {
+      return s;
     }
     return null;
   }

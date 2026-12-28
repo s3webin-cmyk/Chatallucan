@@ -1,8 +1,10 @@
 const User = require("../user/user.model");
 const Admin = require("../admin/admin.model");
+const AppAdminLog = require("../appAdmin/appAdminLog.model");
 const LiveStreamingHistory = require("../liveStreamingHistory/liveStreamingHistory.model");
+const { transferOwnedRewards } = require("../appAdmin/roleAccess.helper");
 
-// Helper to verify if requester is a designated Agent
+// Helper to verify if requester is a designated Agent / Agency Transfer ID
 const verifyAppAgent = async (agentId) => {
   if (!agentId) return null;
   const agent = await User.findById(agentId);
@@ -10,7 +12,6 @@ const verifyAppAgent = async (agentId) => {
 
   if (agent.isAgent === true) return agent;
 
-  // Fallback: check if linked to Admin with role 2 (Agent)
   if (agent.email) {
     const emailNorm = agent.email.toLowerCase().trim();
     const sysAgent = await Admin.findOne({ email: emailNorm, role: 2 });
@@ -24,7 +25,7 @@ const verifyAppAgent = async (agentId) => {
   return null;
 };
 
-// Check Agent Status
+// Check Agent Status + Own Transferable Balance
 exports.checkAgentStatus = async (req, res) => {
   try {
     const { userId } = req.query;
@@ -45,6 +46,11 @@ exports.checkAgentStatus = async (req, res) => {
         email: agent.email,
         uniqueId: agent.uniqueId,
         profileImage: agent.profileImage,
+        diamond: agent.diamond || 0,
+        coin: agent.coin || 0,
+        purchasedFrames: agent.purchasedFrames || [],
+        purchasedAnimations: agent.purchasedAnimations || [],
+        purchasedChatBubbles: agent.purchasedChatBubbles || [],
         assignedCount,
         liveCount,
       },
@@ -55,7 +61,101 @@ exports.checkAgentStatus = async (req, res) => {
   }
 };
 
-// Get only the users assigned to this agent
+// Search users for Diamond & Reward transfer ONLY
+exports.searchUsersForTransfer = async (req, res) => {
+  try {
+    const { agentId, search } = req.query;
+    const agent = await verifyAppAgent(agentId);
+    if (!agent) {
+      return res.status(403).json({ status: false, message: "Unauthorized. Agency access required." });
+    }
+
+    let query = { _id: { $ne: agent._id } };
+    if (search && String(search).trim().length > 0) {
+      const term = String(search).trim();
+      const orConds = [
+        { name: { $regex: term, $options: "i" } },
+        { email: { $regex: term, $options: "i" } },
+      ];
+      if (!isNaN(term)) {
+        orConds.push({ uniqueId: Number(term) });
+      }
+      query = { $and: [{ _id: { $ne: agent._id } }, { $or: orConds }] };
+    }
+
+    const users = await User.find(query)
+      .select("name email uniqueId profileImage diamond coin level isVip vipLevel currentFrame")
+      .sort({ createdAt: -1 })
+      .limit(80)
+      .lean();
+
+    return res.status(200).json({
+      status: true,
+      users,
+      agentBalance: {
+        diamond: agent.diamond || 0,
+        coin: agent.coin || 0,
+        purchasedFrames: agent.purchasedFrames || [],
+        purchasedAnimations: agent.purchasedAnimations || [],
+        purchasedChatBubbles: agent.purchasedChatBubbles || [],
+      },
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+// Transfer Diamonds or Owned Rewards strictly from this Agency ID's own balance
+exports.transferToUser = async (req, res) => {
+  try {
+    const { agentId, targetUserId, diamondAmount, coinAmount, rewardType, rewardId, reason } = req.body;
+    const agent = await verifyAppAgent(agentId);
+    if (!agent) {
+      return res.status(403).json({ status: false, message: "Unauthorized. Agency access required." });
+    }
+
+    const result = await transferOwnedRewards({
+      senderId: agent._id,
+      targetUserId,
+      diamondAmount,
+      coinAmount,
+      rewardType,
+      rewardId,
+      actionPrefix: "AGENT_OWN",
+      reason: reason || "Agency Diamond/Reward Transfer",
+    });
+
+    return res.status(result.statusCode).json(result);
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+exports.getTransferHistory = async (req, res) => {
+  try {
+    const { agentId } = req.query;
+    const agent = await verifyAppAgent(agentId);
+    if (!agent) {
+      return res.status(403).json({ status: false, message: "Unauthorized. Agency access required." });
+    }
+
+    const logs = await AppAdminLog.find({
+      adminId: agent._id,
+      action: "AGENT_OWN_SELF_TRANSFER",
+    })
+      .populate("targetUserId", "name uniqueId profileImage email")
+      .sort({ createdAt: -1 })
+      .limit(80)
+      .lean();
+
+    return res.status(200).json({ status: true, logs });
+  } catch (error) {
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
 exports.getMyUsers = async (req, res) => {
   try {
     const { agentId, search } = req.query;
@@ -79,19 +179,13 @@ exports.getMyUsers = async (req, res) => {
       .select("name email uniqueId profileImage coin diamond level isLive isOnline isBlock isVip vipLevel currentFrame followers following receivedGiftCount receivedGiftDiamonds receivedGiftCoins totalGiftEarnings createdAt")
       .sort({ createdAt: -1 });
 
-    return res.status(200).json({
-      status: true,
-      message: "Success",
-      users,
-      totalCount: users.length,
-    });
+    return res.status(200).json({ status: true, message: "Success", users, totalCount: users.length });
   } catch (error) {
     console.log(error);
     return res.status(500).json({ status: false, error: error.message || "Server Error" });
   }
 };
 
-// Live Monitoring for Agent's assigned hosts
 exports.getLiveMonitoring = async (req, res) => {
   try {
     const { agentId } = req.query;
@@ -100,15 +194,12 @@ exports.getLiveMonitoring = async (req, res) => {
       return res.status(403).json({ status: false, message: "Unauthorized. Agency access required." });
     }
 
-    // Find all users assigned to this agent
     const assignedUsers = await User.find({ agentId: agent._id })
       .select("name email uniqueId profileImage isLive isOnline diamond coin channel liveStreamingId receivedGiftCount totalGiftEarnings")
       .lean();
 
     const liveHosts = [];
     const onlineUsers = [];
-    const offlineUsers = [];
-
     for (const u of assignedUsers) {
       if (u.isLive) {
         let liveDetails = null;
@@ -117,14 +208,9 @@ exports.getLiveMonitoring = async (req, res) => {
             .select("duration user count channel createdAt")
             .lean();
         }
-        liveHosts.push({
-          ...u,
-          liveDetails: liveDetails || { channel: u.channel, duration: "Active" },
-        });
+        liveHosts.push({ ...u, liveDetails: liveDetails || { channel: u.channel, duration: "Active" } });
       } else if (u.isOnline) {
         onlineUsers.push(u);
-      } else {
-        offlineUsers.push(u);
       }
     }
 
@@ -134,7 +220,6 @@ exports.getLiveMonitoring = async (req, res) => {
         totalAssigned: assignedUsers.length,
         liveCount: liveHosts.length,
         onlineCount: onlineUsers.length,
-        offlineCount: offlineUsers.length,
       },
       liveHosts,
       onlineUsers,
@@ -145,145 +230,24 @@ exports.getLiveMonitoring = async (req, res) => {
   }
 };
 
-// Edit Profile Details of Assigned User (STRICT: Cannot approve or modify coins/diamonds)
+// Strictly restricted per user policy: Agencies may only send Diamonds & owned Rewards
 exports.updateAssignedUser = async (req, res) => {
-  try {
-    const { agentId, targetUserId, name, bio, gender, age, dob } = req.body;
-    const agent = await verifyAppAgent(agentId);
-    if (!agent) {
-      return res.status(403).json({ status: false, message: "Unauthorized. Agency access required." });
-    }
-
-    // STRICT CHECK: Agents are NOT allowed to approve or modify coins/diamonds
-    if (req.body.coin !== undefined || req.body.diamond !== undefined) {
-      return res.status(403).json({
-        status: false,
-        message: "Permission Denied: Agents cannot approve or alter coins and diamonds. Only Admins possess coin approval authority.",
-      });
-    }
-
-    const user = await User.findById(targetUserId);
-    if (!user) return res.status(200).json({ status: false, message: "User not found" });
-
-    // Verify user belongs to this agency
-    if (!user.agentId || user.agentId.toString() !== agent._id.toString()) {
-      return res.status(403).json({ status: false, message: "Access Denied: This user is not assigned under your agency." });
-    }
-
-    if (name !== undefined) user.name = name;
-    if (bio !== undefined) user.bio = bio;
-    if (gender !== undefined) user.gender = gender;
-    if (age !== undefined) user.age = Number(age);
-    if (dob !== undefined) user.dob = dob;
-
-    await user.save();
-
-    return res.status(200).json({
-      status: true,
-      message: `User ${user.name} profile updated successfully by Agency!`,
-      user,
-    });
-  } catch (error) {
-    console.log(error);
-    return res.status(500).json({ status: false, error: error.message || "Server Error" });
-  }
+  return res.status(403).json({
+    status: false,
+    message: "Restricted: Agency accounts can only transfer Diamonds and owned Rewards to users.",
+  });
 };
 
-// Provide Frame to Assigned User
 exports.assignFrame = async (req, res) => {
-  try {
-    const { agentId, targetUserId, frameId } = req.body;
-    const agent = await verifyAppAgent(agentId);
-    if (!agent) {
-      return res.status(403).json({ status: false, message: "Unauthorized. Agency access required." });
-    }
-
-    const user = await User.findById(targetUserId);
-    if (!user) return res.status(200).json({ status: false, message: "User not found" });
-
-    if (!user.agentId || user.agentId.toString() !== agent._id.toString()) {
-      return res.status(403).json({ status: false, message: "Access Denied: This user is not assigned under your agency." });
-    }
-
-    if (!user.purchasedFrames) user.purchasedFrames = [];
-    if (!user.purchasedFrames.includes(frameId)) {
-      user.purchasedFrames.push(frameId);
-    }
-    user.currentFrame = frameId;
-    await user.save();
-
-    return res.status(200).json({
-      status: true,
-      message: `Frame assigned to ${user.name} successfully!`,
-      user,
-    });
-  } catch (error) {
-    console.log(error);
-    return res.status(500).json({ status: false, error: error.message || "Server Error" });
-  }
+  return res.status(403).json({
+    status: false,
+    message: "Restricted: Agency accounts cannot grant free frames. Transfer an owned reward from your balance instead.",
+  });
 };
 
-// Assign VIP Badge/Frame to Assigned User
 exports.assignVipBadge = async (req, res) => {
-  try {
-    const { agentId, targetUserId, vipLevel, frameId, days } = req.body;
-    const agent = await verifyAppAgent(agentId);
-    if (!agent) {
-      return res.status(403).json({ status: false, message: "Unauthorized. Agency access required." });
-    }
-
-    const user = await User.findById(targetUserId);
-    if (!user) return res.status(200).json({ status: false, message: "User not found" });
-
-    if (!user.agentId || user.agentId.toString() !== agent._id.toString()) {
-      return res.status(403).json({ status: false, message: "Access Denied: This user is not assigned under your agency." });
-    }
-
-    user.isVip = true;
-    user.vipLevel = Number(vipLevel) || 1;
-
-    const expiryDays = Number(days) || 30;
-    const expiry = new Date();
-    expiry.setDate(expiry.getDate() + expiryDays);
-    user.vipExpiry = expiry;
-
-    if (frameId) {
-      if (!user.purchasedFrames) user.purchasedFrames = [];
-      if (!user.purchasedFrames.includes(frameId)) {
-        user.purchasedFrames.push(frameId);
-      }
-      user.currentFrame = frameId;
-      user.currentPendant = frameId;
-    }
-
-    await user.save();
-
-    // Real-time socket notification to target user
-    if (global.io) {
-      global.io.to(user._id.toString()).emit("vipUpdated", {
-        isVip: true,
-        vipLevel: user.vipLevel,
-        vipExpiry: user.vipExpiry,
-        currentFrame: user.currentFrame,
-        currentPendant: user.currentPendant,
-        diamond: user.diamond,
-        coin: user.coin,
-      });
-      global.io.emit("userVipChanged", {
-        userId: user._id.toString(),
-        isVip: true,
-        vipLevel: user.vipLevel,
-        currentFrame: user.currentFrame,
-      });
-    }
-
-    return res.status(200).json({
-      status: true,
-      message: `VIP Badge (Level ${user.vipLevel}) granted to ${user.name}!`,
-      user,
-    });
-  } catch (error) {
-    console.log(error);
-    return res.status(500).json({ status: false, error: error.message || "Server Error" });
-  }
+  return res.status(403).json({
+    status: false,
+    message: "Restricted: Agency accounts cannot assign VIP badges.",
+  });
 };

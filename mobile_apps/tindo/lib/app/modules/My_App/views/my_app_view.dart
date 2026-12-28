@@ -23,6 +23,7 @@ import 'package:chat_all_u_can/app/API_Services/userprofile_services.dart';
 import 'package:chat_all_u_can/app/modules/home/views/PartyView.dart';
 import 'package:chat_all_u_can/app/modules/Show_Post/views/AddPostScreen.dart';
 import 'package:chat_all_u_can/app/custom/AgeVerificationDialog.dart';
+import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
 import 'package:chat_all_u_can/app/services/deep_link_room_service.dart';
 
 class MyApp extends StatefulWidget {
@@ -34,20 +35,26 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
-  MyAppController controller = Get.put(MyAppController());
-  MessagesController messagesController = Get.put(MessagesController());
-  QuickLoginController quickLoginController = Get.put(QuickLoginController());
+  final MyAppController controller = Get.isRegistered<MyAppController>()
+      ? Get.find<MyAppController>()
+      : Get.put(MyAppController());
+  final MessagesController messagesController = Get.isRegistered<MessagesController>()
+      ? Get.find<MessagesController>()
+      : Get.put(MessagesController());
+  final QuickLoginController quickLoginController = Get.isRegistered<QuickLoginController>()
+      ? Get.find<QuickLoginController>()
+      : Get.put(QuickLoginController());
 
   @override
   void initState() {
     super.initState();
-    [
+    requestPermissionsSafely([
       Permission.camera,
       Permission.microphone,
       Permission.location,
       Permission.locationWhenInUse,
       Permission.storage,
-    ].request();
+    ]);
 
     // Deferring state changes to the end of the frame
     WidgetsBinding.instance.addPostFrameCallback((_) async {

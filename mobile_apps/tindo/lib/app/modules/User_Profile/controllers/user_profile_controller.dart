@@ -89,6 +89,9 @@ class UserProfileController extends GetxController {
         userName = profileData["userProfile"]["name"].toString();
         getstorage.write("UserName", userName);
       }
+      if (profileData["userProfile"]["email"] != null) {
+        getstorage.write("UserEmail", profileData["userProfile"]["email"].toString());
+      }
       if (profileData["userProfile"]["bio"] != null) {
         userBio = profileData["userProfile"]["bio"].toString();
         getstorage.write("UserBio", userBio);

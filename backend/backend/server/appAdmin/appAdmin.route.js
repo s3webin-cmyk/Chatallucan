@@ -10,20 +10,25 @@ route.use(checkAccessWithSecretKey());
 // Verification & Info
 route.get("/checkAdmin", AppAdminController.checkAdminStatus);
 route.get("/users", AppAdminController.getUsers);
+route.get("/user/inbox", AppAdminController.getUserInbox);
+route.get("/myBalance", AppAdminController.getMyInventory);
 route.get("/agents", AppAdminController.getAgents);
 route.get("/listAdmins", AppAdminController.listAdmins);
 route.get("/listAdminEmails", AppAdminController.listAdminEmails);
 
-// Agent Management (by Admin)
+// Limited Admin / Owner Self-Balance Transfer
+route.post("/transferOwn", AppAdminController.transferOwnBalance);
+
+// Agent Management (Owner Only)
 route.post("/createAgent", AppAdminController.createAgent);
 route.post("/removeAgent", AppAdminController.removeAgent);
 route.post("/assignUserToAgent", AppAdminController.assignUserToAgent);
 
-// VIP & Coin Approvals
+// VIP & Coin Approvals (Owner Only)
 route.post("/assignVipFrame", AppAdminController.assignVipFrame);
 route.post("/approveCoins", AppAdminController.approveCoins);
 
-// Admin Email Management
+// Admin Email Management (Owner Only)
 route.post("/addAdminEmail", AppAdminController.addAdminEmail);
 route.post("/removeAdminEmail", AppAdminController.removeAdminEmail);
 
