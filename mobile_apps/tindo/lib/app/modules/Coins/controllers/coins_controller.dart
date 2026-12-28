@@ -31,8 +31,8 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
   // Current user balances
   var stars = 0.obs;
   var diamonds = 0.obs;
-  var vipStars = 0.obs; // 1 Star = 20 Diamonds
-  var vipCoins = 0.obs; // 1 VIP Coin = 5 Diamonds
+  var vipStars = 0.obs; // 1 VIP Star = 100 Diamonds
+  var vipCoins = 0.obs; // 1 VIP Coin = 10 Diamonds
   var hideDiamondsForVip1 = false.obs;
   
   // Plans
@@ -131,6 +131,8 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
              diamonds.value = data.data?.coins ?? 0;
              vipStars.value = (rawJson["data"]?["starBalance"] ?? 0) as int;
              vipCoins.value = (rawJson["data"]?["vipCoinBalance"] ?? 0) as int;
+             userVipStars.value = vipStars.value;
+             userVipCoins.value = vipCoins.value;
              final vipLv = (rawJson["data"]?["vipLevel"] ?? userVipLevel.value) as int;
              hideDiamondsForVip1.value = rawJson["data"]?["hideDiamondsForVip1"] == true || vipLv == 1;
              directPlans.assignAll(data.data?.directPlans ?? []);

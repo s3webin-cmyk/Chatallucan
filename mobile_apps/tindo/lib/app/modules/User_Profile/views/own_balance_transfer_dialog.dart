@@ -81,7 +81,7 @@ Future<void> showOwnBalanceTransferDialog({
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        "💎 $myDiamonds Diamonds   •   🪙 $myCoins Coins",
+                        "💎 $myDiamonds Diamonds   •   ₹ $myCoins Coins",
                         style: const TextStyle(color: Colors.cyanAccent, fontSize: 13, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 2),

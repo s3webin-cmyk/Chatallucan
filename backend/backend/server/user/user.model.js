@@ -32,8 +32,9 @@ const userSchema = new mongoose.Schema(
     dob: { type: String, default: "01/01/2000" },
     diamond: { type: Number, default: 0 },
     coin: { type: Number, default: 0 },
-    starBalance: { type: Number, default: 0 }, // 1 Star = 20 Diamonds
-    vipCoinBalance: { type: Number, default: 0 }, // 1 VIP Coin = 5 Diamonds
+    starBalance: { type: Number, default: 0 }, // 1 VIP Star = 100 Diamonds
+    vipCoinBalance: { type: Number, default: 0 }, // 1 VIP Coin = 10 Diamonds
+    intimacyScore: { type: Number, default: 0 }, // 10 Diamonds gifted = 1 Intimacy point
     exp: { type: Number, default: 0 },
     country: { type: String, default: "" },
     isOnline: { type: Boolean, default: false },

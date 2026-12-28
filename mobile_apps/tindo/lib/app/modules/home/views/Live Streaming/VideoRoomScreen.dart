@@ -171,9 +171,10 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
           "animationStyle": gift.animationStyle,
           "coin": gift.diamondPrice,
         },
-        "coin": gift.diamondPrice * multiplier,
+        "coin": gift.diamondEquivalentFor(gift.selectedCurrency, multiplier),
         "count": multiplier,
-        "isDiamond": true,
+        "currencyType": gift.selectedCurrency,
+        "isDiamond": gift.selectedCurrency != "coin",
       });
     } catch (e) {
       log("Socket emit gift error: $e");

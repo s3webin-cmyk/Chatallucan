@@ -40,8 +40,8 @@ exports.getStats = async (req, res) => {
         vipLevel: vipLv,
         hideDiamondsForVip1: vipLv === 1,
         conversionRates: {
-          vipCoinToDiamond: VIP_ECONOMY.VIP_COIN_TO_DIAMOND, // 1 VIP Coin = 5 Diamonds
-          starToDiamond: VIP_ECONOMY.STAR_TO_DIAMOND, // 1 Star = 20 Diamonds
+          vipCoinToDiamond: VIP_ECONOMY.VIP_COIN_TO_DIAMOND, // 1 VIP Coin = 10 Diamonds
+          starToDiamond: VIP_ECONOMY.STAR_TO_DIAMOND, // 1 VIP Star = 100 Diamonds
         },
         purchasedCoin: user.purchasedCoin,
         level: user.level || 1,
@@ -55,7 +55,7 @@ exports.getStats = async (req, res) => {
   }
 };
 
-// [App] Convert between Diamonds, Stars (1 Star = 20 Diamonds), and VIP Coins (1 VIP Coin = 5 Diamonds)
+// [App] Convert between Diamonds, Stars (1 Star = 100 Diamonds), and VIP Coins (1 VIP Coin = 10 Diamonds)
 exports.convertVipCurrency = async (req, res) => {
   try {
     const { userId, direction, amount } = req.body;
@@ -67,8 +67,8 @@ exports.convertVipCurrency = async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(200).json({ status: false, message: "User not found!" });
 
-    const D_PER_STAR = VIP_ECONOMY.STAR_TO_DIAMOND; // 20
-    const D_PER_VCOIN = VIP_ECONOMY.VIP_COIN_TO_DIAMOND; // 5
+    const D_PER_STAR = VIP_ECONOMY.STAR_TO_DIAMOND; // 100
+    const D_PER_VCOIN = VIP_ECONOMY.VIP_COIN_TO_DIAMOND; // 10
     let msg = "";
 
     if (direction === "diamondToStar") {

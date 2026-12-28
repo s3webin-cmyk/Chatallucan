@@ -283,7 +283,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen>
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        "💎 ${agentBalance['diamond'] ?? 0}   •   🪙 ${agentBalance['coin'] ?? 0}   •   🎒 $rewardCount",
+                        "💎 ${agentBalance['diamond'] ?? 0}   •   ₹ ${agentBalance['coin'] ?? 0}   •   🎒 $rewardCount",
                         style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
                       ),
                     ],
@@ -377,7 +377,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen>
                                       style: const TextStyle(color: Colors.white54, fontSize: 12),
                                     ),
                                     Text(
-                                      "💎 ${u["diamond"] ?? 0}  •  🪙 ${u["coin"] ?? 0}",
+                                      "💎 ${u["diamond"] ?? 0}  •  ₹ ${u["coin"] ?? 0}",
                                       style: const TextStyle(color: Colors.cyanAccent, fontSize: 11),
                                     ),
                                   ],

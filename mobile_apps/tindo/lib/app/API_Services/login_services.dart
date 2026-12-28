@@ -94,6 +94,8 @@ class LoginServices extends GetxService {
           userBio = getstorage.read("UserBio");
           userDOB = getstorage.read("UserDOB");
           userDiamond.value = getstorage.read("userDiamond");
+          userVipCoins.value = int.tryParse((userdata["user"]["vipCoinBalance"] ?? 0).toString()) ?? 0;
+          userVipStars.value = int.tryParse((userdata["user"]["starBalance"] ?? 0).toString()) ?? 0;
           isAppAdmin.value = parseSafeBool(getstorage.read("isAppAdmin"));
           isAppAgent.value = parseSafeBool(getstorage.read("isAppAgent"));
           isVip.value = parseSafeBool(getstorage.read("isVip"));
@@ -189,6 +191,8 @@ class LoginServices extends GetxService {
           userBio = getstorage.read("UserBio");
           userDOB = getstorage.read("UserDOB");
           userDiamond.value = getstorage.read("userDiamond");
+          userVipCoins.value = int.tryParse((userdata["user"]["vipCoinBalance"] ?? 0).toString()) ?? 0;
+          userVipStars.value = int.tryParse((userdata["user"]["starBalance"] ?? 0).toString()) ?? 0;
           isAppAdmin.value = parseSafeBool(getstorage.read("isAppAdmin"));
           isAppAgent.value = parseSafeBool(getstorage.read("isAppAgent"));
           isVip.value = parseSafeBool(getstorage.read("isVip"));

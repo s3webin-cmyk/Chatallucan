@@ -184,12 +184,14 @@ class _CoinsViewState extends State<CoinsView> {
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(10),
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: Colors.amber.withOpacity(0.15),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.monetization_on, color: Colors.amber, size: 26),
+                  child: const Text("₹", style: TextStyle(color: Colors.amber, fontSize: 22, fontWeight: FontWeight.bold)),
                 ),
                 const SizedBox(width: 12),
                 Column(

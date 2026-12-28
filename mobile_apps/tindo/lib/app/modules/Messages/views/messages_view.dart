@@ -23,6 +23,7 @@ import 'package:chat_all_u_can/app/modules/My_App/views/RoomConfigBottomSheet.da
 import 'package:shimmer/shimmer.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
+import 'package:chat_all_u_can/app/services/deep_link_room_service.dart';
 
 class MessagesView extends StatefulWidget {
   const MessagesView({Key? key}) : super(key: key);
@@ -169,7 +170,7 @@ class _MessagesViewState extends State<MessagesView> {
                             itemCount: messagesController.chatList.length,
                             separatorBuilder: (context, index) {
                               return Padding(
-                                padding: const EdgeInsets.only(left: 80, right: 20),
+                                padding: const EdgeInsets.only(left: 92, right: 20),
                                 child: Divider(color: Colors.grey.withOpacity(0.1), thickness: 1, height: 16),
                               );
                             },
@@ -282,14 +283,21 @@ class _MessagesViewState extends State<MessagesView> {
       padding: const EdgeInsets.only(right: 12),
       child: Column(
         children: [
-          AvatarFrameWidget(
-            imageUrl: imagePath,
-            size: 50,
-            frameId: frameId,
-            showLiveBadge: isLive,
-            placeholder: Container(
-              color: Colors.purple.shade50,
-              child: const Icon(Icons.person, color: Color(0xFF6B48FF), size: 28),
+          SizedBox(
+            width: 66,
+            height: 66,
+            child: Center(
+              child: AvatarFrameWidget(
+                imageUrl: imagePath,
+                size: 46,
+                frameScale: 1.32,
+                frameId: frameId,
+                showLiveBadge: isLive,
+                placeholder: Container(
+                  color: Colors.purple.shade50,
+                  child: const Icon(Icons.person, color: Color(0xFF6B48FF), size: 26),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 4),
@@ -338,17 +346,24 @@ class _MessagesViewState extends State<MessagesView> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         child: Row(
           children: [
-            AvatarFrameWidget(
-              imageUrl: "${chatItem.profileImage}",
-              size: 48,
-              frameId: chatItem.userId == userID 
-                  ? getstorage.read("currentFrame") 
-                  : (chatItem.currentFrame != null && chatItem.currentFrame!.toString().isNotEmpty
-                      ? chatItem.currentFrame
-                      : (chatItem.vipLevel != null && num.tryParse(chatItem.vipLevel.toString()) != null && num.parse(chatItem.vipLevel.toString()) > 0
-                          ? "vip_badge_${chatItem.vipLevel}"
-                          : null)),
-              placeholder: AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+            SizedBox(
+              width: 64,
+              height: 64,
+              child: Center(
+                child: AvatarFrameWidget(
+                  imageUrl: "${chatItem.profileImage}",
+                  size: 46,
+                  frameScale: 1.32,
+                  frameId: chatItem.userId == userID
+                      ? getstorage.read("currentFrame")
+                      : (chatItem.currentFrame != null && chatItem.currentFrame!.toString().isNotEmpty
+                          ? chatItem.currentFrame
+                          : (chatItem.vipLevel != null && num.tryParse(chatItem.vipLevel.toString()) != null && num.parse(chatItem.vipLevel.toString()) > 0
+                              ? "vip_badge_${chatItem.vipLevel}"
+                              : null)),
+                  placeholder: AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                ),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -399,7 +414,9 @@ class _MessagesViewState extends State<MessagesView> {
                             ? "🎤 Audio Message"
                             : (chatItem.message == null || chatItem.message!.isEmpty || chatItem.message == "null")
                                 ? "Sent a message"
-                                : "${chatItem.message}",
+                                : (DeepLinkRoomService.isRoomInviteMessage("${chatItem.message}")
+                                    ? DeepLinkRoomService.formatRoomInviteDisplayText("${chatItem.message}")
+                                    : "${chatItem.message}"),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 13, color: Colors.black54),

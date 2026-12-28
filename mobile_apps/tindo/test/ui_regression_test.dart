@@ -11,6 +11,9 @@ import 'package:chat_all_u_can/app/modules/Show_Post/controllers/show_post_contr
 import 'package:chat_all_u_can/app/modules/Show_Post/views/show_post_view.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/FramesStoreView.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/VipCenterView.dart';
+import 'package:chat_all_u_can/app/modules/Messages/views/CoustomeWidget/room_invite_card.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live%20Streaming/LuxuryGiftSheet.dart';
+import 'package:chat_all_u_can/app/services/deep_link_room_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -191,5 +194,30 @@ void main() {
     });
     expect(model.status, isTrue);
     expect(model.chatTopic?.id, 'topic_123');
+  });
+
+  testWidgets('RoomInviteBoxCard hides raw URL and keeps extracted roomId intact', (tester) async {
+    const raw = '🎉 Join hey!come and lets chat\'s live room!\n👉 https://api.chatallucan.com/live/6b278cee353c32a884f0faab';
+    expect(DeepLinkRoomService.extractRoomId(raw), '6b278cee353c32a884f0faab');
+    expect(DeepLinkRoomService.formatRoomInviteDisplayText(raw).contains('https://'), isFalse);
+
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: RoomInviteBoxCard(rawMessage: raw)),
+    ));
+    expect(find.text('Live Room Invitation'), findsOneWidget);
+    expect(find.text('Join Room'), findsOneWidget);
+    expect(find.textContaining('https://'), findsNothing);
+  });
+
+  test('LuxuryGiftModel enforces 10..3000 diamond range and 4-currency PK equivalence', () {
+    expect(LuxuryGiftModel.clampDiamond(5), 10);
+    expect(LuxuryGiftModel.clampDiamond(50000), 3000);
+    final gift = LuxuryGiftModel(id: 'g1', name: 'Test', diamondPrice: 200, image: '');
+    expect(gift.costInCurrency('diamond', 1), 200);
+    expect(gift.costInCurrency('coin', 1), 200);
+    expect(gift.costInCurrency('vipCoin', 1), 20);
+    expect(gift.costInCurrency('vipStar', 1), 2);
+    expect(gift.diamondEquivalentFor('vipCoin', 1), 200);
+    expect(gift.diamondEquivalentFor('vipStar', 1), 200);
   });
 }

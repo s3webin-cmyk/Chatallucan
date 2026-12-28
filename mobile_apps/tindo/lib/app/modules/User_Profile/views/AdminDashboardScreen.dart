@@ -1450,7 +1450,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                     border: Border.all(color: Colors.amberAccent.withOpacity(0.3)),
                   ),
                   child: Text(
-                    "My Own Balance: 💎 ${myBalance['diamond'] ?? 0}  •  🪙 ${myBalance['coin'] ?? 0} (Transfers deduct from your own ID)",
+                    "My Own Balance: 💎 ${myBalance['diamond'] ?? 0}  •  ₹ ${myBalance['coin'] ?? 0} (Transfers deduct from your own ID)",
                     style: const TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w600),
                   ),
                 ),
@@ -1778,7 +1778,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                                     crossAxisAlignment: CrossAxisAlignment.end,
                                     children: [
                                       Text("💎 ${u["diamond"] ?? 0}", style: const TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold, fontSize: 13)),
-                                      Text("🪙 ${u["coin"] ?? 0}", style: const TextStyle(color: Colors.amberAccent, fontSize: 12)),
+                                      Text("₹ ${u["coin"] ?? 0}", style: const TextStyle(color: Colors.amberAccent, fontSize: 12)),
                                       Text("🎁 ${u["totalGiftEarnings"] ?? u["receivedGiftDiamonds"] ?? 0}", style: const TextStyle(color: Color(0xFFFF80AB), fontSize: 11, fontWeight: FontWeight.bold)),
                                       Text("Lv. ${u["level"] ?? 1}", style: const TextStyle(color: Colors.purpleAccent, fontSize: 10)),
                                     ],

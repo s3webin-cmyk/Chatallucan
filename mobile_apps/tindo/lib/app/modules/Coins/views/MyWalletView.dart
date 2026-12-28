@@ -151,14 +151,14 @@ class MyWalletView extends GetView<CoinsController> {
                 ),
               ),
               Obx(() => Text(
-                    "⭐ ${controller.vipStars.value}  •  🪙 ${controller.vipCoins.value}",
+                    "⭐ ${controller.vipStars.value}  •  👛 ${controller.vipCoins.value}",
                     style: TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.bold, fontSize: 12),
                   )),
             ],
           ),
           SizedBox(height: 6),
           Text(
-            "1 VIP Coin = 5 Diamonds  •  1 Star = 20 Diamonds (VIP 1 shows Stars)",
+            "1 VIP Coin = 10 Diamonds  •  1 VIP Star = 100 Diamonds",
             style: TextStyle(color: Colors.white60, fontSize: 11),
           ),
           SizedBox(height: 12),
@@ -169,13 +169,13 @@ class MyWalletView extends GetView<CoinsController> {
               ElevatedButton.icon(
                 onPressed: () => controller.convertVipCurrency("diamondToStar", 1),
                 icon: Icon(Icons.star, size: 15),
-                label: Text("20💎 → 1⭐", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                label: Text("100💎 → 1⭐", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                 style: ElevatedButton.styleFrom(backgroundColor: Colors.deepPurple, foregroundColor: Colors.white),
               ),
               ElevatedButton.icon(
                 onPressed: () => controller.convertVipCurrency("diamondToVipCoin", 1),
-                icon: Icon(Icons.monetization_on, size: 15),
-                label: Text("5💎 → 1 VIP Coin", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                icon: Icon(Icons.account_balance_wallet, size: 15),
+                label: Text("10💎 → 1 VIP Coin", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                 style: ElevatedButton.styleFrom(backgroundColor: Colors.indigo, foregroundColor: Colors.white),
               ),
               ElevatedButton.icon(

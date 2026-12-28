@@ -976,11 +976,18 @@ global.io.on("connect", async (socket) => {
         }
       }
       
-      const coin = giftData && giftData.isFree === true
-        ? 0
-        : Math.abs(Number(data.coin ?? (gift ? (gift.coin * count) : 0)) || 0);
+      const {
+        clampGiftDiamondPrice,
+        debitSenderForGift,
+        awardGiftIntimacy,
+      } = require("./server/gift/giftEconomy.helper");
 
-      console.log(`UserGift standard IDs - sender: ${senderId}, receiver: ${receiverId}, gift: ${gift ? gift.name : null}, coin: ${coin}, targetRoom: ${targetLiveRoom}`);
+      const isGiftFree = Boolean(giftData && giftData.isFree === true);
+      const rawUnitPrice = gift ? gift.coin : (giftData ? (giftData.coin ?? giftData.diamondPrice) : 10);
+      const unitDiamondPrice = clampGiftDiamondPrice(rawUnitPrice, isGiftFree);
+      const requestedCurrency = data.currencyType || (data.isDiamond === true ? "diamond" : "coin");
+
+      console.log(`UserGift standard IDs - sender: ${senderId}, receiver: ${receiverId}, gift: ${gift ? gift.name : null}, unitD: ${unitDiamondPrice}, currency: ${requestedCurrency}, targetRoom: ${targetLiveRoom}`);
 
       if (!senderId || !receiverId || !gift) {
           console.log("CRITICAL: Missing required entities for UserGift", { senderId, receiverId, hasGift: !!gift });
@@ -1050,43 +1057,28 @@ global.io.on("connect", async (socket) => {
         return;
       }
 
-      let actualIsDiamond = data.isDiamond === true;
-      if (coin > 0) {
-        if (actualIsDiamond) {
-          if ((senderUser.diamond || 0) < coin) {
-            if ((senderUser.coin || 0) >= coin) {
-              actualIsDiamond = false;
-            } else {
-              console.log("Insufficient diamonds/coins for gift");
-              for (const rk of giftRoomKeys) global.io.in(rk).emit("gift", null, "Insufficient diamonds");
-              return;
-            }
-          }
-        } else {
-          if ((senderUser.coin || 0) < coin) {
-            console.log("Insufficient coins for gift");
-            for (const rk of giftRoomKeys) global.io.in(rk).emit("gift", null, "Insufficient coin");
-            return;
-          }
-        }
+      const paymentResult = debitSenderForGift(
+        senderUser,
+        unitDiamondPrice,
+        count,
+        requestedCurrency,
+        isGiftFree
+      );
+      if (!paymentResult.ok) {
+        console.log("UserGift payment rejected:", paymentResult.message);
+        emitToUniqueRooms("gift", [null, paymentResult.message], giftRoomKeys);
+        return;
       }
 
-      // Gifts only count as EXP to level up; coins and diamonds are NOT added to receiver
-      if (actualIsDiamond) {
-        console.log(`UserGift balance update - sender: -${coin} diamonds`);
-        senderUser.diamond = Math.max(0, (senderUser.diamond || 0) - coin);
-      } else {
-        console.log(`UserGift balance update - sender: -${coin} coins`);
-        senderUser.coin = Math.max(0, (senderUser.coin || 0) - coin);
-        senderUser.spentCoin = (senderUser.spentCoin || 0) + coin;
-      }
+      const coin = paymentResult.diamondEquivalent; // PK, EXP & Intimacy always calculated in Diamonds!
+      const actualIsDiamond = paymentResult.currencyType !== "coin";
 
       // Add EXP and Gift Earnings to receiver(s) without overwriting sender's deducted balance
       const rawTargets = isAllStage && stageRecipients.length > 0 ? stageRecipients : [receiverUser];
       const expTargetUsers = rawTargets.map((u) =>
         u._id.toString() === senderUser._id.toString() ? senderUser : u
       );
-      const perRecipientCoin = Math.max(1, Math.round(coin / expTargetUsers.length));
+      const perRecipientCoin = coin > 0 ? Math.max(1, Math.round(coin / expTargetUsers.length)) : 0;
       const { calculateLevel, calculateVipLevel } = require("./util/levelConfig");
       for (const recUser of expTargetUsers) {
         recUser.receivedGiftCount = (recUser.receivedGiftCount || 0) + count;
@@ -1129,6 +1121,22 @@ global.io.on("connect", async (socket) => {
       }
       await Promise.all(Array.from(docsToSave.values()).map((u) => u.save()));
 
+      // Award 1 intimacy point per 10 Diamonds value
+      const intimacyGain = await awardGiftIntimacy(
+        senderUser._id,
+        expTargetUsers.map((u) => u._id),
+        coin
+      );
+
+      // Keep sender's own wallet synced across all currencies
+      global.io.to(senderUser._id.toString()).emit("walletUpdate", {
+        userId: senderUser._id.toString(),
+        diamond: senderUser.diamond || 0,
+        coin: senderUser.coin || 0,
+        vipCoinBalance: senderUser.vipCoinBalance || 0,
+        starBalance: senderUser.starBalance || 0,
+      });
+
       const broadcastData = {
         liveStreamingId: targetLiveRoom,
         senderUserId: senderUser._id.toString(),
@@ -1144,9 +1152,13 @@ global.io.on("connect", async (socket) => {
           animation: gift.animation || (giftData && giftData.animation) || "",
           animationType: gift.animationType || (giftData && giftData.animationType) || "none",
           animationStyle: gift.animationStyle || (giftData && giftData.animationStyle) || "pulse_aura",
-          coin: gift.coin,
+          coin: unitDiamondPrice,
         },
         coin: coin,
+        diamondEquivalent: coin,
+        currencyType: paymentResult.currencyType,
+        unitsCharged: paymentResult.unitsNeeded,
+        intimacyGain,
         count: count,
         isDiamond: actualIsDiamond,
         date: new Date().toISOString()
@@ -1454,6 +1466,7 @@ global.io.on("connect", async (socket) => {
 
       console.log(`Prepared Chat object: ${JSON.stringify(chat)}`);
 
+      let dmIntimacyGain = 0;
       if (messageType == 0) {
         // Regular Text Message
         chat.image = null;
@@ -1461,65 +1474,78 @@ global.io.on("connect", async (socket) => {
         chat.video = null;
       } else if (messageType == 1) {
         // Gift Message
-        console.log("Processing Gift Message...");
-        const coin = Math.abs(data.coin || 0);
-        chat.coin = coin;
+        const {
+          clampGiftDiamondPrice,
+          debitSenderForGift,
+          awardGiftIntimacy,
+        } = require("./server/gift/giftEconomy.helper");
+
         const giftData = data.gift;
-        const gift = giftData ? await Gift.findById(giftData._id) : null;
-        
-        console.log(`Gift lookup - coin: ${coin}, gift found: ${!!gift}`);
+        let gift = null;
+        if (giftData) {
+          const gid = giftData._id || giftData.id;
+          if (gid && mongoose.Types.ObjectId.isValid(gid)) {
+            gift = await Gift.findById(gid);
+          }
+          if (!gift && giftData.name) {
+            gift = await Gift.findOne({ name: giftData.name });
+          }
+          if (!gift) {
+            gift = {
+              _id: new mongoose.Types.ObjectId(),
+              name: giftData.name || "Gift",
+              image: giftData.image || "",
+              coin: clampGiftDiamondPrice(giftData.diamondPrice ?? giftData.coin ?? data.coin ?? 10, Boolean(giftData.isFree)),
+              isFree: Boolean(giftData.isFree),
+            };
+          }
+        }
 
         if (!gift) {
-            console.log("CRITICAL: Gift not found");
-            return;
+          console.log("CRITICAL: Gift not found");
+          return;
         }
-
         if (!receiverUser) {
-            console.log("CRITICAL: Receiver user not found for gift");
-            return;
+          console.log("CRITICAL: Receiver user not found for gift");
+          return;
         }
 
-        const isDiamond = data.isDiamond === true || data.isDiamonds === true || (senderUser.diamond >= coin && senderUser.coin < coin);
+        const isGiftFree = Boolean(gift.isFree || (giftData && giftData.isFree));
+        const unitD = clampGiftDiamondPrice(gift.coin || (giftData && (giftData.diamondPrice ?? giftData.coin)) || data.coin || 10, isGiftFree);
+        const count = Math.max(1, parseInt(data.count || 1, 10) || 1);
+        const requestedCurrency = data.currencyType || (data.isDiamond === true || data.isDiamonds === true ? "diamond" : "coin");
 
+        const paymentResult = debitSenderForGift(senderUser, unitD, count, requestedCurrency, isGiftFree);
+        if (!paymentResult.ok) {
+          console.log("Chat Gift Failed:", paymentResult.message);
+          return global.io.in(topicId.toString()).emit("chat", null, paymentResult.message);
+        }
+
+        const diamondValue = paymentResult.diamondEquivalent;
+        const isDiamond = paymentResult.currencyType !== "coin";
+        chat.coin = diamondValue;
+
+        const isSelfGift = senderUser._id.toString() === receiverUser._id.toString();
+        receiverUser.receivedGiftCount = (receiverUser.receivedGiftCount || 0) + count;
         if (isDiamond) {
-          if ((senderUser.diamond || 0) < coin) {
-            console.log(`-------- Gift Sending Failed: Insufficient diamond. User has: ${senderUser.diamond}, Need: ${coin} ------`);
-            return global.io.in(topicId.toString()).emit("chat", null, "Insufficient diamonds");
-          }
-          senderUser.diamond = (senderUser.diamond || 0) - coin;
+          receiverUser.receivedGiftDiamonds = (receiverUser.receivedGiftDiamonds || 0) + diamondValue;
         } else {
-          if ((senderUser.coin || 0) < coin) {
-            console.log(`-------- Gift Sending Failed: Insufficient coin. User has: ${senderUser.coin}, Need: ${coin} ------`);
-            return global.io.in(topicId.toString()).emit("chat", null, "Insufficient coin");
-          }
-          senderUser.coin = (senderUser.coin || 0) - coin;
-          senderUser.spentCoin = (senderUser.spentCoin || 0) + coin; // Update spentCoin for ranking
+          receiverUser.receivedGiftCoins = (receiverUser.receivedGiftCoins || 0) + diamondValue;
         }
+        receiverUser.totalGiftEarnings = (receiverUser.totalGiftEarnings || 0) + diamondValue;
+        receiverUser.exp = (receiverUser.exp || 0) + diamondValue;
 
-        // Add EXP and Gift Earnings to receiver (Gifts do NOT credit spendable wallet diamonds/coins)
-        receiverUser.receivedGiftCount = (receiverUser.receivedGiftCount || 0) + 1;
-        if (isDiamond) {
-          receiverUser.receivedGiftDiamonds = (receiverUser.receivedGiftDiamonds || 0) + coin;
-        } else {
-          receiverUser.receivedGiftCoins = (receiverUser.receivedGiftCoins || 0) + coin;
-        }
-        receiverUser.totalGiftEarnings = (receiverUser.totalGiftEarnings || 0) + coin;
-        receiverUser.exp = (receiverUser.exp || 0) + coin;
-
-        console.log("Saving user balances & gift stats...");
         if (isSelfGift) {
-        await senderUser.save();
-      } else {
-        await Promise.all([senderUser.save(), receiverUser.save()]);
-      }
-        console.log("Balances saved!");
+          await senderUser.save();
+        } else {
+          await Promise.all([senderUser.save(), receiverUser.save()]);
+          dmIntimacyGain = await awardGiftIntimacy(senderUser._id, receiverUser._id, diamondValue);
+        }
 
-        // History Records
-        console.log("Creating History records...");
         const userSpend = new History();
         userSpend.userId = senderUser._id;
-        userSpend.coin = isDiamond ? 0 : coin;
-        userSpend.diamond = isDiamond ? coin : 0;
+        userSpend.coin = paymentResult.currencyType === "coin" ? paymentResult.unitsNeeded : 0;
+        userSpend.diamond = paymentResult.currencyType === "diamond" ? paymentResult.unitsNeeded : 0;
         userSpend.type = 0;
         userSpend.isIncome = false;
         userSpend.receiverId = receiverUser._id;
@@ -1531,14 +1557,21 @@ global.io.on("connect", async (socket) => {
         userEarn.receiverId = receiverUser._id;
         userEarn.diamond = 0;
         userEarn.coin = 0;
-        userEarn.giftValue = coin;
+        userEarn.giftValue = diamondValue;
         userEarn.type = 0;
         userEarn.isIncome = true;
         userEarn.userId = senderUser._id;
         userEarn.giftId = gift._id;
         userEarn.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
         await userEarn.save();
-        console.log("[CHAT] History records for GIFT saved successfully!");
+
+        global.io.to(senderUser._id.toString()).emit("walletUpdate", {
+          userId: senderUser._id.toString(),
+          diamond: senderUser.diamond || 0,
+          coin: senderUser.coin || 0,
+          vipCoinBalance: senderUser.vipCoinBalance || 0,
+          starBalance: senderUser.starBalance || 0,
+        });
       } else if (messageType == 2) {
         chat.image = data.message;
       } else if (messageType == 3) {
@@ -1552,20 +1585,19 @@ global.io.on("connect", async (socket) => {
       console.log(`[CHAT] Attempting to save message type ${messageType} to topic ${topicId}...`);
       try {
         await chat.save();
-        console.log("[CHAT] Chat saved successfully");
-        
-        chatTopic.intimacyLevel = (chatTopic.intimacyLevel || 1) + 0.5; // Increment intimacy
+        if (dmIntimacyGain > 0) {
+          const freshTopic = await ChatTopic.findById(chatTopic._id).select("intimacyLevel");
+          if (freshTopic) chatTopic.intimacyLevel = freshTopic.intimacyLevel;
+        }
         await chatTopic.save();
-        console.log("[CHAT] ChatTopic updated successfully with new Intimacy Level:", chatTopic.intimacyLevel);
       } catch (saveErr) {
         console.error("[CHAT] ERROR SAVING CHAT OR TOPIC:", saveErr);
-        throw saveErr; // Throw to be caught by outer catch
+        throw saveErr;
       }
 
-      // 3. Emit to Room
-      console.log(`[CHAT] Emitting to room: ${topicId}`);
       const emitPayload = chat.toObject ? chat.toObject() : Object.assign({}, chat);
       if (clientMsgId) emitPayload.clientMsgId = clientMsgId;
+      if (dmIntimacyGain > 0) emitPayload.intimacyLevel = chatTopic.intimacyLevel;
       global.io.in(topicId.toString()).emit("chat", emitPayload);
       console.log("[CHAT] Emission complete");
 

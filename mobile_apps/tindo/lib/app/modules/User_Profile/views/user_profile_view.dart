@@ -279,9 +279,9 @@ class _UserProfileViewState extends State<UserProfileView> with SingleTickerProv
                     () => Get.to(() => const RefillCoin()),
                   ),
                   const SizedBox(width: 4),
-                  // 2. Coins Pill (Image 2)
+                  // 2. Coins Pill (₹)
                   _buildTopCurrencyPill(
-                    "🪙",
+                    "₹",
                     "${userCoins.value > 0 ? userCoins.value : (profile != null ? (profile["coin"] ?? 0) : 0)}",
                     () => Get.to(() => const RefillCoin()),
                   ),

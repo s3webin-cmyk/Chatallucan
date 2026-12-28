@@ -695,6 +695,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                hostImage: widget.images,
                hostId: widget.userId2,
                seats: const [],
+               allowRecipientSelection: false,
                onSendGift: (gift, recipientId, recipientName, recipientImage, multiplier) {
                  _handleSendLuxuryGift(gift, recipientId, multiplier);
                },
@@ -1060,48 +1061,46 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
   }
 
   void _handleSendLuxuryGift(LuxuryGiftModel gift, String recipientId, int multiplier) {
-    int totalCost = gift.diamondPrice * multiplier;
-    if (userDiamond.value >= totalCost) {
-      userDiamond.value -= totalCost;
-      getstorage.write("UserDiamond", userDiamond.value);
+    final int diamondEq = gift.diamondEquivalentFor(gift.selectedCurrency, multiplier);
 
-      String formattedGiftUrl = (() {
-        String url = gift.image;
-        if (url.isEmpty) return "";
-        if (url.startsWith('http') || url.startsWith('Images/')) return url;
-        final base = Constant.BASE_URL;
-        return base.endsWith('/') ? base + url : '$base/$url';
-      }());
+    String formattedGiftUrl = (() {
+      String url = gift.image;
+      if (url.isEmpty) return "";
+      if (url.startsWith('http') || url.startsWith('Images/')) return url;
+      final base = Constant.BASE_URL;
+      return base.endsWith('/') ? base + url : '$base/$url';
+    }());
 
-      socket.emit("chat", {
-        "topicId": widget.chatRoomId,
-        "senderId": widget.senderId,
-        "receiverId": recipientId.isNotEmpty ? recipientId : widget.userId2,
-        "gift": {
-          "id": gift.id,
-          "name": gift.name,
-          "image": gift.image,
-          "coin": totalCost,
-        },
-        "message": formattedGiftUrl,
-        "messageType": 1,
-        "coin": totalCost,
-      });
+    socket.emit("chat", {
+      "topicId": widget.chatRoomId,
+      "senderId": widget.senderId,
+      "receiverId": recipientId.isNotEmpty ? recipientId : widget.userId2,
+      "gift": {
+        "_id": gift.id,
+        "id": gift.id,
+        "name": gift.name,
+        "image": gift.image,
+        "coin": gift.diamondPrice,
+        "diamondPrice": gift.diamondPrice,
+      },
+      "message": formattedGiftUrl,
+      "messageType": 1,
+      "coin": diamondEq,
+      "count": multiplier,
+      "currencyType": gift.selectedCurrency,
+      "isDiamond": gift.selectedCurrency != "coin",
+    });
 
-      // Optimistic local chat bubble
-      setMessage(
-        date: DateFormat('hh:mm a').format(DateTime.now()),
-        message: formattedGiftUrl,
-        messageType: 1,
-        senderId: userID,
-        coin: totalCost.toString(),
-      );
+    // Optimistic local chat bubble
+    setMessage(
+      date: DateFormat('hh:mm a').format(DateTime.now()),
+      message: formattedGiftUrl,
+      messageType: 1,
+      senderId: userID,
+      coin: diamondEq.toString(),
+    );
 
-      Get.back();
-      Fluttertoast.showToast(msg: "Sent ${gift.name} (x$multiplier) successfully! 💎", backgroundColor: ThemeColor.green);
-    } else {
-      Fluttertoast.showToast(msg: "Insufficient Diamonds", backgroundColor: ThemeColor.pink, textColor: Colors.white);
-    }
+    Fluttertoast.showToast(msg: "Sent ${gift.name} (x$multiplier) successfully! 💎", backgroundColor: ThemeColor.green);
   }
 
   ///Gift Sheet

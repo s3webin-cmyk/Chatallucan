@@ -10,8 +10,9 @@ const ROOM_PREMIUM_PLANS = {
 };
 
 const VIP_ECONOMY = {
-  VIP_COIN_TO_DIAMOND: 5, // 1 VIP Coin = 5 Diamonds
-  STAR_TO_DIAMOND: 20, // 1 Star = 20 Diamonds
+  NORMAL_COIN_TO_DIAMOND: 1, // 1 Normal Coin = 1 Diamond
+  VIP_COIN_TO_DIAMOND: 10, // 1 VIP Coin = 10 Diamonds
+  STAR_TO_DIAMOND: 100, // 1 VIP Star = 100 Diamonds
 };
 
 const ROOM_ENTER_PERMISSIONS = [

@@ -328,7 +328,7 @@ class _DiamondRequestScreenState extends State<DiamondRequestScreen> with Single
                     const SizedBox(height: 4),
                     Obx(
                       () => Text(
-                        isDiamond ? "${userDiamond.value} 💎" : "${userCoins.value} 🪙",
+                        isDiamond ? "${userDiamond.value} 💎" : "${userCoins.value} ₹",
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 22,

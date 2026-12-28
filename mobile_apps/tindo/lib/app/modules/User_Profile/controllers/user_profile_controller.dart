@@ -49,6 +49,8 @@ class UserProfileController extends GetxController {
           userDiamond.value = double.parse(profileData["userProfile"]["diamond"].toString()).toInt();
         }
       }
+      userVipCoins.value = int.tryParse((profileData["userProfile"]["vipCoinBalance"] ?? 0).toString()) ?? 0;
+      userVipStars.value = int.tryParse((profileData["userProfile"]["starBalance"] ?? 0).toString()) ?? 0;
 
       isVerified.value = parseSafeBool(profileData["userProfile"]["isVerified"]);
       userTotalViews.value = (profileData["userProfile"]["totalViews"] ?? 0).toInt();

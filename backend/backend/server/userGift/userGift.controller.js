@@ -91,6 +91,9 @@ exports.sendGift = async (req, res) => {
 
     await Promise.all([user.save(), receiverId.save(), userGift.save(), userSpend.save(), userEarn.save()]);
 
+    const { awardGiftIntimacy } = require("../gift/giftEconomy.helper");
+    await awardGiftIntimacy(user._id, receiverId._id, coin);
+
     res.status(200).json({
       status: true,
       message: "Success",

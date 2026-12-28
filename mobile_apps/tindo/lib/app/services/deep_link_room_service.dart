@@ -75,6 +75,20 @@ class DeepLinkRoomService {
         lower.contains("chatallucan://room/");
   }
 
+  /// Strips raw URLs & pointer arrows so chat cards display a clean invite title without visible links.
+  static String formatRoomInviteDisplayText(String msg) {
+    var cleaned = msg
+        .replaceAll(RegExp(r'https?:\/\/\S+|chatallucan:\/\/\S+', caseSensitive: false), '')
+        .replaceAll(RegExp(r'(?:👉\s*|Tap to join:\s*)+$', multiLine: true), '')
+        .replaceAll('👉', '')
+        .replaceAll('Tap to join:', '')
+        .trim();
+    if (cleaned.isEmpty) {
+      return "🎉 Come join my live voice & party room!";
+    }
+    return cleaned;
+  }
+
   static Future<void> handleIncomingUri(String uriString, {bool bypassDebounce = false}) async {
     final roomId = extractRoomId(uriString);
     if (roomId == null || roomId.isEmpty) return;

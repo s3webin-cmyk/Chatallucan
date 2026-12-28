@@ -567,22 +567,16 @@ class _VideoFeedItemState extends State<VideoFeedItem> {
                           hostImage: post["userImage"]?.toString() ?? "",
                           hostId: post["userId"]?.toString() ?? "",
                           seats: const [],
+                          allowRecipientSelection: false,
                           onSendGift: (gift, recipientId, recipientName, recipientImage, multiplier) {
-                            int totalCost = gift.diamondPrice * multiplier;
-                            if (userDiamond.value >= totalCost) {
-                              userDiamond.value -= totalCost;
-                              getstorage.write("UserDiamond", userDiamond.value);
-                              widget.controller.sendGift(
-                                giftId: gift.id,
-                                postId: post["_id"].toString(),
-                                index: widget.index,
-                                coin: totalCost,
-                              );
-                              Get.back();
-                              Fluttertoast.showToast(msg: "Sent ${gift.name} (x$multiplier) to ${post['name']}! 💎");
-                            } else {
-                              Fluttertoast.showToast(msg: "Insufficient Diamonds", backgroundColor: ThemeColor.pink, textColor: Colors.white);
-                            }
+                            final int diamondEq = gift.diamondEquivalentFor(gift.selectedCurrency, multiplier);
+                            widget.controller.sendGift(
+                              giftId: gift.id,
+                              postId: post["_id"].toString(),
+                              index: widget.index,
+                              coin: diamondEq,
+                            );
+                            Fluttertoast.showToast(msg: "Sent ${gift.name} (x$multiplier) to ${post['name']}! 💎");
                           },
                         ),
                         isScrollControlled: true,

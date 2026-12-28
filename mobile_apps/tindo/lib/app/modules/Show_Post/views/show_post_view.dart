@@ -852,22 +852,16 @@ class _ShowPostViewState extends State<ShowPostView> with TickerProviderStateMix
                                 hostImage: currentPost["userImage"]?.toString() ?? "",
                                 hostId: currentPost["userId"]?.toString() ?? "",
                                 seats: const [],
+                                allowRecipientSelection: false,
                                 onSendGift: (gift, recipientId, recipientName, recipientImage, multiplier) {
-                                  int totalCost = gift.diamondPrice * multiplier;
-                                  if (userDiamond.value >= totalCost) {
-                                    userDiamond.value -= totalCost;
-                                    getstorage.write("UserDiamond", userDiamond.value);
-                                    showPostController.sendGift(
-                                      giftId: gift.id,
-                                      postId: currentPost["_id"].toString(),
-                                      index: index,
-                                      coin: totalCost,
-                                    );
-                                    Get.back();
-                                    Fluttertoast.showToast(msg: "Sent ${gift.name} (x$multiplier) to ${currentPost['name']}! 💎");
-                                  } else {
-                                    Fluttertoast.showToast(msg: "Insufficient Diamonds", backgroundColor: Colors.red, textColor: Colors.white);
-                                  }
+                                  final int diamondEq = gift.diamondEquivalentFor(gift.selectedCurrency, multiplier);
+                                  showPostController.sendGift(
+                                    giftId: gift.id,
+                                    postId: currentPost["_id"].toString(),
+                                    index: index,
+                                    coin: diamondEq,
+                                  );
+                                  Fluttertoast.showToast(msg: "Sent ${gift.name} (x$multiplier) to ${currentPost['name']}! 💎");
                                 },
                               ),
                               isScrollControlled: true,

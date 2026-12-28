@@ -675,6 +675,21 @@ exports.userProfile = async (req, res) => {
         userProfile[0].starBalance = userProfile[0].starBalance || 0;
         userProfile[0].vipCoinBalance = userProfile[0].vipCoinBalance || 0;
         userProfile[0].vipSummary = getVipTierSummary(effectiveVipLevel(userProfile[0]));
+
+        let computedIntimacy = userProfile[0].intimacyScore || 0;
+        if (loginUser && loginUser._id.toString() !== profileUser._id.toString()) {
+          const ChatTopic = require("../chatTopic/chatTopic.model");
+          const pairTopic = await ChatTopic.findOne({
+            $or: [
+              { senderId: loginUser._id, receiverId: profileUser._id },
+              { senderId: profileUser._id, receiverId: loginUser._id },
+            ],
+          }).select("intimacyLevel").lean();
+          if (pairTopic && pairTopic.intimacyLevel) {
+            computedIntimacy = Math.max(computedIntimacy, Math.floor(pairTopic.intimacyLevel));
+          }
+        }
+        userProfile[0].intimacyScore = computedIntimacy;
       } catch (e) {
         console.error("Error verifying admin/agent status:", e);
       }
@@ -3524,21 +3539,22 @@ exports.equipVipItem = async (req, res) => {
   }
 };
 
-// Direct Gift from Leaderboards / Profile (supports self-gifting & other users)
+// Direct Gift from Leaderboards / Profile (supports 4 currencies, 10..3000 range, Intimacy +1 per 10D)
 exports.sendDirectGift = async (req, res) => {
   try {
-    const { senderId, receiverId, giftName, giftImage, diamondCost, count } = req.body;
+    const { senderId, receiverId, giftName, giftImage, diamondCost, count, currencyType } = req.body;
     if (!senderId || !receiverId || !diamondCost) {
       return res.status(200).json({ status: false, message: "Missing gift parameters!" });
     }
 
-    const multiplier = Math.max(1, parseInt(count || 1, 10) || 1);
-    const unitCost = Math.abs(parseInt(diamondCost, 10) || 0);
-    const totalCost = unitCost * multiplier;
-    if (totalCost <= 0) {
-      return res.status(200).json({ status: false, message: "Invalid gift amount!" });
-    }
+    const {
+      clampGiftDiamondPrice,
+      debitSenderForGift,
+      awardGiftIntimacy,
+    } = require("../gift/giftEconomy.helper");
 
+    const multiplier = Math.max(1, parseInt(count || 1, 10) || 1);
+    const unitCost = clampGiftDiamondPrice(diamondCost, false);
     const isSelf = senderId.toString() === receiverId.toString();
     const sender = await User.findById(senderId);
     const receiver = isSelf ? sender : await User.findById(receiverId);
@@ -3550,23 +3566,20 @@ exports.sendDirectGift = async (req, res) => {
       return res.status(200).json({ status: false, message: "Recipient not found!" });
     }
 
-    const useDiamond = (sender.diamond || 0) >= totalCost;
-    if (!useDiamond && (sender.coin || 0) < totalCost) {
-      return res.status(200).json({
+    const requestedCurrency = currencyType || ((sender.diamond || 0) >= unitCost * multiplier ? "diamond" : "coin");
+    const paymentResult = debitSenderForGift(sender, unitCost, multiplier, requestedCurrency, false);
+    if (!paymentResult.ok) {
+      return res.status(paymentResult.statusCode || 200).json({
         status: false,
-        message: `Insufficient Diamonds/Coins! Need ${totalCost}.`,
+        message: paymentResult.message,
       });
     }
 
-    if (useDiamond) {
-      sender.diamond = Math.max(0, (sender.diamond || 0) - totalCost);
-    } else {
-      sender.coin = Math.max(0, (sender.coin || 0) - totalCost);
-    }
-    sender.spentCoin = (sender.spentCoin || 0) + totalCost;
+    const totalCost = paymentResult.diamondEquivalent;
+    const isDiamond = paymentResult.currencyType !== "coin";
 
     receiver.receivedGiftCount = (receiver.receivedGiftCount || 0) + multiplier;
-    if (useDiamond) {
+    if (isDiamond) {
       receiver.receivedGiftDiamonds = (receiver.receivedGiftDiamonds || 0) + totalCost;
     } else {
       receiver.receivedGiftCoins = (receiver.receivedGiftCoins || 0) + totalCost;
@@ -3587,10 +3600,12 @@ exports.sendDirectGift = async (req, res) => {
     const newVipLevel = calculateVipLevel(sender.vipExp);
     if (newVipLevel > (sender.vipLevel || 0)) sender.vipLevel = newVipLevel;
 
+    let intimacyGain = 0;
     if (isSelf) {
       await sender.save();
     } else {
       await Promise.all([sender.save(), receiver.save()]);
+      intimacyGain = await awardGiftIntimacy(sender._id, receiver._id, totalCost);
     }
 
     try {
@@ -3598,8 +3613,8 @@ exports.sendDirectGift = async (req, res) => {
       await History.create({
         userId: sender._id,
         receiverId: receiver._id,
-        coin: useDiamond ? 0 : totalCost,
-        diamond: useDiamond ? totalCost : 0,
+        coin: paymentResult.currencyType === "coin" ? paymentResult.unitsNeeded : 0,
+        diamond: paymentResult.currencyType === "diamond" ? paymentResult.unitsNeeded : 0,
         isIncome: false,
         type: 0,
         date: new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
@@ -3613,7 +3628,11 @@ exports.sendDirectGift = async (req, res) => {
       message: `Sent ${giftName || "Gift"} x${multiplier} to ${isSelf ? "yourself" : (receiver.name || "user")}!`,
       senderDiamond: sender.diamond || 0,
       senderCoin: sender.coin || 0,
-      usedCurrency: useDiamond ? "diamond" : "coin",
+      senderVipCoin: sender.vipCoinBalance || 0,
+      senderVipStar: sender.starBalance || 0,
+      usedCurrency: paymentResult.currencyType,
+      diamondEquivalent: totalCost,
+      intimacyGain,
     });
   } catch (error) {
     console.error("sendDirectGift error:", error);

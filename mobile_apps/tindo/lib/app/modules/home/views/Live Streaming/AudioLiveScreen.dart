@@ -163,6 +163,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       Fluttertoast.showToast(msg: "Please select a recipient.");
       return;
     }
+    final int diamondEq = gift.diamondEquivalentFor(gift.selectedCurrency, multiplier);
     try {
       liveSocket.emit("UserGift", {
         "liveStreamingId": widget.liveRoomId,
@@ -186,9 +187,10 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           "animationStyle": gift.animationStyle,
           "coin": gift.diamondPrice,
         },
-        "coin": gift.diamondPrice * multiplier,
+        "coin": diamondEq,
         "count": multiplier,
-        "isDiamond": true,
+        "currencyType": gift.selectedCurrency,
+        "isDiamond": gift.selectedCurrency != "coin",
       });
     } catch (e) {
       log("Socket emit gift error: $e");
@@ -226,9 +228,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     if (_pkActive) {
       setState(() {
         if (recipientId == _pkChallenger1Id) {
-          _pkScore1 += gift.diamondPrice * multiplier;
+          _pkScore1 += diamondEq;
         } else {
-          _pkScore2 += gift.diamondPrice * multiplier;
+          _pkScore2 += diamondEq;
         }
       });
     }

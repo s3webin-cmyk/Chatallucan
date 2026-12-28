@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import '../../../../API_Models/getgift_model.dart';
 import '../../../../API_Services/app_url.dart';
+import '../../../../API_Services/getgift_services.dart';
 import '../../../../custom/app_media_widgets.dart';
 import 'dart:ui' as ui;
 
 import '../../../../data/APP_variables/AppVariable.dart';
+import '../../../Coins/controllers/coins_controller.dart';
 import '../../../User_Profile/views/Refill_coin.dart';
 import '../../controllers/LiveStreaming_controller.dart';
 
@@ -23,6 +26,7 @@ class LuxuryGiftModel {
   final String animationStyle;
   final bool isFree;
   final int unlockLevel;
+  final String selectedCurrency; // "diamond", "coin", "vipCoin", "vipStar"
 
   LuxuryGiftModel({
     required this.id,
@@ -37,16 +41,85 @@ class LuxuryGiftModel {
     this.animationStyle = "pulse_aura",
     this.isFree = false,
     this.unlockLevel = 1,
+    this.selectedCurrency = "diamond",
   });
+
+  LuxuryGiftModel withCurrency(String currency) {
+    return LuxuryGiftModel(
+      id: id,
+      name: name,
+      diamondPrice: diamondPrice,
+      image: image,
+      isAsset: isAsset,
+      badge: badge,
+      category: category,
+      animation: animation,
+      animationType: animationType,
+      animationStyle: animationStyle,
+      isFree: isFree,
+      unlockLevel: unlockLevel,
+      selectedCurrency: currency,
+    );
+  }
+
+  static int clampDiamond(int raw, {bool isFree = false}) {
+    if (isFree) return 0;
+    if (raw <= 0) return 10;
+    return raw.clamp(10, 3000);
+  }
+
+  /// Units needed in the chosen currency for `multiplier` gifts:
+  /// - 1 Diamond = 1 Normal Coin (`coin`)
+  /// - 10 Diamonds = 1 VIP Coin (`vipCoin`)
+  /// - 100 Diamonds = 1 VIP Star (`vipStar`)
+  int costInCurrency(String currency, int multiplier) {
+    if (isFree || diamondPrice <= 0) return 0;
+    final totalD = clampDiamond(diamondPrice) * (multiplier < 1 ? 1 : multiplier);
+    switch (currency) {
+      case "vipCoin":
+        final v = (totalD / 10).ceil();
+        return v < 1 ? 1 : v;
+      case "vipStar":
+        final s = (totalD / 100).ceil();
+        return s < 1 ? 1 : s;
+      case "coin":
+      case "diamond":
+      default:
+        return totalD;
+    }
+  }
+
+  /// Diamond-equivalent value for PK scoring, EXP & Intimacy (10 Diamonds = 1 Intimacy point).
+  int diamondEquivalentFor(String currency, int multiplier) {
+    if (isFree || diamondPrice <= 0) return 0;
+    final units = costInCurrency(currency, multiplier);
+    switch (currency) {
+      case "vipCoin":
+        return units * 10;
+      case "vipStar":
+        return units * 100;
+      case "coin":
+      case "diamond":
+      default:
+        return units;
+    }
+  }
 }
 
 class LuxuryGiftSheet extends StatefulWidget {
   final String hostName;
   final String hostImage;
   final String hostId;
-  final List<dynamic> seats; // list of seated users
-  final List<dynamic>? viewers; // list of room viewers
-  final Function(LuxuryGiftModel gift, String recipientId, String recipientName, String recipientImage, int multiplier) onSendGift;
+  final List<dynamic> seats;
+  final List<dynamic>? viewers;
+  final bool allowRecipientSelection;
+  final Function(
+    LuxuryGiftModel gift,
+    String recipientId,
+    String recipientName,
+    String recipientImage,
+    int multiplier,
+  ) onSendGift;
 
   const LuxuryGiftSheet({
     Key? key,
@@ -55,6 +128,7 @@ class LuxuryGiftSheet extends StatefulWidget {
     required this.hostId,
     required this.seats,
     this.viewers,
+    this.allowRecipientSelection = true,
     required this.onSendGift,
   }) : super(key: key);
 
@@ -66,11 +140,13 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
   int _selectedTab = 1; // 0=Backpack, 1=Gift, 2=Activity, 3=Intimacy, 4=Playful
   int _selectedMultiplier = 1;
   int _selectedGiftIndex = 0;
+  String _selectedCurrency = "diamond"; // "diamond", "coin", "vipCoin", "vipStar"
 
-  // Selected recipient
   String _recipientId = "";
   String _recipientName = "Select Recipient";
   String _recipientImage = "";
+
+  List<Gift> _directLoadedGifts = [];
 
   LiveStreamingController? get liveStreamingController {
     if (Get.isRegistered<LiveStreamingController>()) {
@@ -79,12 +155,15 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
     return null;
   }
 
-  // Fallback built-in luxury gifts used only if API list is unavailable
+  bool get _isVipUser => isVip.value || userVipLevel.value > 0 || parseSafeBool(getstorage.read("isVip"));
+
+  // Category-distinct fallback catalog strictly within 10..3000 Diamonds
   final List<LuxuryGiftModel> _presetGifts = [
+    // gift
     LuxuryGiftModel(
       id: "emerald_chest",
       name: "Emerald Box",
-      diamondPrice: 14777,
+      diamondPrice: 100,
       image: "Images/icon_gift_emerald_box.jpg",
       isAsset: true,
       badge: "HOT",
@@ -94,7 +173,7 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
     LuxuryGiftModel(
       id: "gem_treasure",
       name: "Gem Treasure",
-      diamondPrice: 42777,
+      diamondPrice: 500,
       image: "Images/icon_chest_3d.jpg",
       isAsset: true,
       badge: "VIP",
@@ -102,49 +181,81 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       animationStyle: "golden_glow",
     ),
     LuxuryGiftModel(
-      id: "rotten_tomato",
-      name: "Rotten Tomato",
-      diamondPrice: 77,
-      image: "Images/icon_gift_tomato.jpg",
+      id: "lunar_fox_sleigh",
+      name: "Lunar Sleigh",
+      diamondPrice: 1000,
+      image: "Images/icon_gift_romance.jpg",
       isAsset: true,
-      badge: "FUN",
-      category: "playful",
+      badge: "ANIM",
+      category: "gift",
+      animationStyle: "golden_glow",
+    ),
+    LuxuryGiftModel(
+      id: "golden_cup",
+      name: "Golden Cup",
+      diamondPrice: 3000,
+      image: "Images/icon_gift_golden_cup.jpg",
+      isAsset: true,
+      badge: "MAX",
+      category: "gift",
+      animationStyle: "fireworks",
+    ),
+    // activity
+    LuxuryGiftModel(
+      id: "lucky_coin_charm",
+      name: "Lucky Charm",
+      diamondPrice: 10,
+      image: "Images/icon_ranking_3d.jpg",
+      isAsset: true,
+      badge: "EVENT",
+      category: "activity",
       animationStyle: "pulse_aura",
     ),
     LuxuryGiftModel(
-      id: "gilded_luxury",
-      name: "Gilded Luxury",
-      diamondPrice: 87777,
-      image: "Images/icon_bond_3d.jpg",
+      id: "recharge_deal",
+      name: "Super Deal",
+      diamondPrice: 200,
+      image: "Images/icon_recharge_3d.jpg",
       isAsset: true,
-      badge: "RARE",
-      category: "intimacy",
-      animationStyle: "heart_shower",
+      badge: "DEAL",
+      category: "activity",
+      animationStyle: "rocket_launch",
+    ),
+    LuxuryGiftModel(
+      id: "cyber_neon_hoverbike",
+      name: "Cyber Superbike",
+      diamondPrice: 1200,
+      image: "Images/icon_recharge_3d.jpg",
+      isAsset: true,
+      badge: "CYBER",
+      category: "activity",
+      animationStyle: "rocket_launch",
     ),
     LuxuryGiftModel(
       id: "luxury_affair",
       name: "Luxury Affair",
-      diamondPrice: 327777,
-      image: "Images/icon_ranking_3d.jpg",
+      diamondPrice: 2500,
+      image: "Images/icon_gift_golden_cup.jpg",
       isAsset: true,
       badge: "EPIC",
       category: "activity",
       animationStyle: "fireworks",
     ),
+    // intimacy
     LuxuryGiftModel(
-      id: "golden_cup",
-      name: "Golden Cup",
-      diamondPrice: 977777,
-      image: "Images/icon_gift_golden_cup.jpg",
+      id: "intimacy_spark",
+      name: "Warm Heart",
+      diamondPrice: 10,
+      image: "Images/icon_gift_romance.jpg",
       isAsset: true,
-      badge: "MYTHIC",
-      category: "gift",
-      animationStyle: "fireworks",
+      badge: "+1 INT",
+      category: "intimacy",
+      animationStyle: "heart_shower",
     ),
     LuxuryGiftModel(
       id: "gala_romance",
       name: "Gala Romance",
-      diamondPrice: 15777,
+      diamondPrice: 500,
       image: "Images/icon_gift_romance.jpg",
       isAsset: true,
       badge: "LOVE",
@@ -152,13 +263,64 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       animationStyle: "heart_shower",
     ),
     LuxuryGiftModel(
-      id: "recharge_deal",
-      name: "Super Deal",
-      diamondPrice: 8888,
+      id: "gilded_luxury",
+      name: "Gilded Bond",
+      diamondPrice: 1000,
+      image: "Images/icon_bond_3d.jpg",
+      isAsset: true,
+      badge: "RARE",
+      category: "intimacy",
+      animationStyle: "heart_shower",
+    ),
+    LuxuryGiftModel(
+      id: "imperial_lotus_palace",
+      name: "Imperial Lotus",
+      diamondPrice: 3000,
+      image: "Images/icon_bond_3d.jpg",
+      isAsset: true,
+      badge: "ROYAL",
+      category: "intimacy",
+      animationStyle: "confetti_burst",
+    ),
+    // playful
+    LuxuryGiftModel(
+      id: "rotten_tomato",
+      name: "Rotten Tomato",
+      diamondPrice: 10,
+      image: "Images/icon_gift_tomato.jpg",
+      isAsset: true,
+      badge: "FUN",
+      category: "playful",
+      animationStyle: "pulse_aura",
+    ),
+    LuxuryGiftModel(
+      id: "cheeky_surprise",
+      name: "Surprise Box",
+      diamondPrice: 50,
+      image: "Images/icon_gift_emerald_box.jpg",
+      isAsset: true,
+      badge: "LOL",
+      category: "playful",
+      animationStyle: "confetti_burst",
+    ),
+    LuxuryGiftModel(
+      id: "party_blast",
+      name: "Party Blast",
+      diamondPrice: 300,
+      image: "Images/icon_chest_3d.jpg",
+      isAsset: true,
+      badge: "PARTY",
+      category: "playful",
+      animationStyle: "confetti_burst",
+    ),
+    LuxuryGiftModel(
+      id: "mega_prank_rocket",
+      name: "Mega Rocket",
+      diamondPrice: 1500,
       image: "Images/icon_recharge_3d.jpg",
       isAsset: true,
-      badge: "DEAL",
-      category: "activity",
+      badge: "BOOM",
+      category: "playful",
       animationStyle: "rocket_launch",
     ),
   ];
@@ -177,10 +339,8 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
   @override
   void initState() {
     super.initState();
-    // Refresh admin gift catalog live when opening the sheet
-    liveStreamingController?.fetchGiftlist();
+    _loadGiftsAndWallet();
 
-    // Gather eligible recipients including self (host or viewer can self-gift)
     final eligible = _getEligibleRecipients();
     if (eligible.isNotEmpty) {
       _recipientId = eligible.first["id"]!;
@@ -193,6 +353,21 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
     }
   }
 
+  Future<void> _loadGiftsAndWallet() async {
+    liveStreamingController?.fetchGiftlist();
+    if (Get.isRegistered<CoinsController>()) {
+      Get.find<CoinsController>().fetchWalletStats();
+    }
+    if (liveStreamingController == null || liveStreamingController!.getGiftList.isEmpty) {
+      try {
+        final model = await GetGiftService.getGift();
+        if (mounted && model.gift != null && model.gift!.isNotEmpty) {
+          setState(() => _directLoadedGifts = model.gift!);
+        }
+      } catch (_) {}
+    }
+  }
+
   List<Map<String, String>> _getEligibleRecipients() {
     List<Map<String, String>> list = [];
     Set<String> seenIds = {};
@@ -200,13 +375,19 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
     if (widget.hostId.isNotEmpty) {
       seenIds.add(widget.hostId);
       final isSelfHost = widget.hostId == userID;
-      final baseHostName = widget.hostName.isNotEmpty ? widget.hostName : (isSelfHost && userName.isNotEmpty ? userName : "Host");
+      final baseHostName = widget.hostName.isNotEmpty
+          ? widget.hostName
+          : (isSelfHost && userName.isNotEmpty ? userName : "Host");
       list.add({
         "id": widget.hostId,
         "name": isSelfHost ? "$baseHostName (You)" : baseHostName,
         "image": widget.hostImage,
         "role": isSelfHost ? "Host (You)" : "Host",
       });
+    }
+
+    if (!widget.allowRecipientSelection) {
+      return list;
     }
 
     if (userID.isNotEmpty && !seenIds.contains(userID)) {
@@ -227,7 +408,9 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
           seenIds.add(uId);
           list.add({
             "id": uId,
-            "name": (seat["name"] != null && seat["name"].toString().isNotEmpty) ? seat["name"].toString() : "Seat ${i + 1}",
+            "name": (seat["name"] != null && seat["name"].toString().isNotEmpty)
+                ? seat["name"].toString()
+                : "Seat ${i + 1}",
             "image": seat["profileImage"]?.toString() ?? "",
             "role": "Seat ${i + 1}",
           });
@@ -256,47 +439,56 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
   }
 
   List<LuxuryGiftModel> _getCatalogGifts(LiveStreamingController? ctrl) {
+    final List<Gift> sourceList = (ctrl != null && ctrl.getGiftList.isNotEmpty)
+        ? ctrl.getGiftList
+        : _directLoadedGifts;
+
     List<LuxuryGiftModel> all = [];
-    if (ctrl != null && ctrl.getGiftList.isNotEmpty) {
-      for (var g in ctrl.getGiftList) {
-        if (g.isActive == false) continue;
-        final img = (g.image ?? "").trim();
-        final badgeRaw = (g.badge ?? "").trim();
-        final isFreeGift = g.isFree == true || ((g.coin ?? 0) <= 0);
-        all.add(LuxuryGiftModel(
-          id: g.id ?? g.key ?? "g_${g.coin}",
-          name: (g.name != null && g.name!.trim().isNotEmpty) ? g.name!.trim() : "Gift ${g.coin ?? 100}",
-          diamondPrice: isFreeGift ? 0 : (g.coin ?? 100).toInt(),
-          image: img,
-          isAsset: _isLocalPath(img),
-          badge: badgeRaw.isNotEmpty ? badgeRaw : null,
-          category: (g.category != null && g.category!.trim().isNotEmpty) ? g.category!.trim().toLowerCase() : "gift",
-          animation: (g.animation ?? "").trim(),
-          animationType: (g.animationType ?? "none").trim(),
-          animationStyle: (g.animationStyle ?? "pulse_aura").trim(),
-          isFree: isFreeGift,
-          unlockLevel: (g.unlockLevel ?? 1).toInt(),
-        ));
-      }
+    for (var g in sourceList) {
+      if (g.isActive == false) continue;
+      final img = (g.image ?? "").trim();
+      final badgeRaw = (g.badge ?? "").trim();
+      final isFreeGift = g.isFree == true || ((g.coin ?? 0) <= 0);
+      final rawPrice = (g.coin ?? 10).toInt();
+      all.add(LuxuryGiftModel(
+        id: g.id ?? g.key ?? "g_${g.coin}",
+        name: (g.name != null && g.name!.trim().isNotEmpty) ? g.name!.trim() : "Gift ${g.coin ?? 10}",
+        diamondPrice: LuxuryGiftModel.clampDiamond(rawPrice, isFree: isFreeGift),
+        image: img,
+        isAsset: _isLocalPath(img),
+        badge: badgeRaw.isNotEmpty ? badgeRaw : null,
+        category: (g.category != null && g.category!.trim().isNotEmpty)
+            ? g.category!.trim().toLowerCase()
+            : "gift",
+        animation: (g.animation ?? "").trim(),
+        animationType: (g.animationType ?? "none").trim(),
+        animationStyle: (g.animationStyle ?? "pulse_aura").trim(),
+        isFree: isFreeGift,
+        unlockLevel: (g.unlockLevel ?? 1).toInt(),
+      ));
     }
 
     if (all.isEmpty) {
       all = List.from(_presetGifts);
     }
 
-    // Filter by selected category tab (Tab 1 = All active gifts, Tabs 2-4 = specific category)
-    if (_selectedTab == 2) {
-      final filtered = all.where((g) => g.category == "activity").toList();
-      if (filtered.isNotEmpty) return filtered;
-    } else if (_selectedTab == 3) {
-      final filtered = all.where((g) => g.category == "intimacy").toList();
-      if (filtered.isNotEmpty) return filtered;
-    } else if (_selectedTab == 4) {
-      final filtered = all.where((g) => g.category == "playful").toList();
-      if (filtered.isNotEmpty) return filtered;
+    if (_selectedTab == 0) {
+      // Backpack: free or level-unlocked event gifts only
+      return all.where((g) => g.isFree).toList();
     }
 
-    return all;
+    const tabCategories = {
+      1: "gift",
+      2: "activity",
+      3: "intimacy",
+      4: "playful",
+    };
+    final targetCat = tabCategories[_selectedTab] ?? "gift";
+    final categoryItems = all.where((g) => g.category.toLowerCase() == targetCat).toList();
+    if (categoryItems.isNotEmpty) {
+      return categoryItems;
+    }
+    return _presetGifts.where((g) => g.category == targetCat).toList();
   }
 
   Widget _buildGiftThumb(LuxuryGiftModel gift) {
@@ -317,6 +509,7 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
   }
 
   void _showRecipientSelector() {
+    if (!widget.allowRecipientSelection) return;
     List<Map<String, String>> recipients = _getEligibleRecipients();
 
     if (recipients.isEmpty) {
@@ -395,6 +588,79 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
     );
   }
 
+  String _currencyBadgeIcon(String currency) {
+    switch (currency) {
+      case "coin":
+        return "₹";
+      case "vipCoin":
+        return "👛";
+      case "vipStar":
+        return "⭐";
+      case "diamond":
+      default:
+        return "💎";
+    }
+  }
+
+  Widget _buildCurrencyOptionChip({
+    required String currency,
+    required String icon,
+    required String label,
+    required int balance,
+    required bool vipOnly,
+  }) {
+    final bool isLocked = vipOnly && !_isVipUser;
+    final bool isSelected = _selectedCurrency == currency;
+    return GestureDetector(
+      onTap: () {
+        if (isLocked) {
+          Fluttertoast.showToast(
+            msg: "VIP Only! Upgrade to VIP to gift using $label.",
+            backgroundColor: Colors.deepOrange,
+            textColor: Colors.white,
+          );
+          return;
+        }
+        setState(() => _selectedCurrency = currency);
+      },
+      child: Container(
+        margin: const EdgeInsets.only(right: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? const Color(0xFF7C4DFF).withOpacity(0.35)
+              : Colors.white.withOpacity(0.06),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isSelected
+                ? const Color(0xFFB388FF)
+                : (isLocked ? Colors.white10 : Colors.white24),
+            width: isSelected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(icon, style: const TextStyle(fontSize: 12)),
+            const SizedBox(width: 4),
+            Text(
+              "$label: $balance",
+              style: TextStyle(
+                color: isLocked ? Colors.white38 : Colors.white,
+                fontSize: 10.5,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+              ),
+            ),
+            if (isLocked) ...[
+              const SizedBox(width: 3),
+              const Icon(Icons.lock, size: 11, color: Colors.amber),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ctrl = liveStreamingController;
@@ -404,7 +670,7 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
       child: BackdropFilter(
         filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
-          height: Get.height * 0.62,
+          height: Get.height * 0.68,
           decoration: BoxDecoration(
             color: const Color(0xFF13101E).withOpacity(0.96),
             borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
@@ -428,86 +694,60 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                 child: Row(
                   children: [
                     GestureDetector(
-                      onTap: _showRecipientSelector,
+                      onTap: widget.allowRecipientSelection ? _showRecipientSelector : null,
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                         decoration: BoxDecoration(
-                          color: (_recipientId.isEmpty || _recipientId == userID)
-                              ? Colors.amber.withOpacity(0.18)
-                              : Colors.white.withOpacity(0.08),
+                          color: Colors.white.withOpacity(0.08),
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: (_recipientId.isEmpty || _recipientId == userID)
-                                ? Colors.amber
-                                : Colors.white24,
-                            width: (_recipientId.isEmpty || _recipientId == userID) ? 1.5 : 1.0,
-                          ),
+                          border: Border.all(color: Colors.white24),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             CircleAvatar(
                               radius: 12,
-                              backgroundColor: (_recipientId.isEmpty || _recipientId == userID)
-                                  ? Colors.amber
-                                  : Colors.purple,
+                              backgroundColor: Colors.purple,
                               backgroundImage: _recipientImage.isNotEmpty
                                   ? NetworkImage(Constant.resolveImage(_recipientImage))
                                   : null,
                               child: _recipientImage.isEmpty
-                                  ? Icon(
-                                      (_recipientId.isEmpty || _recipientId == userID)
-                                          ? Icons.person_search_rounded
-                                          : Icons.person,
-                                      size: 14,
-                                      color: Colors.white,
-                                    )
+                                  ? const Icon(Icons.person, size: 14, color: Colors.white)
                                   : null,
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              _recipientId.isEmpty
-                                  ? "Select Recipient"
-                                  : _recipientName,
-                              style: TextStyle(
-                                color: (_recipientId.isEmpty || _recipientId == userID)
-                                    ? Colors.amber
-                                    : Colors.white,
+                              _recipientId.isEmpty ? "Select Recipient" : _recipientName,
+                              style: const TextStyle(
+                                color: Colors.white,
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.keyboard_arrow_down,
-                              color: (_recipientId.isEmpty || _recipientId == userID)
-                                  ? Colors.amber
-                                  : Colors.white70,
-                              size: 18,
-                            ),
+                            if (widget.allowRecipientSelection) ...[
+                              const SizedBox(width: 4),
+                              const Icon(Icons.keyboard_arrow_down, color: Colors.white70, size: 18),
+                            ],
                           ],
                         ),
                       ),
                     ),
                     const Spacer(),
-                    IconButton(
-                      icon: const Icon(Icons.person_add_alt_1_outlined, color: Colors.white70, size: 22),
-                      onPressed: _showRecipientSelector,
-                    ),
+                    if (widget.allowRecipientSelection)
+                      IconButton(
+                        icon: const Icon(Icons.person_add_alt_1_outlined, color: Colors.white70, size: 22),
+                        onPressed: _showRecipientSelector,
+                      ),
                     IconButton(
                       icon: const Icon(Icons.refresh, color: Colors.white70, size: 20),
-                      onPressed: () {
-                        liveStreamingController?.fetchGiftlist();
-                      },
+                      onPressed: _loadGiftsAndWallet,
                     ),
                   ],
                 ),
               ),
 
               GestureDetector(
-                onTap: () {
-                  Get.to(() => const RefillCoin());
-                },
+                onTap: () => Get.to(() => const RefillCoin()),
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -532,7 +772,7 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          "Recharge Diamonds: ₹100 = 1,000 💎 (Instant UPI/Cards)",
+                          "Min 10💎 • Max 3000💎 • 10💎 = +1 Intimacy",
                           style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
                         ),
                       ),
@@ -542,61 +782,45 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                 ),
               ),
 
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-                child: Obx(() => Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => Get.to(() => const RefillCoin()),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.diamond, color: Colors.cyanAccent, size: 16),
-                          const SizedBox(width: 4),
-                          Text(
-                            "${userDiamond.value}",
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                          const Icon(Icons.chevron_right, color: Colors.white54, size: 16),
-                        ],
+              // 4 Currency Payment Method Switcher
+              SizedBox(
+                height: 36,
+                child: Obx(() {
+                  return ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                    children: [
+                      _buildCurrencyOptionChip(
+                        currency: "diamond",
+                        icon: "💎",
+                        label: "Diamond",
+                        balance: userDiamond.value,
+                        vipOnly: false,
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Row(
-                      children: [
-                        const Text("🪙", style: TextStyle(fontSize: 13)),
-                        const SizedBox(width: 4),
-                        Text(
-                          "${userCoins.value}",
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(width: 12),
-                    Row(
-                      children: [
-                        const Text("👑", style: TextStyle(fontSize: 13)),
-                        const SizedBox(width: 4),
-                        Text(
-                          "${userVipLevel.value}",
-                          style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 13),
-                        ),
-                      ],
-                    ),
-                    const Spacer(),
-                    GestureDetector(
-                      onTap: () => Get.to(() => const RefillCoin()),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF821CED).withOpacity(0.3),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFF821CED), width: 1),
-                        ),
-                        child: const Text("+ Recharge 💎", style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                      _buildCurrencyOptionChip(
+                        currency: "coin",
+                        icon: "₹",
+                        label: "Coin",
+                        balance: userCoins.value,
+                        vipOnly: false,
                       ),
-                    ),
-                  ],
-                )),
+                      _buildCurrencyOptionChip(
+                        currency: "vipCoin",
+                        icon: "👛",
+                        label: "VIP Coin",
+                        balance: userVipCoins.value,
+                        vipOnly: true,
+                      ),
+                      _buildCurrencyOptionChip(
+                        currency: "vipStar",
+                        icon: "⭐",
+                        label: "VIP Star",
+                        balance: userVipStars.value,
+                        vipOnly: true,
+                      ),
+                    ],
+                  );
+                }),
               ),
 
               Container(
@@ -664,7 +888,10 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                       GestureDetector(
                         onTap: () {
                           final gifts = _getCatalogGifts(ctrl);
-                          if (gifts.isEmpty) return;
+                          if (gifts.isEmpty) {
+                            Fluttertoast.showToast(msg: "No gifts available in this category");
+                            return;
+                          }
 
                           if (_recipientId.isEmpty) {
                             Fluttertoast.showToast(
@@ -687,29 +914,57 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                             );
                             return;
                           }
-                          int totalCost = gift.isFree ? 0 : (gift.diamondPrice * _selectedMultiplier);
 
-                          if (totalCost > 0 && userDiamond.value < totalCost && userCoins.value < totalCost) {
-                            Get.to(() => const RefillCoin());
-                            Get.snackbar(
-                              "Insufficient Balance",
-                              "Please recharge diamonds/coins to send this luxury gift!",
-                              backgroundColor: Colors.redAccent.withOpacity(0.8),
-                              colorText: Colors.white,
+                          if ((_selectedCurrency == "vipCoin" || _selectedCurrency == "vipStar") && !_isVipUser) {
+                            Fluttertoast.showToast(
+                              msg: "Only VIP users can gift using VIP Coins or VIP Stars!",
+                              backgroundColor: Colors.deepOrange,
+                              textColor: Colors.white,
                             );
                             return;
                           }
 
-                          if (totalCost > 0) {
-                            if (userDiamond.value >= totalCost) {
-                              userDiamond.value -= totalCost;
-                            } else {
-                              userCoins.value -= totalCost;
+                          final int costNeeded = gift.costInCurrency(_selectedCurrency, _selectedMultiplier);
+                          if (costNeeded > 0) {
+                            bool hasBalance = true;
+                            if (_selectedCurrency == "diamond") {
+                              hasBalance = userDiamond.value >= costNeeded;
+                            } else if (_selectedCurrency == "coin") {
+                              hasBalance = userCoins.value >= costNeeded;
+                            } else if (_selectedCurrency == "vipCoin") {
+                              hasBalance = userVipCoins.value >= costNeeded;
+                            } else if (_selectedCurrency == "vipStar") {
+                              hasBalance = userVipStars.value >= costNeeded;
+                            }
+
+                            if (!hasBalance) {
+                              if (_selectedCurrency == "diamond" || _selectedCurrency == "coin") {
+                                Get.to(() => const RefillCoin());
+                              }
+                              Get.snackbar(
+                                "Insufficient Balance",
+                                "Need $costNeeded ${_currencyBadgeIcon(_selectedCurrency)} to send this gift!",
+                                backgroundColor: Colors.redAccent.withOpacity(0.85),
+                                colorText: Colors.white,
+                              );
+                              return;
+                            }
+
+                            if (_selectedCurrency == "diamond") {
+                              userDiamond.value -= costNeeded;
+                              getstorage.write("userDiamond", userDiamond.value);
+                            } else if (_selectedCurrency == "coin") {
+                              userCoins.value -= costNeeded;
+                              getstorage.write("UserCoins", userCoins.value);
+                            } else if (_selectedCurrency == "vipCoin") {
+                              userVipCoins.value -= costNeeded;
+                            } else if (_selectedCurrency == "vipStar") {
+                              userVipStars.value -= costNeeded;
                             }
                           }
 
                           widget.onSendGift(
-                            gift,
+                            gift.withCurrency(_selectedCurrency),
                             _recipientId,
                             _recipientName,
                             _recipientImage,
@@ -719,7 +974,7 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                           Get.back();
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
                           decoration: BoxDecoration(
                             gradient: const LinearGradient(
                               colors: [Color(0xFF8E24AA), Color(0xFF5E35B1)],
@@ -753,20 +1008,30 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
   }
 
   Widget _buildGiftGrid(List<LuxuryGiftModel> gifts) {
-    final safeIdx = gifts.isEmpty ? 0 : _selectedGiftIndex.clamp(0, gifts.length - 1);
+    if (gifts.isEmpty) {
+      return Center(
+        child: Text(
+          _selectedTab == 0 ? "No free/backpack gifts unlocked yet." : "No gifts in this category.",
+          style: const TextStyle(color: Colors.white54, fontSize: 13),
+        ),
+      );
+    }
+    final safeIdx = _selectedGiftIndex.clamp(0, gifts.length - 1);
+    final currIcon = _currencyBadgeIcon(_selectedCurrency);
     return GridView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 4,
         mainAxisSpacing: 10,
         crossAxisSpacing: 8,
-        childAspectRatio: 0.76,
+        childAspectRatio: 0.74,
       ),
       itemCount: gifts.length,
       itemBuilder: (context, index) {
         var gift = gifts[index];
         bool isSelected = safeIdx == index;
         bool hasAnim = gift.animation.isNotEmpty;
+        final int unitCost = gift.costInCurrency(_selectedCurrency, 1);
 
         return GestureDetector(
           onTap: () {
@@ -820,10 +1085,10 @@ class _LuxuryGiftSheetState extends State<LuxuryGiftSheet> {
                               style: TextStyle(color: Colors.greenAccent, fontSize: 9, fontWeight: FontWeight.bold),
                             )
                           else ...[
-                            const Text("💎", style: TextStyle(fontSize: 9)),
+                            Text(currIcon, style: const TextStyle(fontSize: 9)),
                             const SizedBox(width: 2),
                             Text(
-                              "${gift.diamondPrice}",
+                              "$unitCost",
                               style: const TextStyle(color: Color(0xFFE1BEE7), fontSize: 9, fontWeight: FontWeight.bold),
                             ),
                           ],

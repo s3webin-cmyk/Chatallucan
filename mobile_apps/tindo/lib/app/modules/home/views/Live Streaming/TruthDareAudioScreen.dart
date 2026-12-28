@@ -1585,37 +1585,36 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   }
 
   void _handleSendLuxuryGift(LuxuryGiftModel gift, String recipientId, String recipientName, String recipientImage, int multiplier) {
-    int totalCost = gift.diamondPrice * multiplier;
-    if (userDiamond.value >= totalCost) {
-      userDiamond.value -= totalCost;
-      getstorage.write("UserDiamond", userDiamond.value);
+    final int diamondEq = gift.diamondEquivalentFor(gift.selectedCurrency, multiplier);
 
-      liveSocket.emit("liveStreamingGift", {
-        "liveStreamingId": widget.liveRoomId,
-        "userId": userID,
-        "recipientId": recipientId,
-        "recipientName": recipientName,
-        "multiplier": multiplier,
-        "gift": {
-          "_id": gift.id,
-          "name": gift.name,
-          "image": gift.image,
-          "animation": gift.animation,
-          "animationType": gift.animationType,
-          "animationStyle": gift.animationStyle,
-          "coin": totalCost,
-        },
-      });
+    liveSocket.emit("UserGift", {
+      "liveStreamingId": widget.liveRoomId,
+      "liveRoom": widget.liveRoomId,
+      "senderUserId": userID,
+      "userId": userID,
+      "receiverId": recipientId,
+      "receiverUserId": recipientId,
+      "receiverUserName": recipientName,
+      "count": multiplier,
+      "coin": diamondEq,
+      "currencyType": gift.selectedCurrency,
+      "isDiamond": gift.selectedCurrency != "coin",
+      "gift": {
+        "_id": gift.id,
+        "name": gift.name,
+        "image": gift.image,
+        "animation": gift.animation,
+        "animationType": gift.animationType,
+        "animationStyle": gift.animationStyle,
+        "coin": gift.diamondPrice,
+      },
+    });
 
-      final String displayAnim = (gift.animation.isNotEmpty && gift.animationType != "lottie" && gift.animationType != "video")
-          ? gift.animation
-          : gift.image;
-      _showGiftAnimation(displayAnim);
-      Get.back();
-      Fluttertoast.showToast(msg: "Sent ${gift.name} (x$multiplier) to $recipientName! 💎");
-    } else {
-      Fluttertoast.showToast(msg: "Insufficient Diamonds", backgroundColor: Colors.red);
-    }
+    final String displayAnim = (gift.animation.isNotEmpty && gift.animationType != "lottie" && gift.animationType != "video")
+        ? gift.animation
+        : gift.image;
+    _showGiftAnimation(displayAnim);
+    Fluttertoast.showToast(msg: "Sent ${gift.name} (x$multiplier) to $recipientName! 💎");
   }
 
   void _showInviteList(int seatIndex) {

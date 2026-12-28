@@ -314,27 +314,29 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
           "animationStyle": gift.animationStyle,
           "coin": gift.diamondPrice,
         },
-        "coin": gift.diamondPrice * multiplier,
+        "coin": gift.diamondEquivalentFor(gift.selectedCurrency, multiplier),
         "count": multiplier,
-        "isDiamond": true,
+        "currencyType": gift.selectedCurrency,
+        "isDiamond": gift.selectedCurrency != "coin",
       });
     } catch (e) {
       log("Socket emit gift error: $e");
     }
 
+    final int diamondEq = gift.diamondEquivalentFor(gift.selectedCurrency, multiplier);
     if (_pkActive) {
       setState(() {
         if (recipientId == _pkChallenger2Id) {
-          _pkScore2 += gift.diamondPrice * multiplier;
+          _pkScore2 += diamondEq;
         } else {
-          _pkScore1 += gift.diamondPrice * multiplier;
+          _pkScore1 += diamondEq;
         }
       });
     }
 
     if (_intimacyActive) {
       setState(() {
-        _pkPowerBar = (_pkPowerBar + (gift.diamondPrice * multiplier ~/ 10)).clamp(0, 100);
+        _pkPowerBar = (_pkPowerBar + (diamondEq ~/ 10)).clamp(0, 100);
       });
     }
 

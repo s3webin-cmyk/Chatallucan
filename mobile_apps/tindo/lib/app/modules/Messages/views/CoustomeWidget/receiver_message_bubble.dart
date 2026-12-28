@@ -13,6 +13,7 @@ import 'package:chat_all_u_can/app/custom/ChatBubbleStyle.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/AudioLiveScreen.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/VideoRoomScreen.dart';
 import 'package:chat_all_u_can/app/services/deep_link_room_service.dart';
+import 'room_invite_card.dart';
 
 class ReceiverMessageBubble extends StatefulWidget {
   final String message;
@@ -256,73 +257,7 @@ class _ReceiverMessageBubbleState extends State<ReceiverMessageBubble> {
   }
 
   Widget _roomInviteBubble() {
-    final roomId = _extractRoomId(widget.message);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: const [
-              Icon(Icons.mic, color: Colors.amberAccent, size: 16),
-              SizedBox(width: 6),
-              Text(
-                "Live Room Invitation",
-                style: TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.bold, fontSize: 12),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            widget.message,
-            style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.3),
-          ),
-          const SizedBox(height: 8),
-          GestureDetector(
-            onTap: () {
-              if (roomId != null && roomId.isNotEmpty) {
-                _joinLiveRoom(roomId);
-              } else {
-                Fluttertoast.showToast(msg: "Joining room...");
-              }
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFFFD700), Color(0xFFFFA000)],
-                ),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.2),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: const [
-                  Icon(Icons.login_rounded, color: Colors.black87, size: 15),
-                  SizedBox(width: 5),
-                  Text(
-                    "Join Room",
-                    style: TextStyle(
-                      color: Colors.black87,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    return RoomInviteBoxCard(rawMessage: widget.message);
   }
 
   Widget _profileAvatar() {

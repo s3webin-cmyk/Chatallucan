@@ -527,6 +527,8 @@ class RankingView extends StatelessWidget {
   }) {
     final prevDiamonds = userDiamond.value;
     final prevCoins = userCoins.value;
+    final prevVipCoins = userVipCoins.value;
+    final prevVipStars = userVipStars.value;
 
     Get.bottomSheet(
       LuxuryGiftSheet(
@@ -535,6 +537,7 @@ class RankingView extends StatelessWidget {
         hostId: recipientId,
         seats: const [],
         viewers: const [],
+        allowRecipientSelection: false,
         onSendGift: (gift, chosenId, chosenName, chosenImg, multiplier) async {
           try {
             final res = await http.post(
@@ -549,6 +552,7 @@ class RankingView extends StatelessWidget {
                 "giftName": gift.name,
                 "giftImage": gift.image,
                 "diamondCost": gift.diamondPrice,
+                "currencyType": gift.selectedCurrency,
                 "count": multiplier,
               }),
             );
@@ -560,6 +564,12 @@ class RankingView extends StatelessWidget {
               if (data["senderCoin"] != null) {
                 userCoins.value = (data["senderCoin"] as num).toInt();
               }
+              if (data["senderVipCoin"] != null) {
+                userVipCoins.value = (data["senderVipCoin"] as num).toInt();
+              }
+              if (data["senderVipStar"] != null) {
+                userVipStars.value = (data["senderVipStar"] as num).toInt();
+              }
               Fluttertoast.showToast(
                 msg: "Sent ${gift.name} x$multiplier to $chosenName!",
                 backgroundColor: Colors.green,
@@ -569,6 +579,8 @@ class RankingView extends StatelessWidget {
             } else {
               userDiamond.value = prevDiamonds;
               userCoins.value = prevCoins;
+              userVipCoins.value = prevVipCoins;
+              userVipStars.value = prevVipStars;
               Fluttertoast.showToast(
                 msg: data["message"] ?? "Failed to send gift",
                 backgroundColor: Colors.redAccent,
@@ -578,6 +590,8 @@ class RankingView extends StatelessWidget {
           } catch (e) {
             userDiamond.value = prevDiamonds;
             userCoins.value = prevCoins;
+            userVipCoins.value = prevVipCoins;
+            userVipStars.value = prevVipStars;
             Fluttertoast.showToast(msg: "Gift error: $e");
           }
         },
