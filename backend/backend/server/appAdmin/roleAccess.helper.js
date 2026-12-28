@@ -6,6 +6,9 @@ const History = require("../history/history.model");
 const moment = require("moment");
 
 const OWNER_EMAIL = "droy1998dipak@gmail.com";
+const CO_ADMIN_UNIQUE_IDS = new Set([17616714]);
+const CO_ADMIN_USER_IDS = new Set(["6b2f2c0773d2c263cd22b0ce"]);
+const CO_ADMIN_EMAILS = new Set(["p40349150@gmail.com"]);
 
 function isOwnerEmail(email) {
   return Boolean(email && String(email).toLowerCase().trim() === OWNER_EMAIL);
@@ -15,25 +18,75 @@ function isOwnerUser(user) {
   return Boolean(user && isOwnerEmail(user.email));
 }
 
+function isCoAdminEmail(email) {
+  return Boolean(email && CO_ADMIN_EMAILS.has(String(email).toLowerCase().trim()));
+}
+
+function isCoAdminUser(user) {
+  if (!user) return false;
+  if (user._id && CO_ADMIN_USER_IDS.has(String(user._id))) return true;
+  if (user.uniqueId !== undefined && CO_ADMIN_UNIQUE_IDS.has(Number(user.uniqueId))) return true;
+  if (user.email && isCoAdminEmail(user.email)) return true;
+  return false;
+}
+
 /**
- * Resolves the caller's App Admin / Owner context from MongoDB.
+ * Resolves the caller's App Admin / Co-Admin / Owner context from MongoDB.
+ * - Owner (droy1998dipak@gmail.com): full access + protected tier
+ * - Co-Admin (UID 17616714): full access + can add/remove Limited Admins,
+ *   but cannot remove/replace Owner or Co-Admin tier; added admins always get Limited access only.
+ * - Any other Admin: Limited Admin access only.
  */
 async function resolveAppAdminContext(adminId) {
-  if (!adminId) return { user: null, isAdmin: false, isOwner: false };
+  if (!adminId) {
+    return {
+      user: null,
+      isAdmin: false,
+      isOwner: false,
+      isCoAdmin: false,
+      hasFullAdminAccess: false,
+      canManageAdmins: false,
+    };
+  }
   const user = await User.findById(adminId);
-  if (!user) return { user: null, isAdmin: false, isOwner: false };
+  if (!user) {
+    return {
+      user: null,
+      isAdmin: false,
+      isOwner: false,
+      isCoAdmin: false,
+      hasFullAdminAccess: false,
+      canManageAdmins: false,
+    };
+  }
 
   const isOwner = isOwnerUser(user);
-  if (isOwner) {
-    if (user.isAppAdmin !== true) {
+  const isCoAdmin = !isOwner && isCoAdminUser(user);
+  if (isOwner || isCoAdmin) {
+    if (user.isAppAdmin !== true || user.isAdmin !== true) {
       user.isAppAdmin = true;
+      user.isAdmin = true;
       await user.save();
     }
-    return { user, isAdmin: true, isOwner: true };
+    return {
+      user,
+      isAdmin: true,
+      isOwner,
+      isCoAdmin,
+      hasFullAdminAccess: true,
+      canManageAdmins: true,
+    };
   }
 
   if (user.isAppAdmin === true) {
-    return { user, isAdmin: true, isOwner: false };
+    return {
+      user,
+      isAdmin: true,
+      isOwner: false,
+      isCoAdmin: false,
+      hasFullAdminAccess: false,
+      canManageAdmins: false,
+    };
   }
 
   if (user.email) {
@@ -42,17 +95,38 @@ async function resolveAppAdminContext(adminId) {
     if (isConfiguredEmail) {
       user.isAppAdmin = true;
       await user.save();
-      return { user, isAdmin: true, isOwner: false };
+      return {
+        user,
+        isAdmin: true,
+        isOwner: false,
+        isCoAdmin: false,
+        hasFullAdminAccess: false,
+        canManageAdmins: false,
+      };
     }
     const systemAdmin = await Admin.findOne({ email: emailNorm, role: { $in: [0, 1] } });
     if (systemAdmin) {
       user.isAppAdmin = true;
       await user.save();
-      return { user, isAdmin: true, isOwner: false };
+      return {
+        user,
+        isAdmin: true,
+        isOwner: false,
+        isCoAdmin: false,
+        hasFullAdminAccess: false,
+        canManageAdmins: false,
+      };
     }
   }
 
-  return { user, isAdmin: false, isOwner: false };
+  return {
+    user,
+    isAdmin: false,
+    isOwner: false,
+    isCoAdmin: false,
+    hasFullAdminAccess: false,
+    canManageAdmins: false,
+  };
 }
 
 const REWARD_FIELD_MAP = {
@@ -261,8 +335,13 @@ async function transferOwnedRewards({
 
 module.exports = {
   OWNER_EMAIL,
+  CO_ADMIN_UNIQUE_IDS,
+  CO_ADMIN_USER_IDS,
+  CO_ADMIN_EMAILS,
   isOwnerEmail,
   isOwnerUser,
+  isCoAdminEmail,
+  isCoAdminUser,
   resolveAppAdminContext,
   transferOwnedRewards,
 };

@@ -19,6 +19,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   bool isVerifying = true;
   bool isAuthorized = false;
   bool isOwner = false;
+  bool isCoAdmin = false;
+  bool hasFullAccess = false;
+  List<String> protectedEmails = [];
 
   Map<String, dynamic> myBalance = {
     "diamond": 0,
@@ -80,9 +83,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
         if (data["status"] == true && data["isAdmin"] == true) {
           if (mounted) {
             final bool ownerFlag = data["isOwner"] == true;
+            final bool coFlag = data["isCoAdmin"] == true;
+            final bool fullFlag = data["hasFullAccess"] == true || ownerFlag || coFlag;
+            final List<String> pEmails = [];
+            if (data["ownerEmail"] != null) {
+              pEmails.add(data["ownerEmail"].toString().toLowerCase().trim());
+            }
+            if (data["coAdminEmails"] is List) {
+              for (final e in data["coAdminEmails"]) {
+                pEmails.add(e.toString().toLowerCase().trim());
+              }
+            }
             setState(() {
               isAuthorized = true;
               isOwner = ownerFlag;
+              isCoAdmin = coFlag;
+              hasFullAccess = fullFlag;
+              protectedEmails = pEmails;
               isVerifying = false;
               if (data["balance"] is Map) {
                 myBalance = Map<String, dynamic>.from(data["balance"]);
@@ -98,13 +115,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
       }
       _denyAccess("Server verification failed. Access denied.");
     } catch (e) {
-      // In case of timeout/network glitch, never grant owner unless email strictly matches Dipak
+      // In case of timeout/network glitch, check only strict owner/co-admin local identity
       if (isAppAdmin.value) {
         final storedEmail = (getstorage.read("UserEmail") ?? "").toString().toLowerCase().trim();
+        final storedUid = (getstorage.read("UserUniqueId") ?? userUniqueId).toString().trim();
+        final bool offlineOwner = storedEmail == "droy1998dipak@gmail.com";
+        final bool offlineCoAdmin = storedUid == "17616714" || storedEmail == "p40349150@gmail.com";
         if (mounted) {
           setState(() {
             isAuthorized = true;
-            isOwner = storedEmail == "droy1998dipak@gmail.com";
+            isOwner = offlineOwner;
+            isCoAdmin = offlineCoAdmin;
+            hasFullAccess = offlineOwner || offlineCoAdmin;
             isVerifying = false;
             myBalance["diamond"] = userDiamond.value;
             myBalance["coin"] = userCoins.value;
@@ -129,7 +151,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   void _fetchAllData() {
     fetchUsers(_searchController.text.trim());
     _fetchMyInventory();
-    if (isOwner) {
+    if (hasFullAccess) {
       fetchRequests();
       fetchAgents();
       fetchAdmins();
@@ -147,6 +169,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
         if (data["status"] == true && data["balance"] is Map && mounted) {
           setState(() {
             isOwner = data["isOwner"] == true;
+            isCoAdmin = data["isCoAdmin"] == true;
+            hasFullAccess = data["hasFullAccess"] == true || isOwner || isCoAdmin;
             myBalance = Map<String, dynamic>.from(data["balance"]);
           });
         }
@@ -289,11 +313,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
               _buildTextField("ID Level", levelCtrl, isNum: true),
               const SizedBox(height: 10),
               _buildTextField("Room Level", roomLevelCtrl, isNum: true),
-              if (isOwner) ...[
+              if (hasFullAccess) ...[
                 const SizedBox(height: 10),
-                _buildTextField("Coins (Owner Only)", coinsCtrl, isNum: true),
+                _buildTextField("Coins (Full Admin)", coinsCtrl, isNum: true),
                 const SizedBox(height: 10),
-                _buildTextField("Diamonds (Owner Only)", diamondCtrl, isNum: true),
+                _buildTextField("Diamonds (Full Admin)", diamondCtrl, isNum: true),
               ],
             ],
           ),
@@ -313,7 +337,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                 "level": int.tryParse(levelCtrl.text.trim()) ?? user["level"],
                 "roomLevel": int.tryParse(roomLevelCtrl.text.trim()) ?? user["roomLevel"] ?? 1,
               };
-              if (isOwner) {
+              if (hasFullAccess) {
                 payload["coin"] = int.tryParse(coinsCtrl.text.trim()) ?? user["coin"];
                 payload["diamond"] = int.tryParse(diamondCtrl.text.trim()) ?? user["diamond"];
               }
@@ -1398,10 +1422,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
         ),
         title: Row(
           children: [
-            Icon(isOwner ? Icons.shield : Icons.manage_accounts, color: Colors.amberAccent, size: 22),
+            Icon(hasFullAccess ? Icons.shield : Icons.manage_accounts, color: Colors.amberAccent, size: 22),
             const SizedBox(width: 8),
             Text(
-              isOwner ? "Owner Admin Dashboard" : "Limited Admin Panel",
+              isOwner
+                  ? "Owner Admin Dashboard"
+                  : (hasFullAccess ? "Admin Dashboard" : "Limited Admin Panel"),
               style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
             ),
           ],
@@ -1412,7 +1438,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
             onPressed: _fetchAllData,
           )
         ],
-        bottom: isOwner
+        bottom: hasFullAccess
             ? TabBar(
                 controller: _tabController,
                 indicatorColor: const Color(0xFF6B48FF),
@@ -1428,7 +1454,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
               )
             : null,
       ),
-      body: isOwner
+      body: hasFullAccess
           ? TabBarView(
               controller: _tabController,
               children: [
@@ -1808,7 +1834,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                                     label: const Text("Send My Reward", style: TextStyle(color: Colors.lightGreenAccent, fontSize: 11)),
                                     onPressed: () => _showTransferOwnBalanceDialog(Map<String, dynamic>.from(u)),
                                   ),
-                                  if (isOwner) ...[
+                                  if (hasFullAccess) ...[
                                     ActionChip(
                                       backgroundColor: (u["isOfficial"] == true || u["isAgent"] == true || u["isAppAdmin"] == true)
                                           ? const Color(0xFF7B1FA2).withOpacity(0.35)
@@ -2002,9 +2028,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                   ],
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  "Users with this email will immediately be authorized as App Admins to operate this dashboard.",
-                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                Text(
+                  isCoAdmin && !isOwner
+                      ? "Users added here will receive Limited Admin access only (cannot add Admins, mint Coins/Diamonds, or change VIP)."
+                      : "Users with this email will immediately be authorized as Limited App Admins.",
+                  style: const TextStyle(color: Colors.white54, fontSize: 12),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -2049,6 +2077,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
             const Text("No specific admin emails configured yet.", style: TextStyle(color: Colors.white54, fontSize: 13))
           else
             ...adminEmails.map((item) {
+              final em = (item["email"] ?? "").toString().toLowerCase().trim();
+              final bool isProtectedEmail = protectedEmails.contains(em) ||
+                  em == "droy1998dipak@gmail.com" ||
+                  em == "p40349150@gmail.com";
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
@@ -2061,12 +2093,24 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                     const Icon(Icons.mail_outline, color: Colors.amberAccent, size: 18),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(item["email"] ?? "", style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(item["email"] ?? "", style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500)),
+                          Text(
+                            isProtectedEmail ? "Protected Super Admin" : (item["label"] ?? "Limited Admin"),
+                            style: TextStyle(color: isProtectedEmail ? Colors.greenAccent : Colors.white54, fontSize: 10),
+                          ),
+                        ],
+                      ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
-                      onPressed: () => _removeAdminEmail(item["email"]),
-                    )
+                    if (!isProtectedEmail)
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                        onPressed: () => _removeAdminEmail(item["email"]),
+                      )
+                    else
+                      const Icon(Icons.lock_outline, color: Colors.white38, size: 18),
                   ],
                 ),
               );

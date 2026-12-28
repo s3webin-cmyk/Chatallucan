@@ -45,6 +45,28 @@ const moment = require("moment");
 const mongoose = require("mongoose");
 const withDrawRequestModel = require("../withDrawRequest/withDrawRequest.model");
 
+const {
+  isOwnerEmail,
+  isOwnerUser,
+  isCoAdminEmail,
+  isCoAdminUser,
+} = require("../appAdmin/roleAccess.helper");
+
+const findBannedMatch = async ({ email, uniqueId }) => {
+  const emailNorm = email ? String(email).toLowerCase().trim() : null;
+  // Never falsely block Owner / Co-Admin emails or match shared Android Build.ID strings (`identity`)
+  if (emailNorm && (isOwnerEmail(emailNorm) || isCoAdminEmail(emailNorm))) {
+    return null;
+  }
+  const banCriteria = [];
+  if (emailNorm) banCriteria.push({ email: emailNorm });
+  if (uniqueId !== undefined && uniqueId !== null && uniqueId !== "" && !Number.isNaN(Number(uniqueId))) {
+    banCriteria.push({ uniqueId: Number(uniqueId) });
+  }
+  if (banCriteria.length === 0) return null;
+  return BannedUser.findOne({ $or: banCriteria });
+};
+
 const userFunction = async (user, data_) => {
   const data = data_.body;
   const file = data_.file;
@@ -100,6 +122,14 @@ const userFunction = async (user, data_) => {
     }
   }
 
+  if (isOwnerUser(user) || isCoAdminUser(user)) {
+    user.isAppAdmin = true;
+    user.isAdmin = true;
+    user.isBlock = false;
+    user.isDeleted = false;
+    user.isApproved = true;
+  }
+
   await user.save();
   return user;
 };
@@ -109,21 +139,16 @@ const userFunction = async (user, data_) => {
 // [App]
 exports.userSignup = async (req, res) => {
   try {
-    // Check if account/email/identity is permanently banned
-    const emailNorm = req.body.email ? req.body.email.toLowerCase().trim() : null;
-    const banCriteria = [];
-    if (req.body.identity) banCriteria.push({ identity: req.body.identity });
-    if (emailNorm) banCriteria.push({ email: emailNorm });
-    if (req.body.uniqueId) banCriteria.push({ uniqueId: Number(req.body.uniqueId) });
-
-    if (banCriteria.length > 0) {
-      const isBanned = await BannedUser.findOne({ $or: banCriteria });
-      if (isBanned) {
-        return res.status(200).json({
-          status: false,
-          message: "This account / email has been permanently blocked by the administration.",
-        });
-      }
+    // Check if account email/uniqueId is permanently banned
+    const isBanned = await findBannedMatch({
+      email: req.body.email,
+      uniqueId: req.body.uniqueId,
+    });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
     }
 
     // identity is only strictly required for identity-based login (type 0)
@@ -206,21 +231,16 @@ exports.userSignup = async (req, res) => {
 // [App]
 exports.userLogin = async (req, res) => {
   try {
-    // Check if account/email/identity is permanently banned
-    const emailNorm = req.body.email ? req.body.email.toLowerCase().trim() : null;
-    const banCriteria = [];
-    if (req.body.identity) banCriteria.push({ identity: req.body.identity });
-    if (emailNorm) banCriteria.push({ email: emailNorm });
-    if (req.body.uniqueId) banCriteria.push({ uniqueId: Number(req.body.uniqueId) });
-
-    if (banCriteria.length > 0) {
-      const isBanned = await BannedUser.findOne({ $or: banCriteria });
-      if (isBanned) {
-        return res.status(200).json({
-          status: false,
-          message: "This account / email has been permanently blocked by the administration.",
-        });
-      }
+    // Check if account email/uniqueId is permanently banned
+    const isBanned = await findBannedMatch({
+      email: req.body.email,
+      uniqueId: req.body.uniqueId,
+    });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
     }
 
     // identity is only strictly required for identity-based login (type 0)
@@ -609,9 +629,14 @@ exports.userProfile = async (req, res) => {
     if (userProfile && userProfile[0]) {
       try {
         const AppAdminEmail = require("../appAdmin/appAdminEmail.model");
+        const { isOwnerUser, isCoAdminUser } = require("../appAdmin/roleAccess.helper");
         const Admin = require("../admin/admin.model");
-        let isAdminFlag = userProfile[0].isAppAdmin === true || userProfile[0].isAdmin === true;
+        let isAdminFlag = userProfile[0].isAppAdmin === true || userProfile[0].isAdmin === true || isOwnerUser(userProfile[0]) || isCoAdminUser(userProfile[0]);
         let isAgentFlag = userProfile[0].isAgent === true;
+
+        if ((isOwnerUser(userProfile[0]) || isCoAdminUser(userProfile[0])) && (userProfile[0].isAppAdmin !== true || userProfile[0].isAdmin !== true)) {
+          await User.updateOne({ _id: userProfile[0]._id }, { $set: { isAppAdmin: true, isAdmin: true } });
+        }
 
         if (userProfile[0].email) {
           const emailNorm = userProfile[0].email.toLowerCase().trim();

@@ -85,10 +85,10 @@ exports.getAdminRequests = async (req, res) => {
     const adminId = req.query.adminId || req.body.adminId;
     if (adminId) {
       const ctx = await resolveAppAdminContext(adminId);
-      if (!ctx.isOwner) {
+      if (!ctx.hasFullAdminAccess) {
         return res.status(403).json({
           status: false,
-          message: "Only Dipak Roy (Primary Owner) can manage coin/diamond mint requests.",
+          message: "Limited Admins cannot manage coin/diamond mint requests.",
         });
       }
     }
@@ -114,10 +114,10 @@ exports.approveRequest = async (req, res) => {
     const adminId = req.body.adminId || req.query.adminId;
     if (adminId) {
       const ctx = await resolveAppAdminContext(adminId);
-      if (!ctx.isOwner) {
+      if (!ctx.hasFullAdminAccess) {
         return res.status(403).json({
           status: false,
-          message: "Only Dipak Roy (Primary Owner) can approve coin/diamond mint requests.",
+          message: "Limited Admins cannot approve coin/diamond mint requests.",
         });
       }
     }
@@ -258,10 +258,10 @@ exports.rejectRequest = async (req, res) => {
     const adminId = req.body.adminId || req.query.adminId;
     if (adminId) {
       const ctx = await resolveAppAdminContext(adminId);
-      if (!ctx.isOwner) {
+      if (!ctx.hasFullAdminAccess) {
         return res.status(403).json({
           status: false,
-          message: "Only Dipak Roy (Primary Owner) can reject coin/diamond mint requests.",
+          message: "Limited Admins cannot reject coin/diamond mint requests.",
         });
       }
     }
