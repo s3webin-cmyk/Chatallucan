@@ -96,6 +96,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
   bool _isExitingRoom = false;
   bool _leaveSent = false;
   bool _switchingToOtherRoom = false;
+  bool _isEntryAuthorized = false;
   String? _currentRoomTitle;
   String? _currentRoomImage;
   String? _roomNumber;
@@ -324,9 +325,9 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     if (widget.roomNumber != null && widget.roomNumber!.trim().isNotEmpty) {
       _roomNumber = widget.roomNumber!.trim();
     }
-    _fetchHostDetailsIfNeeded();
     globalRoomManager.openRoom(
       widget,
+      roomId: widget.mongoID.isNotEmpty ? widget.mongoID : widget.liveRoomId,
       image: userProfile.value,
       name: userName.isNotEmpty ? userName : "Live Room",
       onLeave: () {
@@ -362,8 +363,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         } catch (_) {}
       },
     );
-    _initAgora();
-    _initSocket();
+    _startVideoRoomAfterEntryGate();
 
     // Auto-seat host on seat 0 if host ID is provided
     if (widget.liveHostId.isNotEmpty) {
@@ -372,16 +372,49 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       seats[0]["profileImage"] = (widget.liveHostImage != null && widget.liveHostImage!.isNotEmpty) ? widget.liveHostImage : (widget.liveHostId == userID ? userProfile.value : "");
       seats[0]["isMuted"] = false;
     }
-    
+
     // Play default video safely
     _initVideoPlayer(_currentVideoUrl);
-    
+
     // Start with clean room-scoped chat board (no system spam)
     _roomComments.clear();
 
     _stayTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) _staySeconds++;
     });
+  }
+
+  Future<void> _startVideoRoomAfterEntryGate() async {
+    final bool isPrivileged = widget.liveHostId == userID ||
+        isAppAdmin.value ||
+        parseSafeBool(getstorage.read("isAppAdmin"));
+    if (isPrivileged) {
+      _isEntryAuthorized = true;
+      _entryCheckRan = true;
+      _fetchHostDetailsIfNeeded();
+      _initAgora();
+      _initSocket();
+      return;
+    }
+
+    final targetId = widget.mongoID.isNotEmpty ? widget.mongoID : widget.liveRoomId;
+    final allowed = await RoomPermissionHelper.verifyRoomEntry(
+      liveStreamingId: targetId,
+      hostId: widget.liveHostId,
+      hostName: displayHostName,
+    );
+    if (!mounted) return;
+    if (!allowed) {
+      _safeExitRoom();
+      return;
+    }
+    setState(() {
+      _isEntryAuthorized = true;
+      _entryCheckRan = true;
+    });
+    _fetchHostDetailsIfNeeded();
+    _initAgora();
+    _initSocket();
   }
 
   String? _extractYouTubeVideoId(String url) {
@@ -745,9 +778,30 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       }
     });
 
+    liveSocket.off("giftRejected");
+    liveSocket.on("giftRejected", (data) {
+      if (!mounted) return;
+      if (data is Map) {
+        if (data["coin"] != null) userCoins.value = (data["coin"] as num).toInt();
+        if (data["diamond"] != null) userDiamond.value = (data["diamond"] as num).toInt();
+        if (data["vipCoinBalance"] != null) userVipCoins.value = (data["vipCoinBalance"] as num).toInt();
+        if (data["starBalance"] != null) userVipStars.value = (data["starBalance"] as num).toInt();
+        Fluttertoast.showToast(
+          msg: (data["message"] ?? "Gift could not be sent").toString(),
+          backgroundColor: Colors.redAccent,
+          textColor: Colors.white,
+        );
+      }
+    });
+
     liveSocket.on("gift", (data) {
       if (!mounted) return;
       try {
+        if (data is List && data.isNotEmpty && data[0] == null) {
+          final errMsg = (data.length > 1 ? data[1] : "Gift could not be sent").toString();
+          Fluttertoast.showToast(msg: errMsg, backgroundColor: Colors.redAccent, textColor: Colors.white);
+          return;
+        }
         Map<String, dynamic> giftPayload = {};
         Map<String, dynamic> senderPayload = {};
         Map<String, dynamic> receiverPayload = {};
@@ -759,6 +813,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         } else if (data is Map) {
           giftPayload = Map<String, dynamic>.from(data);
         }
+        if (giftPayload.isEmpty && senderPayload.isEmpty) return;
 
         String sName = giftPayload["senderUserName"] ?? senderPayload["name"] ?? giftPayload["user"] ?? "User";
         String sId = giftPayload["senderUserId"] ?? senderPayload["_id"]?.toString() ?? giftPayload["userID"] ?? "";
@@ -779,12 +834,26 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         setState(() {
           _roomScore += gCoin;
 
-          // If current user is the recipient, notify and update diamond balance
-          if (rId == userID) {
-            userDiamond.value = (userDiamond.value) + gCoin;
+          if ((rId == userID || rId == "ALL_STAGE") && sId != userID) {
+            final recMsg = "🎁 $sName sent you $gName x$multiplier!";
             Fluttertoast.showToast(
-              msg: "🎁 You received $gName x$multiplier from $sName!",
+              msg: recMsg,
               backgroundColor: const Color(0xFF6B48FF),
+              textColor: Colors.white,
+              toastLength: Toast.LENGTH_LONG,
+            );
+            Get.snackbar(
+              "🎁 Gift Received!",
+              recMsg,
+              snackPosition: SnackPosition.TOP,
+              backgroundColor: const Color(0xFF6B48FF),
+              colorText: Colors.white,
+              duration: const Duration(seconds: 3),
+            );
+          } else if (sId == userID) {
+            Fluttertoast.showToast(
+              msg: "🎁 Sent $gName x$multiplier to $rName!",
+              backgroundColor: const Color(0xFF7B3AF5),
               textColor: Colors.white,
             );
           }
@@ -806,10 +875,12 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
             },
           );
 
-          // Add to chat list consistently
-          bool alreadyAdded = _roomComments.any((c) => 
-            c.userID == sId && c.message == "sent $gName x$multiplier to $rName 🎁💎");
-          if (!alreadyAdded) {
+          // Add to chat list consistently (avoiding only back-to-back duplicate echo)
+          final expectedText = "sent $gName x$multiplier to $rName 🎁💎";
+          final recentSame = _roomComments.isNotEmpty &&
+              _roomComments.first.userID == sId &&
+              _roomComments.first.message == expectedText;
+          if (!recentSame) {
             _addRoomComment(HostComment(
               image: sImage,
               user: sName,
@@ -1504,6 +1575,14 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_isEntryAuthorized) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF140205),
+        body: Center(
+          child: CircularProgressIndicator(color: Colors.amberAccent),
+        ),
+      );
+    }
     return WillPopScope(
       onWillPop: () async {
         Get.back();

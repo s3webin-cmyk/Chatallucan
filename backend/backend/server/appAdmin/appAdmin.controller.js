@@ -6,6 +6,8 @@ const Chat = require("../chat/chat.model");
 const AppAdminLog = require("./appAdminLog.model");
 const AppAdminEmail = require("./appAdminEmail.model");
 const History = require("../history/history.model");
+const Notification = require("../notification/notification.model");
+const notificationUtil = require("../../util/notification");
 const moment = require("moment");
 const {
   OWNER_EMAIL,
@@ -883,6 +885,26 @@ exports.approveCoins = async (req, res) => {
       details: `Approved +${addCoins} Coins, +${addDiamonds} Diamonds. Reason: ${reason || "Direct Owner Credit"}`,
     });
 
+    const parts = [];
+    if (addCoins > 0) parts.push(`+${addCoins} Coins`);
+    if (addDiamonds > 0) parts.push(`+${addDiamonds} Diamonds`);
+    const creditTitle = "💎 Account Credited!";
+    const creditMsg = `🎉 Admin credited ${parts.join(" and ")} to your account!`;
+
+    try {
+      await Notification.create({
+        receiverId: user._id,
+        userId: adminId || null,
+        type: 4,
+        title: creditTitle,
+        message: creditMsg,
+      });
+    } catch (_) {}
+
+    if (user.fcm_token) {
+      notificationUtil.sendFCMNotification(user.fcm_token, creditTitle, creditMsg).catch(() => {});
+    }
+
     if (global.io) {
       const userRoom = user._id.toString();
       global.io.to(userRoom).emit("balanceUpdated", {
@@ -891,7 +913,7 @@ exports.approveCoins = async (req, res) => {
         diamond: user.diamond,
         creditedCoins: addCoins,
         creditedDiamonds: addDiamonds,
-        message: `🎉 Admin credited +${addCoins} Coins and +${addDiamonds} Diamonds to your account!`,
+        message: creditMsg,
       });
       global.io.to(userRoom).emit("walletUpdate", {
         userId: userRoom,
@@ -900,8 +922,9 @@ exports.approveCoins = async (req, res) => {
       });
       global.io.to(userRoom).emit("currencyReceived", {
         senderName: "Admin",
-        type: addCoins > 0 ? "Coins" : "Diamonds",
-        amount: addCoins > 0 ? addCoins : addDiamonds,
+        type: addDiamonds > 0 && addCoins > 0 ? "Diamonds & Coins" : (addCoins > 0 ? "Coins" : "Diamonds"),
+        amount: addDiamonds > 0 ? addDiamonds : addCoins,
+        message: creditMsg,
       });
     }
 

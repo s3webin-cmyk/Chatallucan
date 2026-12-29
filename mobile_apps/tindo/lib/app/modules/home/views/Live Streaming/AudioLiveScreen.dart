@@ -288,6 +288,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   String _roomFrame = "";
   bool _isFollowingRoom = false;
   bool _hideWelcomeNotice = false;
+  bool _isEntryAuthorized = false;
   String currentHostName = "";
   String currentHostImage = "";
 
@@ -2334,9 +2335,30 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
 
     liveSocket.on("roomEmoji", _handleIncomingEmoji);
     liveSocket.on("reaction", _handleIncomingEmoji);
+    liveSocket.off("giftRejected");
+    liveSocket.on("giftRejected", (data) {
+      if (!mounted) return;
+      if (data is Map) {
+        if (data["coin"] != null) userCoins.value = (data["coin"] as num).toInt();
+        if (data["diamond"] != null) userDiamond.value = (data["diamond"] as num).toInt();
+        if (data["vipCoinBalance"] != null) userVipCoins.value = (data["vipCoinBalance"] as num).toInt();
+        if (data["starBalance"] != null) userVipStars.value = (data["starBalance"] as num).toInt();
+        Fluttertoast.showToast(
+          msg: (data["message"] ?? "Gift could not be sent").toString(),
+          backgroundColor: Colors.redAccent,
+          textColor: Colors.white,
+        );
+      }
+    });
+
     liveSocket.on("gift", (data) {
       if (!mounted) return;
       try {
+        if (data is List && data.isNotEmpty && data[0] == null) {
+          final errMsg = (data.length > 1 ? data[1] : "Gift could not be sent").toString();
+          Fluttertoast.showToast(msg: errMsg, backgroundColor: Colors.redAccent, textColor: Colors.white);
+          return;
+        }
         Map<String, dynamic> giftPayload = {};
         Map<String, dynamic> senderPayload = {};
         Map<String, dynamic> receiverPayload = {};
@@ -2348,6 +2370,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         } else if (data is Map) {
           giftPayload = Map<String, dynamic>.from(data);
         }
+        if (giftPayload.isEmpty && senderPayload.isEmpty) return;
 
         String sName = giftPayload["senderUserName"] ?? senderPayload["name"] ?? giftPayload["user"] ?? "User";
         String sId = giftPayload["senderUserId"] ?? senderPayload["_id"]?.toString() ?? giftPayload["userID"] ?? "";
@@ -2368,11 +2391,26 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         setState(() {
           thisLiveCoin += gCoin;
 
-          // Notify recipient (gifts contribute to EXP & earnings leaderboard; spendable diamonds are transferred separately)
-          if (rId == userID) {
+          if ((rId == userID || rId == "ALL_STAGE") && sId != userID) {
+            final recMsg = "🎁 $sName sent you $gName x$multiplier!";
             Fluttertoast.showToast(
-              msg: "🎁 You received $gName x$multiplier from $sName!",
+              msg: recMsg,
               backgroundColor: const Color(0xFF6B48FF),
+              textColor: Colors.white,
+              toastLength: Toast.LENGTH_LONG,
+            );
+            Get.snackbar(
+              "🎁 Gift Received!",
+              recMsg,
+              snackPosition: SnackPosition.TOP,
+              backgroundColor: const Color(0xFF6B48FF),
+              colorText: Colors.white,
+              duration: const Duration(seconds: 3),
+            );
+          } else if (sId == userID) {
+            Fluttertoast.showToast(
+              msg: "🎁 Sent $gName x$multiplier to $rName!",
+              backgroundColor: const Color(0xFF7B3AF5),
               textColor: Colors.white,
             );
           }
@@ -2394,14 +2432,16 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             },
           );
 
-          // Add to chat list consistently across all users
-          bool alreadyAdded = _roomComments.any((c) => 
-            c.userID == sId && c.message == "sent $gName x$multiplier to $rName 🎁💎");
-          if (!alreadyAdded) {
+          // Add to chat list consistently (dedup only against very latest duplicate within 1.5s via _addRoomComment)
+          final expectedText = "sent $gName x$multiplier to $rName 🎁💎";
+          final recentSame = _roomComments.isNotEmpty &&
+              _roomComments.first.userID == sId &&
+              _roomComments.first.message == expectedText;
+          if (!recentSame) {
             _addRoomComment(HostComment(
               image: sImage,
               user: sName,
-              message: "sent $gName x$multiplier to $rName 🎁💎",
+              message: expectedText,
               userID: sId,
               totalViews: 0,
             ));
@@ -2976,6 +3016,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     }
     globalRoomManager.openRoom(
       widget,
+      roomId: widget.mongoID.isNotEmpty ? widget.mongoID : widget.liveRoomId,
       image: (_currentRoomImage != null && _currentRoomImage!.isNotEmpty) ? _currentRoomImage! : "",
       name: (_currentRoomTitle != null && _currentRoomTitle!.isNotEmpty) ? _currentRoomTitle! : "Party Room",
       onLeave: () {
@@ -3014,6 +3055,37 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         }
       },
     );
+    _startRoomAfterEntryGate();
+  }
+
+  Future<void> _startRoomAfterEntryGate() async {
+    final bool isPrivileged = widget.liveHostId == userID ||
+        isAppAdmin.value ||
+        parseSafeBool(getstorage.read("isAppAdmin"));
+    if (isPrivileged) {
+      _isEntryAuthorized = true;
+      _entryCheckRan = true;
+      _fetchHostDetailsIfNeeded();
+      initialize();
+      connect();
+      return;
+    }
+
+    final targetId = widget.mongoID.isNotEmpty ? widget.mongoID : widget.liveRoomId;
+    final allowed = await RoomPermissionHelper.verifyRoomEntry(
+      liveStreamingId: targetId,
+      hostId: widget.liveHostId,
+      hostName: currentHostName.isNotEmpty ? currentHostName : widget.liveHostName,
+    );
+    if (!mounted) return;
+    if (!allowed) {
+      _safeExitRoom();
+      return;
+    }
+    setState(() {
+      _isEntryAuthorized = true;
+      _entryCheckRan = true;
+    });
     _fetchHostDetailsIfNeeded();
     initialize();
     connect();
@@ -3241,7 +3313,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       );
     }
     
-    if (!_isEngineInitialized && !_isUiReady) {
+    if (!_isEntryAuthorized || (!_isEngineInitialized && !_isUiReady)) {
       return Scaffold(
         backgroundColor: Colors.black,
         body: Center(
@@ -5905,10 +5977,14 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () {
-                      // Minimize to floating overlay
-                      Navigator.of(context).pop();
+                      // Minimize to floating overlay safely without popping root navigator
+                      if (Navigator.of(context).canPop()) {
+                        Navigator.of(context).pop();
+                      }
                       globalRoomManager.minimizeRoom();
-                      Get.back();
+                      if (Get.key.currentState?.canPop() == true) {
+                        Get.back();
+                      }
                     },
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -6712,7 +6788,7 @@ class SeatWidget extends StatelessWidget {
                         ? Constant.resolveImage(seat['profileImage'].toString())
                         : null,
                     size: size * 0.78,
-                    frameScale: 1.24,
+                    frameScale: 1.38,
                     frameId: seat['currentFrame'] ?? seat['frame'] ?? (isMe ? getstorage.read("currentFrame") : null),
                     vipLevel: seat['vipLevel'] is int ? seat['vipLevel'] : (isMe ? userVipLevel.value : null),
                     placeholder: Container(

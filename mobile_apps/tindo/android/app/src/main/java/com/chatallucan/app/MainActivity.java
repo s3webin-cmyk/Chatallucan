@@ -8,6 +8,7 @@ import android.content.IntentFilter;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
+import android.os.Looper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import io.flutter.embedding.android.FlutterFragmentActivity;
@@ -70,10 +71,14 @@ public class MainActivity extends FlutterFragmentActivity {
     protected void onNewIntent(@NonNull Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        String link = extractLink(intent);
+        final String link = extractLink(intent);
         if (link != null && !link.isEmpty()) {
             if (deepLinkChannel != null) {
-                deepLinkChannel.invokeMethod("onLink", link);
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    if (deepLinkChannel != null) {
+                        deepLinkChannel.invokeMethod("onLink", link);
+                    }
+                });
             } else {
                 initialLink = link;
             }

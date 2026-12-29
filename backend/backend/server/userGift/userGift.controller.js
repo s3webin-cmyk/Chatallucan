@@ -94,39 +94,61 @@ exports.sendGift = async (req, res) => {
     const { awardGiftIntimacy } = require("../gift/giftEconomy.helper");
     await awardGiftIntimacy(user._id, receiverId._id, coin);
 
+    const notifMsg = `🎁 ${user.name} sent you a ${gift.name || "Gift"} on your post!`;
+    try {
+      await Notification.create({
+        receiverId: receiverId._id,
+        userId: user._id,
+        type: 2,
+        giftImage: gift.image || "",
+        title: "You received a Gift!",
+        message: notifMsg,
+        image: user.profileImage || "",
+      });
+    } catch (_) {}
+
+    if (global.io) {
+      global.io.to(receiverId._id.toString()).emit("giftNotification", {
+        senderId: user._id.toString(),
+        senderName: user.name || "User",
+        senderImage: user.profileImage || "",
+        recipientId: receiverId._id.toString(),
+        giftName: gift.name || "Gift",
+        giftImage: gift.image || "",
+        count: 1,
+        coin,
+        message: notifMsg,
+      });
+    }
+
     res.status(200).json({
       status: true,
       message: "Success",
       userGift,
     });
 
-    if (receiverId.fcm_token !== null) {
+    if (receiverId.fcm_token) {
       const adminPromise = await admin;
 
       const payload = {
         token: receiverId.fcm_token,
         notification: {
-          body: post.description,
-          title: user.name,
+          body: notifMsg,
+          title: `${user.name} sent you a Gift!`,
           image: user ? user.profileImage : "",
         },
         data: {
-          type: "ADMIN",
+          type: "GIFT",
+          senderName: user.name ? user.name.toString() : "",
+          senderId: user._id.toString(),
         },
       };
 
       adminPromise
         .messaging()
         .send(payload)
-        .then(async (response) => {
+        .then((response) => {
           console.log("Successfully sent with response: ", response);
-
-          const notification = new Notification();
-          notification.receiverId = receiverId._id;
-          notification.type = 2;
-          notification.userId = user._id;
-          notification.giftImage = gift.image;
-          await notification.save();
         })
         .catch((error) => {
           console.log("Error sending message:      ", error);

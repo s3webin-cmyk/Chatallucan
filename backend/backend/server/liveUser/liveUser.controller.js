@@ -12,6 +12,27 @@ const config = require("../../config");
 const mongoose = require("mongoose");
 const admin = require("../../util/privateKey");
 const notificationUtil = require("../../util/notification");
+
+// Track paid room entry per viewer per room instance (6h TTL) so re-checking or transitioning never double-charges
+const paidRoomEntries = new Map();
+function paidEntryKey(roomObjId, viewerId) {
+  return `${roomObjId}:${viewerId}`;
+}
+function hasPaidEntry(roomObjId, viewerId) {
+  if (!roomObjId || !viewerId) return false;
+  const k = paidEntryKey(roomObjId, viewerId);
+  const ts = paidRoomEntries.get(k);
+  if (!ts) return false;
+  if (Date.now() - ts > 6 * 3600 * 1000) {
+    paidRoomEntries.delete(k);
+    return false;
+  }
+  return true;
+}
+function markPaidEntry(roomObjId, viewerId) {
+  if (!roomObjId || !viewerId) return;
+  paidRoomEntries.set(paidEntryKey(roomObjId, viewerId), Date.now());
+}
 const {
   MAX_SEATS_CAP,
   ROOM_ENTER_PERMISSIONS,
@@ -1446,6 +1467,11 @@ exports.getLiveRoom = async (req, res) => {
         roomEnterPermission: liveUser.roomEnterPermission || "Everyone",
         micPermission: liveUser.micPermission || "Everyone",
         mode: liveUser.mode || "chat",
+        isPermanentAdminRoom: liveUser.isPermanentAdminRoom === true,
+        isFamilyRoom: liveUser.isFamilyRoom === true,
+        familyId: liveUser.familyId ? liveUser.familyId.toString() : null,
+        familyRoomAccess: liveUser.familyRoomAccess || liveUser.roomEnterPermission || "Family Only",
+        entryDiamondFee: liveUser.entryDiamondFee || 0,
         adminId: liveUser.adminId,
         adminName: liveUser.adminName,
         adminImage: liveUser.adminImage,
@@ -1845,13 +1871,17 @@ exports.checkRoomEntry = async (req, res) => {
       requiredFee = 1;
     }
 
+    const alreadyPaid = userId ? hasPaidEntry(liveUser._id.toString(), userId.toString()) : false;
+    const effectivePaidRequired = requiredFee > 0 && !alreadyPaid;
+
     return res.status(200).json({
       status: true,
       allowed: true,
       roomEnterPermission: permission,
       isLocked: liveUser.isLocked === true,
-      paidEntryRequired: requiredFee > 0,
-      entryDiamondFee: requiredFee,
+      paidEntryRequired: effectivePaidRequired,
+      alreadyPaid,
+      entryDiamondFee: effectivePaidRequired ? requiredFee : 0,
       feeReason: (liveUser.isVideoRoom || liveUser.mode === "videoRoom") ? "Video Mode Room" : (isFemaleAudio ? "Female Audio Room" : ""),
     });
   } catch (error) {
@@ -1883,6 +1913,16 @@ exports.payRoomEntry = async (req, res) => {
       return res.status(200).json({ status: true, message: "Host enters free", diamond: viewer.diamond });
     }
 
+    if (hasPaidEntry(liveUser._id.toString(), userId.toString())) {
+      return res.status(200).json({
+        status: true,
+        alreadyPaid: true,
+        message: "Room entry already unlocked!",
+        diamond: viewer.diamond,
+        deducted: 0,
+      });
+    }
+
     const amount = Math.max(1, Number(fee || liveUser.entryDiamondFee || 1));
     if ((viewer.diamond || 0) < amount) {
       return res.status(200).json({
@@ -1895,6 +1935,7 @@ exports.payRoomEntry = async (req, res) => {
 
     viewer.diamond -= amount;
     await viewer.save();
+    markPaidEntry(liveUser._id.toString(), userId.toString());
 
     if (liveUser.userId) {
       await User.findByIdAndUpdate(liveUser.userId, { $inc: { diamond: amount, receivedGiftDiamonds: amount } }).catch(() => {});

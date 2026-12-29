@@ -13,6 +13,7 @@ const ChatTopic = require("./server/chatTopic/chatTopic.model");
 const History = require("./server/history/history.model");
 const Chat = require("./server/chat/chat.model");
 const Gift = require("./server/gift/gift.model");
+const Notification = require("./server/notification/notification.model");
 const Follow = require("./server/follow/follow.model");
 const Family = require("./server/family/family.model");
 const {
@@ -1043,7 +1044,9 @@ global.io.on("connect", async (socket) => {
         !senderUser.isAdmin &&
         Number(senderUser.level || 1) < requiredLevel
       ) {
-        emitToUniqueRooms("gift", [null, `Requires User Level ${requiredLevel} to send this gift`], giftRoomKeys);
+        const msg = `Requires User Level ${requiredLevel} to send this gift`;
+        socket.emit("giftRejected", { message: msg, coin: senderUser.coin || 0, diamond: senderUser.diamond || 0, vipCoinBalance: senderUser.vipCoinBalance || 0, starBalance: senderUser.starBalance || 0 });
+        socket.emit("gift", [null, msg]);
         return;
       }
 
@@ -1056,7 +1059,14 @@ global.io.on("connect", async (socket) => {
       );
       if (!paymentResult.ok) {
         console.log("UserGift payment rejected:", paymentResult.message);
-        emitToUniqueRooms("gift", [null, paymentResult.message], giftRoomKeys);
+        socket.emit("giftRejected", {
+          message: paymentResult.message,
+          coin: senderUser.coin || 0,
+          diamond: senderUser.diamond || 0,
+          vipCoinBalance: senderUser.vipCoinBalance || 0,
+          starBalance: senderUser.starBalance || 0,
+        });
+        socket.emit("gift", [null, paymentResult.message]);
         return;
       }
 
@@ -1119,13 +1129,17 @@ global.io.on("connect", async (socket) => {
       );
 
       // Keep sender's own wallet synced across all currencies
-      global.io.to(senderUser._id.toString()).emit("walletUpdate", {
+      const walletPayload = {
         userId: senderUser._id.toString(),
         diamond: senderUser.diamond || 0,
         coin: senderUser.coin || 0,
         vipCoinBalance: senderUser.vipCoinBalance || 0,
         starBalance: senderUser.starBalance || 0,
-      });
+      };
+      global.io.to(senderUser._id.toString()).emit("walletUpdate", walletPayload);
+      global.io.to(senderUser._id.toString()).emit("balanceUpdated", walletPayload);
+      socket.emit("walletUpdate", walletPayload);
+      socket.emit("balanceUpdated", walletPayload);
 
       const broadcastData = {
         liveStreamingId: targetLiveRoom,
@@ -1267,29 +1281,62 @@ global.io.on("connect", async (socket) => {
         console.error("Error updating room EXP / in-room PK on gift:", roomExpErr);
       }
 
-      // Send FCM Notification to Receiver
-      if (receiverUser && !receiverUser.isBlock && receiverUser.fcm_token) {
+      // Save in-app Gift Notification & send FCM + Socket Notification to all recipients
+      for (const recUser of expTargetUsers) {
+        if (!recUser || !recUser._id) continue;
+        const notifMsg = `🎁 ${senderUser.name} sent you ${gift.name || 'Gift'} x${count}!`;
         try {
-          const adminPromise = await admin;
-          const payload = {
-            token: receiverUser.fcm_token,
-            notification: {
-              body: `🎁 ${senderUser.name} sent you ${count} ${gift.name || 'Gift'}!`,
-              title: "You received a Gift!",
-            },
-            data: {
-              senderProfileImage: senderUser.profileImage ? senderUser.profileImage.toString() : "",
-              senderName: senderUser.name ? senderUser.name.toString() : "",
-              senderId: senderUser._id.toString(),
-              type: "GIFT",
-            },
-          };
+          await Notification.create({
+            receiverId: recUser._id,
+            userId: senderUser._id,
+            type: 2,
+            giftImage: gift.image || gift.animation || "",
+            title: "You received a Gift!",
+            message: notifMsg,
+            image: senderUser.profileImage || "",
+          });
+        } catch (nErr) {
+          console.log("Gift notification DB save warning:", nErr.message);
+        }
 
-          adminPromise.messaging().send(payload)
-            .then((response) => console.log("Successfully sent Gift FCM: ", response))
-            .catch((error) => console.log("Error sending Gift FCM: ", error));
-        } catch (fcmErr) {
-          console.log("FCM Error (Gift):", fcmErr);
+        if (recUser._id.toString() !== senderUser._id.toString()) {
+          global.io.to(recUser._id.toString()).emit("giftNotification", {
+            senderId: senderUser._id.toString(),
+            senderName: senderUser.name || "User",
+            senderImage: senderUser.profileImage || "",
+            recipientId: recUser._id.toString(),
+            giftName: gift.name || "Gift",
+            giftImage: gift.image || "",
+            count,
+            coin: perRecipientCoin,
+            liveStreamingId: targetLiveRoom ? targetLiveRoom.toString() : "",
+            message: notifMsg,
+          });
+        }
+
+        if (!recUser.isBlock && recUser.fcm_token) {
+          try {
+            const adminPromise = await admin;
+            const payload = {
+              token: recUser.fcm_token,
+              notification: {
+                body: notifMsg,
+                title: "You received a Gift!",
+              },
+              data: {
+                senderProfileImage: senderUser.profileImage ? senderUser.profileImage.toString() : "",
+                senderName: senderUser.name ? senderUser.name.toString() : "",
+                senderId: senderUser._id.toString(),
+                giftName: gift.name ? gift.name.toString() : "Gift",
+                type: "GIFT",
+              },
+            };
+            adminPromise.messaging().send(payload)
+              .then((response) => console.log("Successfully sent Gift FCM: ", response))
+              .catch((error) => console.log("Error sending Gift FCM: ", error));
+          } catch (fcmErr) {
+            console.log("FCM Error (Gift):", fcmErr);
+          }
         }
       }
 

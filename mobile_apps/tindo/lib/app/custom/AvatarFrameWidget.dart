@@ -527,12 +527,22 @@ class _AvatarFrameWidgetState extends State<AvatarFrameWidget>
         ),
       );
       if (remoteFrameUrl != null && remoteFrameUrl.isNotEmpty) {
+        if (isAnimatedWebMedia) {
+          return Image.network(
+            remoteFrameUrl,
+            width: outerSize,
+            height: outerSize,
+            fit: BoxFit.contain,
+            gaplessPlayback: true,
+            errorBuilder: (_, __, ___) => fallbackPainter,
+          );
+        }
         return CachedNetworkImage(
           imageUrl: remoteFrameUrl,
           width: outerSize,
           height: outerSize,
-          memCacheWidth: isAnimatedWebMedia ? null : cachePx,
-          memCacheHeight: isAnimatedWebMedia ? null : cachePx,
+          memCacheWidth: cachePx,
+          memCacheHeight: cachePx,
           fit: BoxFit.contain,
           placeholder: (_, __) => fallbackPainter,
           errorWidget: (_, __, ___) => fallbackPainter,
@@ -587,16 +597,16 @@ class _AvatarFrameWidgetState extends State<AvatarFrameWidget>
         alignment: Alignment.center,
         clipBehavior: Clip.none,
         children: [
-          // 1. Real 3D Animated Frame Overlay (wings, halo, crown & gems strictly around outer bounds)
+          // 1. Inner Avatar Profile Photo
+          Center(child: avatarContent),
+
+          // 2. Frame Overlay rendered ON TOP of the DP bezel so horns, halos, sparkles & WebP animations are never hidden behind the avatar
           if (hasFrame)
             Positioned.fill(
               child: IgnorePointer(
                 child: frameOverlay,
               ),
             ),
-
-          // 2. Inner Avatar Profile Photo (Rendered ON TOP of frame background with 100% crisp clarity)
-          Center(child: avatarContent),
 
           // Optional Live badge at bottom
           if (widget.showLiveBadge)

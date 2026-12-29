@@ -65,8 +65,25 @@ class SplashScreenController extends GetxController {
       currentPendant.value = (getstorage.read("currentPendant") ?? "").toString();
       updateFCM();
     }
+    _connectGlobalSocket();
+  }
+
+  String _connectedSocketUserId = "";
+
+  void ensureGlobalSocketConnected() {
+    if (userID.isNotEmpty && _connectedSocketUserId != userID) {
+      _connectGlobalSocket();
+    }
+  }
+
+  void _connectGlobalSocket() {
+    _connectedSocketUserId = userID;
+    try {
+      socket.disconnect();
+      socket.dispose();
+    } catch (_) {}
     socket = io.io(
-        Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).setQuery({"globalRoom": userID}).build());
+        Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"globalRoom": userID}).build());
     socket.connect();
     socket.onConnect((data) {
       socket.on("vipUpdated", (data) {
@@ -96,28 +113,68 @@ class SplashScreenController extends GetxController {
           );
         }
       });
-      socket.on("balanceUpdated", (data) {
-        log("Real-time Balance Updated: $data");
-        if (data != null) {
-          if (data["coin"] != null) {
-            userCoins.value = (data["coin"]).toInt();
-            getstorage.write("UserCoins", userCoins.value);
-          }
-          if (data["diamond"] != null) {
-            userDiamond.value = (data["diamond"]).toInt();
-            getstorage.write("userDiamond", userDiamond.value);
-          }
+      void applyBalancePayload(dynamic data) {
+        if (data is! Map) return;
+        if (data["coin"] != null) {
+          userCoins.value = (data["coin"] as num).toInt();
+          getstorage.write("UserCoins", userCoins.value);
         }
-      });
+        if (data["diamond"] != null) {
+          userDiamond.value = (data["diamond"] as num).toInt();
+          getstorage.write("userDiamond", userDiamond.value);
+        }
+        if (data["vipCoinBalance"] != null) {
+          userVipCoins.value = (data["vipCoinBalance"] as num).toInt();
+        }
+        if (data["starBalance"] != null) {
+          userVipStars.value = (data["starBalance"] as num).toInt();
+        }
+      }
+      socket.on("balanceUpdated", applyBalancePayload);
+      socket.on("balanceUpdate", applyBalancePayload);
+      socket.on("walletUpdate", applyBalancePayload);
       socket.on("currencyReceived", (data) {
         log("Real-time Currency Received: $data");
         if (data != null) {
           final sender = data["senderName"] ?? "A user";
           final type = data["type"] ?? "coins";
           final amount = data["amount"] ?? 0;
+          final customMsg = (data["message"] ?? "").toString().trim();
+          final body = customMsg.isNotEmpty ? customMsg : "💰 $sender sent you $amount $type!";
+          Get.snackbar(
+            "💰 Transfer Received",
+            body,
+            snackPosition: SnackPosition.TOP,
+            backgroundColor: Colors.green.shade700,
+            colorText: Colors.white,
+            duration: const Duration(seconds: 4),
+          );
           Fluttertoast.showToast(
-            msg: "💰 $sender sent you $amount $type!",
+            msg: body,
             backgroundColor: Colors.green,
+            textColor: Colors.white,
+            toastLength: Toast.LENGTH_LONG,
+          );
+        }
+      });
+      socket.on("giftNotification", (data) {
+        log("Real-time Gift Notification: $data");
+        if (data is Map) {
+          final sender = data["senderName"] ?? "A user";
+          final giftName = data["giftName"] ?? "Gift";
+          final gCount = data["count"] ?? 1;
+          final msg = (data["message"] ?? "🎁 $sender sent you $giftName x$gCount!").toString();
+          Get.snackbar(
+            "🎁 Gift Received!",
+            msg,
+            snackPosition: SnackPosition.TOP,
+            backgroundColor: const Color(0xFF6B48FF),
+            colorText: Colors.white,
+            duration: const Duration(seconds: 4),
+          );
+          Fluttertoast.showToast(
+            msg: msg,
+            backgroundColor: const Color(0xFF6B48FF),
             textColor: Colors.white,
             toastLength: Toast.LENGTH_LONG,
           );

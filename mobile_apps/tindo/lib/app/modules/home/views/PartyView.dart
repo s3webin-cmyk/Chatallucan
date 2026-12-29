@@ -19,6 +19,7 @@ import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/Live_UserSc
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/VideoRoomScreen.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LiveRoomSwipeViewer.dart';
 import 'package:chat_all_u_can/app/custom/AgeVerificationDialog.dart';
+import 'package:chat_all_u_can/app/custom/room_permission_helper.dart';
 import 'package:chat_all_u_can/app/custom/refer_earn_event_card.dart';
 import 'package:chat_all_u_can/app/modules/My_App/views/RoomConfigBottomSheet.dart';
 
@@ -871,6 +872,16 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
     bool isMeHost = extractedHostId == userID ||
                     (user['liveHostId'] != null && user['liveHostId'].toString() == userID) ||
                     (user['liveUserId'] != null && user['liveUserId'].toString() == userID);
+
+    if (!isMeHost) {
+      final entryRoomId = (user['_id'] ?? user['liveStreamingId'] ?? "").toString();
+      final allowed = await RoomPermissionHelper.verifyRoomEntry(
+        liveStreamingId: entryRoomId,
+        hostId: extractedHostId,
+        hostName: (user['roomName'] ?? user['roomTitle'] ?? user['name'])?.toString(),
+      );
+      if (!allowed) return;
+    }
 
     // If audience viewer joins, open reels-style swipe viewer across active live rooms!
     bool matchesRoom(dynamic r, Map target) {

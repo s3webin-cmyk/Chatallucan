@@ -2831,6 +2831,25 @@ exports.transferCurrency = async (req, res) => {
       historyIn.save()
     ]);
 
+    const label = type === "coin" ? "Coins" : "Diamonds";
+    const notifTitle = `💰 Received ${netReceived} ${label}!`;
+    const notifMsg = `${sender.name || "A user"} sent you ${netReceived} ${label} directly!`;
+
+    try {
+      await Notification.create({
+        receiverId: receiver._id,
+        userId: sender._id,
+        type: 4,
+        title: notifTitle,
+        message: notifMsg,
+        image: sender.profileImage || "",
+      });
+    } catch (_) {}
+
+    if (receiver.fcm_token) {
+      notificationUtil.sendFCMNotification(receiver.fcm_token, notifTitle, notifMsg).catch(() => {});
+    }
+
     // Real-time socket updates
     if (global.io) {
       global.io.to(sender._id.toString()).emit("balanceUpdated", {
@@ -2843,10 +2862,12 @@ exports.transferCurrency = async (req, res) => {
       });
       global.io.to(receiver._id.toString()).emit("currencyReceived", {
         senderName: sender.name,
-        type: type,
+        senderImage: sender.profileImage || "",
+        type: label,
         amount: netReceived,
         fee: fee,
-        originalAmount: transferAmount
+        originalAmount: transferAmount,
+        message: notifMsg,
       });
     }
 
@@ -3117,15 +3138,50 @@ exports.directTransfer = async (req, res) => {
       receiverHistory.save(),
     ]);
 
-    // Emit live socket update if recipient is connected
+    const label = isDiamond ? "Diamonds" : "Coins";
+    const notifTitle = `💰 Received ${receivedAmount} ${label}!`;
+    const notifMsg = `${sender.name || "A user"} sent you ${receivedAmount} ${label} directly!`;
+
+    try {
+      await Notification.create({
+        receiverId: receiver._id,
+        userId: sender._id,
+        type: 4,
+        title: notifTitle,
+        message: notifMsg,
+        image: sender.profileImage || "",
+      });
+    } catch (_) {}
+
+    if (receiver.fcm_token) {
+      notificationUtil.sendFCMNotification(receiver.fcm_token, notifTitle, notifMsg).catch(() => {});
+    }
+
+    // Emit live socket update & notification if recipient is connected
     if (global.io) {
       global.io.in(receiver._id.toString()).emit("balanceUpdate", {
+        diamond: receiver.diamond,
+        coin: receiver.coin,
+      });
+      global.io.in(receiver._id.toString()).emit("balanceUpdated", {
         diamond: receiver.diamond,
         coin: receiver.coin,
       });
       global.io.in(sender._id.toString()).emit("balanceUpdate", {
         diamond: sender.diamond,
         coin: sender.coin,
+      });
+      global.io.in(sender._id.toString()).emit("balanceUpdated", {
+        diamond: sender.diamond,
+        coin: sender.coin,
+      });
+      global.io.in(receiver._id.toString()).emit("currencyReceived", {
+        senderName: sender.name || "A user",
+        senderImage: sender.profileImage || "",
+        type: label,
+        amount: receivedAmount,
+        originalAmount: numAmount,
+        message: notifMsg,
       });
     }
 

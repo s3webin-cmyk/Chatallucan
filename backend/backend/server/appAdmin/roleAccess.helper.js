@@ -3,6 +3,8 @@ const Admin = require("../admin/admin.model");
 const AppAdminEmail = require("./appAdminEmail.model");
 const AppAdminLog = require("./appAdminLog.model");
 const History = require("../history/history.model");
+const Notification = require("../notification/notification.model");
+const notificationUtil = require("../../util/notification");
 const moment = require("moment");
 
 const OWNER_EMAIL = "droy1998dipak@gmail.com";
@@ -304,17 +306,35 @@ async function transferOwnedRewards({
   });
 
   emitWalletSockets(updatedSender);
+  const transferMsg = `Received ${summaryParts.join(", ")} from ${updatedSender.name || "Official"}!`;
   emitWalletSockets(updatedTarget, {
     creditedCoins: debitedCoin,
     creditedDiamonds: debitedDiamond,
-    message: `Received ${summaryParts.join(", ")} from ${updatedSender.name || "Official"}!`,
+    message: transferMsg,
   });
+
+  try {
+    await Notification.create({
+      receiverId: updatedTarget._id,
+      userId: updatedSender._id,
+      type: 4,
+      title: "💎 Reward / Balance Received!",
+      message: transferMsg,
+      image: updatedSender.profileImage || "",
+    });
+  } catch (_) {}
+
+  if (updatedTarget && updatedTarget.fcm_token) {
+    notificationUtil.sendFCMNotification(updatedTarget.fcm_token, "💎 Balance Received!", transferMsg).catch(() => {});
+  }
 
   if (global.io && updatedTarget) {
     global.io.to(updatedTarget._id.toString()).emit("currencyReceived", {
       senderName: updatedSender.name || "Official",
+      senderImage: updatedSender.profileImage || "",
       type: debitedDiamond > 0 ? "Diamonds" : debitedCoin > 0 ? "Coins" : "Reward",
       amount: debitedDiamond > 0 ? debitedDiamond : debitedCoin,
+      message: transferMsg,
     });
   }
 

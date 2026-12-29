@@ -8,6 +8,7 @@ import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
 class GlobalRoomManager extends GetxController {
   Rx<Widget?> activeRoom = Rx<Widget?>(null);
   RxBool isMinimized = false.obs;
+  String? activeRoomId;
   
   // Basic properties to display in the PiP
   RxString hostImage = "".obs;
@@ -19,11 +20,14 @@ class GlobalRoomManager extends GetxController {
   VoidCallback? onLeaveRoom;
   bool _isClosingRoom = false;
 
-  void openRoom(Widget roomWidget, {String image = "", String name = "", VoidCallback? onLeave}) {
+  void openRoom(Widget roomWidget, {String image = "", String name = "", String? roomId, VoidCallback? onLeave}) {
     activeRoom.value = roomWidget;
     isMinimized.value = false;
     hostImage.value = image;
     roomName.value = name;
+    if (roomId != null && roomId.isNotEmpty) {
+      activeRoomId = roomId;
+    }
     onLeaveRoom = onLeave;
   }
 
@@ -65,6 +69,7 @@ class GlobalRoomManager extends GetxController {
         unawaited(releaseAgoraEngineSafely(eng));
       } catch (_) {}
       activeRoom.value = null;
+      activeRoomId = null;
       isMinimized.value = false;
     } finally {
       _isClosingRoom = false;

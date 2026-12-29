@@ -8,16 +8,70 @@ import 'package:chat_all_u_can/app/API_Services/follow_request_services.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 
 class RoomPermissionHelper {
+  static final Map<String, DateTime> _verifiedRoomEntries = {};
+  static final Map<String, Future<bool>> _inFlightEntryChecks = {};
+
+  static void markEntryVerified(String liveStreamingId) {
+    final k = liveStreamingId.trim();
+    if (k.isNotEmpty) {
+      _verifiedRoomEntries[k] = DateTime.now();
+    }
+  }
+
+  static void clearVerifiedEntry(String liveStreamingId) {
+    _verifiedRoomEntries.remove(liveStreamingId.trim());
+  }
+
+  static bool _isRecentlyVerified(String liveStreamingId) {
+    final k = liveStreamingId.trim();
+    if (k.isEmpty) return false;
+    final ts = _verifiedRoomEntries[k];
+    if (ts == null) return false;
+    if (DateTime.now().difference(ts).inMinutes >= 20) {
+      _verifiedRoomEntries.remove(k);
+      return false;
+    }
+    return true;
+  }
+
   /// Verifies room entry permission against backend DB before letting a non-host enter.
   static Future<bool> verifyRoomEntry({
     required String liveStreamingId,
     required String hostId,
     String? hostName,
+    bool forceRefresh = false,
   }) async {
-    if (liveStreamingId.isEmpty) return true;
+    final roomKey = liveStreamingId.trim();
+    if (roomKey.isEmpty) return true;
     if (hostId == userID || isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))) {
       return true;
     }
+    if (!forceRefresh && _isRecentlyVerified(roomKey)) {
+      return true;
+    }
+    final existingFuture = _inFlightEntryChecks[roomKey];
+    if (existingFuture != null) {
+      return await existingFuture;
+    }
+
+    final future = _performVerifyRoomEntry(
+      liveStreamingId: roomKey,
+      hostId: hostId,
+      hostName: hostName,
+    );
+    _inFlightEntryChecks[roomKey] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightEntryChecks.remove(roomKey);
+    }
+  }
+
+  static Future<bool> _performVerifyRoomEntry({
+    required String liveStreamingId,
+    required String hostId,
+    String? hostName,
+  }) async {
     try {
       final res = await http
           .get(
@@ -59,7 +113,11 @@ class RoomPermissionHelper {
               ),
               barrierDismissible: false,
             );
-            return didFollow == true;
+            if (didFollow == true) {
+              markEntryVerified(liveStreamingId);
+              return true;
+            }
+            return false;
           } else if (reason == "room_locked" && data["requiresPassword"] == true) {
             final passCtrl = TextEditingController();
             final unlocked = await Get.dialog<bool>(
@@ -104,7 +162,11 @@ class RoomPermissionHelper {
               ),
               barrierDismissible: false,
             );
-            return unlocked == true;
+            if (unlocked == true) {
+              markEntryVerified(liveStreamingId);
+              return true;
+            }
+            return false;
           } else {
             String title = "Entry Restricted";
             if (reason == "vip_only") title = "VIP Only Room";
@@ -137,56 +199,71 @@ class RoomPermissionHelper {
           }
         }
 
+        if (data["alreadyPaid"] == true) {
+          markEntryVerified(liveStreamingId);
+          return true;
+        }
+
         // Paid Entry check (Video Mode or Female Audio Room = deducts diamonds from viewer ID)
         if (data["paidEntryRequired"] == true) {
           final int fee = int.tryParse((data["entryDiamondFee"] ?? 1).toString()) ?? 1;
           final String feeReason = (data["feeReason"] ?? "Paid Live Room").toString();
+          bool isPaying = false;
           final paidOk = await Get.dialog<bool>(
-            AlertDialog(
-              backgroundColor: const Color(0xFF1E1B2E),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-              title: Text("$feeReason Entry", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              content: Text(
-                "Joining this $feeReason deducts $fee Diamond(s) from your ID.",
-                style: const TextStyle(color: Colors.white70),
+            StatefulBuilder(
+              builder: (ctx, setDialogState) => AlertDialog(
+                backgroundColor: const Color(0xFF1E1B2E),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                title: Text("$feeReason Entry", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                content: Text(
+                  "Joining this $feeReason deducts $fee Diamond(s) from your ID.",
+                  style: const TextStyle(color: Colors.white70),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: isPaying ? null : () => Get.back(result: false),
+                    child: const Text("Leave", style: TextStyle(color: Colors.white54)),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7B3AF5)),
+                    onPressed: isPaying
+                        ? null
+                        : () async {
+                            setDialogState(() => isPaying = true);
+                            try {
+                              final payRes = await http.post(
+                                Uri.parse("${Constant.BASE_URL}liveUser/payRoomEntry"),
+                                headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+                                body: jsonEncode({"userId": userID, "liveStreamingId": liveStreamingId, "fee": fee}),
+                              );
+                              final payData = jsonDecode(payRes.body);
+                              if (payData["status"] == true) {
+                                if (payData["diamond"] != null) {
+                                  userDiamond.value = (payData["diamond"] as num).toInt();
+                                }
+                                markEntryVerified(liveStreamingId);
+                                if (payData["alreadyPaid"] != true) {
+                                  Fluttertoast.showToast(msg: payData["message"] ?? "$fee Diamond deducted", backgroundColor: Colors.green);
+                                }
+                                Get.back(result: true);
+                              } else {
+                                Fluttertoast.showToast(msg: payData["message"] ?? "Insufficient Diamonds!", backgroundColor: Colors.redAccent);
+                                Get.back(result: false);
+                              }
+                            } catch (_) {
+                              Get.back(result: false);
+                            }
+                          },
+                    child: Text(isPaying ? "Joining..." : "Pay $fee 💎 & Join", style: const TextStyle(color: Colors.white)),
+                  ),
+                ],
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Get.back(result: false),
-                  child: const Text("Leave", style: TextStyle(color: Colors.white54)),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7B3AF5)),
-                  onPressed: () async {
-                    try {
-                      final payRes = await http.post(
-                        Uri.parse("${Constant.BASE_URL}liveUser/payRoomEntry"),
-                        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
-                        body: jsonEncode({"userId": userID, "liveStreamingId": liveStreamingId, "fee": fee}),
-                      );
-                      final payData = jsonDecode(payRes.body);
-                      if (payData["status"] == true) {
-                        if (payData["diamond"] != null) {
-                          userDiamond.value = (payData["diamond"] as num).toInt();
-                        }
-                        Fluttertoast.showToast(msg: payData["message"] ?? "$fee Diamond deducted", backgroundColor: Colors.green);
-                        Get.back(result: true);
-                      } else {
-                        Fluttertoast.showToast(msg: payData["message"] ?? "Insufficient Diamonds!", backgroundColor: Colors.redAccent);
-                        Get.back(result: false);
-                      }
-                    } catch (_) {
-                      Get.back(result: false);
-                    }
-                  },
-                  child: Text("Pay $fee 💎 & Join", style: const TextStyle(color: Colors.white)),
-                ),
-              ],
             ),
             barrierDismissible: false,
           );
           return paidOk == true;
         }
+        markEntryVerified(liveStreamingId);
       }
     } catch (_) {}
     return true;

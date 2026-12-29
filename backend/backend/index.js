@@ -176,9 +176,15 @@ const handlePublicRoomLink = async (req, res) => {
 
     if (safeId) {
       const mongooseRef = require("mongoose");
-      const query = mongooseRef.Types.ObjectId.isValid(safeId)
-        ? { $or: [{ liveStreamingId: safeId }, { _id: safeId }, { userId: safeId }] }
-        : { channel: safeId };
+      let query;
+      if (mongooseRef.Types.ObjectId.isValid(safeId)) {
+        query = { $or: [{ liveStreamingId: safeId }, { _id: safeId }, { userId: safeId }] };
+      } else if (/^\d+$/.test(safeId)) {
+        const numericId = Number(safeId);
+        query = { $or: [{ roomNumber: numericId }, { channel: safeId }] };
+      } else {
+        query = { channel: safeId };
+      }
       const liveRoomDoc = await LiveUserModelForLink.findOne({ ...query, isHostOffline: { $ne: true } })
         .sort({ createdAt: -1 })
         .populate("userId", "name uniqueId profileImage");
@@ -196,7 +202,7 @@ const handlePublicRoomLink = async (req, res) => {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
 
-    const downloadUrl = "https://chatallucan.com/downloads/ChatAllUCan.apk";
+    const downloadUrl = "https://chatallucan.com";
     const schemeUrl = `chatallucan://live/${encodeURIComponent(safeId)}`;
     const androidIntentUrl = `intent://live/${encodeURIComponent(safeId)}#Intent;scheme=chatallucan;package=com.chatallucan.app;S.browser_fallback_url=${encodeURIComponent(downloadUrl)};end`;
 
@@ -225,16 +231,16 @@ const handlePublicRoomLink = async (req, res) => {
     <div class="badge">${isLive ? "LIVE NOW" : "CHAT ALL U CAN ROOM"}</div>
     <h1>${esc(roomTitle)}</h1>
     <p>${isLive ? `Join ${esc(hostName)}'s live room on Chat All U Can.` : "Open the Chat All U Can app to check this live room."}</p>
-    <a class="btn btn-primary" id="openAppBtn" href="${androidIntentUrl}">Open in Chat All U Can</a>
-    <a class="btn btn-secondary" href="${downloadUrl}">Download Chat All U Can App</a>
+    <a class="btn btn-primary" id="openSchemeBtn" href="${schemeUrl}">Open in Chat All U Can App</a>
+    <a class="btn btn-secondary" id="openIntentBtn" href="${androidIntentUrl}">Launch via Android Intent</a>
   </div>
   <script>
     (function() {
       var ua = navigator.userAgent || "";
       if (/Android/i.test(ua)) {
-        window.location.href = ${JSON.stringify(androidIntentUrl)};
-      } else {
-        window.location.href = ${JSON.stringify(schemeUrl)};
+        try {
+          window.location.replace(${JSON.stringify(schemeUrl)});
+        } catch (e) {}
       }
     })();
   </script>

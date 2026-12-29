@@ -204,14 +204,14 @@ exports.viewUserNotification = async (req, res) => {
             },
             message: {
               $cond: {
-                if: { $eq: ["$type", 4] },
+                if: { $or: [{ $eq: ["$type", 4] }, { $eq: ["$type", 2] }] },
                 then: "$message",
                 else: "$false",
               },
             },
             title: {
               $cond: {
-                if: { $eq: ["$type", 4] },
+                if: { $or: [{ $eq: ["$type", 4] }, { $eq: ["$type", 2] }] },
                 then: "$title",
                 else: "$false",
               },

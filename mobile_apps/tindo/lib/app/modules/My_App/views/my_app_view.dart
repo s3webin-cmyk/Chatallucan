@@ -17,6 +17,7 @@ import 'package:chat_all_u_can/app/modules/User_Profile/views/Request_Verificati
 import 'package:chat_all_u_can/app/modules/Show_Post/views/show_post_view.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/user_profile_view.dart';
 import 'package:chat_all_u_can/app/modules/Splash_Screen/controllers/QuickLogincontrooler.dart';
+import 'package:chat_all_u_can/app/modules/Splash_Screen/controllers/splash_screen_controller.dart';
 import 'package:chat_all_u_can/app/modules/home/controllers/home_controller.dart';
 import 'package:chat_all_u_can/app/modules/home/views/home_view.dart';
 import 'package:chat_all_u_can/app/API_Services/userprofile_services.dart';
@@ -62,8 +63,11 @@ class _MyAppState extends State<MyApp> {
         controller.tabIndex = widget.index!;
       }
       await AgeVerificationDialog.ensureVerified();
+      if (Get.isRegistered<SplashScreenController>()) {
+        Get.find<SplashScreenController>().ensureGlobalSocketConnected();
+      }
       await DeepLinkRoomService.init();
-      await DeepLinkRoomService.consumePendingLinkIfReady();
+      await DeepLinkRoomService.markAppReady();
       // Session loading moved to main.dart to prevent race conditions in feed initialization
       // Removed automatic bottom sheet login trigger to use dedicated LoginView
     });

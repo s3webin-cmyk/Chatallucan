@@ -41,7 +41,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
         return false;
       },
       child: Scaffold(
-        backgroundColor: Colors.black,
+        backgroundColor: Colors.white,
         appBar: AppBar(
           elevation: 1,
           title: const Text(
@@ -146,9 +146,16 @@ class _NotificationScreenState extends State<NotificationScreen> {
                                         CircleAvatar(
                                           radius: 23,
                                           backgroundColor: ThemeColor.grayIcon,
-                                          backgroundImage: NetworkImage(
-                                            "${controller.notificationModel!.notification![index].profileImage}",
-                                          ),
+                                          backgroundImage: (() {
+                                            final img = (controller.notificationModel!.notification![index].profileImage ?? "").toString().trim();
+                                            if (img.isEmpty || img == "null") return null;
+                                            final resolved = Constant.resolveImage(img);
+                                            return resolved.startsWith("http") ? NetworkImage(resolved) : null;
+                                          })(),
+                                          child: ((controller.notificationModel!.notification![index].profileImage ?? "").toString().trim().isEmpty ||
+                                                  (controller.notificationModel!.notification![index].profileImage ?? "").toString().trim() == "null")
+                                              ? const Icon(Icons.person, color: Colors.white)
+                                              : null,
                                         ),
                                         const SizedBox(width: 15),
                                         SizedBox(
@@ -302,58 +309,66 @@ class _NotificationScreenState extends State<NotificationScreen> {
                             fit: BoxFit.cover),
                       ),
                     )
-                  : (controller.notificationModel!.notification![index].type ==
-                          2)
-                      ? Container(
-                          height: 60,
-                          width: 60,
-                          decoration: BoxDecoration(
-                            image: DecorationImage(
-                                image: NetworkImage(
-                                    "${Constant.BASE_URL}${controller.notificationModel!.notification![index].giftImage}"),
-                                fit: BoxFit.cover),
-                          ),
-                        )
-                      : (controller.notificationModel!.notification![index]
-                                  .type ==
-                              4)
-                          ? Container(
-                              height: 60,
-                              width: 60,
-                              decoration: BoxDecoration(
-                                image: DecorationImage(
-                                    image: NetworkImage(
-                                        "${controller.notificationModel!.notification![index].image}"),
-                                    fit: BoxFit.cover),
-                              ),
-                            )
+                  : (controller.notificationModel!.notification![index].type == 2)
+                      ? (() {
+                          final gImg = (controller.notificationModel!.notification![index].giftImage ?? "").toString().trim();
+                          final resolved = gImg.isNotEmpty && gImg != "null" ? Constant.resolveImage(gImg) : "";
+                          return Container(
+                            height: 60,
+                            width: 60,
+                            decoration: BoxDecoration(
+                              color: Colors.purple.shade50,
+                              borderRadius: BorderRadius.circular(10),
+                              image: resolved.startsWith("http")
+                                  ? DecorationImage(image: NetworkImage(resolved), fit: BoxFit.cover)
+                                  : null,
+                            ),
+                            child: resolved.startsWith("http")
+                                ? null
+                                : const Icon(Icons.card_giftcard, color: Color(0xFF7B3AF5), size: 28),
+                          );
+                        })()
+                      : (controller.notificationModel!.notification![index].type == 4)
+                          ? (() {
+                              final img = (controller.notificationModel!.notification![index].image ?? "").toString().trim();
+                              final resolved = img.isNotEmpty && img != "null" ? Constant.resolveImage(img) : "";
+                              return Container(
+                                height: 60,
+                                width: 60,
+                                decoration: BoxDecoration(
+                                  color: Colors.amber.shade50,
+                                  borderRadius: BorderRadius.circular(10),
+                                  image: resolved.startsWith("http")
+                                      ? DecorationImage(image: NetworkImage(resolved), fit: BoxFit.cover)
+                                      : null,
+                                ),
+                                child: resolved.startsWith("http")
+                                    ? null
+                                    : const Icon(Icons.notifications_active, color: Color(0xFFFF8F00), size: 28),
+                              );
+                            })()
                           : const Text(""),
     );
   }
 
   Text subTitle(int index) {
+    final item = controller.notificationModel!.notification![index];
+    final customMsg = (item.message != null && item.message.toString() != "false" && item.message!.trim().isNotEmpty)
+        ? item.message!
+        : "";
     return Text(
-      (controller.notificationModel!.notification![index].type == 0 &&
-              controller.notificationModel!.notification![index].friends ==
-                  true)
-          ? "${controller.notificationModel!.notification![index].name} follow you"
-          : (controller.notificationModel!.notification![index].type == 0 &&
-                  controller.notificationModel!.notification![index].friends ==
-                      false)
-              ? "You following ${controller.notificationModel!.notification![index].name}"
-              : (controller.notificationModel!.notification![index].type == 1)
-                  ? "${controller.notificationModel!.notification![index].name} like your Post"
-                  : (controller.notificationModel!.notification![index].type ==
-                          2)
-                      ? "${controller.notificationModel!.notification![index].name} set gift"
-                      : (controller.notificationModel!.notification![index]
-                                  .type ==
-                              3)
-                          ? "${controller.notificationModel!.notification![index].name} Comment your Post"
-                          : (controller.notificationModel!.notification![index]
-                                      .type ==
-                                  4)
-                              ? "${controller.notificationModel!.notification![index].message}"
+      (item.type == 0 && item.friends == true)
+          ? "${item.name} followed you"
+          : (item.type == 0 && item.friends == false)
+              ? "You followed ${item.name}"
+              : (item.type == 1)
+                  ? "${item.name} liked your post"
+                  : (item.type == 2)
+                      ? (customMsg.isNotEmpty ? customMsg : "${item.name} sent you a gift!")
+                      : (item.type == 3)
+                          ? "${item.name} commented on your post"
+                          : (item.type == 4)
+                              ? (customMsg.isNotEmpty ? customMsg : "${item.title ?? 'Account Update'}")
                               : "",
       style: TextStyle(
           color: ThemeColor.grayIcon, fontSize: 12, fontFamily: "alight"),
