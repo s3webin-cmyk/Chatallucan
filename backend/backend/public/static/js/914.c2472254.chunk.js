@@ -1,0 +1,2 @@
+"use strict";(self.webpackChunkchatallucan_admin=self.webpackChunkchatallucan_admin||[]).push([[914],{4914:(a,n,s)=>{s.r(n),s.d(n,{default:()=>d});s(5043);var t=s(1688),e=s(2166),u=s(579);const d=(0,e.Ng)((a=>({isAuth:a.admin.isAuth})))((a=>{let{component:n,isAuth:s,...e}=a;return(0,u.jsx)(t.qh,{...e,render:a=>!0===s?(0,u.jsx)(t.rd,{to:"/admin/dashboard"}):(0,u.jsx)(n,{...a})})}))}}]);
+//# sourceMappingURL=914.c2472254.chunk.js.map

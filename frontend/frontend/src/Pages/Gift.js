@@ -63,6 +63,10 @@ const Gift = (props) => {
   const dispatch = useDispatch();
 
   const [filterCat, setFilterCat] = useState("all");
+  const [filterStatus, setFilterStatus] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterAnimOnly, setFilterAnimOnly] = useState(false);
+  const [giftCounts, setGiftCounts] = useState({ total: 0, active: 0, inactive: 0 });
   const [loading, setLoading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -76,19 +80,36 @@ const Gift = (props) => {
   const [animLottieData, setAnimLottieData] = useState(null);
   const [previewModal, setPreviewModal] = useState(null);
 
-  const loadGifts = async (cat = filterCat) => {
+  const loadGifts = async (
+    cat = filterCat,
+    statusVal = filterStatus,
+    searchVal = searchQuery,
+    animOnlyVal = filterAnimOnly
+  ) => {
     setLoading(true);
     try {
-      await dispatch(getGift(cat));
+      const res = await dispatch(
+        getGift(cat, {
+          status: statusVal,
+          search: searchVal,
+          hasAnimation: animOnlyVal ? "true" : "",
+        })
+      );
+      if (res && res.counts) {
+        setGiftCounts(res.counts);
+      }
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadGifts(filterCat);
+    const timer = setTimeout(() => {
+      loadGifts(filterCat, filterStatus, searchQuery, filterAnimOnly);
+    }, searchQuery ? 250 : 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterCat]);
+  }, [filterCat, filterStatus, searchQuery, filterAnimOnly]);
 
   const openCreate = () => {
     setForm({
@@ -278,8 +299,17 @@ const Gift = (props) => {
         </div>
       </div>
 
-      <div className="row mb-3 align-items-center">
-        <div className="col-md-4 col-12 mb-2">
+      <div className="row mb-3 align-items-center g-2">
+        <div className="col-lg-3 col-md-6 col-12">
+          <input
+            type="search"
+            className="form-control"
+            placeholder="Search name, key, badge, price..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+        <div className="col-lg-2 col-md-3 col-6">
           <select
             className="form-control"
             value={filterCat}
@@ -292,15 +322,34 @@ const Gift = (props) => {
             ))}
           </select>
         </div>
-        <div className="col-md-8 col-12 text-end">
+        <div className="col-lg-2 col-md-3 col-6">
+          <select
+            className="form-control"
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+          >
+            <option value="all">All Status ({giftCounts.total})</option>
+            <option value="active">Active ({giftCounts.active})</option>
+            <option value="inactive">Inactive ({giftCounts.inactive})</option>
+          </select>
+        </div>
+        <div className="col-lg-5 col-12 d-flex flex-wrap justify-content-lg-end align-items-center gap-2">
           <button
-            className="btn btn-outline-secondary me-2 mb-2"
+            type="button"
+            className={`btn btn-sm ${filterAnimOnly ? "btn-info text-white" : "btn-outline-info"}`}
+            onClick={() => setFilterAnimOnly((v) => !v)}
+          >
+            <i className="fa-solid fa-film me-1"></i>
+            {filterAnimOnly ? "Animated Only" : "Has Animation"}
+          </button>
+          <button
+            className="btn btn-outline-secondary"
             onClick={handleSyncAppGifts}
             disabled={loading}
           >
             <i className="fa-solid fa-rotate me-1"></i> Sync App Gifts
           </button>
-          <button className="btn btn-primary mb-2" onClick={openCreate}>
+          <button className="btn btn-primary" onClick={openCreate}>
             <i className="fa-solid fa-plus me-1"></i> New Gift
           </button>
         </div>

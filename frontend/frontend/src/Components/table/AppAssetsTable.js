@@ -63,6 +63,9 @@ const INITIAL_FORM = {
 const AppAssetsTable = () => {
   const [assets, setAssets] = useState([]);
   const [filterCat, setFilterCat] = useState("all");
+  const [filterStatus, setFilterStatus] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [assetCounts, setAssetCounts] = useState({ total: 0, active: 0, inactive: 0 });
   const [loading, setLoading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -72,15 +75,18 @@ const AppAssetsTable = () => {
   const [previewModal, setPreviewModal] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  const fetchAssets = (cat = filterCat) => {
+  const fetchAssets = (cat = filterCat, statusVal = filterStatus, searchVal = searchQuery) => {
     setLoading(true);
-    const params = new URLSearchParams({ includeInactive: "true" });
+    const params = new URLSearchParams({ status: statusVal || "all" });
+    if (statusVal === "all") params.set("includeInactive", "true");
     if (cat && cat !== "all") params.set("category", cat);
+    if (searchVal && searchVal.trim()) params.set("search", searchVal.trim());
     axios
       .get(`/appAssets?${params.toString()}`)
       .then((res) => {
         if (res.data && res.data.status) {
           setAssets(res.data.assets || []);
+          if (res.data.counts) setAssetCounts(res.data.counts);
         }
       })
       .catch((err) => {
@@ -91,9 +97,12 @@ const AppAssetsTable = () => {
   };
 
   useEffect(() => {
-    fetchAssets(filterCat);
+    const timer = setTimeout(() => {
+      fetchAssets(filterCat, filterStatus, searchQuery);
+    }, searchQuery ? 250 : 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterCat]);
+  }, [filterCat, filterStatus, searchQuery]);
 
   const openCreate = () => {
     setForm({
@@ -277,8 +286,17 @@ const AppAssetsTable = () => {
         </div>
       </div>
 
-      <div className="row mb-3 align-items-center">
-        <div className="col-md-5 col-12 mb-2">
+      <div className="row mb-3 align-items-center g-2">
+        <div className="col-lg-3 col-md-6 col-12">
+          <input
+            type="search"
+            className="form-control"
+            placeholder="Search name, key, price..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+        <div className="col-lg-3 col-md-3 col-6">
           <select
             className="form-control"
             value={filterCat}
@@ -291,11 +309,22 @@ const AppAssetsTable = () => {
             ))}
           </select>
         </div>
-        <div className="col-md-7 col-12 text-end">
-          <button className="btn btn-outline-secondary me-2 mb-2" onClick={handleSeedDefaults}>
+        <div className="col-lg-2 col-md-3 col-6">
+          <select
+            className="form-control"
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+          >
+            <option value="all">All Status ({assetCounts.total})</option>
+            <option value="active">Active ({assetCounts.active})</option>
+            <option value="inactive">Inactive ({assetCounts.inactive})</option>
+          </select>
+        </div>
+        <div className="col-lg-4 col-12 text-end">
+          <button className="btn btn-outline-secondary me-2" onClick={handleSeedDefaults}>
             Sync Built-in Defaults
           </button>
-          <button className="btn btn-primary mb-2" onClick={openCreate}>
+          <button className="btn btn-primary" onClick={openCreate}>
             <i className="fa-solid fa-plus me-1"></i> Upload Asset
           </button>
         </div>

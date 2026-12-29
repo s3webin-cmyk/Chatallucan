@@ -27,9 +27,12 @@ const upload = multer({
 });
 
 route.get("/", checkAccessWithSecretKey(), EmojiController.index);
+route.get("/search", checkAccessWithSecretKey(), EmojiController.index);
 route.post("/seed", checkAccessWithSecretKey(), EmojiController.seedDefaults);
 route.get("/seed", checkAccessWithSecretKey(), EmojiController.seedDefaults);
 route.post("/", checkAccessWithSecretKey(), upload.single("image"), EmojiController.store);
+route.patch("/status", checkAccessWithSecretKey(), EmojiController.updateStatus);
+route.patch("/:id/status", checkAccessWithSecretKey(), EmojiController.updateStatus);
 route.patch("/", checkAccessWithSecretKey(), upload.single("image"), EmojiController.update);
 route.patch("/:id", checkAccessWithSecretKey(), upload.single("image"), EmojiController.update);
 route.delete("/", checkAccessWithSecretKey(), EmojiController.destroy);

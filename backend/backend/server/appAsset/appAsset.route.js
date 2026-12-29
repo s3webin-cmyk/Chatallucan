@@ -51,8 +51,10 @@ route.get("/manifest", checkAccessWithSecretKey(), AppAssetController.getManifes
 
 // Admin CRUD & seeding
 route.get("/", checkAccessWithSecretKey(), AppAssetController.index);
+route.get("/search", checkAccessWithSecretKey(), AppAssetController.index);
 route.post("/", checkAccessWithSecretKey(), upload.single("file"), AppAssetController.store);
 route.post("/seed", checkAccessWithSecretKey(), AppAssetController.seedDefaults);
+route.patch("/:id/status", checkAccessWithSecretKey(), AppAssetController.updateStatus);
 route.patch("/:id", checkAccessWithSecretKey(), upload.single("file"), AppAssetController.update);
 route.delete("/:id", checkAccessWithSecretKey(), AppAssetController.destroy);
 

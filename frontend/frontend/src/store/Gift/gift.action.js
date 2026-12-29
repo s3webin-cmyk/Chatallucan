@@ -4,10 +4,21 @@ import { setToast } from "../../util/toast";
 import * as ActionType from "./gift.type";
 import { apiInstanceFetch } from "../../util/api";
 
-// get gifts (including hidden gifts for superadmin catalog)
-export const getGift = (category = "all") => (dispatch) => {
-  const params = new URLSearchParams({ includeInactive: "true" });
+// get gifts (supports category, active/inactive status, search & animation filters)
+export const getGift = (category = "all", opts = {}) => (dispatch) => {
+  const { status = "all", search = "", hasAnimation = "" } = opts || {};
+  const params = new URLSearchParams();
+  if (status && status !== "all") {
+    params.set("status", status);
+  } else {
+    params.set("status", "all");
+    params.set("includeInactive", "true");
+  }
   if (category && category !== "all") params.set("category", category);
+  if (search && String(search).trim()) params.set("search", String(search).trim());
+  if (hasAnimation !== "" && hasAnimation !== undefined && hasAnimation !== null) {
+    params.set("hasAnimation", String(hasAnimation));
+  }
 
   return apiInstanceFetch
     .get(`gift?${params.toString()}`)

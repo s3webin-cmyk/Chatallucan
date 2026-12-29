@@ -35,12 +35,17 @@ const uploadGiftFiles = upload.fields([
 // Create gift
 route.post("/", checkAccessWithSecretKey(), uploadGiftFiles, GiftController.store);
 
-// Get all gifts (auto-seeds canonical app gifts when empty)
+// Get all gifts (auto-seeds canonical app gifts when empty) & search
 route.get("/", checkAccessWithSecretKey(), GiftController.index);
+route.get("/search", checkAccessWithSecretKey(), GiftController.index);
 
 // Seed / sync default app gifts explicitly
 route.post("/seed", checkAccessWithSecretKey(), GiftController.seedGifts);
 route.get("/seedGifts", checkAccessWithSecretKey(), GiftController.seedGifts);
+
+// Toggle or set gift active/inactive status
+route.patch("/status", checkAccessWithSecretKey(), GiftController.updateStatus);
+route.patch("/:giftId/status", checkAccessWithSecretKey(), GiftController.updateStatus);
 
 // Update gift
 route.patch("/", checkAccessWithSecretKey(), uploadGiftFiles, GiftController.update);

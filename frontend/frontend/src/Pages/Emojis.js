@@ -43,6 +43,9 @@ const resolveUrl = (p) => {
 const Emojis = () => {
   const [emojis, setEmojis] = useState([]);
   const [filterCat, setFilterCat] = useState("all");
+  const [filterStatus, setFilterStatus] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [emojiCounts, setEmojiCounts] = useState({ total: 0, active: 0, inactive: 0 });
   const [loading, setLoading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -52,14 +55,17 @@ const Emojis = () => {
   const [lottieData, setLottieData] = useState(null);
   const [previewModal, setPreviewModal] = useState(null);
 
-  const fetchEmojis = async (cat = filterCat) => {
+  const fetchEmojis = async (cat = filterCat, statusVal = filterStatus, searchVal = searchQuery) => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ includeInactive: "true" });
+      const params = new URLSearchParams({ status: statusVal || "all" });
+      if (statusVal === "all") params.set("includeInactive", "true");
       if (cat && cat !== "all") params.set("category", cat);
+      if (searchVal && searchVal.trim()) params.set("search", searchVal.trim());
       const res = await axios.get(`/emoji?${params.toString()}`);
       if (res.data && res.data.status) {
         setEmojis(res.data.emojis || []);
+        if (res.data.counts) setEmojiCounts(res.data.counts);
       }
     } catch (err) {
       console.error(err);
@@ -70,9 +76,12 @@ const Emojis = () => {
   };
 
   useEffect(() => {
-    fetchEmojis(filterCat);
+    const timer = setTimeout(() => {
+      fetchEmojis(filterCat, filterStatus, searchQuery);
+    }, searchQuery ? 250 : 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterCat]);
+  }, [filterCat, filterStatus, searchQuery]);
 
   const openCreate = () => {
     const defaultCat = filterCat !== "all" ? filterCat : "expression";
@@ -235,8 +244,17 @@ const Emojis = () => {
         </div>
       </div>
 
-      <div className="row mb-3 align-items-center">
-        <div className="col-md-4 col-12 mb-2">
+      <div className="row mb-3 align-items-center g-2">
+        <div className="col-lg-3 col-md-6 col-12">
+          <input
+            type="search"
+            className="form-control"
+            placeholder="Search emoji name, key, char..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+        <div className="col-lg-3 col-md-3 col-6">
           <select
             className="form-control"
             value={filterCat}
@@ -249,15 +267,26 @@ const Emojis = () => {
             ))}
           </select>
         </div>
-        <div className="col-md-8 col-12 text-end">
+        <div className="col-lg-2 col-md-3 col-6">
+          <select
+            className="form-control"
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+          >
+            <option value="all">All Status ({emojiCounts.total})</option>
+            <option value="active">Active ({emojiCounts.active})</option>
+            <option value="inactive">Inactive ({emojiCounts.inactive})</option>
+          </select>
+        </div>
+        <div className="col-lg-4 col-12 text-end">
           <button
-            className="btn btn-outline-secondary me-2 mb-2"
+            className="btn btn-outline-secondary me-2"
             onClick={handleSyncDefaults}
             disabled={loading}
           >
             <i className="fa-solid fa-rotate me-1"></i> Sync App Emojis
           </button>
-          <button className="btn btn-primary mb-2" onClick={openCreate}>
+          <button className="btn btn-primary" onClick={openCreate}>
             <i className="fa-solid fa-plus me-1"></i> New Emoji
           </button>
         </div>

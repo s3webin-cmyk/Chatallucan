@@ -1,0 +1,2 @@
+"use strict";(self.webpackChunkchatallucan_admin=self.webpackChunkchatallucan_admin||[]).push([[249],{1249:(n,t,a)=>{a.r(t),a.d(t,{default:()=>c});a(5043);var e=a(2166),l=a(1688),o=a(579);const c=n=>{let{path:t,component:a,...c}=n;const u=(0,e.d4)((n=>n.admin.isAuth)),d=localStorage.getItem("token");return u||Boolean(d&&"null"!==d&&"undefined"!==d)?(0,o.jsx)(l.qh,{path:t,component:a,...c}):(0,o.jsx)(l.rd,{to:"/loginAdmin"})}}}]);
+//# sourceMappingURL=249.29c6ce2e.chunk.js.map

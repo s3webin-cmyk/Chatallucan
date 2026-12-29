@@ -1,16 +1,15 @@
 {
   "files": {
     "main.css": "/static/css/main.9f0a5162.css",
-    "main.js": "/static/js/main.1aef17e3.js",
-    "static/js/554.6ee21802.chunk.js": "/static/js/554.6ee21802.chunk.js",
-    "static/css/126.dcbdfe54.chunk.css": "/static/css/126.dcbdfe54.chunk.css",
-    "static/js/126.f161b749.chunk.js": "/static/js/126.f161b749.chunk.js",
-    "static/js/914.1281fbb0.chunk.js": "/static/js/914.1281fbb0.chunk.js",
-    "static/js/249.8ccd1eec.chunk.js": "/static/js/249.8ccd1eec.chunk.js",
-    "static/js/453.2b9e5af2.chunk.js": "/static/js/453.2b9e5af2.chunk.js",
-    "static/js/667.035fc3a8.chunk.js": "/static/js/667.035fc3a8.chunk.js",
+    "main.js": "/static/js/main.2715a38d.js",
+    "static/js/554.49deba8d.chunk.js": "/static/js/554.49deba8d.chunk.js",
+    "static/css/675.ad20934a.chunk.css": "/static/css/675.ad20934a.chunk.css",
+    "static/js/675.e5f330e7.chunk.js": "/static/js/675.e5f330e7.chunk.js",
+    "static/js/914.c2472254.chunk.js": "/static/js/914.c2472254.chunk.js",
+    "static/js/249.29c6ce2e.chunk.js": "/static/js/249.29c6ce2e.chunk.js",
+    "static/js/453.e37e66b7.chunk.js": "/static/js/453.e37e66b7.chunk.js",
+    "static/js/859.d25cdc10.chunk.js": "/static/js/859.d25cdc10.chunk.js",
     "static/media/2.png": "/static/media/2.de97f3cb35ccff0778a7.png",
-    "static/media/friends_forever_logo.png": "/static/media/friends_forever_logo.20de35c01628a32c887b.png",
     "static/media/Hellix-ExtraBoldItalic.eot": "/static/media/Hellix-ExtraBoldItalic.db4d8aad195123ebddbc.eot",
     "static/media/Hellix-ExtraBoldItalic.ttf": "/static/media/Hellix-ExtraBoldItalic.9dfb467d01eca3e23e11.ttf",
     "static/media/Hellix-ThinItalic.eot": "/static/media/Hellix-ThinItalic.754ba9aeba85857b6d23.eot",
@@ -43,6 +42,7 @@
     "static/media/Hellix-RegularItalic.ttf": "/static/media/Hellix-RegularItalic.2f557d73b0e6004515a6.ttf",
     "static/media/Hellix-LightItalic.eot": "/static/media/Hellix-LightItalic.7b44798e277fd882331e.eot",
     "static/media/Hellix-LightItalic.ttf": "/static/media/Hellix-LightItalic.fd4b6b2394968d05501b.ttf",
+    "static/media/friends_forever_logo.png": "/static/media/friends_forever_logo.1865c55539d3b5378e92.png",
     "static/media/Hellix-ExtraBoldItalic.woff": "/static/media/Hellix-ExtraBoldItalic.a1d31d4e2885b9a72459.woff",
     "static/media/logo.png": "/static/media/logo.26f8647121d1299d9271.png",
     "static/media/Hellix-BlackItalic.woff": "/static/media/Hellix-BlackItalic.c18720925b390491b3fc.woff",
@@ -79,17 +79,17 @@
     "static/media/male.png": "/static/media/male.6034d647e0102fa5c39a.png",
     "index.html": "/index.html",
     "main.9f0a5162.css.map": "/static/css/main.9f0a5162.css.map",
-    "main.1aef17e3.js.map": "/static/js/main.1aef17e3.js.map",
-    "554.6ee21802.chunk.js.map": "/static/js/554.6ee21802.chunk.js.map",
-    "126.dcbdfe54.chunk.css.map": "/static/css/126.dcbdfe54.chunk.css.map",
-    "126.f161b749.chunk.js.map": "/static/js/126.f161b749.chunk.js.map",
-    "914.1281fbb0.chunk.js.map": "/static/js/914.1281fbb0.chunk.js.map",
-    "249.8ccd1eec.chunk.js.map": "/static/js/249.8ccd1eec.chunk.js.map",
-    "453.2b9e5af2.chunk.js.map": "/static/js/453.2b9e5af2.chunk.js.map",
-    "667.035fc3a8.chunk.js.map": "/static/js/667.035fc3a8.chunk.js.map"
+    "main.2715a38d.js.map": "/static/js/main.2715a38d.js.map",
+    "554.49deba8d.chunk.js.map": "/static/js/554.49deba8d.chunk.js.map",
+    "675.ad20934a.chunk.css.map": "/static/css/675.ad20934a.chunk.css.map",
+    "675.e5f330e7.chunk.js.map": "/static/js/675.e5f330e7.chunk.js.map",
+    "914.c2472254.chunk.js.map": "/static/js/914.c2472254.chunk.js.map",
+    "249.29c6ce2e.chunk.js.map": "/static/js/249.29c6ce2e.chunk.js.map",
+    "453.e37e66b7.chunk.js.map": "/static/js/453.e37e66b7.chunk.js.map",
+    "859.d25cdc10.chunk.js.map": "/static/js/859.d25cdc10.chunk.js.map"
   },
   "entrypoints": [
     "static/css/main.9f0a5162.css",
-    "static/js/main.1aef17e3.js"
+    "static/js/main.2715a38d.js"
   ]
 }

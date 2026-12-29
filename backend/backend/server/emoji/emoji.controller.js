@@ -157,20 +157,55 @@ async function ensureEmojisSeeded() {
   return res.upsertedCount || 0;
 }
 
+function escapeEmojiRegex(str) {
+  return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 exports.index = async (req, res) => {
   try {
     await ensureEmojisSeeded();
-    const includeInactive = String(req.query.includeInactive || "") === "true";
+    const includeInactive = String(req.query.includeInactive || "").toLowerCase() === "true";
+    const statusParam = String(req.query.status || "").trim().toLowerCase();
+    const isActiveParam = req.query.isActive;
     const category = String(req.query.category || "").trim().toLowerCase();
+    const searchRaw = String(req.query.search ?? req.query.q ?? "").trim();
 
-    const filter = {};
-    if (!includeInactive) filter.isActive = { $ne: false };
-    if (category && category !== "all") filter.category = category;
+    const andConditions = [];
+    if (statusParam === "inactive" || String(isActiveParam).toLowerCase() === "false") {
+      andConditions.push({ isActive: false });
+    } else if (statusParam === "active" || String(isActiveParam).toLowerCase() === "true") {
+      andConditions.push({ isActive: { $ne: false } });
+    } else if (statusParam !== "all" && !includeInactive) {
+      andConditions.push({ isActive: { $ne: false } });
+    }
 
-    const emojis = await Emoji.find(filter).sort({ sortOrder: 1, createdAt: 1 });
+    if (category && category !== "all") {
+      andConditions.push({ category });
+    }
+
+    if (searchRaw) {
+      const rx = new RegExp(escapeEmojiRegex(searchRaw), "i");
+      andConditions.push({
+        $or: [{ name: rx }, { key: rx }, { character: rx }, { category: rx }, { animationType: rx }],
+      });
+    }
+
+    const filter = andConditions.length === 0 ? {} : andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
+    const [emojis, activeCount, inactiveCount] = await Promise.all([
+      Emoji.find(filter).sort({ sortOrder: 1, createdAt: 1 }),
+      Emoji.countDocuments({ isActive: { $ne: false } }),
+      Emoji.countDocuments({ isActive: false }),
+    ]);
+
     return res.status(200).json({
       status: true,
       message: "Emojis retrieved",
+      total: (emojis || []).length,
+      counts: {
+        total: activeCount + inactiveCount,
+        active: activeCount,
+        inactive: inactiveCount,
+      },
       emojis: emojis || [],
     });
   } catch (error) {
@@ -268,6 +303,11 @@ exports.update = async (req, res) => {
     if (req.body.sortOrder !== undefined && req.body.sortOrder !== "") {
       emoji.sortOrder = parseInt(req.body.sortOrder, 10) || 0;
     }
+    if (req.body.status !== undefined) {
+      const s = String(req.body.status).trim().toLowerCase();
+      if (s === "active") emoji.isActive = true;
+      else if (s === "inactive") emoji.isActive = false;
+    }
     if (req.body.isActive !== undefined) {
       emoji.isActive = String(req.body.isActive) !== "false";
     }
@@ -277,6 +317,32 @@ exports.update = async (req, res) => {
   } catch (error) {
     console.error("emoji.update error:", error);
     if (req.file) deleteFile(req.file);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+exports.updateStatus = async (req, res) => {
+  try {
+    const id = req.params.id || req.query.emojiId || req.body?.emojiId;
+    const emoji = await Emoji.findById(id);
+    if (!emoji) {
+      return res.status(200).json({ status: false, message: "Emoji not found" });
+    }
+    const rawStatus = req.body?.status !== undefined ? String(req.body.status).trim().toLowerCase() : "";
+    if (rawStatus === "active") emoji.isActive = true;
+    else if (rawStatus === "inactive") emoji.isActive = false;
+    else if (req.body?.isActive !== undefined) {
+      emoji.isActive = req.body.isActive === true || String(req.body.isActive).toLowerCase() === "true";
+    } else {
+      emoji.isActive = !(emoji.isActive !== false);
+    }
+    await emoji.save();
+    return res.status(200).json({
+      status: true,
+      message: emoji.isActive ? "Emoji activated!" : "Emoji set to inactive!",
+      emoji,
+    });
+  } catch (error) {
     return res.status(500).json({ status: false, error: error.message || "Server Error" });
   }
 };

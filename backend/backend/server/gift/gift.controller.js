@@ -439,25 +439,111 @@ exports.store = async (req, res) => {
   }
 };
 
-// Get all gifts (auto-seeds canonical app gifts if collection is empty)
+function escapeSearchRegex(str) {
+  return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function parseBoolParam(val) {
+  if (val === undefined || val === null || val === "") return null;
+  if (val === true || String(val).toLowerCase() === "true" || String(val) === "1") return true;
+  if (val === false || String(val).toLowerCase() === "false" || String(val) === "0") return false;
+  return null;
+}
+
+// Get all gifts (auto-seeds canonical app gifts if collection is empty; supports active/inactive & search filters)
 exports.index = async (req, res) => {
   try {
     await ensureGiftsSeeded();
-    const includeInactive = String(req.query.includeInactive || "") === "true";
+    const includeInactive = String(req.query.includeInactive || "").toLowerCase() === "true";
+    const statusParam = String(req.query.status || "").trim().toLowerCase();
+    const isActiveParam = parseBoolParam(req.query.isActive);
     const category = (req.query.category || "").trim().toLowerCase();
+    const searchRaw = String(req.query.search ?? req.query.q ?? "").trim();
+    const hasAnimationParam = parseBoolParam(req.query.hasAnimation);
+    const animationType = String(req.query.animationType || "").trim().toLowerCase();
+    const animationStyle = String(req.query.animationStyle || "").trim();
+    const isFreeParam = parseBoolParam(req.query.isFree);
+    const minCoin = req.query.minCoin !== undefined && req.query.minCoin !== "" ? Number(req.query.minCoin) : null;
+    const maxCoin = req.query.maxCoin !== undefined && req.query.maxCoin !== "" ? Number(req.query.maxCoin) : null;
 
-    const filter = {};
-    if (!includeInactive) {
-      filter.isActive = { $ne: false };
+    const andConditions = [];
+
+    // Active / Inactive filter
+    if (statusParam === "inactive" || isActiveParam === false) {
+      andConditions.push({ isActive: false });
+    } else if (statusParam === "active" || isActiveParam === true) {
+      andConditions.push({ isActive: { $ne: false } });
+    } else if (statusParam !== "all" && !includeInactive) {
+      andConditions.push({ isActive: { $ne: false } });
     }
+
     if (category && category !== "all") {
-      filter.category = category;
+      andConditions.push({ category });
     }
 
-    const gift = await Gift.find(filter).sort({ sortOrder: 1, createdAt: 1 });
+    if (hasAnimationParam === true) {
+      andConditions.push({ animation: { $nin: ["", null] } });
+    } else if (hasAnimationParam === false) {
+      andConditions.push({ $or: [{ animation: "" }, { animation: null }, { animation: { $exists: false } }] });
+    }
+
+    if (animationType && animationType !== "all") {
+      andConditions.push({ animationType });
+    }
+
+    if (animationStyle && animationStyle !== "all") {
+      andConditions.push({ animationStyle });
+    }
+
+    if (isFreeParam !== null) {
+      if (isFreeParam) {
+        andConditions.push({ $or: [{ isFree: true }, { coin: 0 }] });
+      } else {
+        andConditions.push({ isFree: { $ne: true }, coin: { $gt: 0 } });
+      }
+    }
+
+    if ((minCoin !== null && !Number.isNaN(minCoin)) || (maxCoin !== null && !Number.isNaN(maxCoin))) {
+      const coinRange = {};
+      if (minCoin !== null && !Number.isNaN(minCoin)) coinRange.$gte = minCoin;
+      if (maxCoin !== null && !Number.isNaN(maxCoin)) coinRange.$lte = maxCoin;
+      andConditions.push({ coin: coinRange });
+    }
+
+    if (searchRaw) {
+      const rx = new RegExp(escapeSearchRegex(searchRaw), "i");
+      const orConds = [
+        { name: rx },
+        { key: rx },
+        { badge: rx },
+        { category: rx },
+        { animationStyle: rx },
+        { animationType: rx },
+        { animation: rx },
+      ];
+      if (!Number.isNaN(Number(searchRaw))) {
+        orConds.push({ coin: Number(searchRaw) });
+      }
+      andConditions.push({ $or: orConds });
+    }
+
+    const filter = andConditions.length === 0 ? {} : andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
+
+    const [gift, activeCount, inactiveCount] = await Promise.all([
+      Gift.find(filter).sort({ sortOrder: 1, createdAt: 1 }),
+      Gift.countDocuments({ isActive: { $ne: false } }),
+      Gift.countDocuments({ isActive: false }),
+    ]);
+
     return res.status(200).json({
       status: true,
       message: "Success!!",
+      total: (gift || []).length,
+      counts: {
+        total: activeCount + inactiveCount,
+        active: activeCount,
+        inactive: inactiveCount,
+      },
       gift: gift || [],
     });
   } catch (error) {
@@ -530,6 +616,11 @@ exports.update = async (req, res) => {
     if (req.body.sortOrder !== undefined && req.body.sortOrder !== "") {
       gift.sortOrder = parseInt(req.body.sortOrder, 10) || 0;
     }
+    if (req.body.status !== undefined) {
+      const s = String(req.body.status).trim().toLowerCase();
+      if (s === "active") gift.isActive = true;
+      else if (s === "inactive") gift.isActive = false;
+    }
     if (req.body.isActive !== undefined) {
       gift.isActive = String(req.body.isActive) !== "false";
     }
@@ -540,6 +631,39 @@ exports.update = async (req, res) => {
   } catch (error) {
     console.log(error);
     cleanupUploadedFiles(req);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+// Toggle or set Gift Active / Inactive status cleanly via JSON
+exports.updateStatus = async (req, res) => {
+  try {
+    const giftId = req.params.giftId || req.query.giftId || req.body?.giftId;
+    const gift = await Gift.findById(giftId);
+    if (!gift) {
+      return res.status(200).json({ status: false, message: "Gift does not Exist!" });
+    }
+
+    const rawStatus = req.body?.status !== undefined ? String(req.body.status).trim().toLowerCase() : "";
+    const parsedActive = parseBoolParam(req.body?.isActive);
+
+    if (rawStatus === "active") {
+      gift.isActive = true;
+    } else if (rawStatus === "inactive") {
+      gift.isActive = false;
+    } else if (parsedActive !== null) {
+      gift.isActive = parsedActive;
+    } else {
+      gift.isActive = !(gift.isActive !== false);
+    }
+
+    await gift.save();
+    return res.status(200).json({
+      status: true,
+      message: gift.isActive ? "Gift activated!" : "Gift set to inactive!",
+      gift,
+    });
+  } catch (error) {
     return res.status(500).json({ status: false, error: error.message || "Server Error" });
   }
 };

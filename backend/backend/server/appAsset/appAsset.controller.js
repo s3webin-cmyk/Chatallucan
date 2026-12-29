@@ -237,22 +237,77 @@ exports.getManifest = async (req, res) => {
   }
 };
 
+function escapeAssetRegex(str) {
+  return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 exports.index = async (req, res) => {
   try {
     await ensureSeeded();
     const { category, includeInactive } = req.query;
-    const filter = {};
+    const statusParam = String(req.query.status || "").trim().toLowerCase();
+    const isActiveParam = req.query.isActive;
+    const searchRaw = String(req.query.search ?? req.query.q ?? "").trim();
+    const animatedOnly = String(req.query.animatedOnly || req.query.hasAnimation || "").toLowerCase() === "true";
+
+    const andConditions = [];
     if (category && category !== "all") {
-      filter.category = category;
+      andConditions.push({ category });
     }
-    if (includeInactive !== "true") {
-      filter.isActive = true;
+
+    if (statusParam === "inactive" || String(isActiveParam).toLowerCase() === "false") {
+      andConditions.push({ isActive: false });
+    } else if (statusParam === "active" || String(isActiveParam).toLowerCase() === "true") {
+      andConditions.push({ isActive: { $ne: false } });
+    } else if (statusParam !== "all" && String(includeInactive || "").toLowerCase() !== "true") {
+      andConditions.push({ isActive: { $ne: false } });
     }
-    const docs = await AppAsset.find(filter).sort({ category: 1, sortOrder: 1, createdAt: -1 });
+
+    if (animatedOnly) {
+      andConditions.push({
+        $or: [
+          { category: { $in: ["entrance", "lottie", "video"] } },
+          { filePath: /\.(webp|gif|json|mp4|webm|mov)$/i },
+          { url: /\.(webp|gif|json|mp4|webm|mov)(\?|$)/i },
+        ],
+      });
+    }
+
+    if (searchRaw) {
+      const rx = new RegExp(escapeAssetRegex(searchRaw), "i");
+      const orConds = [
+        { name: rx },
+        { key: rx },
+        { description: rx },
+        { category: rx },
+        { filePath: rx },
+        { "meta.subCategory": rx },
+        { "meta.unlockType": rx },
+      ];
+      if (!Number.isNaN(Number(searchRaw))) {
+        orConds.push({ "meta.price": Number(searchRaw) });
+      }
+      andConditions.push({ $or: orConds });
+    }
+
+    const filter = andConditions.length === 0 ? {} : andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
+    const [docs, activeCount, inactiveCount] = await Promise.all([
+      AppAsset.find(filter).sort({ category: 1, sortOrder: 1, createdAt: -1 }),
+      AppAsset.countDocuments({ isActive: { $ne: false } }),
+      AppAsset.countDocuments({ isActive: false }),
+    ]);
+
+    const assets = docs.map(serializeAsset);
     return res.status(200).json({
       status: true,
       message: "Assets retrieved",
-      assets: docs.map(serializeAsset),
+      total: assets.length,
+      counts: {
+        total: activeCount + inactiveCount,
+        active: activeCount,
+        inactive: inactiveCount,
+      },
+      assets,
     });
   } catch (error) {
     console.error("appAsset.index error:", error);
@@ -341,6 +396,11 @@ exports.update = async (req, res) => {
     if (req.body.description !== undefined) asset.description = String(req.body.description).trim();
     if (req.body.category !== undefined) asset.category = String(req.body.category).trim();
     if (req.body.sortOrder !== undefined) asset.sortOrder = Number(req.body.sortOrder) || 0;
+    if (req.body.status !== undefined) {
+      const s = String(req.body.status).trim().toLowerCase();
+      if (s === "active") asset.isActive = true;
+      else if (s === "inactive") asset.isActive = false;
+    }
     if (req.body.isActive !== undefined) {
       asset.isActive = req.body.isActive === true || req.body.isActive === "true";
     }
@@ -394,6 +454,32 @@ exports.update = async (req, res) => {
   } catch (error) {
     console.error("appAsset.update error:", error);
     if (req.file) safeUnlinkAppAsset(req.file.path);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
+  }
+};
+
+exports.updateStatus = async (req, res) => {
+  try {
+    const id = req.params.id || req.query.id || req.body?.id;
+    const asset = await AppAsset.findById(id);
+    if (!asset) {
+      return res.status(200).json({ status: false, message: "Asset not found" });
+    }
+    const rawStatus = req.body?.status !== undefined ? String(req.body.status).trim().toLowerCase() : "";
+    if (rawStatus === "active") asset.isActive = true;
+    else if (rawStatus === "inactive") asset.isActive = false;
+    else if (req.body?.isActive !== undefined) {
+      asset.isActive = req.body.isActive === true || String(req.body.isActive).toLowerCase() === "true";
+    } else {
+      asset.isActive = !(asset.isActive !== false);
+    }
+    await asset.save();
+    return res.status(200).json({
+      status: true,
+      message: asset.isActive ? "Asset activated" : "Asset deactivated",
+      asset: serializeAsset(asset),
+    });
+  } catch (error) {
     return res.status(500).json({ status: false, error: error.message || "Server Error" });
   }
 };
