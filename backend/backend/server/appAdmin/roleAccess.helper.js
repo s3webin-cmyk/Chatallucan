@@ -8,12 +8,24 @@ const notificationUtil = require("../../util/notification");
 const moment = require("moment");
 
 const OWNER_EMAIL = "droy1998dipak@gmail.com";
+const FULL_OWNER_EMAILS = new Set([
+  OWNER_EMAIL,
+  "devenmori@gmail.com",
+]);
 const CO_ADMIN_UNIQUE_IDS = new Set([17616714]);
 const CO_ADMIN_USER_IDS = new Set(["6b2f2c0773d2c263cd22b0ce"]);
 const CO_ADMIN_EMAILS = new Set(["p40349150@gmail.com"]);
 
-function isOwnerEmail(email) {
+function isPrimaryOwnerEmail(email) {
   return Boolean(email && String(email).toLowerCase().trim() === OWNER_EMAIL);
+}
+
+function isPrimaryOwnerUser(user) {
+  return Boolean(user && isPrimaryOwnerEmail(user.email));
+}
+
+function isOwnerEmail(email) {
+  return Boolean(email && FULL_OWNER_EMAILS.has(String(email).toLowerCase().trim()));
 }
 
 function isOwnerUser(user) {
@@ -62,6 +74,39 @@ async function resolveAppAdminContext(adminId) {
     };
   }
 
+  const isPrimaryOwner = isPrimaryOwnerUser(user);
+  const emailNormForRevoke = user.email ? String(user.email).toLowerCase().trim() : "";
+  if (!isPrimaryOwner) {
+    let emailRevoked = false;
+    if (emailNormForRevoke) {
+      const AppAdminEmailModel = require("./appAdminEmail.model");
+      const revokedDoc = await AppAdminEmailModel.findOne({
+        email: emailNormForRevoke,
+        revokedByPrimaryOwner: true,
+      })
+        .select("_id")
+        .lean();
+      if (revokedDoc) emailRevoked = true;
+    }
+    if (user.adminRevokedByOwner === true || emailRevoked) {
+      if (user.isAppAdmin === true || user.isAdmin === true || user.adminRevokedByOwner !== true) {
+        user.isAppAdmin = false;
+        user.isAdmin = false;
+        user.adminRevokedByOwner = true;
+        await user.save();
+      }
+      return {
+        user,
+        isAdmin: false,
+        isOwner: false,
+        isPrimaryOwner: false,
+        isCoAdmin: false,
+        hasFullAdminAccess: false,
+        canManageAdmins: false,
+      };
+    }
+  }
+
   const isOwner = isOwnerUser(user);
   const isCoAdmin = !isOwner && isCoAdminUser(user);
   if (isOwner || isCoAdmin) {
@@ -74,6 +119,7 @@ async function resolveAppAdminContext(adminId) {
       user,
       isAdmin: true,
       isOwner,
+      isPrimaryOwner,
       isCoAdmin,
       hasFullAdminAccess: true,
       canManageAdmins: true,
@@ -355,9 +401,12 @@ async function transferOwnedRewards({
 
 module.exports = {
   OWNER_EMAIL,
+  FULL_OWNER_EMAILS,
   CO_ADMIN_UNIQUE_IDS,
   CO_ADMIN_USER_IDS,
   CO_ADMIN_EMAILS,
+  isPrimaryOwnerEmail,
+  isPrimaryOwnerUser,
   isOwnerEmail,
   isOwnerUser,
   isCoAdminEmail,

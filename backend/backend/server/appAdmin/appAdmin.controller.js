@@ -11,9 +11,12 @@ const notificationUtil = require("../../util/notification");
 const moment = require("moment");
 const {
   OWNER_EMAIL,
+  FULL_OWNER_EMAILS,
   CO_ADMIN_UNIQUE_IDS,
   CO_ADMIN_USER_IDS,
   CO_ADMIN_EMAILS,
+  isPrimaryOwnerEmail,
+  isPrimaryOwnerUser,
   isOwnerEmail,
   isOwnerUser,
   isCoAdminEmail,
@@ -25,8 +28,13 @@ const {
 const ownerDeniedResponse = (res, message = "Only Primary Owner or Co-Admin has permission for this action.") =>
   res.status(403).json({ status: false, message });
 
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function isProtectedUserTarget(ctx, targetUser) {
   if (!targetUser) return false;
+  if (isPrimaryOwnerUser(targetUser) && !isPrimaryOwnerUser(ctx.user)) return true;
   if (!ctx.isOwner && isOwnerUser(targetUser)) return true;
   if (!ctx.hasFullAdminAccess && isCoAdminUser(targetUser)) return true;
   return false;
@@ -38,6 +46,7 @@ exports.checkAdminStatus = async (req, res) => {
     const { userId, email } = req.query;
     let isAdmin = false;
     let isOwner = false;
+    let isPrimaryOwner = false;
     let isCoAdmin = false;
     let hasFullAccess = false;
     let canManageAdmins = false;
@@ -48,6 +57,7 @@ exports.checkAdminStatus = async (req, res) => {
       user = ctx.user;
       isAdmin = ctx.isAdmin;
       isOwner = ctx.isOwner;
+      isPrimaryOwner = Boolean(ctx.isPrimaryOwner || isPrimaryOwnerUser(ctx.user));
       isCoAdmin = ctx.isCoAdmin;
       hasFullAccess = ctx.hasFullAdminAccess;
       canManageAdmins = ctx.canManageAdmins;
@@ -55,23 +65,30 @@ exports.checkAdminStatus = async (req, res) => {
 
     if (!user && email) {
       const emailNorm = email.toLowerCase().trim();
-      user = await User.findOne({ email: { $regex: new RegExp(`^${emailNorm}$`, "i") } });
+      user = await User.findOne({ email: { $regex: new RegExp(`^${escapeRegExp(emailNorm)}$`, "i") } });
       if (user) {
         const ctx = await resolveAppAdminContext(user._id);
         user = ctx.user;
         isAdmin = ctx.isAdmin;
         isOwner = ctx.isOwner;
+        isPrimaryOwner = Boolean(ctx.isPrimaryOwner || isPrimaryOwnerUser(ctx.user));
         isCoAdmin = ctx.isCoAdmin;
         hasFullAccess = ctx.hasFullAdminAccess;
         canManageAdmins = ctx.canManageAdmins;
       } else {
-        isOwner = isOwnerEmail(emailNorm);
-        isCoAdmin = !isOwner && isCoAdminEmail(emailNorm);
-        hasFullAccess = isOwner || isCoAdmin;
-        canManageAdmins = hasFullAccess;
-        const emailExists = await AppAdminEmail.findOne({ email: emailNorm });
-        const sysAdmin = await Admin.findOne({ email: emailNorm, role: { $in: [0, 1] } });
-        isAdmin = Boolean(isOwner || isCoAdmin || emailExists || sysAdmin);
+        isPrimaryOwner = isPrimaryOwnerEmail(emailNorm);
+        const revokedDoc = !isPrimaryOwner
+          ? await AppAdminEmail.findOne({ email: emailNorm, revokedByPrimaryOwner: true }).lean()
+          : null;
+        if (!revokedDoc) {
+          isOwner = isOwnerEmail(emailNorm);
+          isCoAdmin = !isOwner && isCoAdminEmail(emailNorm);
+          hasFullAccess = isOwner || isCoAdmin;
+          canManageAdmins = hasFullAccess;
+          const emailExists = await AppAdminEmail.findOne({ email: emailNorm, revokedByPrimaryOwner: { $ne: true } });
+          const sysAdmin = await Admin.findOne({ email: emailNorm, role: { $in: [0, 1] } });
+          isAdmin = Boolean(isOwner || isCoAdmin || emailExists || sysAdmin);
+        }
       }
     }
 
@@ -79,10 +96,12 @@ exports.checkAdminStatus = async (req, res) => {
       status: true,
       isAdmin,
       isOwner,
+      isPrimaryOwner,
       isCoAdmin,
       hasFullAccess,
       canManageAdmins,
       ownerEmail: OWNER_EMAIL,
+      ownerEmails: Array.from(FULL_OWNER_EMAILS),
       coAdminEmails: Array.from(CO_ADMIN_EMAILS),
       balance: user
         ? {
@@ -135,7 +154,7 @@ exports.getUsers = async (req, res) => {
 
     const baseAnd = [{ _id: { $ne: ctx.user._id } }];
     if (!ctx.isOwner) {
-      baseAnd.push({ email: { $ne: OWNER_EMAIL } });
+      baseAnd.push({ email: { $nin: Array.from(FULL_OWNER_EMAILS) } });
     }
     if (!ctx.hasFullAdminAccess) {
       baseAnd.push({
@@ -545,25 +564,48 @@ exports.addAdminEmail = async (req, res) => {
     if (!email || !email.includes("@")) {
       return res.status(400).json({ status: false, message: "Valid email is required" });
     }
+    const callerIsPrimaryOwner = isPrimaryOwnerUser(ctx.user);
     const emailNorm = email.toLowerCase().trim();
-    if (isOwnerEmail(emailNorm)) {
+    if (isPrimaryOwnerEmail(emailNorm)) {
       return res.status(403).json({ status: false, message: "Cannot modify the Primary Owner email." });
+    }
+    if (!callerIsPrimaryOwner && isOwnerEmail(emailNorm)) {
+      return res.status(403).json({ status: false, message: "Only Primary Owner can modify Full Owner accounts." });
     }
     if (!ctx.isOwner && isCoAdminEmail(emailNorm)) {
       return res.status(403).json({ status: false, message: "Restricted: You cannot modify or replace your Co-Admin tier." });
     }
-    // Always store delegated admins as Limited Admin only
-    const assignedLabel = "Limited Admin";
+
+    const assignedLabel =
+      callerIsPrimaryOwner && FULL_OWNER_EMAILS.has(emailNorm)
+        ? "Owner / Full Access"
+        : callerIsPrimaryOwner && CO_ADMIN_EMAILS.has(emailNorm)
+          ? "Co-Admin"
+          : "Limited Admin";
+
     await AppAdminEmail.findOneAndUpdate(
       { email: emailNorm },
-      { $set: { email: emailNorm, label: assignedLabel, addedBy: adminId } },
+      {
+        $set: {
+          email: emailNorm,
+          label: assignedLabel,
+          addedBy: adminId,
+          revokedByPrimaryOwner: false,
+          revokedAt: null,
+        },
+      },
       { upsert: true, new: true }
     );
+
+    const userSet = { isAppAdmin: true, adminRevokedByOwner: false };
+    if (assignedLabel !== "Limited Admin") {
+      userSet.isAdmin = true;
+    }
     await User.updateMany(
-      { email: { $regex: new RegExp(`^${emailNorm}$`, "i") } },
-      { $set: { isAppAdmin: true } }
+      { email: { $regex: new RegExp(`^${escapeRegExp(emailNorm)}$`, "i") } },
+      { $set: userSet }
     );
-    return res.status(200).json({ status: true, message: `Limited Admin access granted to ${emailNorm}!` });
+    return res.status(200).json({ status: true, message: `${assignedLabel} access granted to ${emailNorm}!` });
   } catch (error) {
     return res.status(500).json({ status: false, error: error.message });
   }
@@ -571,30 +613,106 @@ exports.addAdminEmail = async (req, res) => {
 
 exports.removeAdminEmail = async (req, res) => {
   try {
-    const { adminId, email } = req.body;
+    const { adminId, email, targetUserId } = req.body;
     const ctx = await resolveAppAdminContext(adminId);
     if (!ctx.canManageAdmins) {
       return ownerDeniedResponse(res, "Limited Admins cannot revoke Admin access.");
     }
-    const emailNorm = email ? email.toLowerCase().trim() : "";
-    if (isOwnerEmail(emailNorm)) {
+
+    const callerIsPrimaryOwner = isPrimaryOwnerUser(ctx.user);
+    let targetUser = null;
+    if (targetUserId) {
+      targetUser = await User.findById(targetUserId).select("_id email uniqueId name");
+    }
+
+    const emailNorm = email
+      ? String(email).toLowerCase().trim()
+      : targetUser && targetUser.email
+        ? String(targetUser.email).toLowerCase().trim()
+        : "";
+
+    if (!emailNorm && !targetUser) {
+      return res.status(400).json({ status: false, message: "Target admin email or user ID is required." });
+    }
+
+    if (isPrimaryOwnerEmail(emailNorm) || isPrimaryOwnerUser(targetUser)) {
       return res.status(403).json({ status: false, message: "Cannot remove the Primary Owner email." });
     }
-    if (
-      !ctx.isOwner &&
-      (isCoAdminEmail(emailNorm) || (ctx.user && ctx.user.email && ctx.user.email.toLowerCase().trim() === emailNorm))
-    ) {
-      return res.status(403).json({
-        status: false,
-        message: "Restricted: You cannot remove or replace your own Co-Admin account.",
-      });
+
+    if (!callerIsPrimaryOwner) {
+      if (isOwnerEmail(emailNorm) || isOwnerUser(targetUser)) {
+        return res.status(403).json({
+          status: false,
+          message: "Restricted: Only the Primary Owner can remove Owner-level Admins.",
+        });
+      }
+      if (
+        !ctx.isOwner &&
+        (isCoAdminEmail(emailNorm) ||
+          isCoAdminUser(targetUser) ||
+          (ctx.user && ctx.user.email && ctx.user.email.toLowerCase().trim() === emailNorm))
+      ) {
+        return res.status(403).json({
+          status: false,
+          message: "Restricted: You cannot remove or replace Co-Admin accounts.",
+        });
+      }
     }
-    await AppAdminEmail.deleteOne({ email: emailNorm });
-    await User.updateMany(
-      { email: { $regex: new RegExp(`^${emailNorm}$`, "i") } },
-      { $set: { isAppAdmin: false, isAdmin: false } }
-    );
-    return res.status(200).json({ status: true, message: `Admin access revoked for ${emailNorm}!` });
+
+    const revokedIds = new Set();
+    if (targetUser) {
+      revokedIds.add(targetUser._id.toString());
+      await User.updateOne(
+        { _id: targetUser._id },
+        { $set: { isAppAdmin: false, isAdmin: false, adminRevokedByOwner: true } }
+      );
+    }
+
+    if (emailNorm) {
+      const emailRegex = new RegExp(`^${escapeRegExp(emailNorm)}$`, "i");
+      const matchedUsers = await User.find({ email: { $regex: emailRegex } }).select("_id");
+      for (const u of matchedUsers) {
+        revokedIds.add(u._id.toString());
+      }
+      await User.updateMany(
+        { email: { $regex: emailRegex } },
+        { $set: { isAppAdmin: false, isAdmin: false, adminRevokedByOwner: true } }
+      );
+      await Admin.deleteMany({ email: { $regex: emailRegex } });
+
+      if (FULL_OWNER_EMAILS.has(emailNorm) || CO_ADMIN_EMAILS.has(emailNorm)) {
+        await AppAdminEmail.findOneAndUpdate(
+          { email: emailNorm },
+          {
+            $set: {
+              email: emailNorm,
+              label: "Revoked by Owner",
+              revokedByPrimaryOwner: true,
+              revokedAt: new Date(),
+            },
+          },
+          { upsert: true, new: true }
+        );
+      } else {
+        await AppAdminEmail.deleteOne({ email: emailNorm });
+      }
+    }
+
+    if (global.io) {
+      for (const uid of revokedIds) {
+        global.io.to(uid).emit("adminRevoked", { userId: uid, revokedBy: adminId });
+      }
+    }
+
+    await AppAdminLog.create({
+      adminId,
+      action: "REVOKE_ADMIN_ACCESS",
+      targetUserId: targetUser ? targetUser._id : undefined,
+      details: `Revoked admin access for ${emailNorm || (targetUser ? targetUser._id.toString() : "unknown")}`,
+    });
+
+    const displayTarget = emailNorm || (targetUser && targetUser.name) || "admin";
+    return res.status(200).json({ status: true, message: `Admin access revoked for ${displayTarget}!` });
   } catch (error) {
     return res.status(500).json({ status: false, error: error.message });
   }
@@ -607,13 +725,18 @@ exports.listAdmins = async (req, res) => {
     if (!ctx.canManageAdmins) {
       return ownerDeniedResponse(res, "Limited Admins cannot view or manage the Admin directory.");
     }
-    const configuredEmails = await AppAdminEmail.find().sort({ createdAt: -1 });
-    const appAdmins = await User.find({ isAppAdmin: true }).select("name email uniqueId profileImage isAppAdmin");
+    const configuredEmails = await AppAdminEmail.find({ revokedByPrimaryOwner: { $ne: true } }).sort({ createdAt: -1 });
+    const appAdmins = await User.find({
+      isAppAdmin: true,
+      adminRevokedByOwner: { $ne: true },
+    }).select("name email uniqueId profileImage isAppAdmin");
     return res.status(200).json({
       status: true,
       configuredEmails,
       appAdmins,
+      isPrimaryOwner: isPrimaryOwnerUser(ctx.user),
       ownerEmail: OWNER_EMAIL,
+      ownerEmails: Array.from(FULL_OWNER_EMAILS),
       coAdminEmails: Array.from(CO_ADMIN_EMAILS),
     });
   } catch (error) {

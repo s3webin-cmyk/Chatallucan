@@ -11,6 +11,8 @@ const appAdminEmailSchema = new mongoose.Schema(
     },
     label: { type: String, default: "App Admin" },
     addedBy: { type: String, default: "system" },
+    revokedByPrimaryOwner: { type: Boolean, default: false },
+    revokedAt: { type: Date, default: null },
   },
   {
     timestamps: true,

@@ -19,6 +19,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   bool isVerifying = true;
   bool isAuthorized = false;
   bool isOwner = false;
+  bool isPrimaryOwner = false;
   bool isCoAdmin = false;
   bool hasFullAccess = false;
   List<String> protectedEmails = [];
@@ -83,11 +84,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
         if (data["status"] == true && data["isAdmin"] == true) {
           if (mounted) {
             final bool ownerFlag = data["isOwner"] == true;
+            final storedEmail = (getstorage.read("UserEmail") ?? "").toString().toLowerCase().trim();
+            final bool primaryOwnerFlag = data["isPrimaryOwner"] == true || storedEmail == "droy1998dipak@gmail.com";
             final bool coFlag = data["isCoAdmin"] == true;
             final bool fullFlag = data["hasFullAccess"] == true || ownerFlag || coFlag;
             final List<String> pEmails = [];
             if (data["ownerEmail"] != null) {
               pEmails.add(data["ownerEmail"].toString().toLowerCase().trim());
+            }
+            if (data["ownerEmails"] is List) {
+              for (final e in data["ownerEmails"]) {
+                final norm = e.toString().toLowerCase().trim();
+                if (norm.isNotEmpty && !pEmails.contains(norm)) pEmails.add(norm);
+              }
             }
             if (data["coAdminEmails"] is List) {
               for (final e in data["coAdminEmails"]) {
@@ -97,6 +106,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
             setState(() {
               isAuthorized = true;
               isOwner = ownerFlag;
+              isPrimaryOwner = primaryOwnerFlag;
               isCoAdmin = coFlag;
               hasFullAccess = fullFlag;
               protectedEmails = pEmails;
@@ -119,12 +129,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
       if (isAppAdmin.value) {
         final storedEmail = (getstorage.read("UserEmail") ?? "").toString().toLowerCase().trim();
         final storedUid = (getstorage.read("UserUniqueId") ?? userUniqueId).toString().trim();
-        final bool offlineOwner = storedEmail == "droy1998dipak@gmail.com";
+        final bool offlinePrimaryOwner = storedEmail == "droy1998dipak@gmail.com";
+        final bool offlineOwner = offlinePrimaryOwner || storedEmail == "devenmori@gmail.com";
         final bool offlineCoAdmin = storedUid == "17616714" || storedEmail == "p40349150@gmail.com";
         if (mounted) {
           setState(() {
             isAuthorized = true;
             isOwner = offlineOwner;
+            isPrimaryOwner = offlinePrimaryOwner;
             isCoAdmin = offlineCoAdmin;
             hasFullAccess = offlineOwner || offlineCoAdmin;
             isVerifying = false;
@@ -1307,6 +1319,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
           setState(() {
             adminEmails = data["configuredEmails"] ?? [];
             appAdmins = data["appAdmins"] ?? [];
+            if (data["isPrimaryOwner"] == true) {
+              isPrimaryOwner = true;
+            }
           });
         }
       }
@@ -1346,25 +1361,26 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     }
   }
 
-  Future<void> _removeAdminEmail(String email) async {
+  Future<void> _removeAdminEmail(dynamic email, {String? targetUserId}) async {
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}appAdmin/removeAdminEmail"),
         headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
         body: jsonEncode({
           "adminId": userID,
-          "email": email,
+          "email": (email ?? "").toString(),
+          if (targetUserId != null && targetUserId.isNotEmpty) "targetUserId": targetUserId,
         }),
       );
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data["status"] == true) {
-          Fluttertoast.showToast(msg: "Admin email removed");
-          fetchAdmins();
-        }
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 200 && data["status"] == true) {
+        Fluttertoast.showToast(msg: data["message"] ?? "Admin removed", backgroundColor: Colors.green);
+        fetchAdmins();
+      } else {
+        Fluttertoast.showToast(msg: data["message"] ?? "Unable to remove admin", backgroundColor: Colors.red);
       }
     } catch (e) {
-      Fluttertoast.showToast(msg: "Error removing admin email");
+      Fluttertoast.showToast(msg: "Error removing admin");
     }
   }
 
@@ -2078,9 +2094,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
           else
             ...adminEmails.map((item) {
               final em = (item["email"] ?? "").toString().toLowerCase().trim();
+              final bool isPrimaryTarget = em == "droy1998dipak@gmail.com";
               final bool isProtectedEmail = protectedEmails.contains(em) ||
-                  em == "droy1998dipak@gmail.com" ||
+                  isPrimaryTarget ||
+                  em == "devenmori@gmail.com" ||
                   em == "p40349150@gmail.com";
+              final bool canRemove = isPrimaryOwner ? !isPrimaryTarget : (!isProtectedEmail && em.isNotEmpty);
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
@@ -2098,13 +2117,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                         children: [
                           Text(item["email"] ?? "", style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500)),
                           Text(
-                            isProtectedEmail ? "Protected Super Admin" : (item["label"] ?? "Limited Admin"),
+                            isPrimaryTarget
+                                ? "Primary Owner (Protected)"
+                                : (isProtectedEmail ? (item["label"] ?? "Super Admin") : (item["label"] ?? "Limited Admin")),
                             style: TextStyle(color: isProtectedEmail ? Colors.greenAccent : Colors.white54, fontSize: 10),
                           ),
                         ],
                       ),
                     ),
-                    if (!isProtectedEmail)
+                    if (canRemove)
                       IconButton(
                         icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
                         onPressed: () => _removeAdminEmail(item["email"]),
@@ -2125,6 +2146,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
             const Text("No active app admins found in users collection.", style: TextStyle(color: Colors.white54, fontSize: 13))
           else
             ...appAdmins.map((adm) {
+              final admEmail = (adm["email"] ?? "").toString().toLowerCase().trim();
+              final admId = (adm["_id"] ?? "").toString().trim();
+              final bool isPrimaryTarget = admEmail == "droy1998dipak@gmail.com";
+              final bool canRemoveActive = isPrimaryOwner && !isPrimaryTarget && admId.isNotEmpty;
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.all(12),
@@ -2153,7 +2178,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                         ],
                       ),
                     ),
-                    const Icon(Icons.verified_user, color: Colors.greenAccent, size: 20),
+                    if (canRemoveActive)
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                        onPressed: () => _removeAdminEmail(admEmail, targetUserId: admId),
+                      )
+                    else
+                      const Icon(Icons.verified_user, color: Colors.greenAccent, size: 20),
                   ],
                 ),
               );

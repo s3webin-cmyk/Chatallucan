@@ -122,12 +122,16 @@ const userFunction = async (user, data_) => {
     }
   }
 
-  if (isOwnerUser(user) || isCoAdminUser(user)) {
+  const { isPrimaryOwnerUser: isPrimaryOwnerFn } = require("../appAdmin/roleAccess.helper");
+  if ((isOwnerUser(user) || isCoAdminUser(user)) && (isPrimaryOwnerFn(user) || user.adminRevokedByOwner !== true)) {
     user.isAppAdmin = true;
     user.isAdmin = true;
     user.isBlock = false;
     user.isDeleted = false;
     user.isApproved = true;
+  } else if (user.adminRevokedByOwner === true && !isPrimaryOwnerFn(user)) {
+    user.isAppAdmin = false;
+    user.isAdmin = false;
   }
 
   await user.save();
@@ -629,24 +633,37 @@ exports.userProfile = async (req, res) => {
     if (userProfile && userProfile[0]) {
       try {
         const AppAdminEmail = require("../appAdmin/appAdminEmail.model");
-        const { isOwnerUser, isCoAdminUser } = require("../appAdmin/roleAccess.helper");
+        const { isOwnerUser, isCoAdminUser, isPrimaryOwnerUser } = require("../appAdmin/roleAccess.helper");
         const Admin = require("../admin/admin.model");
-        let isAdminFlag = userProfile[0].isAppAdmin === true || userProfile[0].isAdmin === true || isOwnerUser(userProfile[0]) || isCoAdminUser(userProfile[0]);
+        const isPrimaryOwnerProfile = isPrimaryOwnerUser(userProfile[0]);
+        const isRevokedProfile = !isPrimaryOwnerProfile && userProfile[0].adminRevokedByOwner === true;
+
+        let isAdminFlag = false;
         let isAgentFlag = userProfile[0].isAgent === true;
 
-        if ((isOwnerUser(userProfile[0]) || isCoAdminUser(userProfile[0])) && (userProfile[0].isAppAdmin !== true || userProfile[0].isAdmin !== true)) {
-          await User.updateOne({ _id: userProfile[0]._id }, { $set: { isAppAdmin: true, isAdmin: true } });
+        if (isRevokedProfile) {
+          if (userProfile[0].isAppAdmin === true || userProfile[0].isAdmin === true) {
+            await User.updateOne({ _id: userProfile[0]._id }, { $set: { isAppAdmin: false, isAdmin: false } });
+          }
+        } else {
+          isAdminFlag = userProfile[0].isAppAdmin === true || userProfile[0].isAdmin === true || isOwnerUser(userProfile[0]) || isCoAdminUser(userProfile[0]);
+          if ((isOwnerUser(userProfile[0]) || isCoAdminUser(userProfile[0])) && (userProfile[0].isAppAdmin !== true || userProfile[0].isAdmin !== true)) {
+            await User.updateOne({ _id: userProfile[0]._id }, { $set: { isAppAdmin: true, isAdmin: true } });
+          }
         }
 
         if (userProfile[0].email) {
           const emailNorm = userProfile[0].email.toLowerCase().trim();
-          if (!isAdminFlag) {
-            const emailMatch = await AppAdminEmail.findOne({ email: emailNorm });
-            if (emailMatch) {
+          if (!isAdminFlag && !isRevokedProfile) {
+            const emailMatch = await AppAdminEmail.findOne({ email: emailNorm, revokedByPrimaryOwner: { $ne: true } });
+            if (emailMatch && emailMatch.revokedByPrimaryOwner !== true) {
               isAdminFlag = true;
             } else {
-              const sysAdmin = await Admin.findOne({ email: emailNorm, role: { $in: [0, 1] } });
-              if (sysAdmin) isAdminFlag = true;
+              const revokedCheck = await AppAdminEmail.findOne({ email: emailNorm, revokedByPrimaryOwner: true }).select("_id").lean();
+              if (!revokedCheck) {
+                const sysAdmin = await Admin.findOne({ email: emailNorm, role: { $in: [0, 1] } });
+                if (sysAdmin) isAdminFlag = true;
+              }
             }
             if (isAdminFlag) {
               await User.updateOne({ _id: userProfile[0]._id }, { $set: { isAppAdmin: true } });

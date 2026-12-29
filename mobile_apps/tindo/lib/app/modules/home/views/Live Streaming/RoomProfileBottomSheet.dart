@@ -106,8 +106,10 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
   bool _isFollowingHost = false;
 
   bool get isGlobalAppAdmin => isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
-  bool get isPrimaryAppOwner =>
-      (getstorage.read("UserEmail") ?? "").toString().toLowerCase().trim() == "droy1998dipak@gmail.com";
+  bool get isPrimaryAppOwner {
+    final em = (getstorage.read("UserEmail") ?? "").toString().toLowerCase().trim();
+    return em == "droy1998dipak@gmail.com" || em == "devenmori@gmail.com";
+  }
   bool get isOwnerOnly => widget.hostId.toString().trim() == userID.toString().trim() || isPrimaryAppOwner;
   bool get isRoomAdminActor => _roomAdminIds.contains(userID.toString().trim());
   bool get isHostOrAdmin => isHost || isRoomAdminActor || isGlobalAppAdmin;

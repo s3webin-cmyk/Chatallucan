@@ -120,6 +120,7 @@ const userSchema = new mongoose.Schema(
     profileVideoChangesUsed: { type: Number, default: 0 },
     idDeleteRecoverCount: { type: Number, default: 0 },
     deletedAt: { type: Date, default: null },
+    adminRevokedByOwner: { type: Boolean, default: false },
     roomSkinsGallery: { type: [String], default: [] },
     roomFreeLockExpiry: { type: Date, default: null },
     // Persistent Room Identity & Level Perks
