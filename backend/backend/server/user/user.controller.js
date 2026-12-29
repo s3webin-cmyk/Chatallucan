@@ -2442,7 +2442,10 @@ exports.globalSearch = async (req, res) => {
   try {
     const rawQuery = (req.query.query || "").toString().trim();
     const cleanedIdQuery = rawQuery.replace(/^(id\s*[:#-]?\s*|#)/i, "").trim();
-    let searchQuery = { isBlock: { $ne: true } };
+    let searchQuery = {
+      isBlock: { $ne: true },
+      email: { $not: /^system_room_host_\d+@chatallucan\.com$/i },
+    };
 
     if (cleanedIdQuery.length > 0 || rawQuery.length > 0) {
       const target = cleanedIdQuery.length > 0 ? cleanedIdQuery : rawQuery;

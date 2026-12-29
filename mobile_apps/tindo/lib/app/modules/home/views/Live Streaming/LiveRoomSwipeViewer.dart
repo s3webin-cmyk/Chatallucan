@@ -67,7 +67,7 @@ class _LiveRoomSwipeViewerState extends State<LiveRoomSwipeViewer> {
 
     if (isAudio) {
       return AudioLiveScreen(
-        key: ValueKey("audio_$liveRoomId"),
+        key: ValueKey("audio_${liveRoomId}_$mongoID"),
         token: roomToken,
         liveRoomId: liveRoomId,
         channelName: channelName,

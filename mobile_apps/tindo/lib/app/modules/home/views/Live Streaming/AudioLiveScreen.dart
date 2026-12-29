@@ -416,7 +416,10 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       }
       _currentVideoUrl = url;
       if (isLocal) {
-        _videoPlayerController = VideoPlayerController.file(File(url))
+        _videoPlayerController = VideoPlayerController.file(
+          File(url),
+          videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+        )
           ..initialize().then((_) {
             if (mounted) {
               setState(() {
@@ -431,7 +434,10 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       } else {
         Uri? parsedUri = Uri.tryParse(url);
         if (parsedUri != null) {
-          _videoPlayerController = VideoPlayerController.networkUrl(parsedUri)
+          _videoPlayerController = VideoPlayerController.networkUrl(
+            parsedUri,
+            videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+          )
             ..initialize().then((_) {
               if (mounted) {
                 setState(() {
@@ -547,8 +553,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         backgroundColor: const Color(0xFF7B3AF5),
         textColor: Colors.white,
       );
-      if (RoomMusicController.to.playlist.isEmpty &&
-          (widget.liveHostId == userID || isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin")))) {
+      if (RoomMusicController.to.playlist.isEmpty && _isHostOrRoomAdmin) {
         Get.bottomSheet(
           const RoomMusicBottomSheet(),
           isScrollControlled: true,
@@ -599,7 +604,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     if (_currentYoutubeVideoId != null && _currentYoutubeVideoId!.isNotEmpty) {
       return RoomYouTubePlayerWidget(
         youtubeVideoId: _currentYoutubeVideoId!,
-        isHost: (widget.liveHostId == userID || isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))),
+        isHost: _isHostOrRoomAdmin,
         onChangeVideo: _changeVideoUrlDialog,
       );
     }
@@ -618,7 +623,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           if (_videoPlayerController != null && _videoPlayerController!.value.isInitialized)
             GestureDetector(
               onTap: () {
-                if (widget.liveHostId == userID || isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))) {
+                if (_isHostOrRoomAdmin) {
                   setState(() {
                     if (_videoPlayerController!.value.isPlaying) {
                       _videoPlayerController!.pause();
@@ -852,9 +857,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                           "userId": userID,
                           "seatIndex": index,
                         });
-                        try {
-                          _usableEngine?.setClientRole(role: ClientRoleType.clientRoleAudience);
-                        } catch (_) {}
+                        demoteAgoraToAudienceSeat(_usableEngine);
                         Fluttertoast.showToast(msg: "Left Seat ${index + 1}");
                       } else {
                         liveSocket.emit("removeSeat", {
@@ -2434,7 +2437,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     });
 
     liveSocket.on("pkChallengeRequest", (data) {
-      if (mounted && (userID == widget.liveHostId || userID == data['challengeeId'])) {
+      if (mounted && (_isHostOrRoomAdmin || userID == data['challengeeId'])) {
         _showHostPKApprovalDialog(Map<String, dynamic>.from(data));
       }
     });
@@ -2488,7 +2491,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     });
 
     liveSocket.on("intimacyEventStarted", (data) {
-      if (mounted && userID != widget.liveHostId) {
+      if (mounted && !_isHostOrRoomAdmin) {
         _startIntimacyEvent(data['gift'], data['duration']);
       }
     });
@@ -2570,13 +2573,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         return;
       }
       try {
-        final eng = _usableEngine;
-        if (eng != null) {
-          await eng.enableAudio();
-          await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-          await enableAgoraSpeakerphone(eng);
-          await eng.muteLocalAudioStream(false);
-        }
+        await promoteAgoraToBroadcasterSeat(_usableEngine);
         if (mounted) setState(() => isMicMuted = false);
       } catch (e) {
         log("Agora error on acceptSeat: $e");
@@ -2611,8 +2608,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         return;
       }
       try {
-        await _usableEngine?.muteLocalAudioStream(true);
-        await _usableEngine?.setClientRole(role: ClientRoleType.clientRoleAudience);
+        await demoteAgoraToAudienceSeat(_usableEngine);
       } catch (_) {}
       if (mounted) {
         setState(() => isMicMuted = true);
@@ -2653,12 +2649,8 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           }
           if (emptyIndex != -1) {
             try {
-              final eng = _usableEngine;
-              if (eng != null) {
-                await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-                await enableAgoraSpeakerphone(eng);
-                await eng.muteLocalAudioStream(false);
-              }
+              await promoteAgoraToBroadcasterSeat(_usableEngine);
+              if (mounted) setState(() => isMicMuted = false);
             } catch (_) {}
             liveSocket.emit("joinSeat", {
               "liveRoom": widget.liveRoomId,
@@ -3041,8 +3033,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     }
     
     // Check if we are resuming an active stream that was minimized
+    final String targetChannel = widget.channelName.trim();
     if (isAgoraEngineUsable(globalRoomManager.activeEngine) &&
-        globalRoomManager.activeChannelName == widget.channelName) {
+        globalRoomManager.activeChannelName == targetChannel) {
       _engine = globalRoomManager.activeEngine!;
       _hasCreatedEngine = true;
       addAgoraEventHandlers();
@@ -3055,25 +3048,34 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       }
       return;
     }
-    
-    // If an old engine was active on another channel, cleanly dispose it first
+
+    // If an old engine was active on another channel, cleanly leave & release it BEFORE creating a new engine
     if (globalRoomManager.activeEngine != null) {
       final oldEngine = globalRoomManager.activeEngine;
       globalRoomManager.activeEngine = null;
       globalRoomManager.activeChannelName = null;
       await releaseAgoraEngineSafely(oldEngine);
+      if (!mounted) return;
     }
 
     try {
       // Request permissions before accessing mic
       DiagLog.send("AUDIO_LIVE", "before Permission.microphone");
       await requestPermissionsSafely([Permission.microphone], timeout: const Duration(seconds: 4));
+      if (!mounted) return;
       DiagLog.send("AUDIO_LIVE", "after Permission.microphone appIdLen=${appId.length}");
-      
+
       if (appId.isNotEmpty) {
         DiagLog.send("AUDIO_LIVE", "before RtcEngine.create");
-        _engine = await createAndInitAgoraEngine(appId);
+        final RtcEngine createdEngine = await createAndInitAgoraEngine(appId);
+        if (!mounted) {
+          await releaseAgoraEngineSafely(createdEngine);
+          return;
+        }
+        _engine = createdEngine;
         _hasCreatedEngine = true;
+        globalRoomManager.activeEngine = _engine;
+        globalRoomManager.activeChannelName = targetChannel;
         DiagLog.send("AUDIO_LIVE", "after RtcEngine.create");
         await _engine.enableAudio();
         await _engine.enableLocalAudio(true);
@@ -3082,18 +3084,37 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         await _engine.setClientRole(role: widget.clientRole);
         await enableAgoraSpeakerphone(_engine);
         addAgoraEventHandlers();
+        if (!mounted) {
+          if (identical(globalRoomManager.activeEngine, _engine)) {
+            globalRoomManager.activeEngine = null;
+            globalRoomManager.activeChannelName = null;
+          }
+          await releaseAgoraEngineSafely(_engine);
+          return;
+        }
         final String safeToken = (widget.token == "null") ? "" : widget.token;
         await _engine.joinChannel(
           token: safeToken,
-          channelId: widget.channelName,
+          channelId: targetChannel,
           uid: 0,
-          options: const ChannelMediaOptions(),
+          options: ChannelMediaOptions(
+            channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
+            clientRoleType: widget.clientRole,
+            autoSubscribeAudio: true,
+            publishMicrophoneTrack: widget.clientRole == ClientRoleType.clientRoleBroadcaster,
+          ),
         );
+        if (!mounted) {
+          if (identical(globalRoomManager.activeEngine, _engine)) {
+            globalRoomManager.activeEngine = null;
+            globalRoomManager.activeChannelName = null;
+          }
+          await releaseAgoraEngineSafely(_engine);
+          return;
+        }
         await enableAgoraSpeakerphone(_engine);
-        DiagLog.send("AUDIO_LIVE", "after joinChannel");
+        DiagLog.send("AUDIO_LIVE", "after joinChannel channel=$targetChannel");
 
-        globalRoomManager.activeEngine = _engine;
-        globalRoomManager.activeChannelName = widget.channelName;
         RoomMusicController.to.attachRoomContext(
           engine: _engine,
           liveRoomId: widget.liveRoomId,
@@ -3122,6 +3143,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       },
       onJoinChannelSuccess: (connection, elapsed) {
         enableAgoraSpeakerphone(_usableEngine);
+        if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
+          try {
+            _usableEngine?.muteLocalAudioStream(isMicMuted);
+          } catch (_) {}
+        }
       },
       onUserJoined: (connection, uid, elapsed) {
         if (mounted) {
@@ -3164,10 +3190,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           });
         }
       } catch (_) {}
-      if (_hasCreatedEngine &&
-          (globalRoomManager.activeEngine == null ||
-              identical(globalRoomManager.activeEngine, _engine) ||
-              identical(globalRoomManager.activeRoom.value, widget))) {
+      if (_hasCreatedEngine) {
+        if (identical(globalRoomManager.activeEngine, _engine)) {
+          globalRoomManager.activeEngine = null;
+          globalRoomManager.activeChannelName = null;
+        }
         releaseAgoraEngineSafely(_engine);
       }
       try {
@@ -3317,6 +3344,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                       setState(() {
                                         _announcement = newAnnounce;
                                       });
+                                    },
+                                    onFollowChanged: (val) {
+                                      if (mounted) {
+                                        setState(() => _isFollowingRoom = val);
+                                      }
                                     },
                                     onMicCountChanged: (val) {
                                       setState(() {
@@ -3556,7 +3588,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                 ),
                               ),
                               _buildPopupMenu(),
-                              if ((isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))) && (widget.liveHostId.toString().trim() != userID.toString().trim()))
+                              if ((isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin")) || _isHostOrRoomAdmin) && (widget.liveHostId.toString().trim() != userID.toString().trim() || _isPermanentAdminRoom))
                                 GestureDetector(
                                   behavior: HitTestBehavior.opaque,
                                   onTap: () {
@@ -3650,10 +3682,10 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.shield, color: Colors.white, size: 11),
+                                  Icon(Icons.podcasts_rounded, color: Colors.white, size: 11),
                                   SizedBox(width: 3),
                                   Text(
-                                    "ADMIN 24/7",
+                                    "24/7 LIVE",
                                     style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
                                   ),
                                 ],
@@ -3691,12 +3723,15 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                               const SizedBox(width: 4),
                               GestureDetector(
                                 onTap: () async {
-                                  if (_isFollowingRoom) return;
-                                  setState(() => _isFollowingRoom = true);
+                                  final nextFollow = !_isFollowingRoom;
+                                  setState(() => _isFollowingRoom = nextFollow);
                                   try {
                                     await FollowRequestServices().followRequestServices(widget.liveHostId);
                                   } catch (_) {}
-                                  Fluttertoast.showToast(msg: "Following room!", backgroundColor: Colors.green);
+                                  Fluttertoast.showToast(
+                                    msg: nextFollow ? "Following room!" : "Unfollowed room",
+                                    backgroundColor: nextFollow ? Colors.green : Colors.black87,
+                                  );
                                 },
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -3716,6 +3751,37 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                               ),
                             ],
                           ] else ...[
+                            if (widget.liveHostId.toString().trim() != userID.toString().trim()) ...[
+                              GestureDetector(
+                                onTap: () async {
+                                  final nextFollow = !_isFollowingRoom;
+                                  setState(() => _isFollowingRoom = nextFollow);
+                                  try {
+                                    await FollowRequestServices().followRequestServices(widget.liveHostId);
+                                  } catch (_) {}
+                                  Fluttertoast.showToast(
+                                    msg: nextFollow ? "Following room!" : "Unfollowed room",
+                                    backgroundColor: nextFollow ? Colors.green : Colors.black87,
+                                  );
+                                },
+                                child: Container(
+                                  margin: const EdgeInsets.only(right: 6),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: _isFollowingRoom
+                                          ? [Colors.green.shade600, Colors.teal.shade600]
+                                          : [const Color(0xFF7B3AF5), const Color(0xFF9C27B0)],
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    _isFollowingRoom ? "✓ Following" : "+ Follow",
+                                    style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ),
+                            ],
                             // ★ 150/5,250 Room EXP Badge
                             GestureDetector(
                               onTap: () {
@@ -3774,69 +3840,45 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                             const SizedBox(width: 6),
 
                             // Click here to get room task! banner (Image 2)
-                            GestureDetector(
-                              onTap: () {
-                                RoomTasksDialog.show(
-                                  context,
-                                  liveStreamingId: widget.liveRoomId,
-                                  stayDurationSeconds: _staySeconds,
-                                  messagesCount: _chatMessagesCount,
-                                  giftCount: _giftCount,
-                                  shareCount: _shareCount,
-                                  onExpClaimed: (exp) {
-                                    setState(() => _roomExp += exp);
-                                  },
-                                );
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [Color(0xFFFF8F00), Color(0xFFFF6F00)],
-                                  ),
-                                  borderRadius: BorderRadius.circular(12),
-                                  boxShadow: [
-                                    BoxShadow(color: Colors.amber.withOpacity(0.4), blurRadius: 6),
-                                  ],
-                                ),
-                                child: const Text(
-                                  "Click here to get room task!",
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (widget.liveHostId.toString().trim() != userID.toString().trim()) ...[
-                              const SizedBox(width: 6),
-                              GestureDetector(
-                                onTap: () async {
-                                  if (_isFollowingRoom) return;
-                                  setState(() => _isFollowingRoom = true);
-                                  try {
-                                    await FollowRequestServices().followRequestServices(widget.liveHostId);
-                                  } catch (_) {}
-                                  Fluttertoast.showToast(msg: "Following room!", backgroundColor: Colors.green);
+                            Flexible(
+                              child: GestureDetector(
+                                onTap: () {
+                                  RoomTasksDialog.show(
+                                    context,
+                                    liveStreamingId: widget.liveRoomId,
+                                    stayDurationSeconds: _staySeconds,
+                                    messagesCount: _chatMessagesCount,
+                                    giftCount: _giftCount,
+                                    shareCount: _shareCount,
+                                    onExpClaimed: (exp) {
+                                      setState(() => _roomExp += exp);
+                                    },
+                                  );
                                 },
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: _isFollowingRoom
-                                          ? [Colors.green.shade600, Colors.teal.shade600]
-                                          : [const Color(0xFF7B3AF5), const Color(0xFF9C27B0)],
+                                    gradient: const LinearGradient(
+                                      colors: [Color(0xFFFF8F00), Color(0xFFFF6F00)],
                                     ),
                                     borderRadius: BorderRadius.circular(12),
+                                    boxShadow: [
+                                      BoxShadow(color: Colors.amber.withOpacity(0.4), blurRadius: 6),
+                                    ],
                                   ),
-                                  child: Text(
-                                    _isFollowingRoom ? "✓ Following" : "+ Follow",
-                                    style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                  child: const Text(
+                                    "Click here to get room task!",
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ],
+                            ),
                           ],
 
                           const Spacer(),
@@ -4172,11 +4214,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                 ),
                               ],
                             ),
-                            if (widget.liveHostId == userID || (isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"))))
+                            if (_isHostOrRoomAdmin)
                               GestureDetector(
                                 onTap: () {
                                   Get.to(() => RoomAnnouncementScreen(
-                                        liveStreamingId: widget.liveRoomId,
+                                        liveStreamingId: widget.mongoID,
                                         currentAnnouncement: _announcement ?? "",
                                         isHost: true,
                                         onAnnouncementUpdated: (newAnnounce) {
@@ -6517,10 +6559,7 @@ class SeatWidget extends StatelessWidget {
                           "seatIndex": index,
                         });
                         try {
-                          engine?.enableAudio();
-                          engine?.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-                          if (engine != null) enableAgoraSpeakerphone(engine!);
-                          engine?.muteLocalAudioStream(false);
+                          promoteAgoraToBroadcasterSeat(engine);
                         } catch (_) {}
                         Fluttertoast.showToast(msg: "Moved to Seat ${index + 1}");
                       },
@@ -6565,6 +6604,7 @@ class SeatWidget extends StatelessWidget {
               liveSocket.emit("requestSeat", {
                 "liveRoom": liveRoomId ?? mongoId,
                 "liveStreamingId": liveRoomId ?? mongoId,
+                "mongoId": mongoId,
                 "liveUserRoom": hostId,
                 "userId": userID,
                 "uniqueId": userUniqueId,
@@ -6590,9 +6630,7 @@ class SeatWidget extends StatelessWidget {
               "seatIndex": index,
             });
             try {
-              engine?.enableAudio();
-              engine?.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-              if (engine != null) enableAgoraSpeakerphone(engine!);
+              promoteAgoraToBroadcasterSeat(engine);
             } catch (_) {}
             Fluttertoast.showToast(msg: "Joined Seat ${index + 1}!");
           }
@@ -6612,7 +6650,7 @@ class SeatWidget extends StatelessWidget {
                 "userId": userID,
                 "seatIndex": index,
               });
-              engine?.setClientRole(role: ClientRoleType.clientRoleAudience);
+              demoteAgoraToAudienceSeat(engine);
               Get.back();
             },
           );

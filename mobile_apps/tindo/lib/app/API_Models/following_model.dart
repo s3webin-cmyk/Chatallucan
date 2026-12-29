@@ -77,11 +77,23 @@ class UserFollow {
   }
 
   UserFollow.fromJson(dynamic json) {
-    _id = json['_id'];
+    _id = json['_id']?.toString();
     _friends = parseSafeBool(json['friends']);
-    _from = json['from'];
-    _to = json['to'] != null ? To.fromJson(json['to']) : null;
-    _createdAt = json['createdAt'];
+    _from = json['from'] is Map ? json['from']['_id']?.toString() : json['from']?.toString();
+    if (json['to'] is Map) {
+      _to = To.fromJson(json['to']);
+    } else if (json['to'] != null) {
+      _to = To(
+        id: json['to'].toString(),
+        name: json['name']?.toString(),
+        profileImage: json['profileImage']?.toString(),
+        bio: json['bio']?.toString(),
+        isOnline: parseSafeBool(json['isOnline']),
+        totalViews: json['totalViews'] is num ? json['totalViews'] : num.tryParse("${json['totalViews'] ?? 0}"),
+        uniqueId: json['uniqueId'] is num ? json['uniqueId'] : num.tryParse("${json['uniqueId'] ?? ''}"),
+      );
+    }
+    _createdAt = json['createdAt']?.toString();
   }
   String? _id;
   bool? _friends;

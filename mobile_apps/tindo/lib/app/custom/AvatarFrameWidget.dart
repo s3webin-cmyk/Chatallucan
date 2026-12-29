@@ -440,7 +440,6 @@ class _AvatarFrameWidgetState extends State<AvatarFrameWidget>
 
     if (widget.animate) {
       _pulseController.repeat(reverse: true);
-      _rotateController.repeat();
     }
   }
 
@@ -570,34 +569,10 @@ class _AvatarFrameWidgetState extends State<AvatarFrameWidget>
         // Keep the circular frame bezel 100% steady when the remote WebP/GIF carries its own multi-part animation.
         frameOverlay = cachedFrameChild;
       } else {
-        frameOverlay = AnimatedBuilder(
-          animation: _pulseController,
+        // Pure GPU layer transform (avoids 60fps BoxDecoration rebuilds across 10-30 room seats)
+        frameOverlay = ScaleTransition(
+          scale: _scaleAnim,
           child: cachedFrameChild,
-          builder: (context, staticChild) {
-            final double scale = 0.97 + 0.05 * _pulseController.value;
-            return Transform.scale(
-              scale: scale,
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  if (frame != null)
-                    Container(
-                      width: outerSize * 0.78,
-                      height: outerSize * 0.78,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: frame.primaryColor.withOpacity(0.55 + 0.35 * _pulseController.value),
-                          width: 2.0,
-                        ),
-                      ),
-                    ),
-                  staticChild!,
-                ],
-              ),
-            );
-          },
         );
       }
     } else {

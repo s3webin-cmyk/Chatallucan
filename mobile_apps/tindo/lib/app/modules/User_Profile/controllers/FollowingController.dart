@@ -19,23 +19,27 @@ class FollowingScreenController extends GetxController {
   }
 
   Future followingUserList() async {
-    var data = await FollowingServices().followingServices("following");
-    log("=================$data");
-    followingList = data!.userFollow!;
-    if (data.status == true) {
+    try {
+      isLoding.value = true;
+      var data = await FollowingServices().followingServices("following");
+      log("=================$data");
+      followingList = data?.userFollow ?? [];
+      listNull.value = followingList.isEmpty;
+    } catch (e) {
+      log("followingUserList error: $e");
+      followingList = [];
+      listNull.value = true;
+    } finally {
       isLoding.value = false;
-      if (followingList.isEmpty) {
-        listNull.value = true;
-      }
     }
     update();
   }
 
   Future followRequest(int index) async {
-    var data = await FollowRequestServices().followRequestServices(
-      followingList[index].to!.id.toString(),
-    );
-    if (data!.status == true) {
+    final targetId = followingList[index].to?.id?.toString() ?? "";
+    if (targetId.isEmpty) return;
+    var data = await FollowRequestServices().followRequestServices(targetId);
+    if (data?.status == true) {
       followingUserList();
       status = false.obs;
       Get.back();

@@ -23,8 +23,6 @@ class RoomYouTubePlayerWidget extends StatefulWidget {
 class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
   InAppWebViewController? _webViewController;
   bool _isLoading = true;
-  bool _playerApiReady = false;
-  bool _useWatchFallback = false;
   String _activeVideoId = '';
   Timer? _loadingSafetyTimer;
 
@@ -34,116 +32,9 @@ class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
     return match?.group(1) ?? s;
   }
 
-  String _buildPlayerHtml(String videoId) {
-    final safeId = _sanitizeVideoId(videoId);
-    return '''
-<!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; background: #000; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
-    #player-wrap { position: relative; width: 100%; height: 100%; background: #000; }
-    #ytplayer, iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
-  </style>
-</head>
-<body>
-  <div id="player-wrap">
-    <div id="ytplayer"></div>
-  </div>
-  <script>
-    var ytPlayer = null;
-    var currentVid = "$safeId";
-    var userPaused = false;
-    var lastPlayStartedAt = 0;
-
-    function createYtPlayer(vid) {
-      currentVid = vid;
-      userPaused = false;
-      ytPlayer = new YT.Player('ytplayer', {
-        width: '100%',
-        height: '100%',
-        videoId: vid,
-        host: 'https://www.youtube.com',
-        playerVars: {
-          autoplay: 1,
-          controls: 1,
-          rel: 0,
-          playsinline: 1,
-          modestbranding: 1,
-          fs: 1,
-          iv_load_policy: 3,
-          enablejsapi: 1,
-          origin: 'https://www.youtube.com'
-        },
-        events: {
-          onReady: function(e) {
-            try {
-              lastPlayStartedAt = Date.now();
-              e.target.playVideo();
-            } catch (_) {}
-            if (window.flutter_inappwebview) {
-              window.flutter_inappwebview.callHandler('onYtReady');
-            }
-          },
-          onStateChange: function(e) {
-            if (e.data === YT.PlayerState.PLAYING) {
-              userPaused = false;
-              lastPlayStartedAt = Date.now();
-              if (window.flutter_inappwebview) {
-                window.flutter_inappwebview.callHandler('onYtReady');
-              }
-            } else if (e.data === YT.PlayerState.PAUSED) {
-              // Recover automatically if Agora/Android audio focus briefly pauses playback right after load
-              if (Date.now() - lastPlayStartedAt < 6500 && !userPaused) {
-                setTimeout(function() {
-                  try {
-                    if (ytPlayer && !userPaused && ytPlayer.getPlayerState() === YT.PlayerState.PAUSED) {
-                      ytPlayer.playVideo();
-                    }
-                  } catch (_) {}
-                }, 450);
-              }
-            } else if (e.data === YT.PlayerState.ENDED) {
-              try { e.target.playVideo(); } catch (_) {}
-            }
-          },
-          onError: function(e) {
-            if (window.flutter_inappwebview) {
-              window.flutter_inappwebview.callHandler('onYtError', e.data);
-            }
-          }
-        }
-      });
-    }
-
-    function onYouTubeIframeAPIReady() {
-      createYtPlayer(currentVid);
-    }
-
-    window.loadRoomVideo = function(vid) {
-      currentVid = vid;
-      userPaused = false;
-      lastPlayStartedAt = Date.now();
-      if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
-        try {
-          ytPlayer.loadVideoById(vid);
-          ytPlayer.playVideo();
-          return true;
-        } catch (_) {}
-      }
-      return false;
-    };
-
-    var tag = document.createElement('script');
-    tag.src = "https://www.youtube.com/iframe_api";
-    var firstScriptTag = document.getElementsByTagName('script')[0];
-    firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
-  </script>
-</body>
-</html>
-''';
+  WebUri _buildWatchUrl(String videoId) {
+    final clean = _sanitizeVideoId(videoId);
+    return WebUri('https://m.youtube.com/watch?v=$clean');
   }
 
   @override
@@ -155,7 +46,7 @@ class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
 
   void _armLoadingSafetyTimer() {
     _loadingSafetyTimer?.cancel();
-    _loadingSafetyTimer = Timer(const Duration(seconds: 6), () {
+    _loadingSafetyTimer = Timer(const Duration(seconds: 4), () {
       if (mounted && _isLoading) {
         setState(() => _isLoading = false);
       }
@@ -169,47 +60,38 @@ class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
     if (mounted) {
       setState(() {
         _isLoading = true;
-        _useWatchFallback = false;
       });
     }
     _armLoadingSafetyTimer();
-
-    if (_webViewController != null && _playerApiReady) {
-      try {
-        final ok = await _webViewController!.evaluateJavascript(
-          source: 'window.loadRoomVideo("$cleanId");',
-        );
-        if (ok == true || ok == 'true') {
-          if (mounted) setState(() => _isLoading = false);
-          return;
-        }
-      } catch (_) {}
-    }
-
-    _playerApiReady = false;
-    await _webViewController?.loadData(
-      data: _buildPlayerHtml(cleanId),
-      mimeType: 'text/html',
-      encoding: 'utf-8',
-      baseUrl: WebUri('https://www.youtube.com'),
+    await _webViewController?.loadUrl(
+      urlRequest: URLRequest(url: _buildWatchUrl(cleanId)),
     );
   }
 
-  void _switchToWatchFallback() {
-    if (!mounted || _useWatchFallback) return;
-    final cleanId = _activeVideoId.isNotEmpty ? _activeVideoId : _sanitizeVideoId(widget.youtubeVideoId);
-    if (cleanId.isEmpty) return;
-    setState(() {
-      _useWatchFallback = true;
-      _playerApiReady = false;
-      _isLoading = true;
-    });
-    _armLoadingSafetyTimer();
-    _webViewController?.loadUrl(
-      urlRequest: URLRequest(
-        url: WebUri('https://m.youtube.com/watch?v=$cleanId'),
-      ),
-    );
+  Future<void> _applyCompactTheaterEnhancement(InAppWebViewController controller) async {
+    const js = r'''
+      (function() {
+        try {
+          if (!document.getElementById('cauc-yt-style')) {
+            var st = document.createElement('style');
+            st.id = 'cauc-yt-style';
+            st.textContent = 'ytm-mobile-topbar-renderer, header.mobile-topbar-header, ytm-pivot-bar-renderer, .related-chips-slot-wrapper, ytm-item-section-renderer { display: none !important; } body, ytm-app { background: #000 !important; padding-top: 0 !important; margin-top: 0 !important; }';
+            (document.head || document.documentElement).appendChild(st);
+          }
+          var v = document.querySelector('video');
+          if (v) {
+            v.playsInline = true;
+            if (v.paused) {
+              var p = v.play();
+              if (p && typeof p.catch === 'function') { p.catch(function(){}); }
+            }
+          }
+        } catch (_) {}
+      })();
+    ''';
+    try {
+      await controller.evaluateJavascript(source: js);
+    } catch (_) {}
   }
 
   @override
@@ -240,12 +122,7 @@ class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
           RepaintBoundary(
             child: InAppWebView(
               key: const ValueKey('yt_room_persistent_player'),
-              initialData: InAppWebViewInitialData(
-                data: _buildPlayerHtml(cleanId),
-                mimeType: 'text/html',
-                encoding: 'utf-8',
-                baseUrl: WebUri('https://www.youtube.com'),
-              ),
+              initialUrlRequest: URLRequest(url: _buildWatchUrl(cleanId)),
               initialSettings: InAppWebViewSettings(
                 mediaPlaybackRequiresUserGesture: false,
                 allowsInlineMediaPlayback: true,
@@ -253,7 +130,7 @@ class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
                 domStorageEnabled: true,
                 databaseEnabled: true,
                 transparentBackground: false,
-                useHybridComposition: true,
+                useHybridComposition: false,
                 hardwareAcceleration: true,
                 cacheEnabled: true,
                 cacheMode: CacheMode.LOAD_DEFAULT,
@@ -265,22 +142,6 @@ class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
               ),
               onWebViewCreated: (controller) {
                 _webViewController = controller;
-                controller.addJavaScriptHandler(
-                  handlerName: 'onYtReady',
-                  callback: (_) {
-                    _playerApiReady = true;
-                    if (mounted && _isLoading) {
-                      setState(() => _isLoading = false);
-                    }
-                  },
-                );
-                controller.addJavaScriptHandler(
-                  handlerName: 'onYtError',
-                  callback: (args) {
-                    // YouTube embed error codes 100 / 101 / 150 / 153 -> fallback to m.youtube.com
-                    _switchToWatchFallback();
-                  },
-                );
               },
               shouldOverrideUrlLoading: (controller, navigationAction) async {
                 final uri = navigationAction.request.url;
@@ -290,24 +151,26 @@ class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
                     host.contains('youtube-nocookie.com') ||
                     host.contains('youtu.be') ||
                     host.contains('googlevideo.com') ||
+                    host.contains('ytimg.com') ||
+                    host.contains('googleapis.com') ||
+                    host.contains('gstatic.com') ||
+                    host.contains('ggpht.com') ||
                     uri.toString() == 'about:blank') {
                   return NavigationActionPolicy.ALLOW;
                 }
                 return NavigationActionPolicy.CANCEL;
               },
-              onLoadStop: (controller, url) {
-                if (mounted) setState(() => _isLoading = false);
-              },
-              onReceivedHttpError: (controller, request, errorResponse) {
-                final reqUrl = request.url.toString();
-                if ((errorResponse.statusCode ?? 0) >= 400 &&
-                    reqUrl.contains('youtube.com/embed') &&
-                    !_useWatchFallback) {
-                  _switchToWatchFallback();
+              onProgressChanged: (controller, progress) {
+                if (progress >= 65 && mounted && _isLoading) {
+                  setState(() => _isLoading = false);
                 }
               },
+              onLoadStop: (controller, url) async {
+                await _applyCompactTheaterEnhancement(controller);
+                if (mounted && _isLoading) setState(() => _isLoading = false);
+              },
               onReceivedError: (controller, request, error) {
-                if (mounted) setState(() => _isLoading = false);
+                if (mounted && _isLoading) setState(() => _isLoading = false);
               },
             ),
           ),
@@ -316,23 +179,25 @@ class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
           Positioned(
             left: 8,
             bottom: 8,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.65),
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: Colors.white24, width: 0.8),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.hd_rounded, color: Colors.white, size: 12),
-                  SizedBox(width: 3),
-                  Text(
-                    "YOUTUBE",
-                    style: TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.bold),
-                  ),
-                ],
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.65),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: Colors.white24, width: 0.8),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.hd_rounded, color: Colors.white, size: 12),
+                    SizedBox(width: 3),
+                    Text(
+                      "YOUTUBE",
+                      style: TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -342,11 +207,7 @@ class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
             right: (widget.isHost && widget.onChangeVideo != null) ? 116 : 8,
             top: 8,
             child: GestureDetector(
-              onTap: () {
-                _useWatchFallback = false;
-                _playerApiReady = false;
-                _loadVideo(cleanId);
-              },
+              onTap: () => _loadVideo(cleanId),
               child: Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
@@ -359,7 +220,7 @@ class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
             ),
           ),
 
-          // Change Video Button top right (Host only)
+          // Change Video Button top right (Host / Admin)
           if (widget.isHost && widget.onChangeVideo != null)
             Positioned(
               right: 8,
@@ -393,10 +254,12 @@ class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
             ),
 
           if (_isLoading)
-            Container(
-              color: Colors.black54,
-              child: const Center(
-                child: CircularProgressIndicator(color: Colors.redAccent),
+            IgnorePointer(
+              child: Container(
+                color: Colors.black54,
+                child: const Center(
+                  child: CircularProgressIndicator(color: Colors.redAccent),
+                ),
               ),
             ),
         ],

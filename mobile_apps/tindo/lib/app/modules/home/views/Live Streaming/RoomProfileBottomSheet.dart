@@ -11,6 +11,7 @@ import 'package:chat_all_u_can/app/data/APP_variables/RoomLevelRules.dart';
 import 'package:chat_all_u_can/app/custom/refer_earn_event_card.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/API_Services/edite_profile_service.dart';
+import 'package:chat_all_u_can/app/API_Services/follow_request_services.dart';
 import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'RoomAnnouncementScreen.dart';
 
@@ -30,6 +31,7 @@ class RoomProfileBottomSheet extends StatefulWidget {
   final Function(String roomFrame)? onRoomFrameChanged;
   final Function(String newName, String newImage)? onRoomProfileUpdated;
   final Function(String newAnnouncement)? onAnnouncementUpdated;
+  final Function(bool isFollowing)? onFollowChanged;
   final List<dynamic>? viewers;
 
   const RoomProfileBottomSheet({
@@ -49,6 +51,7 @@ class RoomProfileBottomSheet extends StatefulWidget {
     this.onRoomFrameChanged,
     this.onRoomProfileUpdated,
     this.onAnnouncementUpdated,
+    this.onFollowChanged,
     this.viewers,
   }) : super(key: key);
 
@@ -100,9 +103,12 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
   bool _isFamilyRoom = false;
   String? _familyId;
   String _familyRoomAccess = "Family Only";
+  bool _isFollowingHost = false;
 
   bool get isGlobalAppAdmin => isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin"));
-  bool get isOwnerOnly => widget.hostId.toString().trim() == userID.toString().trim() || isGlobalAppAdmin;
+  bool get isPrimaryAppOwner =>
+      (getstorage.read("UserEmail") ?? "").toString().toLowerCase().trim() == "droy1998dipak@gmail.com";
+  bool get isOwnerOnly => widget.hostId.toString().trim() == userID.toString().trim() || isPrimaryAppOwner;
   bool get isRoomAdminActor => _roomAdminIds.contains(userID.toString().trim());
   bool get isHostOrAdmin => isHost || isRoomAdminActor || isGlobalAppAdmin;
 
@@ -123,7 +129,7 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
   Future<void> _fetchRoomProfile() async {
     try {
       final res = await http.get(
-        Uri.parse("${Constant.BASE_URL}liveUser/roomProfile?liveStreamingId=${widget.mongoID}"),
+        Uri.parse("${Constant.BASE_URL}liveUser/roomProfile?liveStreamingId=${widget.mongoID}&viewerId=$userID"),
         headers: {"key": Constant.SECRET_KEY},
       );
       if (res.statusCode == 200) {
@@ -202,6 +208,9 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
               if (p["followerCount"] != null) {
                 _realFollowerCount = (p["followerCount"] as num).toInt();
               }
+              if (p["isFollowing"] != null) {
+                _isFollowingHost = p["isFollowing"] == true;
+              }
               if (p["roomTopic"] != null && p["roomTopic"].toString().isNotEmpty && p["roomTopic"].toString().toLowerCase() != "blind date") {
                 _tag = p["roomTopic"].toString();
               }
@@ -262,8 +271,9 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
       final q = query.toLowerCase().trim();
       setState(() {
         _filteredFollowersList = _followersList.where((u) {
-          final name = (u["name"] ?? "").toString().toLowerCase();
-          final uId = (u["uniqueId"] ?? u["userId"] ?? u["_id"] ?? "").toString().toLowerCase();
+          final userObj = u["from"] is Map ? u["from"] : (u["to"] is Map ? u["to"] : u);
+          final name = (u["name"] ?? userObj["name"] ?? "").toString().toLowerCase();
+          final uId = (u["uniqueId"] ?? userObj["uniqueId"] ?? u["userId"] ?? userObj["_id"] ?? u["_id"] ?? "").toString().toLowerCase();
           return name.contains(q) || uId.contains(q);
         }).toList();
       });
@@ -298,8 +308,8 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
   }
 
   Future<void> _updateProfilePicture() async {
-    if (!isHost) {
-      Fluttertoast.showToast(msg: "Only the room host can update profile picture");
+    if (!isHostOrAdmin) {
+      Fluttertoast.showToast(msg: "Only the room host or admin can update room DP");
       return;
     }
     Get.bottomSheet(
@@ -354,6 +364,7 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
         Uri.parse("${Constant.BASE_URL}liveUser/uploadSkin"),
       );
       request.headers.addAll({"key": Constant.SECRET_KEY});
+      request.fields["userId"] = userID;
       request.files.add(await http.MultipartFile.fromPath('skinImage', file.path));
 
       var streamedResponse = await request.send();
@@ -399,8 +410,8 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
   }
 
   void _editHostName() {
-    if (!isHost) {
-      Fluttertoast.showToast(msg: "Only the room host can edit the room name");
+    if (!isHostOrAdmin) {
+      Fluttertoast.showToast(msg: "Only the room host or admin can edit the room name");
       return;
     }
     final nameController = TextEditingController(text: _hostName);
@@ -436,7 +447,7 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
           setState(() {
             _hostName = newName;
           });
-          if (isHost && newName.toLowerCase() != "hey!come and lets chat") {
+          if (widget.hostId.toString().trim() == userID.toString().trim() && newName.toLowerCase() != "hey!come and lets chat") {
             getstorage.write("RoomName", newName);
           }
           widget.onRoomProfileUpdated?.call(newName, _hostImage);
@@ -472,7 +483,7 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
     Get.to(() => RoomAnnouncementScreen(
       liveStreamingId: widget.mongoID,
       currentAnnouncement: _announcement,
-      isHost: isHost,
+      isHost: isHostOrAdmin,
       onAnnouncementUpdated: (newAnnounce) {
         setState(() => _announcement = newAnnounce);
         widget.onAnnouncementUpdated?.call(newAnnounce);
@@ -579,7 +590,7 @@ Widget _buildProfileTab() {
         Row(
           children: [
             GestureDetector(
-              onTap: isHost ? _updateProfilePicture : null,
+              onTap: isHostOrAdmin ? _updateProfilePicture : null,
               child: Stack(
                 children: [
                   ClipRRect(
@@ -608,7 +619,7 @@ Widget _buildProfileTab() {
                             child: const Icon(Icons.meeting_room_rounded, size: 36, color: Colors.white),
                           ),
                   ),
-                  if (isHost)
+                  if (isHostOrAdmin)
                     Positioned(
                       top: 4,
                       right: 4,
@@ -621,7 +632,7 @@ Widget _buildProfileTab() {
                         child: const Icon(Icons.sync, color: Colors.white, size: 13),
                       ),
                     ),
-                  if (isHost)
+                  if (isHostOrAdmin)
                     Positioned(
                       bottom: 4,
                       left: 4,
@@ -652,7 +663,7 @@ Widget _buildProfileTab() {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      if (isHost)
+                      if (isHostOrAdmin)
                         GestureDetector(
                           onTap: _editHostName,
                           child: const Padding(
@@ -744,7 +755,7 @@ Widget _buildProfileTab() {
         const Divider(color: Colors.black12),
         
         // Options List
-        if (isHost)
+        if (isHostOrAdmin)
           _buildListTile(
             "Room DP / Cover Photo",
             trailingText: "Change DP",
@@ -754,7 +765,7 @@ Widget _buildProfileTab() {
           "Room Frame",
           trailingText: _roomFrame.isEmpty ? "None" : _roomFrame.replaceAll("_", " "),
           onTap: () {
-            if (isHost) {
+            if (isHostOrAdmin) {
               _showRoomFrameSelector();
             } else {
               Fluttertoast.showToast(msg: "Only the room host/admin can change room frame");
@@ -762,7 +773,7 @@ Widget _buildProfileTab() {
           },
         ),
         _buildListTile("Tag", trailingText: _tag, onTap: () {
-          if (isHost) _showTopicSelector();
+          if (isHostOrAdmin) _showTopicSelector();
         }),
         _buildListTile(
           "Announcement",
@@ -818,7 +829,7 @@ Widget _buildProfileTab() {
             ],
           ),
           onTap: () {
-            if (isHost) {
+            if (isHostOrAdmin) {
               _showMicCountSelector();
             } else {
               Fluttertoast.showToast(msg: "Only the room host/admin can change mic count");
@@ -881,8 +892,8 @@ Widget _buildProfileTab() {
         
         const SizedBox(height: 20),
 
-        // Explicit Leave Room Action + Follow Action (viewers only)
-        if (!isOwnerOnly) ...[
+        // Explicit Leave Room Action + Follow Action (viewers / non-host)
+        if (widget.hostId.toString().trim() != userID.toString().trim()) ...[
           SizedBox(
             width: double.infinity,
             height: 46,
@@ -904,18 +915,37 @@ Widget _buildProfileTab() {
             width: double.infinity,
             height: 48,
             child: ElevatedButton(
-              onPressed: () {
-                Fluttertoast.showToast(msg: "Updated");
+              onPressed: () async {
+                final nextFollow = !_isFollowingHost;
+                setState(() {
+                  _isFollowingHost = nextFollow;
+                  _realFollowerCount = nextFollow
+                      ? _realFollowerCount + 1
+                      : (_realFollowerCount > 0 ? _realFollowerCount - 1 : 0);
+                });
+                widget.onFollowChanged?.call(nextFollow);
+                try {
+                  await FollowRequestServices().followRequestServices(widget.hostId);
+                  await _fetchFollowers();
+                } catch (_) {}
+                Fluttertoast.showToast(
+                  msg: nextFollow ? "Following this room!" : "Unfollowed room",
+                  backgroundColor: nextFollow ? Colors.green : Colors.black87,
+                );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.grey.shade100,
-                foregroundColor: Colors.black54,
+                backgroundColor: _isFollowingHost ? Colors.grey.shade100 : const Color(0xFF7B3AF5),
+                foregroundColor: _isFollowingHost ? Colors.black54 : Colors.white,
                 elevation: 0,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
               ),
-              child: const Text(
-                "Unfollow",
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black54),
+              child: Text(
+                _isFollowingHost ? "✓ Following Room (Tap to Unfollow)" : "+ Follow Room",
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                  color: _isFollowingHost ? Colors.black54 : Colors.white,
+                ),
               ),
             ),
           ),
@@ -1164,14 +1194,17 @@ Widget _buildProfileTab() {
                       separatorBuilder: (_, __) => const SizedBox(height: 12),
                       itemBuilder: (context, index) {
                         final follower = _filteredFollowersList[index];
-                        final followerId = (follower["userId"] ?? follower["_id"] ?? "").toString();
-                        final followerUniqueId = (follower["uniqueId"] ?? "").toString().trim();
-                        final name = follower["name"]?.toString() ?? "User";
-                        final age = (follower["age"] ?? 22).toString();
-                        final gender = (follower["gender"] ?? "male").toString().toLowerCase();
+                        final userObj = follower["from"] is Map
+                            ? follower["from"]
+                            : (follower["to"] is Map ? follower["to"] : follower);
+                        final followerId = (follower["userId"] ?? userObj["_id"] ?? follower["_id"] ?? "").toString();
+                        final followerUniqueId = (follower["uniqueId"] ?? userObj["uniqueId"] ?? "").toString().trim();
+                        final name = (follower["name"] ?? userObj["name"])?.toString() ?? "User";
+                        final age = (follower["age"] ?? userObj["age"] ?? 22).toString();
+                        final gender = (follower["gender"] ?? userObj["gender"] ?? "male").toString().toLowerCase();
                         final isMale = gender != "female";
-                        final level = "Lv.${follower["level"] ?? 1}";
-                        final imgUrl = (follower["profileImage"] ?? "").toString();
+                        final level = "Lv.${follower["level"] ?? userObj["level"] ?? 1}";
+                        final imgUrl = (follower["profileImage"] ?? userObj["profileImage"] ?? "").toString();
                         final isAlreadyAdmin = _roomAdminIds.contains(followerId);
 
                         return _buildDynamicFollowerItem(
@@ -1611,7 +1644,7 @@ Widget _buildProfileTab() {
               const SizedBox(height: 15),
               ...options.map((opt) {
                 final reqLv = RoomLevelRules.requiredLevelForMicPermission(opt);
-                final isUnlocked = _level >= reqLv;
+                final isUnlocked = isGlobalAppAdmin || _isPermanentAdminRoom || isRoomAdminActor || _level >= reqLv;
                 final isSelected = _micPermission.toLowerCase() == opt.toLowerCase();
                 return ListTile(
                   title: Row(

@@ -386,13 +386,9 @@ exports.getLiveUserList = async (req, res) => {
 
     const filter = req.query.filter || "recently";
     const blockUser = [...array1, ...array2];
-    const isLoginAdmin = Boolean(loginUser.isAppAdmin || loginUser.isAdmin);
 
+    // Show all active live rooms including all 20 continuous audio rooms to every user
     let matchQuery = { userId: { $nin: blockUser } };
-    if (!isLoginAdmin) {
-      // Strictly hide 20 continuous Admin-only rooms from non-admin users
-      matchQuery.isPermanentAdminRoom = { $ne: true };
-    }
 
     if (filter === "following") {
       const followingIds = await Follow.find({ from: loginUserId }).distinct("to");
@@ -837,16 +833,17 @@ exports.assignRoomAdmin = async (req, res) => {
     const targetStr = targetUserId.toString();
     const hostStr = (hostId || "").toString();
 
-    // Verify host or app admin
+    // Only the Room Owner (or Application Primary Owner) can assign or remove Room Admins
+    const { isOwnerUser } = require("../appAdmin/roleAccess.helper");
     let isAuthorized = hostStr === liveUser.userId.toString();
     if (!isAuthorized && mongoose.Types.ObjectId.isValid(hostStr)) {
-      const actor = await User.findById(hostStr).select("isAppAdmin isAdmin").lean();
-      if (actor && (actor.isAppAdmin || actor.isAdmin)) {
+      const actor = await User.findById(hostStr).select("email").lean();
+      if (actor && isOwnerUser(actor)) {
         isAuthorized = true;
       }
     }
     if (!isAuthorized) {
-      return res.status(200).json({ status: false, message: "Only the room owner can assign or remove room admins." });
+      return res.status(200).json({ status: false, message: "Only the Room Owner can assign or remove room admins." });
     }
 
     const hostOwnerUser = await User.findById(liveUser.userId).select("vipLevel isVip");
@@ -1000,14 +997,24 @@ exports.adminUpdateRoomDetails = async (req, res) => {
     await liveUser.save();
 
     const targetRoom = liveStreamingId || liveUser.liveStreamingId?.toString() || liveUser._id.toString();
-    if (global.io && targetRoom) {
-      global.io.in(targetRoom.toString()).emit("roomDetailsUpdated", {
+    if (global.io) {
+      const detailsPayload = {
         liveStreamingId: targetRoom.toString(),
         roomTitle: liveUser.roomTitle,
+        roomName: liveUser.roomName,
         roomSkin: liveUser.roomSkin,
         roomTopic: liveUser.roomTopic,
         coverImage: liveUser.coverImage,
-      });
+      };
+      for (const rk of getRoomKeys(liveUser, targetRoom)) {
+        global.io.in(rk).emit("roomDetailsUpdated", detailsPayload);
+        global.io.in(rk).emit("roomProfileUpdate", {
+          liveRoom: rk,
+          roomName: liveUser.roomName,
+          roomTitle: liveUser.roomTitle,
+          roomImage: liveUser.roomImage,
+        });
+      }
     }
 
     return res.status(200).json({
@@ -1644,26 +1651,20 @@ exports.checkRoomEntry = async (req, res) => {
       ? await User.findById(userId).select("isAppAdmin isAdmin isVip vipLevel name gender uniqueId diamond starBalance")
       : null;
 
-    // 1. Strict Admin-Only check for the 20 continuous Admin Audio Rooms
+    // 1. Continuous 24/7 Audio Rooms: open to all users by default (respecting explicit VIP/lock settings if set),
+    // while Global Admins & listed Room Admins always bypass every gate and hold full privileges
     if (liveUser.isPermanentAdminRoom === true) {
       const isGlobalAdmin = Boolean(viewer && (viewer.isAppAdmin || viewer.isAdmin));
-      if (!isGlobalAdmin && !isAdminUser) {
+      if (isGlobalAdmin || isAdminUser) {
         return res.status(200).json({
           status: true,
-          allowed: false,
-          reason: "admin_only_room",
-          hostId,
-          message: "Restricted: This continuous audio live room is strictly for Admins only.",
+          allowed: true,
+          permission: liveUser.roomEnterPermission || "Everyone",
+          roomEnterPermission: liveUser.roomEnterPermission || "Everyone",
+          micPermission: liveUser.micPermission || "Everyone",
+          isPermanentAdminRoom: true,
         });
       }
-      return res.status(200).json({
-        status: true,
-        allowed: true,
-        permission: "Admin Only",
-        roomEnterPermission: "Admin Only",
-        micPermission: liveUser.micPermission || "Everyone",
-        isPermanentAdminRoom: true,
-      });
     }
 
     // 2. Family Audio Room access check ("Family Only" vs "Any Users")
@@ -2266,18 +2267,19 @@ exports.uploadSkin = async (req, res) => {
     if (userId && mongoose.Types.ObjectId.isValid(userId)) {
       const user = await User.findById(userId);
       if (user) {
+        const isPrivilegeAdmin = Boolean(user.isAppAdmin || user.isAdmin);
         const vipLv = effectiveVipLevel(user);
         const rLv = Math.max(1, Number(user.roomLevel) || 1);
-        const limit = getRoomThemePictureLimit(vipLv, rLv);
+        const limit = isPrivilegeAdmin ? -1 : getRoomThemePictureLimit(vipLv, rLv);
         const currentCount = Array.isArray(user.roomSkinsGallery) ? user.roomSkinsGallery.length : 0;
-        if (limit === 0) {
+        if (!isPrivilegeAdmin && limit === 0) {
           return res.status(200).json({
             status: false,
             requiresVip: true,
             message: "Custom Room Theme pictures are only available for VIP members (VIP 1+: 10 pictures, +10 per Room Level; VIP 10+: Unlimited)!",
           });
         }
-        if (limit > 0 && currentCount >= limit) {
+        if (!isPrivilegeAdmin && limit > 0 && currentCount >= limit) {
           return res.status(200).json({
             status: false,
             limitReached: true,

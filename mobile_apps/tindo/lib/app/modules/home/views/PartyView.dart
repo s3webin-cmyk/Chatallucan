@@ -873,16 +873,34 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                     (user['liveUserId'] != null && user['liveUserId'].toString() == userID);
 
     // If audience viewer joins, open reels-style swipe viewer across active live rooms!
+    bool matchesRoom(dynamic r, Map target) {
+      if (r == null) return false;
+      if (r['_id'] != null && target['_id'] != null && r['_id'].toString() == target['_id'].toString()) {
+        return true;
+      }
+      if (r['liveStreamingId'] != null && target['liveStreamingId'] != null && r['liveStreamingId'].toString() == target['liveStreamingId'].toString()) {
+        return true;
+      }
+      if (r['channel'] != null && target['channel'] != null && r['channel'].toString() == target['channel'].toString()) {
+        return true;
+      }
+      // Fallback by userId ONLY if neither room has distinct room IDs
+      final bool hasDistinctIds = (r['_id'] != null && target['_id'] != null) ||
+          (r['liveStreamingId'] != null && target['liveStreamingId'] != null) ||
+          (r['channel'] != null && target['channel'] != null);
+      if (!hasDistinctIds && r['userId'] != null && target['userId'] != null && r['userId'].toString() == target['userId'].toString()) {
+        return true;
+      }
+      return false;
+    }
+
     if (!isMeHost && partyController.liveUsers.isNotEmpty) {
-      int initialIdx = partyController.liveUsers.indexWhere((r) =>
-          (r['_id'] != null && r['_id'] == user['_id']) ||
-          (r['liveStreamingId'] != null && r['liveStreamingId'] == user['liveStreamingId']) ||
-          (r['userId'] != null && r['userId'] == user['userId']));
+      int initialIdx = partyController.liveUsers.indexWhere((r) => matchesRoom(r, user));
       if (initialIdx < 0) {
         initialIdx = 0;
       }
       List<dynamic> allRooms = List.from(partyController.liveUsers);
-      if (!allRooms.any((r) => (r['_id'] != null && r['_id'] == user['_id']) || (r['userId'] != null && r['userId'] == user['userId']))) {
+      if (!allRooms.any((r) => matchesRoom(r, user))) {
         allRooms.insert(0, user);
         initialIdx = 0;
       }
@@ -1165,7 +1183,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: const Text(
-                            "ADMIN 24/7",
+                            "24/7 LIVE",
                             style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
                           ),
                         ),

@@ -109,16 +109,6 @@ global.io.on("connect", async (socket) => {
           } catch (_) {}
         }
         const isGlobalAdmin = Boolean(userDocForView && (userDocForView.isAppAdmin || userDocForView.isAdmin));
-        if (liveUser.isPermanentAdminRoom === true && !isGlobalAdmin) {
-          const isListedAdmin = Array.isArray(liveUser.admins) && liveUser.admins.map((a) => a.toString()).includes(data.userId.toString());
-          if (!isListedAdmin) {
-            socket.emit("roomAccessDenied", {
-              reason: "admin_only_room",
-              message: "This continuous audio room is strictly Admin-only.",
-            });
-            return;
-          }
-        }
         if (liveUser.isFamilyRoom === true && liveUser.familyId && !isGlobalAdmin) {
           const accessMode = (liveUser.familyRoomAccess || liveUser.roomEnterPermission || "Family Only").trim().toLowerCase();
           if (accessMode === "family only") {
@@ -2008,49 +1998,69 @@ global.io.on("connect", async (socket) => {
 
   const resolveSeatRoomKeys = async (data) => {
     const keys = new Set();
-    if (data?.liveRoom) keys.add(data.liveRoom.toString());
-    if (data?.liveStreamingId) keys.add(data.liveStreamingId.toString());
-    if (data?.mongoId) keys.add(data.mongoId.toString());
-    if (liveRoom) keys.add(liveRoom.toString());
-    if (mongoRoomId) keys.add(mongoRoomId.toString());
-    return Array.from(keys).filter(Boolean);
+    const candidates = [data?.mongoId, data?.liveStreamingId, data?.liveRoom, liveRoom, mongoRoomId]
+      .filter((v) => v && mongoose.Types.ObjectId.isValid(v.toString()));
+    for (const c of candidates) keys.add(c.toString());
+
+    let doc = null;
+    if (candidates.length > 0) {
+      try {
+        doc = await LiveUser.findOne({
+          $or: candidates.flatMap((cid) => [{ _id: cid }, { liveStreamingId: cid }]),
+        }).select("_id liveStreamingId userId admins").lean();
+      } catch (_) {}
+    }
+    if (doc) {
+      for (const rk of getRoomKeys(doc)) keys.add(rk);
+      if (doc.userId) keys.add(doc.userId.toString());
+      if (Array.isArray(doc.admins)) {
+        for (const adm of doc.admins) {
+          if (adm) keys.add(adm.toString());
+        }
+      }
+    }
+    return {
+      keys: Array.from(keys).filter(Boolean),
+      hostId: doc?.userId ? doc.userId.toString() : null,
+      admins: Array.isArray(doc?.admins) ? doc.admins.map((a) => a.toString()) : [],
+    };
   };
 
   // Audience member requests to join a seat / stage / video call
   socket.on("requestSeat", async (data) => {
     console.log("========= requestSeat In Data =========", data);
     const targetHost = data?.liveUserRoom || data?.liveHostId || data?.liveUserId || liveUserRoom;
-    const keys = await resolveSeatRoomKeys(data);
-    emitToUniqueRooms("requestSeat", data, [targetHost, ...keys]);
+    const resolved = await resolveSeatRoomKeys(data);
+    emitToUniqueRooms("requestSeat", data, [targetHost, resolved.hostId, ...resolved.admins, ...resolved.keys]);
   });
 
   // Host invites an audience member to a seat / stage
   socket.on("inviteSeat", async (data) => {
     console.log("========= inviteSeat In Data =========", data);
     const targetRoom = data?.liveRoom || data?.liveStreamingId || data?.mongoId || liveRoom;
-    const keys = await resolveSeatRoomKeys(data);
+    const resolved = await resolveSeatRoomKeys(data);
     if (data?.userId) {
-      for (const k of keys) approvedSeatJoins.add(`${k}_${data.userId}`);
+      for (const k of resolved.keys) approvedSeatJoins.add(`${k}_${data.userId}`);
     }
-    emitToUniqueRooms("inviteSeat", data, [data && data.userId, targetRoom, ...keys]);
+    emitToUniqueRooms("inviteSeat", data, [data && data.userId, targetRoom, ...resolved.keys]);
   });
 
   // Host accepts a seat request
   socket.on("acceptSeat", async (data) => {
     console.log("========= acceptSeat In Data =========", data);
     const targetRoom = data?.liveRoom || data?.liveStreamingId || data?.mongoId || liveRoom;
-    const keys = await resolveSeatRoomKeys(data);
+    const resolved = await resolveSeatRoomKeys(data);
     if (data?.userId) {
-      for (const k of keys) approvedSeatJoins.add(`${k}_${data.userId}`);
+      for (const k of resolved.keys) approvedSeatJoins.add(`${k}_${data.userId}`);
     }
-    emitToUniqueRooms("acceptSeat", data, [data && data.userId, targetRoom, ...keys]);
+    emitToUniqueRooms("acceptSeat", data, [data && data.userId, targetRoom, ...resolved.keys]);
   });
 
   // Host declines a seat request
   socket.on("declineSeat", async (data) => {
     console.log("========= declineSeat In Data =========", data);
-    const keys = await resolveSeatRoomKeys(data);
-    emitToUniqueRooms("declineSeat", data, [data && data.userId, ...keys]);
+    const resolved = await resolveSeatRoomKeys(data);
+    emitToUniqueRooms("declineSeat", data, [data && data.userId, ...resolved.keys]);
   });
 
   // User successfully joins a seat
@@ -2103,15 +2113,6 @@ global.io.on("connect", async (socket) => {
         : normalizeMicCount(currentMicTarget, roomLv, hostVipLevel, hasPremium);
       liveUser.micCount = effectiveMics;
       liveUser.seats = resizeSeatsArray(liveUser.seats, effectiveMics);
-
-      if (liveUser.isPermanentAdminRoom && userId && mongoose.Types.ObjectId.isValid(userId)) {
-        const seatUser = await User.findById(userId).select("isAppAdmin isAdmin").lean();
-        const isListed = Array.isArray(liveUser.admins) && liveUser.admins.map((a) => a.toString()).includes(userId.toString());
-        if (!seatUser?.isAppAdmin && !seatUser?.isAdmin && !isListed) {
-          socket.emit("roomAccessDenied", { reason: "admin_only_room", message: "Only Admins can take a seat in this room." });
-          return;
-        }
-      }
 
       const idx = (seatIndex !== undefined && seatIndex >= 0 && seatIndex < liveUser.seats.length) ? seatIndex : 1;
 

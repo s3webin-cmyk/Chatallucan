@@ -1249,7 +1249,12 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
           token: safeToken,
           channelId: widget.channelName,
           uid: 0,
-          options: const ChannelMediaOptions(),
+          options: ChannelMediaOptions(
+            channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
+            clientRoleType: widget.clientRole,
+            autoSubscribeAudio: true,
+            publishMicrophoneTrack: widget.clientRole == ClientRoleType.clientRoleBroadcaster,
+          ),
         );
         await enableAgoraSpeakerphone(_engine);
         globalRoomManager.activeEngine = _engine;

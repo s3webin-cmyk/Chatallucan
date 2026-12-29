@@ -384,86 +384,90 @@ class _GiftAnimationOverlayState extends State<GiftAnimationOverlay>
                 ),
               ),
 
-              // Center Animated 3D Gift / Custom Lottie / GIF / Video with Aura & Orbiting Effects
+              // Center Animated 3D Gift / Custom Lottie / GIF / Video with cached GPU layers (never rebuilds child 60x/sec)
               Center(
-                child: AnimatedBuilder(
-                  animation: _controller,
-                  builder: (context, child) {
-                    final angle = _controller.value * 2 * math.pi;
-                    return ScaleTransition(
-                      scale: _scaleAnimation,
-                      child: SizedBox(
-                        width: 260,
-                        height: 260,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            // Style-aware radial glow
-                            Container(
-                              width: 230,
-                              height: 230,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: RadialGradient(
-                                  colors: _auraColors(),
-                                  stops: const [0.2, 0.6, 1.0],
-                                ),
+                child: ScaleTransition(
+                  scale: _scaleAnimation,
+                  child: SizedBox(
+                    width: 260,
+                    height: 260,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Static radial glow cached once
+                        RepaintBoundary(
+                          child: Container(
+                            width: 230,
+                            height: 230,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                colors: _auraColors(),
+                                stops: const [0.2, 0.6, 1.0],
                               ),
                             ),
-                            // Orbiting particles based on animationStyle
-                            for (int i = 0; i < particles.length; i++)
-                              Transform.translate(
-                                offset: Offset(
-                                  math.cos(angle + i * (math.pi / 2)) * 96,
-                                  math.sin(angle + i * (math.pi / 2)) * 96,
-                                ),
-                                child: Text(
-                                  particles[i],
-                                  style: const TextStyle(fontSize: 20),
-                                ),
-                              ),
-                            // Artwork / Animation
-                            SizedBox(
-                              width: 195,
-                              height: 195,
-                              child: _buildMainAnimationContent(),
-                            ),
-                            // Multiplier Bubble
-                            if (widget.multiplier > 1)
-                              Positioned(
-                                bottom: 16,
-                                right: 24,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [Color(0xFFFFD600), Color(0xFFFF6D00)],
-                                    ),
-                                    borderRadius: BorderRadius.circular(15),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withOpacity(0.5),
-                                        blurRadius: 8,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Text(
-                                    "x${widget.multiplier}",
-                                    style: const TextStyle(
-                                      color: Colors.black,
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 18,
-                                      fontStyle: FontStyle.italic,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
+                          ),
                         ),
-                      ),
-                    );
-                  },
+                        // Orbiting particle ring driven natively via RotationTransition
+                        RepaintBoundary(
+                          child: RotationTransition(
+                            turns: _controller,
+                            child: SizedBox(
+                              width: 216,
+                              height: 216,
+                              child: Stack(
+                                children: [
+                                  Align(alignment: Alignment.topCenter, child: Text(particles[0], style: const TextStyle(fontSize: 20))),
+                                  Align(alignment: Alignment.centerRight, child: Text(particles[1], style: const TextStyle(fontSize: 20))),
+                                  Align(alignment: Alignment.bottomCenter, child: Text(particles[2], style: const TextStyle(fontSize: 20))),
+                                  Align(alignment: Alignment.centerLeft, child: Text(particles[3], style: const TextStyle(fontSize: 20))),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Artwork / Animation cached outside animation tick
+                        RepaintBoundary(
+                          child: SizedBox(
+                            width: 195,
+                            height: 195,
+                            child: _buildMainAnimationContent(),
+                          ),
+                        ),
+                        // Multiplier Bubble
+                        if (widget.multiplier > 1)
+                          Positioned(
+                            bottom: 16,
+                            right: 24,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [Color(0xFFFFD600), Color(0xFFFF6D00)],
+                                ),
+                                borderRadius: BorderRadius.circular(15),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.5),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: Text(
+                                "x${widget.multiplier}",
+                                style: const TextStyle(
+                                  color: Colors.black,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 18,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],

@@ -104,7 +104,7 @@ const PERMANENT_ROOM_TEMPLATES = [
     skinUrl: "storage/app-assets/skins/skin_tokyo.jpg",
     topic: "Nightlife",
     announcement: "Rainy Tokyo lantern vibes running nonstop! Try swapping frames, room covers, or launching watch parties.",
-    presentation: "Continuous Afterhours Club • Admin-Only Access.",
+    presentation: "Continuous Afterhours Club • Admin Managed Live Room.",
   },
   {
     index: 8,
@@ -137,7 +137,7 @@ const PERMANENT_ROOM_TEMPLATES = [
     skinUrl: "storage/app-assets/skins/skin_acoustic.jpg",
     topic: "Singing",
     announcement: "Open mic studio running 24/7! Test voice effects, queue MP3 tracks, and spotlight admin singers.",
-    presentation: "24/7 Unplugged Vocal Studio • Admin Exclusive.",
+    presentation: "24/7 Unplugged Vocal Studio • Admin Managed.",
   },
   {
     index: 11,
@@ -148,7 +148,7 @@ const PERMANENT_ROOM_TEMPLATES = [
     skinUrl: "storage/app-assets/skins/skin_sapphire.jpg",
     topic: "VIP Club",
     announcement: "Inside the Diamond Vault! Configure VIP gates, lock rules, and high-tier gift celebrations with zero restrictions.",
-    presentation: "24/7 High-Tier Executive Vault • Admin Only.",
+    presentation: "24/7 High-Tier Executive Vault • Admin Managed.",
   },
   {
     index: 12,
@@ -181,7 +181,7 @@ const PERMANENT_ROOM_TEMPLATES = [
     skinUrl: "storage/app-assets/skins/skin_crimson.jpg",
     topic: "Gaming",
     announcement: "Squad comms live 24/7! Admins can lock/unlock individual mics, mute noise, and run tournament briefings.",
-    presentation: "Continuous Gaming Command Hub • Admin Exclusive.",
+    presentation: "Continuous Gaming Command Hub • Admin Managed.",
   },
   {
     index: 15,
@@ -214,7 +214,7 @@ const PERMANENT_ROOM_TEMPLATES = [
     skinUrl: "storage/app-assets/skins/skin_beach.jpg",
     topic: "Beach",
     announcement: "Endless coastal waves and laid-back admin chats! Update announcements or switch room modes in one tap.",
-    presentation: "24/7 Beachfront Audio Club • Admin Only.",
+    presentation: "24/7 Beachfront Audio Club • Admin Managed.",
   },
   {
     index: 18,
@@ -253,6 +253,7 @@ const PERMANENT_ROOM_TEMPLATES = [
 
 let _monitorInterval = null;
 let _isEnsuring = false;
+const _tokenRefreshedAt = new Map();
 
 async function syncPermanentSkinAssets() {
   try {
@@ -281,7 +282,7 @@ async function syncPermanentSkinAssets() {
   }
 }
 
-async function resolveAdminHostAndList() {
+async function resolveRoomHostsAndAdminList() {
   const admins = await User.find({
     $or: [{ isAppAdmin: true }, { isAdmin: true }],
     isDeleted: { $ne: true },
@@ -290,22 +291,48 @@ async function resolveAdminHostAndList() {
     .select("_id name profileImage email isAppAdmin isAdmin")
     .lean();
 
-  let primaryHost = admins[0];
-  if (!primaryHost) {
-    primaryHost = await User.create({
-      name: "System Admin Lounge",
-      email: "system_admin_lounge@chatallucan.com",
-      isAppAdmin: true,
-      isAdmin: true,
-      loginType: 0,
-      profileImage: "https://api.chatallucan.com/storage/app-assets/avatars/male/1.jpg",
-      uniqueId: 99000001,
-    });
-    admins.push(primaryHost);
-  }
-
   const adminIdList = admins.map((a) => a._id.toString());
-  return { primaryHost, adminIdList };
+  return { adminIdList };
+}
+
+/**
+ * Ensures each of the 20 continuous audio rooms owns a distinct virtual host userId
+ * so socket room keys (`liveUserRoom`), Follow/Gift IDs, and client room matching never collide across rooms.
+ */
+async function resolveSystemRoomHost(tpl, baseAssetUrl) {
+  const hostEmail = `system_room_host_${tpl.index}@chatallucan.com`;
+  let host = await User.findOne({ email: hostEmail });
+  if (!host) {
+    host = await User.create({
+      name: tpl.roomName,
+      email: hostEmail,
+      isAppAdmin: false,
+      isAdmin: false,
+      isFake: false,
+      isApproved: true,
+      loginType: 0,
+      profileImage: baseAssetUrl + tpl.dp,
+      uniqueId: tpl.roomNumber,
+      roomName: tpl.roomName,
+      roomNumber: tpl.roomNumber,
+    });
+  } else {
+    let dirty = false;
+    if (host.isFake === true) {
+      host.isFake = false;
+      dirty = true;
+    }
+    if (!host.isApproved) {
+      host.isApproved = true;
+      dirty = true;
+    }
+    if (!host.uniqueId) {
+      host.uniqueId = tpl.roomNumber;
+      dirty = true;
+    }
+    if (dirty) await host.save();
+  }
+  return host;
 }
 
 function buildAgoraRoomToken(channelName) {
@@ -327,10 +354,12 @@ async function ensurePermanentAdminRooms() {
   _isEnsuring = true;
   try {
     await syncPermanentSkinAssets();
-    const { primaryHost, adminIdList } = await resolveAdminHostAndList();
+    const { adminIdList } = await resolveRoomHostsAndAdminList();
     const baseAssetUrl = "https://api.chatallucan.com/";
+    const usedChannels = new Set();
 
     for (const tpl of PERMANENT_ROOM_TEMPLATES) {
+      const roomHost = await resolveSystemRoomHost(tpl, baseAssetUrl);
       let existing = await LiveUser.findOne({
         isPermanentAdminRoom: true,
         permanentRoomIndex: tpl.index,
@@ -338,7 +367,7 @@ async function ensurePermanentAdminRooms() {
 
       if (!existing) {
         const history = await LiveStreamingHistory.create({
-          userId: primaryHost._id,
+          userId: roomHost._id,
           coverImage: baseAssetUrl + tpl.dp,
           profileImage: baseAssetUrl + tpl.dp,
           startTime: new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
@@ -346,7 +375,9 @@ async function ensurePermanentAdminRooms() {
         });
 
         const channelId = history._id.toString();
+        usedChannels.add(channelId);
         const token = buildAgoraRoomToken(channelId);
+        _tokenRefreshedAt.set(tpl.index, Date.now());
         const seats = resizeSeatsArray([], 10);
 
         existing = await LiveUser.create({
@@ -360,7 +391,7 @@ async function ensurePermanentAdminRooms() {
           diamond: 0,
           agoraUID: 0,
           view: [],
-          userId: primaryHost._id,
+          userId: roomHost._id,
           liveStreamingId: history._id,
           seats,
           isMultiLive: false,
@@ -373,7 +404,7 @@ async function ensurePermanentAdminRooms() {
           type: 2,
           micCount: 10,
           micPermission: "Everyone",
-          roomEnterPermission: "Admin Only",
+          roomEnterPermission: "Everyone",
           mode: "chat",
           roomName: tpl.roomName,
           roomTitle: tpl.roomName,
@@ -387,22 +418,46 @@ async function ensurePermanentAdminRooms() {
           roomLevel: 10,
           roomExp: 1000,
           roomTargetExp: 5250,
-          adminId: primaryHost._id,
-          adminName: "Admin Host",
+          adminId: roomHost._id,
+          adminName: "Admin Managed",
           adminImage: baseAssetUrl + tpl.dp,
           admins: adminIdList,
         });
       } else {
         let dirty = false;
-        // Refresh Agora token every 12 hours or if blank so audio connection never expires
-        const updatedAgeMs = Date.now() - new Date(existing.updatedAt || existing.createdAt || Date.now()).getTime();
-        if (!existing.token || !existing.channel || updatedAgeMs > 12 * 3600 * 1000) {
-          const ch = (existing.channel || existing.liveStreamingId || existing._id).toString();
-          existing.channel = ch;
-          existing.token = buildAgoraRoomToken(ch);
+        // Assign isolated per-room virtual host userId so rooms never collide
+        if (!existing.userId || existing.userId.toString() !== roomHost._id.toString()) {
+          existing.userId = roomHost._id;
+          existing.adminId = roomHost._id;
           dirty = true;
         }
-        // Keep admin roster in sync so any newly added App Admin automatically has access
+        // Guarantee globally unique channel per room & refresh Agora token reliably every 10h
+        let ch = (existing.channel || existing.liveStreamingId || existing._id).toString();
+        if (!ch || usedChannels.has(ch)) {
+          ch = (existing.liveStreamingId && !usedChannels.has(existing.liveStreamingId.toString()))
+            ? existing.liveStreamingId.toString()
+            : existing._id.toString();
+          existing.channel = ch;
+          dirty = true;
+        }
+        usedChannels.add(ch);
+        const lastRefreshMs = _tokenRefreshedAt.get(tpl.index) || 0;
+        if (!existing.token || Date.now() - lastRefreshMs > 10 * 3600 * 1000) {
+          existing.channel = ch;
+          existing.token = buildAgoraRoomToken(ch);
+          _tokenRefreshedAt.set(tpl.index, Date.now());
+          dirty = true;
+        }
+        // Migrate legacy "Admin Only" entry restriction to "Everyone" so all users can join
+        if (!existing.roomEnterPermission || existing.roomEnterPermission === "Admin Only") {
+          existing.roomEnterPermission = "Everyone";
+          dirty = true;
+        }
+        if (existing.roomPresentation && /Admin[- ]Only|Admin Exclusive/i.test(existing.roomPresentation)) {
+          existing.roomPresentation = tpl.presentation;
+          dirty = true;
+        }
+        // Keep admin roster in sync so any newly added App Admin automatically has full permissions
         const currentAdmins = Array.isArray(existing.admins) ? existing.admins.map((a) => a.toString()) : [];
         const mergedAdmins = Array.from(new Set([...currentAdmins, ...adminIdList]));
         if (mergedAdmins.length !== currentAdmins.length) {
@@ -419,7 +474,7 @@ async function ensurePermanentAdminRooms() {
         }
       }
     }
-    console.log("[PermanentRooms] Verified all 20 continuous admin-only audio live rooms.");
+    console.log("[PermanentRooms] Verified all 20 continuous open audio live rooms with isolated channels.");
   } catch (err) {
     console.error("[PermanentRooms] ensurePermanentAdminRooms error:", err);
   } finally {

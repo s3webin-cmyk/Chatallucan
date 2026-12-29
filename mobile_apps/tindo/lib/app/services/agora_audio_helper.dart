@@ -5,7 +5,9 @@ import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/widgets.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+final Map<RtcEngine, Future<void>> _releasingEngineFutures = Map<RtcEngine, Future<void>>.identity();
 final Set<RtcEngine> _releasedAgoraEngines = HashSet<RtcEngine>.identity();
+Future<void>? _pendingEngineRelease;
 Future<void>? _pendingPermissionRequest;
 
 /// Serializes runtime permission requests so Android PermissionManager never throws
@@ -35,14 +37,19 @@ Future<Map<Permission, PermissionStatus>> requestPermissionsSafely(
 
 /// Returns true when [engine] is non-null and has not been queued for release.
 bool isAgoraEngineUsable(RtcEngine? engine) {
-  return engine != null && !_releasedAgoraEngines.contains(engine);
+  return engine != null && !_releasedAgoraEngines.contains(engine) && !_releasingEngineFutures.containsKey(engine);
 }
 
-/// Creates and initializes an Agora 4.x RtcEngine instance.
+/// Creates and initializes an Agora 4.x RtcEngine instance after awaiting any pending native engine teardown.
 Future<RtcEngine> createAndInitAgoraEngine(
   String appId, {
   ChannelProfileType channelProfile = ChannelProfileType.channelProfileLiveBroadcasting,
 }) async {
+  if (_pendingEngineRelease != null) {
+    try {
+      await _pendingEngineRelease;
+    } catch (_) {}
+  }
   final engine = createAgoraRtcEngine();
   await engine.initialize(RtcEngineContext(
     appId: appId,
@@ -52,25 +59,45 @@ Future<RtcEngine> createAndInitAgoraEngine(
 }
 
 /// Safely leaves the channel and releases an Agora RtcEngine at most once.
-/// Waits for leaveChannel() before release() and avoids double-release crashes.
+/// Concurrent callers await the same teardown Future so native leaveChannel() + release()
+/// complete before any subsequent joinChannel() creates a new engine.
 Future<void> releaseAgoraEngineSafely(RtcEngine? engine) async {
   if (engine == null) return;
-  if (!_releasedAgoraEngines.add(engine)) return;
+  final existing = _releasingEngineFutures[engine];
+  if (existing != null) {
+    await existing;
+    return;
+  }
+  if (_releasedAgoraEngines.contains(engine)) return;
+
+  final Future<void> teardown = () async {
+    _releasedAgoraEngines.add(engine);
+    try {
+      await engine.muteLocalAudioStream(true);
+    } catch (_) {}
+    try {
+      await engine.muteLocalVideoStream(true);
+    } catch (_) {}
+    try {
+      await engine.stopPreview();
+    } catch (_) {}
+    try {
+      await engine.leaveChannel();
+    } catch (_) {}
+    try {
+      await engine.release();
+    } catch (_) {}
+  }();
+
+  _releasingEngineFutures[engine] = teardown;
+  _pendingEngineRelease = teardown;
   try {
-    await engine.muteLocalAudioStream(true);
-  } catch (_) {}
-  try {
-    await engine.muteLocalVideoStream(true);
-  } catch (_) {}
-  try {
-    await engine.stopPreview();
-  } catch (_) {}
-  try {
-    await engine.leaveChannel();
-  } catch (_) {}
-  try {
-    await engine.release();
-  } catch (_) {}
+    await teardown;
+  } finally {
+    if (identical(_pendingEngineRelease, teardown)) {
+      _pendingEngineRelease = null;
+    }
+  }
 }
 
 /// Forces Agora audio output onto the device loudspeaker instead of the earpiece.
@@ -82,6 +109,52 @@ Future<void> enableAgoraSpeakerphone(RtcEngine? engine) async {
   try {
     await engine!.setEnableSpeakerphone(true);
   } catch (_) {}
+}
+
+/// Promotes a room participant onto a live seat so their mic publishes and all remote voices play on speakerphone.
+Future<void> promoteAgoraToBroadcasterSeat(RtcEngine? engine, {bool muted = false}) async {
+  if (!isAgoraEngineUsable(engine)) return;
+  try {
+    await engine!.enableAudio();
+  } catch (_) {}
+  try {
+    await engine!.enableLocalAudio(true);
+  } catch (_) {}
+  try {
+    await engine!.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+  } catch (_) {}
+  try {
+    await engine!.updateChannelMediaOptions(const ChannelMediaOptions(
+      channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
+      clientRoleType: ClientRoleType.clientRoleBroadcaster,
+      publishMicrophoneTrack: true,
+      autoSubscribeAudio: true,
+    ));
+  } catch (_) {}
+  try {
+    await engine!.muteLocalAudioStream(muted);
+  } catch (_) {}
+  await enableAgoraSpeakerphone(engine);
+}
+
+/// Returns a participant from a mic seat back to audience while continuing to hear everyone in the room.
+Future<void> demoteAgoraToAudienceSeat(RtcEngine? engine) async {
+  if (!isAgoraEngineUsable(engine)) return;
+  try {
+    await engine!.muteLocalAudioStream(true);
+  } catch (_) {}
+  try {
+    await engine!.updateChannelMediaOptions(const ChannelMediaOptions(
+      channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
+      clientRoleType: ClientRoleType.clientRoleAudience,
+      publishMicrophoneTrack: false,
+      autoSubscribeAudio: true,
+    ));
+  } catch (_) {}
+  try {
+    await engine!.setClientRole(role: ClientRoleType.clientRoleAudience);
+  } catch (_) {}
+  await enableAgoraSpeakerphone(engine);
 }
 
 Widget agoraLocalVideoView({

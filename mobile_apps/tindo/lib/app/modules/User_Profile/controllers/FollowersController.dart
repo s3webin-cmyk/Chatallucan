@@ -18,21 +18,27 @@ class FollowersController extends GetxController {
   }
 
   Future followerUserList() async {
-    var data1 = await FollowersServices().followersServices("followers");
-    data = data1["userFollow"];
-    if (data.isEmpty) {
+    try {
+      var data1 = await FollowersServices().followersServices("followers");
+      if (data1 != null && data1["userFollow"] is List) {
+        data = List.from(data1["userFollow"]);
+      } else {
+        data = [];
+      }
+      isNoData.value = data.isEmpty;
+    } catch (e) {
+      log("followerUserList error: $e");
+      data = [];
       isNoData.value = true;
-      log("DATA :_ $data");
-      update();
     }
-    log("DATA :_ $data");
     update();
   }
 
   Future followRequest(int index) async {
-    FollowRequestServices().followRequestServices(
-      data[index]["from"]["_id"].toString(),
-    );
+    final row = data[index];
+    final targetId = (row["from"] is Map ? row["from"]["_id"] : (row["userId"] ?? row["from"]))?.toString() ?? "";
+    if (targetId.isEmpty) return;
+    FollowRequestServices().followRequestServices(targetId);
   }
 
   void isFollowss(int index) {
