@@ -42,6 +42,15 @@ class _RoomTasksBottomSheetState extends State<RoomTasksBottomSheet> {
     _loadRandomTasks();
   }
 
+  Map<String, String> _authHeaders({bool json = false}) {
+    final token = (getstorage.read("authToken") ?? "").toString().trim();
+    return {
+      "key": Constant.SECRET_KEY,
+      if (json) "Content-Type": "application/json",
+      if (token.isNotEmpty) "Authorization": "Bearer $token",
+    };
+  }
+
   Future<void> _loadRandomTasks() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String today = DateTime.now().toIso8601String().split('T')[0];
@@ -62,10 +71,7 @@ class _RoomTasksBottomSheetState extends State<RoomTasksBottomSheet> {
       String? currentUserId = prefs.getString("userid");
       if (currentUserId != null && currentUserId.isNotEmpty) {
         var url = Uri.parse("${Constant.BASE_URL}/roomTask/daily?userId=$currentUserId");
-        var response = await http.get(url, headers: {
-          "key": Constant.SECRET_KEY,
-          "Content-Type": "application/json",
-        });
+        var response = await http.get(url, headers: _authHeaders(json: true));
         if (response.statusCode == 200) {
           var resData = json.decode(response.body);
           if (resData['status'] == true && resData['tasks'] != null) {
@@ -92,6 +98,7 @@ class _RoomTasksBottomSheetState extends State<RoomTasksBottomSheet> {
       }
     } catch (_) {}
 
+    if (!mounted) return;
     setState(() {
       isLoading = false;
     });
@@ -264,10 +271,7 @@ class _RoomTasksBottomSheetState extends State<RoomTasksBottomSheet> {
         var url = Uri.parse("${Constant.BASE_URL}/roomTask/update");
         await http.post(
           url,
-          headers: {
-            "key": Constant.SECRET_KEY,
-            "Content-Type": "application/json",
-          },
+          headers: _authHeaders(json: true),
           body: jsonEncode({
             "userId": currentUserId,
             "taskType": taskType,
@@ -279,6 +283,7 @@ class _RoomTasksBottomSheetState extends State<RoomTasksBottomSheet> {
 
     int tIdx = dailyTasks.indexWhere((t) => t["id"] == taskId);
     if (tIdx != -1) {
+      if (!mounted) return;
       setState(() {
         dailyTasks[tIdx]["progress"] = (dailyTasks[tIdx]["progress"] + increment).clamp(0, dailyTasks[tIdx]["target"]);
       });
@@ -312,10 +317,7 @@ class _RoomTasksBottomSheetState extends State<RoomTasksBottomSheet> {
             "frameId": frameId,
             "rewardName": rewardName,
           }),
-          headers: {
-            "key": Constant.SECRET_KEY,
-            "Content-Type": "application/json",
-          },
+          headers: _authHeaders(json: true),
         );
       }
     } catch (_) {}
@@ -325,6 +327,7 @@ class _RoomTasksBottomSheetState extends State<RoomTasksBottomSheet> {
       toastLength: Toast.LENGTH_LONG,
     );
 
+    if (!mounted) return;
     setState(() {
       task["claimed"] = true;
     });

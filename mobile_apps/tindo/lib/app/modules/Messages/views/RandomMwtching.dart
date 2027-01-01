@@ -40,52 +40,99 @@ class _RandomMatchingState extends State<RandomMatching> {
   String text = "Calling...";
   int elapsedSeconds = 0;
   Timer? timer;
+  io.Socket? _callSocket;
+  bool _callAccepted = false;
+  bool _cancelEmitted = false;
+
+  void _emitCancelAndDisconnect() {
+    if (_cancelEmitted) return;
+    _cancelEmitted = true;
+    try {
+      _callSocket?.emit("callCancel", {
+        "callerId": widget.callerId,
+        "receiverId": widget.receiverId,
+        "token": widget.token,
+        "channel": widget.channel,
+        "callId": widget.callId,
+      });
+      _callSocket?.emit("callDisconnect", {
+        "callId": widget.callId,
+      });
+    } catch (_) {}
+  }
+
+  void _disposeCallSocket() {
+    final s = _callSocket;
+    _callSocket = null;
+    if (s == null) return;
+    try {
+      s.off("callConfirmed");
+      s.off("callAnswer");
+      s.off("connect");
+      s.disconnect();
+      s.dispose();
+    } catch (_) {}
+  }
 
   void connect() {
     log("on");
-    socket = io.io(
-      Constant.BASE_URL,
-      io.OptionBuilder().setTransports(['websocket']).setQuery(
-          {"callRoom": widget.callId}).build(),
-    );
-    socket.connect();
+    _disposeCallSocket();
+    final token = (getstorage.read("authToken") ?? "").toString().trim();
+    final builder = io.OptionBuilder()
+        .setTransports(['websocket'])
+        .enableForceNew()
+        .setQuery({"callRoom": widget.callId});
+    if (token.isNotEmpty) {
+      builder
+          .setAuth({'token': token})
+          .setExtraHeaders({'Authorization': 'Bearer $token'});
+    }
+    final s = io.io(Constant.BASE_URL, builder.build());
+    _callSocket = s;
 
-    socket.onConnect((data) {
-      log("Connected");
-      socket.on("callConfirmed", (data) {
-        log("==================>>>>>>>>> callConfirmed listen");
-        log("callConfirmed $data");
-        if (!mounted) {
-          return;
-        }
-        setState(() {
-          text = "Ringing....";
-        });
-      });
-      socket.on("callAnswer", (data) {
-        log(data);
-        log("==================>>>>>>>>> call Answer listen");
-        if (data["accept"] == true) {
-          timer!.cancel();
-          log("DATA=========================$data");
-          socket.emit("callDisconnect", {
-            "callId": widget.callId,
-          });
-          Get.off(() => LivevideoCall(
-                clientRole: ClientRoleType.clientRoleBroadcaster,
-                token: data["token"],
-                channelName: data["channel"],
-                callId: data["callId"],
-              ));
-        } else {
-          socket.emit("callDisconnect", {
-            "callId": widget.callId,
-          });
-          log("==================>>>>>>>>> callDisconnect Socket Emit");
-          Get.back();
-        }
+    s.off("callConfirmed");
+    s.on("callConfirmed", (data) {
+      log("==================>>>>>>>>> callConfirmed listen");
+      log("callConfirmed $data");
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        text = "Ringing....";
       });
     });
+
+    s.off("callAnswer");
+    s.on("callAnswer", (data) {
+      log("$data");
+      log("==================>>>>>>>>> call Answer listen");
+      if (data is Map && data["accept"] == true) {
+        _callAccepted = true;
+        timer?.cancel();
+        log("DATA=========================$data");
+        _disposeCallSocket();
+        Get.off(() => LivevideoCall(
+              clientRole: ClientRoleType.clientRoleBroadcaster,
+              token: (data["token"] ?? widget.token).toString(),
+              channelName: (data["channel"] ?? widget.channel).toString(),
+              callId: (data["callId"] ?? widget.callId).toString(),
+              callerId: widget.callerId,
+              isOutgoingCaller: true,
+            ));
+      } else {
+        timer?.cancel();
+        try {
+          _callSocket?.emit("callDisconnect", {
+            "callId": widget.callId,
+          });
+        } catch (_) {}
+        _cancelEmitted = true;
+        log("==================>>>>>>>>> callDisconnect Socket Emit");
+        if (mounted) Get.back();
+      }
+    });
+
+    s.connect();
   }
 
   void startTimer() {
@@ -93,17 +140,7 @@ class _RandomMatchingState extends State<RandomMatching> {
       elapsedSeconds++;
       log("Second Is ##### :- $elapsedSeconds");
       if (elapsedSeconds >= 120) {
-        socket.emit("callCancel", {
-          "callerId": widget.callerId,
-          "receiverId": widget.receiverId,
-          "token": widget.token,
-          "channel": widget.channel,
-          "callId": widget.callId,
-        });
-
-        socket.emit("callDisconnect", {
-          'callId': widget.callId,
-        });
+        _emitCancelAndDisconnect();
         Fluttertoast.showToast(
             msg: "${widget.matchName} is not answering your calls",
             toastLength: Toast.LENGTH_SHORT,
@@ -112,7 +149,7 @@ class _RandomMatchingState extends State<RandomMatching> {
             backgroundColor: ThemeColor.white,
             textColor: ThemeColor.blackback,
             fontSize: 16.0);
-        Get.back();
+        if (mounted) Get.back();
         timer.cancel();
       }
     });
@@ -127,7 +164,11 @@ class _RandomMatchingState extends State<RandomMatching> {
 
   @override
   void dispose() {
-    timer!.cancel();
+    timer?.cancel();
+    if (!_callAccepted) {
+      _emitCancelAndDisconnect();
+    }
+    _disposeCallSocket();
     super.dispose();
   }
 
@@ -137,6 +178,8 @@ class _RandomMatchingState extends State<RandomMatching> {
   Widget build(BuildContext context) {
     return WillPopScope(
       onWillPop: () async {
+        timer?.cancel();
+        _emitCancelAndDisconnect();
         Get.back();
         return false;
       },
@@ -194,17 +237,8 @@ class _RandomMatchingState extends State<RandomMatching> {
               padding: const EdgeInsets.only(bottom: 35),
               child: GestureDetector(
                 onTap: () {
-                  socket.emit("callCancel", {
-                    "callerId": widget.callerId,
-                    "receiverId": widget.receiverId,
-                    "token": widget.token,
-                    "channel": widget.channel,
-                    "callId": widget.callId,
-                  });
-
-                  socket.emit("callDisconnect", {
-                    'callId': widget.callId,
-                  });
+                  timer?.cancel();
+                  _emitCancelAndDisconnect();
                   log("==================>>>>>>>>> callDisconnect Socket Emit");
                   Get.back();
                 },

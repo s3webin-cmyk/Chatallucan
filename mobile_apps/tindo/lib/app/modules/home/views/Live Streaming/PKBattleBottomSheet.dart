@@ -172,13 +172,22 @@ class _PKBattleBottomSheetState extends State<PKBattleBottomSheet>
     _fetchUserStats();
   }
 
+  Map<String, String> _authHeaders({bool json = false}) {
+    final token = (getstorage.read("authToken") ?? "").toString().trim();
+    return {
+      "key": Constant.SECRET_KEY,
+      if (json) "Content-Type": "application/json",
+      if (token.isNotEmpty) "Authorization": "Bearer $token",
+    };
+  }
+
   Future<void> _fetchUserStats() async {
     if (!mounted) return;
     setState(() => _isLoadingStats = true);
     try {
       final res = await http.get(
         Uri.parse("${Constant.BASE_URL}pkBattle/userStats/$userID"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: _authHeaders(),
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -207,11 +216,8 @@ class _PKBattleBottomSheetState extends State<PKBattleBottomSheet>
   Future<void> _claimChallenge(String challengeId) async {
     try {
       final res = await http.post(
-        Uri.parse("${Constant.BASE_URL}pkBattle/claimChallenge"),
-        headers: {
-          "Content-Type": "application/json",
-          "key": Constant.SECRET_KEY,
-        },
+        Uri.parse("${Constant.BASE_URL}pkBattle/claimChallengeReward"),
+        headers: _authHeaders(json: true),
         body: jsonEncode({"userId": userID, "challengeId": challengeId}),
       );
       final data = jsonDecode(res.body);

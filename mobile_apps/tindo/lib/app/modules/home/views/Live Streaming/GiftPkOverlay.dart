@@ -33,15 +33,32 @@ class _GiftPkOverlayState extends State<GiftPkOverlay> with SingleTickerProvider
   Timer? _countdownTimer;
 
   Map<String, dynamic> _user1 = {
-    "name": "yoo",
-    "profileImage": "https://randomuser.me/api/portraits/men/46.jpg",
-    "userId": "608586724",
+    "name": "Player 1",
+    "profileImage": "",
+    "userId": "",
   };
   Map<String, dynamic> _user2 = {
-    "name": "Dipak Roy",
-    "profileImage": "https://randomuser.me/api/portraits/men/32.jpg",
-    "userId": "608586721",
+    "name": "Player 2",
+    "profileImage": "",
+    "userId": "",
   };
+
+  Widget _buildSafeAvatar(String? rawUrl, double radius) {
+    final url = (rawUrl ?? "").trim();
+    if (url.isEmpty) {
+      return CircleAvatar(
+        radius: radius,
+        backgroundColor: const Color(0xFF2A2648),
+        child: Icon(Icons.person, color: Colors.white70, size: radius),
+      );
+    }
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: const Color(0xFF2A2648),
+      backgroundImage: NetworkImage(Constant.resolveImage(url)),
+      onBackgroundImageError: (_, __) {},
+    );
+  }
 
   @override
   void initState() {
@@ -81,27 +98,29 @@ class _GiftPkOverlayState extends State<GiftPkOverlay> with SingleTickerProvider
     });
   }
 
+  dynamic _onPkScoreUpdated;
+  dynamic _onPkStarted;
+  dynamic _onPkEnded;
+
   void _listenSocket() {
-    liveSocket.on("pkScoreUpdated", (data) {
-      if (data != null && mounted) {
+    _onPkScoreUpdated = (data) {
+      if (data is Map && mounted) {
         _applyPkState(Map<String, dynamic>.from(data));
       }
-    });
-
-    liveSocket.on("pkStarted", (data) {
-      if (data != null && mounted) {
+    };
+    _onPkStarted = (data) {
+      if (data is Map && mounted) {
         _applyPkState(Map<String, dynamic>.from(data));
         _startTimer();
       }
-    });
-
-    liveSocket.on("pkEnded", (data) {
+    };
+    _onPkEnded = (data) {
       if (mounted) {
         setState(() {
           _isActive = false;
         });
         String winnerText = "PK Battle Ended in a Tie!";
-        if (data != null && data["winner"] != null) {
+        if (data is Map && data["winner"] != null) {
           if (data["winner"] == "user1") {
             winnerText = "🎉 ${_user1["name"]} Won the PK Battle!";
           } else if (data["winner"] == "user2") {
@@ -114,12 +133,26 @@ class _GiftPkOverlayState extends State<GiftPkOverlay> with SingleTickerProvider
           textColor: Colors.black,
         );
       }
-    });
+    };
+
+    liveSocket.off("pkScoreUpdated", _onPkScoreUpdated);
+    liveSocket.on("pkScoreUpdated", _onPkScoreUpdated);
+
+    liveSocket.off("pkStarted", _onPkStarted);
+    liveSocket.on("pkStarted", _onPkStarted);
+
+    liveSocket.off("pkEnded", _onPkEnded);
+    liveSocket.on("pkEnded", _onPkEnded);
   }
 
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    try {
+      liveSocket.off("pkScoreUpdated", _onPkScoreUpdated);
+      liveSocket.off("pkStarted", _onPkStarted);
+      liveSocket.off("pkEnded", _onPkEnded);
+    } catch (_) {}
     super.dispose();
   }
 
@@ -212,10 +245,7 @@ class _GiftPkOverlayState extends State<GiftPkOverlay> with SingleTickerProvider
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  CircleAvatar(
-                    radius: 14,
-                    backgroundImage: NetworkImage(_user1["profileImage"] ?? ""),
-                  ),
+                  _buildSafeAvatar(_user1["profileImage"]?.toString(), 14),
                   const Text(
                     "VS",
                     style: TextStyle(
@@ -224,10 +254,7 @@ class _GiftPkOverlayState extends State<GiftPkOverlay> with SingleTickerProvider
                       fontSize: 11,
                     ),
                   ),
-                  CircleAvatar(
-                    radius: 14,
-                    backgroundImage: NetworkImage(_user2["profileImage"] ?? ""),
-                  ),
+                  _buildSafeAvatar(_user2["profileImage"]?.toString(), 14),
                 ],
               ),
               const SizedBox(height: 6),
@@ -388,10 +415,7 @@ class _GiftPkOverlayState extends State<GiftPkOverlay> with SingleTickerProvider
                                 colors: [Color(0xFFFFB300), Color(0xFFFF6D00)],
                               ),
                             ),
-                            child: CircleAvatar(
-                              radius: 36,
-                              backgroundImage: NetworkImage(_user1["profileImage"] ?? ""),
-                            ),
+                            child: _buildSafeAvatar(_user1["profileImage"]?.toString(), 36),
                           ),
                           const SizedBox(height: 6),
                           Text(
@@ -434,10 +458,7 @@ class _GiftPkOverlayState extends State<GiftPkOverlay> with SingleTickerProvider
                                 colors: [Color(0xFF00E5FF), Color(0xFF2979FF)],
                               ),
                             ),
-                            child: CircleAvatar(
-                              radius: 36,
-                              backgroundImage: NetworkImage(_user2["profileImage"] ?? ""),
-                            ),
+                            child: _buildSafeAvatar(_user2["profileImage"]?.toString(), 36),
                           ),
                           const SizedBox(height: 6),
                           Text(
@@ -454,36 +475,60 @@ class _GiftPkOverlayState extends State<GiftPkOverlay> with SingleTickerProvider
                   ),
                   const SizedBox(height: 12),
 
-                  // Support Action Button
+                  // Support Action Buttons for Contender 1 & 2
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 18),
-                        child: GestureDetector(
-                          onTap: () => _sendSupport(2),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFFFFD54F), Color(0xFF2979FF)],
-                              ),
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF2979FF).withOpacity(0.5),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
+                      GestureDetector(
+                        onTap: () => _sendSupport(1),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFFFB300), Color(0xFFFF6D00)],
                             ),
-                            child: const Text(
-                              "Support",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFFFF6D00).withOpacity(0.5),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
                               ),
+                            ],
+                          ),
+                          child: const Text(
+                            "Support",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () => _sendSupport(2),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFFFD54F), Color(0xFF2979FF)],
+                            ),
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF2979FF).withOpacity(0.5),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: const Text(
+                            "Support",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
                             ),
                           ),
                         ),

@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:video_player/video_player.dart';
 import 'package:chat_all_u_can/app/data/AppImages.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
@@ -44,28 +45,51 @@ class SenderMessageBubble extends StatefulWidget {
   State<SenderMessageBubble> createState() => _SenderMessageBubbleState();
 }
 
-class _SenderMessageBubbleState extends State<SenderMessageBubble> {
-  final player = AudioPlayer();
-  Duration? duration;
+class _SharedSenderAudioManager {
+  static AudioPlayer? _player;
+  static String? activeUrl;
+  static final ValueNotifier<String?> activeUrlNotifier = ValueNotifier<String?>(null);
 
-  @override
-  void initState() {
-    super.initState();
-    if (widget.messageType == 4) {
-      player.setUrl(widget.message).then((value) {
-        if (mounted) {
-          setState(() {
-            duration = value;
-          });
-        }
-      });
+  static Future<void> togglePlay(String url) async {
+    if (url.trim().isEmpty) return;
+    _player ??= AudioPlayer();
+    if (activeUrl == url && _player!.playing) {
+      await _player!.pause();
+      activeUrl = null;
+      activeUrlNotifier.value = null;
+      return;
+    }
+    try {
+      activeUrl = url;
+      activeUrlNotifier.value = url;
+      await _player!.setUrl(url);
+      await _player!.play();
+      activeUrl = null;
+      activeUrlNotifier.value = null;
+    } catch (_) {
+      activeUrl = null;
+      activeUrlNotifier.value = null;
     }
   }
+}
 
-  @override
-  void dispose() {
-    player.dispose();
-    super.dispose();
+class _SenderMessageBubbleState extends State<SenderMessageBubble> {
+  String _resolveMediaUrl(String raw) {
+    String url = raw.trim();
+    if (url.isEmpty) return "";
+    if (url.startsWith('http')) return url;
+    String base = Constant.BASE_URL;
+    if (base.endsWith('/')) base = base.substring(0, base.length - 1);
+    if (url.startsWith('/')) url = url.substring(1);
+    return '$base/$url';
+  }
+
+  void _openVideoDialog(String url) {
+    if (url.isEmpty) return;
+    showDialog(
+      context: context,
+      builder: (_) => _ChatVideoPreviewDialog(videoUrl: url),
+    );
   }
 
   @override
@@ -88,7 +112,7 @@ class _SenderMessageBubbleState extends State<SenderMessageBubble> {
                 final customDeco = ChatBubbleStyle.dmDecoration(widget.chatBubble, isSender: true);
                 final cardChild = Stack(
                   children: [
-                    (widget.messageType == 1 || widget.messageType == 3)
+                    (widget.messageType == 1)
                         ? Container(
                             height: 110,
                             width: 100,
@@ -98,15 +122,7 @@ class _SenderMessageBubbleState extends State<SenderMessageBubble> {
                               children: [
                                 Expanded(
                                   child: CachedNetworkImage(
-                                    imageUrl: (() {
-                                      String url = widget.message.toString();
-                                      if (url.isEmpty) return "";
-                                      if (url.startsWith('http')) return url;
-                                      String base = Constant.BASE_URL;
-                                      if (base.endsWith('/')) base = base.substring(0, base.length - 1);
-                                      if (url.startsWith('/')) url = url.substring(1);
-                                      return '$base/$url';
-                                    }()),
+                                    imageUrl: _resolveMediaUrl(widget.message),
                                     fit: BoxFit.contain,
                                     placeholder: (context, url) => const Center(child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)),
                                     errorWidget: (context, url, error) => const Column(
@@ -118,12 +134,11 @@ class _SenderMessageBubbleState extends State<SenderMessageBubble> {
                                     ),
                                   ),
                                 ),
-                                if (widget.messageType == 1)
-                                  const Padding(
-                                    padding: EdgeInsets.only(top: 2),
-                                    child: Text("🎁 Gift", style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w500)),
-                                  ),
-                                if (widget.messageType == 1 && widget.coin != null && widget.coin != "0")
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 2),
+                                  child: Text("🎁 Gift", style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w500)),
+                                ),
+                                if (widget.coin != null && widget.coin != "0")
                                   Container(
                                     margin: const EdgeInsets.only(top: 6),
                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -155,15 +170,7 @@ class _SenderMessageBubbleState extends State<SenderMessageBubble> {
                                   child: ClipRRect(
                                     borderRadius: const BorderRadius.all(Radius.circular(12)),
                                     child: CachedNetworkImage(
-                                      imageUrl: (() {
-                                        String url = widget.message.toString();
-                                        if (url.isEmpty) return "";
-                                        if (url.startsWith('http')) return url;
-                                        String base = Constant.BASE_URL;
-                                        if (base.endsWith('/')) base = base.substring(0, base.length - 1);
-                                        if (url.startsWith('/')) url = url.substring(1);
-                                        return '$base/$url';
-                                      }()),
+                                      imageUrl: _resolveMediaUrl(widget.message),
                                       height: 250,
                                       width: 200,
                                       fit: BoxFit.cover,
@@ -183,17 +190,21 @@ class _SenderMessageBubbleState extends State<SenderMessageBubble> {
                                   ),
                                 ),
                               )
-                            : (widget.messageType == 5)
-                                ? _videoCallBubble()
-                                : DeepLinkRoomService.isRoomInviteMessage(widget.message)
-                                    ? _roomInviteBubble()
-                                    : Padding(
-                                        padding: const EdgeInsets.fromLTRB(12, 10, 45, 20),
-                                        child: Text(
-                                          widget.message,
-                                          style: const TextStyle(fontSize: 16, color: Colors.white),
-                                        ),
-                                      ),
+                            : (widget.messageType == 3)
+                                ? _videoMediaBubble()
+                                : (widget.messageType == 4)
+                                    ? _audioBubble()
+                                    : (widget.messageType == 5)
+                                        ? _videoCallBubble()
+                                        : DeepLinkRoomService.isRoomInviteMessage(widget.message)
+                                            ? _roomInviteBubble()
+                                            : Padding(
+                                                padding: const EdgeInsets.fromLTRB(12, 10, 45, 20),
+                                                child: Text(
+                                                  widget.message,
+                                                  style: const TextStyle(fontSize: 16, color: Colors.white),
+                                                ),
+                                              ),
                     Positioned(
                       bottom: 4,
                       right: 8,
@@ -228,6 +239,72 @@ class _SenderMessageBubbleState extends State<SenderMessageBubble> {
           _profileAvatar(),
         ],
       ),
+    );
+  }
+
+  Widget _videoMediaBubble() {
+    final resolved = _resolveMediaUrl(widget.message);
+    return GestureDetector(
+      onTap: () => _openVideoDialog(resolved),
+      child: Container(
+        width: 190,
+        height: 120,
+        margin: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: Colors.black87,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Stack(
+          alignment: Alignment.center,
+          children: [
+            Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 48),
+            Positioned(
+              left: 10,
+              bottom: 8,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.videocam_rounded, color: Colors.white70, size: 14),
+                  SizedBox(width: 4),
+                  Text("Video", style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _audioBubble() {
+    final resolved = _resolveMediaUrl(widget.message);
+    return ValueListenableBuilder<String?>(
+      valueListenable: _SharedSenderAudioManager.activeUrlNotifier,
+      builder: (context, activeUrl, _) {
+        final isPlaying = activeUrl != null && activeUrl == resolved;
+        return InkWell(
+          onTap: () => _SharedSenderAudioManager.togglePlay(resolved),
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 48, 20),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill,
+                  color: Colors.white,
+                  size: 28,
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  "Voice message",
+                  style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -267,6 +344,76 @@ class _SenderMessageBubbleState extends State<SenderMessageBubble> {
       imageUrl: widget.profilePic,
       size: 28,
       frameId: widget.frameId ?? GetStorage().read("currentFrame"),
+    );
+  }
+}
+
+class _ChatVideoPreviewDialog extends StatefulWidget {
+  final String videoUrl;
+  const _ChatVideoPreviewDialog({required this.videoUrl});
+
+  @override
+  State<_ChatVideoPreviewDialog> createState() => _ChatVideoPreviewDialogState();
+}
+
+class _ChatVideoPreviewDialogState extends State<_ChatVideoPreviewDialog> {
+  VideoPlayerController? _controller;
+  bool _hasError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final ctrl = VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl));
+    _controller = ctrl;
+    ctrl.initialize().then((_) {
+      if (!mounted) return;
+      setState(() {});
+      ctrl.play();
+    }).catchError((_) {
+      if (mounted) setState(() => _hasError = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = _controller;
+    return Dialog(
+      backgroundColor: Colors.black,
+      insetPadding: const EdgeInsets.all(16),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (_hasError)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text("Unable to play video", style: TextStyle(color: Colors.white70)),
+            )
+          else if (ctrl != null && ctrl.value.isInitialized)
+            AspectRatio(
+              aspectRatio: ctrl.value.aspectRatio > 0 ? ctrl.value.aspectRatio : 16 / 9,
+              child: VideoPlayer(ctrl),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: CircularProgressIndicator(color: Colors.white),
+            ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: IconButton(
+              icon: const Icon(Icons.close, color: Colors.white),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

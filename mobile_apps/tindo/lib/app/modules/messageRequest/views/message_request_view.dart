@@ -20,7 +20,12 @@ class MessageRequestView extends GetView<MessageRequestController> {
       ),
       body: Obx(() {
         if (!isMessageRequestActive) {
-          return const Center(child: Text('Message Requests are currently disabled.'));
+          return const Center(
+            child: Text(
+              'Message Requests are currently disabled.',
+              style: TextStyle(color: Colors.white70),
+            ),
+          );
         }
         if (controller.isLoading.value) {
           return const Center(child: CircularProgressIndicator());
@@ -76,7 +81,7 @@ class MessageRequestView extends GetView<MessageRequestController> {
                           if ((req['message'] ?? '').isNotEmpty)
                             Text(
                               req['message'],
-                              style: const TextStyle(color: ThemeColor.white54),
+                              style: const TextStyle(color: Colors.black54),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),

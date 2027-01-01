@@ -26,29 +26,51 @@ class CommentScreenController extends GetxController {
   List? commentList;
   var isLoding = true.obs;
 
-  void sendComment({required String postId, required int index, required int postScreenType}) {
+  @override
+  void onClose() {
+    commentfield.dispose();
+    scrollController.dispose();
+    super.onClose();
+  }
+
+  Future<void> sendComment({required String postId, required int index, required int postScreenType}) async {
     /// postScreenType = 0 ===>>Alll Post
     /// postScreenType = 1 ===>>LoginUser Post
     /// postScreenType = 2 ===>>SecoundUser Post
+    final text = commentfield.text.trim();
+    if (text.isEmpty) return;
+    await sendComment1(comment: text, postId: postId);
+    if (createCommentModel?.status != true) {
+      return;
+    }
     relatesCommentData.add(RelatesComment(
       userName: userName,
       userProfile: userProfile.value,
       date: "Just Now",
-      userDiscription: commentfield.text,
-      totalViews: 0, // Fallback for now, could fetch from global user state if available
+      userDiscription: text,
+      totalViews: 0,
     ));
-    sendComment1(comment: commentfield.text.toString(), postId: postId);
     if (postScreenType == 0) {
-      showPostController.commentCount[index] = showPostController.commentCount[index] + 1;
+      if (index >= 0 && index < showPostController.commentCount.length) {
+        showPostController.commentCount[index] = showPostController.commentCount[index] + 1;
+      }
     } else if (postScreenType == 1) {
-      _userPostController.commentCount[index] = _userPostController.commentCount[index] + 1;
+      if (index >= 0 && index < _userPostController.commentCount.length) {
+        _userPostController.commentCount[index] = _userPostController.commentCount[index] + 1;
+      }
     } else if (postScreenType == 2) {
-      secoundPostController.commentCount[index] = secoundPostController.commentCount[index] + 1;
+      if (index >= 0 && index < secoundPostController.commentCount.length) {
+        secoundPostController.commentCount[index] = secoundPostController.commentCount[index] + 1;
+      }
     } else if (postScreenType == 3) {
-      singlePostController.commentCount[index] = singlePostController.commentCount[index] + 1;
+      if (index >= 0 && index < singlePostController.commentCount.length) {
+        singlePostController.commentCount[index] = singlePostController.commentCount[index] + 1;
+      }
     }
-    scrollController.animateTo(scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    if (scrollController.hasClients) {
+      scrollController.animateTo(scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    }
     commentfield.clear();
     update();
   }

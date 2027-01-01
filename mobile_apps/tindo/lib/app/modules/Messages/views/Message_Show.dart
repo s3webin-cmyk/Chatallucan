@@ -72,18 +72,49 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
   void initState() {
     // RESET CONTROLLER STATE FIRST
     messageShowController.clearState();
-    
+    messageShowController.onFileUploaded = (int messageType, String mediaUrl, String? serverMsgId) {
+      final clientMsgId = "${widget.senderId}_${DateTime.now().microsecondsSinceEpoch}";
+      if (serverMsgId != null && serverMsgId.isNotEmpty) {
+        _seenMessageKeys.add("id:$serverMsgId");
+      }
+      _seenMessageKeys.add("c:$clientMsgId");
+      (_chatSocket ?? socket).emit("chat", {
+        "topicId": widget.chatRoomId,
+        "senderId": widget.senderId,
+        "receiverId": widget.userId2,
+        "message": mediaUrl,
+        "messageType": messageType,
+        "clientMsgId": clientMsgId,
+      });
+      _appendDateMarker(DateFormat.yMd().format(DateTime.now()), "");
+      setMessage(
+        date: DateFormat.jm().format(DateTime.now()),
+        message: mediaUrl,
+        messageType: messageType,
+        senderId: widget.senderId,
+      );
+    };
+
     connect();
     messageShowController.topicId = widget.chatRoomId;
     messageShowController.oldChat(topicId: widget.chatRoomId);
     messageShowController.fetchGiftlist(); // Load gifts when chat opens
     _fetchTargetUserProfile();
-    
+
     animationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 600),
     );
     super.initState();
+  }
+
+  Map<String, String> _authHeaders({bool json = false}) {
+    final token = (getstorage.read("authToken") ?? "").toString().trim();
+    return {
+      "key": Constant.SECRET_KEY,
+      if (json) "Content-Type": "application/json",
+      if (token.isNotEmpty) "Authorization": "Bearer $token",
+    };
   }
 
   Future<void> _fetchTargetUserProfile() async {
@@ -96,7 +127,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
       );
       final res = await http.get(
         uri,
-        headers: {"key": Constant.SECRET_KEY},
+        headers: _authHeaders(),
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -120,6 +151,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
   @override
   void dispose() {
     log("Disposing MessageShow View...");
+    messageShowController.onFileUploaded = null;
     try {
       _chatSocket?.off("chat");
       _chatSocket?.disconnect();
@@ -132,29 +164,67 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
     super.dispose();
   }
 
+  void _appendDateMarker(String datePart0, String dateStr) {
+    final now = DateTime.now();
+    final yesterday = now.subtract(const Duration(days: 1));
+    final nowDate = DateFormat.yMd().format(now);
+    final previousDate = DateFormat.yMd().format(yesterday);
+
+    if (nowDate == datePart0 || dateStr.contains(nowDate)) {
+      messageShowController.dateYt.add("Today");
+    } else if (previousDate == datePart0 || dateStr.contains(previousDate)) {
+      messageShowController.dateYt.add("Yesterday");
+    } else {
+      messageShowController.dateYt.add(datePart0.isNotEmpty ? datePart0 : "Recently");
+    }
+
+    if (messageShowController.position.isEmpty) {
+      messageShowController.position.add(1);
+    } else if (messageShowController.dateYt.last ==
+        messageShowController.dateYt[messageShowController.dateYt.length - 2]) {
+      messageShowController.position.add(0);
+    } else {
+      messageShowController.position.add(1);
+    }
+  }
+
   void connect() {
     if (widget.chatRoomId.isEmpty || widget.chatRoomId == "undefined" || widget.chatRoomId == "null") {
       log("Connection cancelled: Invalid chatRoomId [${widget.chatRoomId}]");
       return;
     }
     log("Connecting to Socket with Room: ${widget.chatRoomId}");
-    _chatSocket = io.io(
-      Constant.BASE_URL,
-      io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"chatRoom": widget.chatRoomId}).build(),
-    );
+    final token = (getstorage.read("authToken") ?? "").toString().trim();
+    final builder = io.OptionBuilder()
+        .setTransports(['websocket'])
+        .enableForceNew()
+        .setQuery({"chatRoom": widget.chatRoomId});
+    if (token.isNotEmpty) {
+      builder
+          .setAuth({'token': token})
+          .setExtraHeaders({'Authorization': 'Bearer $token'});
+    }
+    _chatSocket = io.io(Constant.BASE_URL, builder.build());
     _chatSocket!.off("chat");
     _chatSocket!.on("chat", (msg) {
       log("Socket Message Received: $msg");
-      if (msg is Map && msg["topicId"] != null && msg["topicId"].toString() != widget.chatRoomId) {
+      if (msg is! Map) {
+        final errText = msg?.toString().trim() ?? "";
+        if (errText.isNotEmpty) {
+          Fluttertoast.showToast(msg: errText, backgroundColor: Colors.redAccent, textColor: Colors.white);
+        }
+        return;
+      }
+      if (msg["topicId"] != null && msg["topicId"].toString() != widget.chatRoomId) {
         return;
       }
 
       try {
-        final String msgId = msg is Map ? (msg["_id"]?.toString() ?? "") : "";
-        final String clientMsgId = msg is Map ? (msg["clientMsgId"]?.toString() ?? "") : "";
-        final String rawMessage = msg is Map ? (msg["message"]?.toString() ?? "") : "";
-        final String senderId = msg is Map ? (msg["senderId"]?.toString() ?? "") : "";
-        final int msgType = msg is Map ? (num.tryParse("${msg["messageType"] ?? 0}")?.toInt() ?? 0) : 0;
+        final String msgId = msg["_id"]?.toString() ?? "";
+        final String clientMsgId = msg["clientMsgId"]?.toString() ?? "";
+        final String rawMessage = msg["message"]?.toString() ?? "";
+        final String senderId = msg["senderId"]?.toString() ?? "";
+        final int msgType = num.tryParse("${msg["messageType"] ?? 0}")?.toInt() ?? 0;
 
         if (clientMsgId.isNotEmpty && _seenMessageKeys.contains("c:$clientMsgId")) {
           return;
@@ -165,7 +235,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
         if (clientMsgId.isNotEmpty) _seenMessageKeys.add("c:$clientMsgId");
         if (msgId.isNotEmpty) _seenMessageKeys.add("id:$msgId");
 
-        String dateStr = msg is Map ? (msg["date"]?.toString() ?? "") : "";
+        String dateStr = msg["date"]?.toString() ?? "";
         String finalTime = "00:00 AM";
         String datePart0 = "";
 
@@ -191,47 +261,18 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
           datePart0 = DateFormat.yMd().format(dt);
         }
 
-        //// ==== TODAY YESTERDAY ==== \\\\
-        var now = DateTime.now();
-        final yesterday = now.subtract(const Duration(days: 1));
-        String nowDate = DateFormat.yMd().format(now);
-        String previousDate = DateFormat.yMd().format(yesterday);
-
-        if (nowDate == datePart0 || dateStr.contains(nowDate)) {
-          messageShowController.dateYt.add("Today");
-        } else if (previousDate == datePart0 || dateStr.contains(previousDate)) {
-          messageShowController.dateYt.add("Yesterday");
-        } else {
-          messageShowController.dateYt.add(datePart0.isNotEmpty ? datePart0 : "Recently");
-        }
-
-        if (messageShowController.position.isEmpty) {
-          messageShowController.position.add(1);
-        } else if (messageShowController.dateYt.last == messageShowController.dateYt[messageShowController.dateYt.length - 2]) {
-          messageShowController.position.add(0);
-        } else {
-          messageShowController.position.add(1);
-        }
+        _appendDateMarker(datePart0, dateStr);
 
         setMessage(
           date: finalTime,
           message: rawMessage,
           messageType: msgType,
           senderId: senderId,
-          coin: msg is Map ? msg["coin"]?.toString() : null,
-          chatBubble: msg is Map ? msg["chatBubble"]?.toString() : null,
+          coin: msg["coin"]?.toString(),
+          chatBubble: msg["chatBubble"]?.toString(),
         );
       } catch (e) {
         log("Error parsing message: $e");
-        // Minimal fallback to show SOMETHING
-        setMessage(
-          date: "Now",
-          message: (msg is Map ? msg["message"]?.toString() : null) ?? "[Message Error]",
-          messageType: (msg is Map ? num.tryParse("${msg["messageType"] ?? 0}")?.toInt() : null) ?? 0,
-          senderId: (msg is Map ? msg["senderId"]?.toString() : null) ?? "",
-          coin: msg is Map ? msg["coin"]?.toString() : null,
-          chatBubble: msg is Map ? msg["chatBubble"]?.toString() : null,
-        );
       }
     });
     _chatSocket!.onConnect((data) {
@@ -654,12 +695,12 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceAround,
                           children: [
-                            _buildBottomActionIcon(Icons.mic, "Voice required Level 5+"),
+                            _buildBottomActionIcon(Icons.mic, "Voice message"),
                             _buildBottomActionIcon(Icons.image, "Image sending"),
                             _buildBottomActionIcon(Icons.card_giftcard, "Gifts"),
                             _buildBottomActionIcon(Icons.currency_exchange, "Direct Transfer (5% Fee)"),
-                            _buildBottomActionIcon(Icons.call, "Call required Level 5+"),
-                            _buildBottomActionIcon(Icons.videocam, "Video required Level 5+"),
+                            _buildBottomActionIcon(Icons.call, "Voice call"),
+                            _buildBottomActionIcon(Icons.videocam, "Video call"),
                           ],
                         ),
                         const SizedBox(height: 10),
@@ -692,52 +733,42 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
   }
 
   Widget _buildBottomActionIcon(IconData icon, String tooltip) {
-    bool isLocked = tooltip.contains("Level 5+");
     return GestureDetector(
       onTap: () {
-        if (isLocked) {
-           Fluttertoast.showToast(msg: "You must reach Level 5 to use this feature", backgroundColor: Colors.black87, textColor: Colors.white);
-        } else if (icon == Icons.image) {
-           Get.bottomSheet(pickImages());
+        if (icon == Icons.image) {
+          Get.bottomSheet(pickImages());
         } else if (icon == Icons.currency_exchange) {
-           _showDirectTransferDialog();
+          _showDirectTransferDialog();
         } else if (icon == Icons.card_giftcard) {
-           Get.bottomSheet(
-             LuxuryGiftSheet(
-               hostName: widget.name,
-               hostImage: widget.images,
-               hostId: widget.userId2,
-               seats: const [],
-               allowRecipientSelection: false,
-               onSendGift: (gift, recipientId, recipientName, recipientImage, multiplier) {
-                 _handleSendLuxuryGift(gift, recipientId, multiplier);
-               },
-             ),
-             isScrollControlled: true,
-             backgroundColor: Colors.transparent,
-           );
+          Get.bottomSheet(
+            LuxuryGiftSheet(
+              hostName: widget.name,
+              hostImage: widget.images,
+              hostId: widget.userId2,
+              seats: const [],
+              allowRecipientSelection: false,
+              onSendGift: (gift, recipientId, recipientName, recipientImage, multiplier) {
+                _handleSendLuxuryGift(gift, recipientId, multiplier);
+              },
+            ),
+            isScrollControlled: true,
+            backgroundColor: Colors.transparent,
+          );
+        } else if (icon == Icons.videocam || icon == Icons.call) {
+          messageShowController.makeCall(
+            callerUserID: widget.senderId,
+            receiverUserID: widget.userId2,
+            receiverImage: widget.images,
+            receiverName: widget.name,
+          );
         } else {
-           Fluttertoast.showToast(msg: "Opening $tooltip...", backgroundColor: Colors.black87, textColor: Colors.white);
+          Fluttertoast.showToast(msg: "$tooltip is coming soon", backgroundColor: Colors.black87, textColor: Colors.white);
         }
       },
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Icon(icon, color: isLocked ? Colors.grey.withOpacity(0.3) : (icon == Icons.currency_exchange ? Colors.amberAccent : ThemeColor.pink), size: 28),
-          if (isLocked)
-            Positioned(
-              right: -4,
-              bottom: -4,
-              child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.lock, color: Colors.grey, size: 12),
-              ),
-            ),
-        ],
+      child: Icon(
+        icon,
+        color: icon == Icons.currency_exchange ? Colors.amberAccent : ThemeColor.pink,
+        size: 28,
       ),
     );
   }
@@ -918,7 +949,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                         try {
                           final res = await http.post(
                             Uri.parse("${Constant.BASE_URL}user/directTransfer"),
-                            headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+                            headers: _authHeaders(json: true),
                             body: jsonEncode({
                               "senderId": widget.senderId,
                               "receiverId": widget.userId2,
@@ -934,7 +965,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                                 getstorage.write("UserDiamond", userDiamond.value);
                               } else {
                                 userCoins.value = (data["senderCoin"] ?? (userCoins.value - amount)).toInt();
-                                getstorage.write("userCoins", userCoins.value);
+                                getstorage.write("UserCoins", userCoins.value);
                               }
                               sendMessage("💸 Sent $amount ${selectedCurrency}s (Recipient received $recipientReceives after 5% fee)");
                               Fluttertoast.showToast(msg: data["message"] ?? "Transfer successful!", backgroundColor: Colors.green);
@@ -957,7 +988,9 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
       ),
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-    );
+    ).whenComplete(() {
+      Future.delayed(const Duration(milliseconds: 300), amountController.dispose);
+    });
   }
 
   ///Image Picker bottom sheet
@@ -1075,6 +1108,8 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
 
   void _handleSendLuxuryGift(LuxuryGiftModel gift, String recipientId, int multiplier) {
     final int diamondEq = gift.diamondEquivalentFor(gift.selectedCurrency, multiplier);
+    final String clientMsgId = "${widget.senderId}_${DateTime.now().microsecondsSinceEpoch}";
+    _seenMessageKeys.add("c:$clientMsgId");
 
     String formattedGiftUrl = (() {
       String url = gift.image;
@@ -1088,6 +1123,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
       "topicId": widget.chatRoomId,
       "senderId": widget.senderId,
       "receiverId": recipientId.isNotEmpty ? recipientId : widget.userId2,
+      "clientMsgId": clientMsgId,
       "gift": {
         "_id": gift.id,
         "id": gift.id,
@@ -1104,7 +1140,8 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
       "isDiamond": gift.selectedCurrency != "coin",
     });
 
-    // Optimistic local chat bubble
+    // Keep dateYt/position in sync with optimistic bubble; echoed socket packet is deduped via clientMsgId.
+    _appendDateMarker(DateFormat.yMd().format(DateTime.now()), "");
     setMessage(
       date: DateFormat('hh:mm a').format(DateTime.now()),
       message: formattedGiftUrl,
@@ -1205,14 +1242,16 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                       
                       int totalCost = (messageShowController.getGiftList[i].coin?.toInt() ?? 0) * messageShowController.dropdownvalue.value;
                       if (userCoins.value >= totalCost) {
+                        final clientMsgId = "${widget.senderId}_${DateTime.now().microsecondsSinceEpoch}";
                         userCoins.value -= totalCost;
                         getstorage.write("UserCoins", userCoins.value);
-                        
+
                         (_chatSocket ?? socket).emit("chat", {
                           "topicId": widget.chatRoomId,
                           "senderId": widget.senderId,
                           "receiverId": widget.userId2,
-                          "gift": messageShowController.getGiftList[i],
+                          "clientMsgId": clientMsgId,
+                          "gift": messageShowController.getGiftList[i].toJson(),
                           "message": (() {
                             String url = messageShowController.getGiftList[i].image?.toString() ?? "";
                             if (url.isEmpty) return "";

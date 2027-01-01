@@ -79,6 +79,21 @@ class _RoomConfigBottomSheetState extends State<RoomConfigBottomSheet> {
     _loadCustomSkins();
   }
 
+  Map<String, String> _authHeaders({bool json = false}) {
+    final token = (getstorage.read("authToken") ?? "").toString().trim();
+    return {
+      "key": Constant.SECRET_KEY,
+      if (json) "Content-Type": "application/json",
+      if (token.isNotEmpty) "Authorization": "Bearer $token",
+    };
+  }
+
+  @override
+  void dispose() {
+    titleController.dispose();
+    super.dispose();
+  }
+
   void _loadSavedRoomTitleIfNeeded(String localSavedName) async {
     if (localSavedName.isNotEmpty &&
         localSavedName.toLowerCase() != "hey!come and lets chat") {
@@ -87,7 +102,7 @@ class _RoomConfigBottomSheetState extends State<RoomConfigBottomSheet> {
     try {
       final res = await http.get(
         Uri.parse("${Constant.BASE_URL}${Constant.userProfileUrl}?userId=${widget.userID}"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: _authHeaders(),
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -145,7 +160,7 @@ class _RoomConfigBottomSheetState extends State<RoomConfigBottomSheet> {
       try {
         var uri = Uri.parse("${Constant.BASE_URL}liveUser/uploadSkin");
         var request = http.MultipartRequest("POST", uri);
-        request.headers.addAll({"key": Constant.SECRET_KEY});
+        request.headers.addAll(_authHeaders());
         request.files.add(await http.MultipartFile.fromPath("skinImage", pickedFile.path));
         var streamedResponse = await request.send().timeout(const Duration(seconds: 15));
         var response = await http.Response.fromStream(streamedResponse);
@@ -216,7 +231,7 @@ class _RoomConfigBottomSheetState extends State<RoomConfigBottomSheet> {
         try {
           http.post(
             Uri.parse("${Constant.BASE_URL}liveUser/deleteSkin"),
-            headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+            headers: _authHeaders(json: true),
             body: jsonEncode({"skinUrl": skinPath}),
           );
         } catch (_) {}
@@ -458,6 +473,7 @@ class _RoomConfigBottomSheetState extends State<RoomConfigBottomSheet> {
                         chosenTitle.toLowerCase() != "hey!come and lets chat") {
                       getstorage.write("RoomName", chosenTitle);
                     }
+                    getstorage.write("RoomTopic", selectedTopic);
 
                     // Close the bottom sheet FIRST so it's fully removed from the
                     // navigation stack before Get.to() pushes the room screen.

@@ -56,7 +56,7 @@ class RoomYouTubePlayerWidget extends StatefulWidget {
     if (match != null && match.groupCount >= 1) {
       return match.group(1)!;
     }
-    return s;
+    return '';
   }
 
   @override

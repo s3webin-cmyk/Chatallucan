@@ -14,6 +14,23 @@ class MessagesController extends GetxController {
     super.onInit();
   }
 
+  static int computeUnreadTotal(Iterable<dynamic> chats) {
+    int count = 0;
+    for (final c in chats) {
+      if (c is Map) {
+        if (c['isFake'] == true) continue;
+        final rawUnread = c['unreadCount'] ?? c['unread'] ?? 0;
+        final parsed = num.tryParse(rawUnread.toString())?.toInt() ?? 0;
+        if (parsed > 0) count += parsed;
+      } else if (c is ChatList) {
+        if (c.isFake == true) continue;
+        // ChatList model has no unreadCount field; never sum gift coins or fake previews.
+        continue;
+      }
+    }
+    return count;
+  }
+
   Future chatThumbList() async {
     try {
       isLoading(true);
@@ -21,15 +38,7 @@ class MessagesController extends GetxController {
       chatListModel = data;
       if (data != null && data.status == true) {
         chatList.value = data.chatList ?? [];
-        int count = 0;
-        for (var c in chatList) {
-          if (c.coin != null && c.coin! > 0) {
-            count += c.coin!.toInt();
-          } else if (c.message != null && c.message!.isNotEmpty) {
-            count += 1;
-          }
-        }
-        unreadTotal.value = count;
+        unreadTotal.value = computeUnreadTotal(chatList);
       } else {
         chatList.clear();
         unreadTotal.value = 0;

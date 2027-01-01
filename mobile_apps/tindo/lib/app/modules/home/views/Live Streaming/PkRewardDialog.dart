@@ -116,12 +116,11 @@ class PkRewardDialog extends StatelessWidget {
               // Golden "Get" Button
               GestureDetector(
                 onTap: () {
-                  // Add diamonds
-                  userDiamond.value += diamondCount;
-                  getstorage.write("UserDiamonds", userDiamond.value);
-
+                  // Wallet balances are authoritative server-side; never increment locally here.
                   Fluttertoast.showToast(
-                    msg: "🎉 Claimed +$diamondCount Diamonds!",
+                    msg: diamondCount > 0
+                        ? "🎉 PK Reward: $diamondCount Diamonds (synced from server)"
+                        : "🎉 PK Battle completed!",
                     backgroundColor: const Color(0xFFFFB300),
                     textColor: Colors.black,
                   );

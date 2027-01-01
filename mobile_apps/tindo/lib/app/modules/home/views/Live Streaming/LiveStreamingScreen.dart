@@ -206,13 +206,17 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
       _mySocket?.dispose();
     } catch (_) {}
 
-    final s = io.io(
-        Constant.BASE_URL,
-        io.OptionBuilder()
-            .setTransports(['websocket'])
-            .enableForceNew()
-            .setQuery({"obj": obj})
-            .build());
+    final authToken = (getstorage.read("authToken") ?? "").toString().trim();
+    final socketBuilder = io.OptionBuilder()
+        .setTransports(['websocket'])
+        .enableForceNew()
+        .setQuery({"obj": obj});
+    if (authToken.isNotEmpty) {
+      socketBuilder
+          .setAuth({'token': authToken})
+          .setExtraHeaders({'Authorization': 'Bearer $authToken'});
+    }
+    final s = io.io(Constant.BASE_URL, socketBuilder.build());
     _mySocket = s;
     liveStreamingSocket = s;
 
@@ -224,6 +228,7 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
       "comment",
       "reaction",
       "gift",
+      "giftRejected",
       "seatUpdate",
       "acceptSeat",
       "inviteSeat",
@@ -233,6 +238,29 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
     ]) {
       s.off(ev);
     }
+
+    s.on("giftRejected", (data) {
+      if (!mounted || data is! Map) return;
+      if (data["coin"] != null) {
+        userCoins.value = num.tryParse(data["coin"].toString())?.toInt() ?? userCoins.value;
+        getstorage.write("UserCoins", userCoins.value);
+      }
+      if (data["diamond"] != null) {
+        userDiamond.value = num.tryParse(data["diamond"].toString())?.toInt() ?? userDiamond.value;
+        getstorage.write("UserDiamond", userDiamond.value);
+      }
+      if (data["vipCoinBalance"] != null) {
+        userVipCoins.value = num.tryParse(data["vipCoinBalance"].toString())?.toInt() ?? userVipCoins.value;
+      }
+      if (data["starBalance"] != null) {
+        userVipStars.value = num.tryParse(data["starBalance"].toString())?.toInt() ?? userVipStars.value;
+      }
+      Fluttertoast.showToast(
+        msg: (data["message"] ?? "Gift could not be sent").toString(),
+        backgroundColor: Colors.redAccent,
+        textColor: Colors.white,
+      );
+    });
 
     s.onConnect((data1) {
       s.emit("addView", {
@@ -1819,15 +1847,17 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
                             liveStreamingController.getGiftList[index];
                         return GestureDetector(
                           onTap: () {
-                            if (userCoins.value >= giftItem.coin!) {
+                            final int price = giftItem.coin?.toInt() ?? 0;
+                            if (userCoins.value >= price) {
                               liveStreamingSocket.emit("UserGift", {
                                 "senderUserId": userID,
                                 "receiverUserId": widget.liveUserId,
-                                "gift": giftItem,
+                                "gift": giftItem.toJson(),
                                 "liveStreamingId": widget.liveStreamingId,
-                                "coin": giftItem.coin,
+                                "coin": price,
+                                "count": 1,
                               });
-                              userCoins.value -= giftItem.coin!.toInt();
+                              userCoins.value -= price;
                               getstorage.write("UserCoins", userCoins.value);
                               Get.back();
                               Fluttertoast.showToast(
@@ -2096,7 +2126,9 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
               child: FutureBuilder<List<dynamic>>(
                 future: http.get(Uri.parse('${Constant.BASE_URL}liveUser'),
                     headers: {
-                      'token': getstorage.read('token') ?? ''
+                      'key': Constant.SECRET_KEY,
+                      if ((getstorage.read('authToken') ?? '').toString().trim().isNotEmpty)
+                        'Authorization': 'Bearer ${(getstorage.read('authToken') ?? '').toString().trim()}',
                     }).then((r) => jsonDecode(r.body)['liveUser'] ?? []),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {

@@ -216,10 +216,17 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       _mySocket?.dispose();
     } catch (_) {}
 
-    final s = io.io(
-        Constant.BASE_URL,
-        io.OptionBuilder()
-            .setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build());
+    final authToken = (getstorage.read("authToken") ?? "").toString().trim();
+    final socketBuilder = io.OptionBuilder()
+        .setTransports(['websocket'])
+        .enableForceNew()
+        .setQuery({"obj": obj});
+    if (authToken.isNotEmpty) {
+      socketBuilder
+          .setAuth({'token': authToken})
+          .setExtraHeaders({'Authorization': 'Bearer $authToken'});
+    }
+    final s = io.io(Constant.BASE_URL, socketBuilder.build());
     _mySocket = s;
     liveSocket = s;
 
@@ -234,6 +241,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       "kickUser",
       "reaction",
       "gift",
+      "giftRejected",
       "requestSeat",
       "seatUpdate",
       "acceptSeat",
@@ -244,6 +252,29 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
     ]) {
       s.off(ev);
     }
+
+    s.on("giftRejected", (data) {
+      if (!mounted || data is! Map) return;
+      if (data["coin"] != null) {
+        userCoins.value = num.tryParse(data["coin"].toString())?.toInt() ?? userCoins.value;
+        getstorage.write("UserCoins", userCoins.value);
+      }
+      if (data["diamond"] != null) {
+        userDiamond.value = num.tryParse(data["diamond"].toString())?.toInt() ?? userDiamond.value;
+        getstorage.write("UserDiamond", userDiamond.value);
+      }
+      if (data["vipCoinBalance"] != null) {
+        userVipCoins.value = num.tryParse(data["vipCoinBalance"].toString())?.toInt() ?? userVipCoins.value;
+      }
+      if (data["starBalance"] != null) {
+        userVipStars.value = num.tryParse(data["starBalance"].toString())?.toInt() ?? userVipStars.value;
+      }
+      Fluttertoast.showToast(
+        msg: (data["message"] ?? "Gift could not be sent").toString(),
+        backgroundColor: Colors.redAccent,
+        textColor: Colors.white,
+      );
+    });
 
     s.onConnect((data1) {
       s.emit("addView", {
@@ -771,9 +802,14 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                               currentMics: activeMicCount,
                               onMicCountChanged: (val) async {
                                 try {
+                                  final token = (getstorage.read("authToken") ?? "").toString().trim();
                                   await http.post(
                                     Uri.parse("${Constant.BASE_URL}liveUser/updateRoomSettings?liveStreamingId=${widget.mongoID}"),
-                                    headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+                                    headers: {
+                                      "key": Constant.SECRET_KEY,
+                                      "Content-Type": "application/json",
+                                      if (token.isNotEmpty) "Authorization": "Bearer $token",
+                                    },
                                     body: jsonEncode({"micCount": val}),
                                   );
                                 } catch (e) {
@@ -782,9 +818,14 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                               },
                               onThemeChanged: (theme) async {
                                 try {
+                                  final token = (getstorage.read("authToken") ?? "").toString().trim();
                                   await http.post(
                                     Uri.parse("${Constant.BASE_URL}liveUser/updateRoomSettings?liveStreamingId=${widget.mongoID}"),
-                                    headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+                                    headers: {
+                                      "key": Constant.SECRET_KEY,
+                                      "Content-Type": "application/json",
+                                      if (token.isNotEmpty) "Authorization": "Bearer $token",
+                                    },
                                     body: jsonEncode({"roomSkin": theme}),
                                   );
                                 } catch (e) {
@@ -1323,7 +1364,11 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                     Fluttertoast.showToast(msg: "Uploading Video...");
                     var request = http.MultipartRequest("POST", Uri.parse("${Constant.BASE_URL}liveUser/uploadVideo"));
                     request.files.add(await http.MultipartFile.fromPath("video", video.path));
-                    request.headers.addAll({"key": Constant.SECRET_KEY});
+                    final token = (getstorage.read("authToken") ?? "").toString().trim();
+                    request.headers.addAll({
+                      "key": Constant.SECRET_KEY,
+                      if (token.isNotEmpty) "Authorization": "Bearer $token",
+                    });
                     var response = await request.send();
                     if (response.statusCode == 200) {
                       var responseData = await response.stream.bytesToString();
@@ -1610,17 +1655,17 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                       backgroundImage: NetworkImage(s['profileImage'] ?? "")),
                   title: Text(s['name'] ?? "User"),
                   onTap: () {
-                    if (userCoins.value >= giftItem.coin!) {
+                    final int price = giftItem.coin?.toInt() ?? 0;
+                    if (userCoins.value >= price) {
                       liveSocket.emit("UserGift", {
                         "senderUserId": userID,
                         "receiverUserId": s['userId'],
                         "gift": giftItem.toJson(),
                         "liveStreamingId": widget.liveRoomId,
-                        "coin": giftItem.coin,
+                        "coin": price,
                         "count": 1,
                       });
-                      userCoins.value =
-                          (userCoins.value - (giftItem.coin ?? 0)).toInt();
+                      userCoins.value = (userCoins.value - price).toInt();
                       getstorage.write("UserCoins", userCoins.value);
                       Get.back(); // close dialog
                       Get.back(); // close gift sheet
