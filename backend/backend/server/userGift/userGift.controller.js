@@ -14,20 +14,28 @@ exports.sendGift = async (req, res) => {
     const postId_req = req.query.postId || req.body.postId;
     const userId_req = req.query.userId || req.body.userId;
     const giftId_req = req.query.giftId || req.body.giftId;
-    const coin_req = req.query.coin || req.body.coin;
 
-    if (!postId_req || !userId_req || !giftId_req || !coin_req) {
+    if (!postId_req || !userId_req || !giftId_req) {
       return res.status(200).json({ status: false, message: "Invalid Details" });
+    }
+    if (
+      !mongoose.Types.ObjectId.isValid(userId_req) ||
+      !mongoose.Types.ObjectId.isValid(postId_req) ||
+      !mongoose.Types.ObjectId.isValid(giftId_req)
+    ) {
+      return res.status(400).json({ status: false, message: "Invalid ObjectId parameters" });
+    }
+    if (req.user && String(req.user._id) !== String(userId_req)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot send gift on behalf of another user." });
     }
 
     const userId = new mongoose.Types.ObjectId(userId_req);
     const postId = new mongoose.Types.ObjectId(postId_req);
     const giftId = new mongoose.Types.ObjectId(giftId_req);
-    const coin = Math.abs(parseInt(coin_req));
 
-    const [user, post, gift] = await Promise.all([User.findById(userId), Post.findById(postId), Gift.findById(giftId)]);
+    const [existingUser, post, gift] = await Promise.all([User.findById(userId), Post.findById(postId), Gift.findById(giftId)]);
 
-    if (!user) {
+    if (!existingUser) {
       return res.status(200).json({ status: false, message: "user does not found!!" });
     }
 
@@ -39,8 +47,9 @@ exports.sendGift = async (req, res) => {
       return res.status(200).json({ status: false, message: "gift does not found!!" });
     }
 
-    if (user.coin < coin) {
-      return res.status(200).json({ status: false, message: "user does not have sufficient coin!!!" });
+    const coin = Number(gift.coin || gift.diamond || 0);
+    if (!Number.isFinite(coin) || coin <= 0) {
+      return res.status(400).json({ status: false, message: "Invalid gift price configuration" });
     }
 
     const receiverId = await User.findById(post.userId);
@@ -48,9 +57,15 @@ exports.sendGift = async (req, res) => {
       return res.status(200).json({ status: false, message: "recevier user does not found!!" });
     }
 
-    // Calculate Diamond Conversion (1 coin = 1 diamond per user requirement)
-    user.coin -= coin;
-    user.spentCoin = (user.spentCoin || 0) + coin; // Increment spentCoin for ranking
+    const user = await User.findOneAndUpdate(
+      { _id: userId, coin: { $gte: coin } },
+      { $inc: { coin: -coin, spentCoin: coin, vipExp: 0.1 } },
+      { new: true }
+    );
+    if (!user) {
+      return res.status(200).json({ status: false, message: "user does not have sufficient coin!!!" });
+    }
+
     // Gifts only count as EXP to level up; coins and diamonds are NOT added to receiver
     receiverId.exp = (receiverId.exp || 0) + coin;
     const { calculateLevel, calculateVipLevel } = require("../../util/levelConfig");
@@ -64,11 +79,11 @@ exports.sendGift = async (req, res) => {
     userGift.userId = user._id;
     userGift.giftId = gift._id;
 
-    // Update VIP Exp and VIP Level (10 gifts = 1 exp -> count / 10). Assuming 1 gift sent here.
-    user.vipExp = (user.vipExp || 0) + 0.1;
+    // Update VIP Level (10 gifts = 1 exp -> count / 10). Assuming 1 gift sent here.
     const newVipLevel = calculateVipLevel(user.vipExp);
     if (newVipLevel > (user.vipLevel || 0)) {
        user.vipLevel = newVipLevel;
+       await user.save();
     }
 
     const userSpend = new History();

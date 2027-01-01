@@ -8,6 +8,7 @@ const WithdrawRequestSchema = new mongoose.Schema(
     status: { type: Number, default: 0 }, // 0 : pending , 1 : Approve , 2 : decline
     paymentGateway: String,
     details: { type: String, default: "" },
+    deductedOnSubmit: { type: Boolean, default: false },
     date: String,
   },
   {

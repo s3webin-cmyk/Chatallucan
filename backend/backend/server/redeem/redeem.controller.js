@@ -171,7 +171,13 @@ exports.store = async (req, res) => {
 // accept or decline the redeem request
 exports.update = async (req, res) => {
   try {
+    if (!req.params.redeemId || !mongoose.Types.ObjectId.isValid(req.params.redeemId)) {
+      return res.status(400).json({ status: false, message: "Invalid redeemId." });
+    }
     const redeem = await Redeem.findById(req.params.redeemId);
+    if (!redeem) {
+      return res.status(404).json({ status: false, message: "Redeem request not found." });
+    }
 
     const user = await User.findById(redeem.userId);
     if (!user) {
@@ -251,6 +257,8 @@ exports.update = async (req, res) => {
 
     return res.status(200).json({ status: true, message: "success", redeem });
   } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
   }
 };
 

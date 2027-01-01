@@ -1,12 +1,13 @@
 const RoomTask = require("./roomTask.model");
 const User = require("../user/user.model");
+const mongoose = require("mongoose");
 const dayjs = require("dayjs");
 
 exports.getDailyTasks = async (req, res) => {
   try {
     const { userId, liveStreamingId } = req.query;
-    if (!userId) {
-      return res.status(200).json({ status: false, message: "userId is required" });
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ status: false, message: "Valid userId is required" });
     }
 
     const today = dayjs().format("YYYY-MM-DD");
@@ -36,8 +37,15 @@ exports.updateTaskProgress = async (req, res) => {
   try {
     const { userId, taskType, increment = 1 } = req.body;
     
-    if (!userId || !taskType) {
-      return res.status(200).json({ status: false, message: "userId and taskType are required" });
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId) || !taskType) {
+      return res.status(400).json({ status: false, message: "Valid userId and taskType are required" });
+    }
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot update another user's tasks" });
+    }
+    const inc = Number(increment);
+    if (!Number.isFinite(inc) || inc <= 0) {
+      return res.status(400).json({ status: false, message: "increment must be a positive number" });
     }
 
     const today = dayjs().format("YYYY-MM-DD");
@@ -51,11 +59,11 @@ exports.updateTaskProgress = async (req, res) => {
     // micTimeMins, sharedRoomCount, sentDiamondGift, receivedDiamondGift
     // newTagUsersFollowing, newTagUserMicMins, stayInRoomMins, roomSharedCount
     if (roomTask[taskType] !== undefined) {
-      roomTask[taskType] += increment;
+      roomTask[taskType] += inc;
       
       // Basic intimacy point calculation (example)
       if (['sharedRoomCount', 'sentDiamondGift'].includes(taskType)) {
-        roomTask.intimacyPoints += 5 * increment;
+        roomTask.intimacyPoints += 5 * inc;
       }
       
       await roomTask.save();

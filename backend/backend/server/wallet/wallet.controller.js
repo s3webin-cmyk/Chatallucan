@@ -12,8 +12,11 @@ const { VIP_ECONOMY, effectiveVipLevel } = require("../liveUser/roomLevelRules")
 exports.getStats = async (req, res) => {
   try {
     const { userId } = req.query;
-    if (!userId) {
-      return res.status(200).json({ status: false, message: "User ID is required!" });
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(200).json({ status: false, message: "Valid User ID is required!" });
+    }
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot view another user's wallet." });
     }
 
     const user = await User.findById(userId);
@@ -59,9 +62,12 @@ exports.getStats = async (req, res) => {
 exports.convertVipCurrency = async (req, res) => {
   try {
     const { userId, direction, amount } = req.body;
-    const qty = Math.floor(Number(amount) || 0);
-    if (!userId || !direction || qty <= 0) {
-      return res.status(200).json({ status: false, message: "Valid userId, direction, and amount are required." });
+    const qty = Number(amount);
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId) || !direction || !Number.isInteger(qty) || qty <= 0) {
+      return res.status(200).json({ status: false, message: "Valid userId, direction, and positive integer amount are required." });
+    }
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot convert currency for another user." });
     }
 
     const user = await User.findById(userId);
@@ -127,15 +133,23 @@ exports.convertVipCurrency = async (req, res) => {
 exports.playStarGame = async (req, res) => {
   try {
     const { userId, starBet = 1 } = req.body;
-    const bet = Math.max(1, Math.floor(Number(starBet) || 1));
-    const user = userId ? await User.findById(userId) : null;
-    if (!user) return res.status(200).json({ status: false, message: "User not found!" });
-
-    if ((user.starBalance || 0) < bet) {
+    const bet = Number(starBet);
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId) || !Number.isInteger(bet) || bet < 1) {
+      return res.status(200).json({ status: false, message: "Valid userId and positive integer starBet are required!" });
+    }
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot play for another user." });
+    }
+    const user = await User.findOneAndUpdate(
+      { _id: userId, starBalance: { $gte: bet } },
+      { $inc: { starBalance: -bet } },
+      { new: true }
+    );
+    if (!user) {
+      const exists = await User.findById(userId);
+      if (!exists) return res.status(200).json({ status: false, message: "User not found!" });
       return res.status(200).json({ status: false, message: `Need ${bet} Star(s) to play!` });
     }
-
-    user.starBalance -= bet;
     // Balanced arcade multipliers: 0x, 1x, 2x, 3x, 5x Stars or bonus Coins
     const roll = Math.random();
     let wonStars = 0;
@@ -181,29 +195,31 @@ exports.playStarGame = async (req, res) => {
 exports.exchange = async (req, res) => {
   try {
     const { userId, diamond } = req.body;
-    if (!userId || !diamond) {
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId) || diamond === undefined || diamond === null || diamond === "") {
       return res.status(200).json({ status: false, message: "Invalid Details!!" });
     }
-
-    const diamondToExchange = parseInt(diamond);
-    if (diamondToExchange < 3) {
-      return res.status(200).json({ status: false, message: "Minimum 3 diamonds required for exchange." });
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot exchange for another user." });
     }
 
-    const user = await User.findById(userId);
-    if (!user) {
-      return res.status(200).json({ status: false, message: "User does not exist!" });
-    }
-
-    if (user.diamond < diamondToExchange) {
-      return res.status(200).json({ status: false, message: "Not enough diamonds for exchange." });
+    const diamondToExchange = Number(diamond);
+    if (!Number.isInteger(diamondToExchange) || diamondToExchange < 3) {
+      return res.status(200).json({ status: false, message: "Minimum 3 integer diamonds required for exchange." });
     }
 
     const starGain = Math.floor(diamondToExchange / 3);
     const diamondSpent = starGain * 3;
 
-    user.diamond -= diamondSpent;
-    user.coin += starGain;
+    const user = await User.findOneAndUpdate(
+      { _id: userId, diamond: { $gte: diamondSpent } },
+      { $inc: { diamond: -diamondSpent, coin: starGain } },
+      { new: true }
+    );
+    if (!user) {
+      const exists = await User.findById(userId);
+      if (!exists) return res.status(200).json({ status: false, message: "User does not exist!" });
+      return res.status(200).json({ status: false, message: "Not enough diamonds for exchange." });
+    }
 
     const history = new History();
     history.userId = user._id;
@@ -213,7 +229,7 @@ exports.exchange = async (req, res) => {
     history.isIncome = true;
     history.date = moment().format("YYYY-MM-DD HH:mm:ss");
 
-    await Promise.all([user.save(), history.save()]);
+    await history.save();
 
     return res.status(200).json({
       status: true,
@@ -233,28 +249,35 @@ exports.exchange = async (req, res) => {
 exports.withdraw = async (req, res) => {
   try {
     const { userId, diamond, details, paymentGateway } = req.body;
-    if (!userId || !diamond || !details) {
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId) || diamond === undefined || diamond === null || diamond === "" || !details) {
       return res.status(200).json({ status: false, message: "Required fields missing!" });
     }
-
-    const user = await User.findById(userId);
-    if (!user) {
-      return res.status(200).json({ status: false, message: "User not found!" });
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot withdraw for another user." });
     }
 
-    const diamondToWithdraw = parseInt(diamond);
-    if (user.diamond < diamondToWithdraw) {
+    const diamondToWithdraw = Number(diamond);
+    if (!Number.isInteger(diamondToWithdraw) || diamondToWithdraw <= 0) {
+      return res.status(200).json({ status: false, message: "Valid positive integer diamond amount is required!" });
+    }
+
+    const user = await User.findOneAndUpdate(
+      { _id: userId, diamond: { $gte: diamondToWithdraw } },
+      { $inc: { diamond: -diamondToWithdraw } },
+      { new: true }
+    );
+    if (!user) {
+      const exists = await User.findById(userId);
+      if (!exists) return res.status(200).json({ status: false, message: "User not found!" });
       return res.status(200).json({ status: false, message: "Insufficient diamonds!" });
     }
-
-    // Deduct diamonds and create request
-    user.diamond -= diamondToWithdraw;
 
     const withdrawRequest = new WithdrawRequest();
     withdrawRequest.userId = user._id;
     withdrawRequest.diamond = diamondToWithdraw;
     withdrawRequest.details = details; // Bank details (Account Number, Bank Name, IFSC)
     withdrawRequest.paymentGateway = paymentGateway || "Bank Transfer";
+    withdrawRequest.deductedOnSubmit = true;
     withdrawRequest.date = moment().format("YYYY-MM-DD HH:mm:ss");
 
     const history = new History();
@@ -264,7 +287,7 @@ exports.withdraw = async (req, res) => {
     history.isIncome = false;
     history.date = withdrawRequest.date;
 
-    await Promise.all([user.save(), withdrawRequest.save(), history.save()]);
+    await Promise.all([withdrawRequest.save(), history.save()]);
 
     return res.status(200).json({
       status: true,

@@ -1,5 +1,6 @@
 const Chat = require("./chat.model");
 const ChatTopic = require("../chatTopic/chatTopic.model");
+const mongoose = require("mongoose");
 
 //fs
 const fs = require("fs");
@@ -13,6 +14,9 @@ exports.store = async (req, res) => {
     if (!req.body.topicId || !req.body.messageType || !req.body.senderId) {
       return res.status(200).json({ status: false, message: "Invalid details!!" });
     }
+    if (!mongoose.Types.ObjectId.isValid(req.body.topicId) || !mongoose.Types.ObjectId.isValid(req.body.senderId)) {
+      return res.status(400).json({ status: false, message: "Invalid topicId or senderId!!" });
+    }
 
     const chatTopic = await ChatTopic.findById(req.body.topicId).populate("senderId receiverId");
     if (!chatTopic) {
@@ -21,6 +25,7 @@ exports.store = async (req, res) => {
 
     // Send Image,Audio And Video Send In Chat
     const chat = new Chat();
+    const files = req.files || {};
 
     chat.senderId = req.body.senderId;
     chat.topicId = chatTopic._id;
@@ -29,21 +34,24 @@ exports.store = async (req, res) => {
     if (req.body.messageType == 2) {
       chat.messageType = 2;
       chat.message = "📸 Image";
-      if (req.files.image) {
-        chat.image = config.baseURL + req.files.image[0].path;
+      if (files.image && files.image[0]) {
+        chat.image = config.baseURL + files.image[0].path;
       }
     } else if (req.body.messageType == 3) {
       chat.messageType = 3;
       chat.message = "📸 Video";
-      if (req.files.video) {
-        chat.video = config.baseURL + req.files.video[0].path;
+      if (files.video && files.video[0]) {
+        chat.video = config.baseURL + files.video[0].path;
       }
     } else if (req.body.messageType == 4) {
       chat.messageType = 4;
       chat.message = "🎤 Audio";
-      if (req.files.audio) {
-        chat.audio = config.baseURL + req.files.audio[0].path;
+      if (files.audio && files.audio[0]) {
+        chat.audio = config.baseURL + files.audio[0].path;
       }
+    } else {
+      chat.messageType = Number(req.body.messageType) || 0;
+      chat.message = req.body.message || "";
     }
 
     chatTopic.chat = chat._id;

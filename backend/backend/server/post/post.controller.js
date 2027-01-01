@@ -906,8 +906,14 @@ exports.adminGetFlagged = async (req, res) => {
 exports.adminModerate = async (req, res) => {
   try {
     const { id } = req.params;
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ status: false, message: "Valid post id is required." });
+    }
     const { isFlagged } = req.body;
-    await Post.findByIdAndUpdate(id, { isFlagged: Boolean(isFlagged) });
+    const updated = await Post.findByIdAndUpdate(id, { isFlagged: Boolean(isFlagged) }, { new: true });
+    if (!updated) {
+      return res.status(404).json({ status: false, message: "Post not found." });
+    }
     return res.status(200).json({ status: true, message: "Post updated." });
   } catch (error) {
     console.log(error);

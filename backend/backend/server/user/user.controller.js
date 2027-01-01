@@ -43,7 +43,17 @@ const moment = require("moment");
 
 //mongoose
 const mongoose = require("mongoose");
+const jwt = require("jsonwebtoken");
 const withDrawRequestModel = require("../withDrawRequest/withDrawRequest.model");
+
+const signUserJwt = (user) => {
+  if (!config.JWT_SECRET || !user || !user._id) return undefined;
+  return jwt.sign(
+    { _id: user._id.toString() },
+    config.JWT_SECRET,
+    { expiresIn: config.JWT_EXPIRE || "30d" }
+  );
+};
 
 const {
   isOwnerEmail,
@@ -111,15 +121,6 @@ const userFunction = async (user, data_) => {
   if (user.isNew) {
     user.coin = 0;
     user.diamond = 0;
-  } else {
-    if (data.coin !== undefined && data.coin !== "") {
-      const coin = parseInt(data.coin);
-      if (!isNaN(coin)) user.coin = coin;
-    }
-    if (data.diamond !== undefined && data.diamond !== "") {
-      const diamond = parseInt(data.diamond);
-      if (!isNaN(diamond)) user.diamond = diamond;
-    }
   }
 
   const { isPrimaryOwnerUser: isPrimaryOwnerFn } = require("../appAdmin/roleAccess.helper");
@@ -163,6 +164,14 @@ exports.userSignup = async (req, res) => {
     if (req.body.loginType === undefined || req.body.loginType === null || req.body.loginType === "") {
       return res.status(200).json({ status: false, message: "Oops ! Invalid details. Login type is required." });
     }
+    const signupLoginType = Number(req.body.loginType);
+    if (signupLoginType !== 0 && signupLoginType !== 1) {
+      return res.status(200).json({ status: false, message: "Oops ! Invalid loginType." });
+    }
+    const normalizedSignupEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    if (!normalizedSignupEmail) {
+      return res.status(200).json({ status: false, message: "Email is required." });
+    }
 
     // agentCode check for new registration (Optional)
     const Admin = require("../admin/admin.model");
@@ -176,10 +185,10 @@ exports.userSignup = async (req, res) => {
 
     // Check if user already exists
     let userQuery;
-    if (req.body.loginType == 0) {
-      userQuery = await User.findOne({ identity: req.body.identity, email: req.body.email.toLowerCase().trim() });
-    } else if (req.body.loginType == 1) {
-      userQuery = await User.findOne({ email: req.body.email.toLowerCase().trim() });
+    if (signupLoginType === 0) {
+      userQuery = await User.findOne({ identity: req.body.identity, email: normalizedSignupEmail });
+    } else {
+      userQuery = await User.findOne({ email: normalizedSignupEmail });
     }
 
     if (userQuery) {
@@ -223,6 +232,7 @@ exports.userSignup = async (req, res) => {
       status: true,
       message: "Signup Success.",
       user: user_,
+      token: signUserJwt(user_),
     });
   } catch (error) {
     console.log(error);
@@ -255,21 +265,26 @@ exports.userLogin = async (req, res) => {
     if (req.body.loginType === undefined || req.body.loginType === null || req.body.loginType === "") {
       return res.status(200).json({ status: false, message: "Oops ! Invalid details. Login type is required." });
     }
+    const loginTypeNum = Number(req.body.loginType);
+    if (loginTypeNum !== 0 && loginTypeNum !== 1) {
+      return res.status(200).json({ status: false, message: "Oops ! Invalid loginType." });
+    }
+    const normalizedLoginEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
 
     let userQuery;
 
-    if (req.body.loginType == 0) {
-      if (!req.body.identity || !req.body.email) {
+    if (loginTypeNum === 0) {
+      if (!req.body.identity || !normalizedLoginEmail) {
         return res.status(200).json({ status: false, message: "identity and email must be required....!" });
       }
 
-      userQuery = await User.findOne({ identity: req.body.identity, email: req.body.email.toLowerCase().trim() }); //email field always be identity
-    } else if (req.body.loginType == 1) {
-      if (!req.body.email) {
+      userQuery = await User.findOne({ identity: req.body.identity, email: normalizedLoginEmail }); //email field always be identity
+    } else {
+      if (!normalizedLoginEmail) {
         return res.status(200).json({ status: false, message: "email must be requried." });
       }
 
-      userQuery = await User.findOne({ email: req.body.email.toLowerCase().trim() });
+      userQuery = await User.findOne({ email: normalizedLoginEmail });
     }
 
     const user = userQuery;
@@ -316,6 +331,7 @@ exports.userLogin = async (req, res) => {
         status: true,
         message: "Login Success",
         user: user_,
+        token: signUserJwt(user_),
       });
     } else {
       const newUser = new User();
@@ -348,6 +364,7 @@ exports.userLogin = async (req, res) => {
         status: true,
         message: "Login and Auto-Registration Success",
         user: newUser_,
+        token: signUserJwt(newUser_),
       });
     }
   } catch (error) {
@@ -361,12 +378,14 @@ exports.userLogin = async (req, res) => {
 // [App]
 exports.userProfile = async (req, res) => {
   try {
-    if (!req.query.loginUserId) {
+    const loginUserId = req.query.loginUserId || req.query.userId;
+    const profileUserId = req.query.profileUserId || req.query.userId || loginUserId;
+    if (!loginUserId || !mongoose.Types.ObjectId.isValid(loginUserId) || !profileUserId || !mongoose.Types.ObjectId.isValid(profileUserId)) {
       return res.status(200).json({ status: false, message: "Invalid Details" });
     }
 
-    const loginUser = await User.findById(req.query.loginUserId);
-    const profileUser = await User.findById(req.query.profileUserId);
+    const loginUser = await User.findById(loginUserId);
+    const profileUser = await User.findById(profileUserId);
 
     if (!loginUser) {
       return res.status(200).json({ status: false, message: "Login user not exist" });
@@ -582,6 +601,12 @@ exports.userProfile = async (req, res) => {
           squadImage: { $ifNull: ["$squadImage", ""] },
           currentFrame: { $ifNull: ["$currentFrame", ""] },
           purchasedFrames: { $ifNull: ["$purchasedFrames", []] },
+          purchasedAnimations: { $ifNull: ["$purchasedAnimations", []] },
+          equippedEntryAnimation: { $ifNull: ["$equippedEntryAnimation", ""] },
+          chatBubble: { $ifNull: ["$chatBubble", ""] },
+          purchasedChatBubbles: { $ifNull: ["$purchasedChatBubbles", []] },
+          age: 1,
+          totalGiftEarnings: { $ifNull: ["$totalGiftEarnings", 0] },
           currentDressup: { $ifNull: ["$currentDressup", "casual_tank"] },
           dressups: { $ifNull: ["$dressups", ["casual_tank"]] },
           avatarModel: { $ifNull: ["$avatarModel", "avatar_male_1"] },
@@ -741,6 +766,7 @@ exports.userProfile = async (req, res) => {
       status: true,
       message: "Successfully Profile Show......!",
       userProfile: userProfile[0],
+      user: userProfile[0],
     });
   } catch (error) {
     console.log(error);
@@ -754,11 +780,58 @@ exports.userProfile = async (req, res) => {
 exports.userProfileUpdate = async (req, res) => {
   try {
     const userId = req.query.userId || req.body.userId;
-    console.log("userProfileUpdate: userId =", userId);
-    console.log("userProfileUpdate: body =", req.body);
-    console.log("userProfileUpdate: files =", req.files, "file =", req.file);
-    if (!userId) {
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
       return res.status(200).json({ status: false, message: "Invalid Details" });
+    }
+
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot update another user's profile." });
+    }
+
+    const isAdminActor = Boolean(req.admin);
+    const PRIVILEGED_FIELDS = [
+      "coin",
+      "diamond",
+      "isVip",
+      "vipLevel",
+      "verificationTier",
+      "isVerified",
+      "isBlock",
+      "isAppAdmin",
+      "isAdmin",
+      "adminRevokedByOwner",
+      "isAgent",
+      "agentId",
+      "currentFrame",
+      "currentAnimation",
+      "currentBubble",
+      "currentPendant",
+      "purchasedFrames",
+      "purchasedAnimations",
+      "purchasedBubbles",
+      "purchasedCoin",
+      "starBalance",
+      "vipCoinBalance",
+      "tags",
+      "userLevel",
+      "level",
+      "wealthLevel",
+      "spentCoin",
+      "receivedGiftDiamonds",
+      "totalGiftEarnings",
+      "isApproved",
+      "isDeleted",
+    ];
+    if (!isAdminActor) {
+      const attemptedPrivileged = PRIVILEGED_FIELDS.filter(
+        (field) => req.body && Object.prototype.hasOwnProperty.call(req.body, field) && req.body[field] !== undefined && req.body[field] !== ""
+      );
+      if (attemptedPrivileged.length > 0) {
+        return res.status(403).json({
+          status: false,
+          message: `Forbidden: privileged fields (${attemptedPrivileged.join(", ")}) cannot be modified.`,
+        });
+      }
     }
 
     const user = await User.findById(userId);
@@ -768,7 +841,7 @@ exports.userProfileUpdate = async (req, res) => {
 
     if (req.body.name !== undefined && req.body.name.toString().trim() !== "") user.name = req.body.name.toString().trim();
     if (req.body.idName !== undefined && req.body.idName.toString().trim() !== "") user.idName = req.body.idName.toString().trim();
-    if (req.body.email !== undefined) user.email = req.body.email;
+    if (isAdminActor && req.body.email !== undefined) user.email = req.body.email;
     if (req.body.country !== undefined) user.country = req.body.country;
     if (req.body.gender !== undefined && req.body.gender.toString().trim() !== "") user.gender = req.body.gender.toString().trim();
     if (req.body.bio !== undefined) user.bio = req.body.bio.toString().trim();
@@ -777,68 +850,70 @@ exports.userProfileUpdate = async (req, res) => {
       if (!isNaN(age)) user.age = age;
     }
     if (req.body.dob !== undefined && req.body.dob.toString().trim() !== "") user.dob = req.body.dob.toString().trim();
-    if (req.body.coin !== undefined && req.body.coin !== "") {
-      const coin = parseInt(req.body.coin);
-      if (!isNaN(coin)) user.coin = coin;
-    }
-    if (req.body.diamond !== undefined && req.body.diamond !== "") {
-      const diamond = parseInt(req.body.diamond);
-      if (!isNaN(diamond)) user.diamond = diamond;
-    }
-    if (req.body.isVip !== undefined) {
-      user.isVip = req.body.isVip === true || req.body.isVip === "true";
-    }
-    if (req.body.vipLevel !== undefined && req.body.vipLevel !== "") {
-      const vLevel = parseInt(req.body.vipLevel);
-      if (!isNaN(vLevel)) {
-        user.vipLevel = vLevel;
-        if (vLevel > 0) user.isVip = true;
+
+    if (isAdminActor) {
+      if (req.body.coin !== undefined && req.body.coin !== "") {
+        const coin = parseInt(req.body.coin);
+        if (!isNaN(coin)) user.coin = coin;
       }
-    }
-    if (req.body.verificationTier !== undefined) {
-      user.verificationTier = req.body.verificationTier;
-      if (req.body.verificationTier !== "none") {
-        user.isVerified = true;
+      if (req.body.diamond !== undefined && req.body.diamond !== "") {
+        const diamond = parseInt(req.body.diamond);
+        if (!isNaN(diamond)) user.diamond = diamond;
       }
-    }
-    if (req.body.isVerified !== undefined) {
-      user.isVerified = req.body.isVerified === true || req.body.isVerified === "true";
-    }
-    if (req.body.isBlock !== undefined) {
-      user.isBlock = req.body.isBlock === true || req.body.isBlock === "true";
-    }
-    if (req.body.isAppAdmin !== undefined) {
-      user.isAppAdmin = req.body.isAppAdmin === true || req.body.isAppAdmin === "true";
-    }
-    if (req.body.isAgent !== undefined) {
-      user.isAgent = req.body.isAgent === true || req.body.isAgent === "true";
-    }
-    if (req.body.agentId !== undefined) {
-      user.agentId = req.body.agentId ? req.body.agentId : null;
-    }
-    if (req.body.currentFrame !== undefined) {
-      user.currentFrame = req.body.currentFrame;
-    }
-    
-    // Advanced User Management
-    if (req.body.tags !== undefined) {
-      if (Array.isArray(req.body.tags)) {
-        user.tags = req.body.tags;
-      } else if (typeof req.body.tags === 'string') {
-        user.tags = req.body.tags.split(',').map(t => t.trim()).filter(t => t);
+      if (req.body.isVip !== undefined) {
+        user.isVip = req.body.isVip === true || req.body.isVip === "true";
       }
-    }
-    if (req.body.userLevel !== undefined && req.body.userLevel !== "") {
-      const uLevel = parseInt(req.body.userLevel);
-      if (!isNaN(uLevel)) user.level = uLevel;
-    }
-    if (req.body.wealthLevel !== undefined && req.body.wealthLevel !== "") {
-      const wLevel = parseInt(req.body.wealthLevel);
-      if (!isNaN(wLevel)) user.wealthLevel = wLevel;
+      if (req.body.vipLevel !== undefined && req.body.vipLevel !== "") {
+        const vLevel = parseInt(req.body.vipLevel);
+        if (!isNaN(vLevel)) {
+          user.vipLevel = vLevel;
+          if (vLevel > 0) user.isVip = true;
+        }
+      }
+      if (req.body.verificationTier !== undefined) {
+        user.verificationTier = req.body.verificationTier;
+        if (req.body.verificationTier !== "none") {
+          user.isVerified = true;
+        }
+      }
+      if (req.body.isVerified !== undefined) {
+        user.isVerified = req.body.isVerified === true || req.body.isVerified === "true";
+      }
+      if (req.body.isBlock !== undefined) {
+        user.isBlock = req.body.isBlock === true || req.body.isBlock === "true";
+      }
+      if (req.body.isAppAdmin !== undefined) {
+        user.isAppAdmin = req.body.isAppAdmin === true || req.body.isAppAdmin === "true";
+      }
+      if (req.body.isAgent !== undefined) {
+        user.isAgent = req.body.isAgent === true || req.body.isAgent === "true";
+      }
+      if (req.body.agentId !== undefined) {
+        user.agentId = req.body.agentId ? req.body.agentId : null;
+      }
+      if (req.body.currentFrame !== undefined) {
+        user.currentFrame = req.body.currentFrame;
+      }
+
+      // Advanced User Management
+      if (req.body.tags !== undefined) {
+        if (Array.isArray(req.body.tags)) {
+          user.tags = req.body.tags;
+        } else if (typeof req.body.tags === 'string') {
+          user.tags = req.body.tags.split(',').map(t => t.trim()).filter(t => t);
+        }
+      }
+      if (req.body.userLevel !== undefined && req.body.userLevel !== "") {
+        const uLevel = parseInt(req.body.userLevel);
+        if (!isNaN(uLevel)) user.level = uLevel;
+      }
+      if (req.body.wealthLevel !== undefined && req.body.wealthLevel !== "") {
+        const wLevel = parseInt(req.body.wealthLevel);
+        if (!isNaN(wLevel)) user.wealthLevel = wLevel;
+      }
     }
 
     // Handle both upload.single() -> req.file and upload.fields() -> req.files.profileImage
-    const isAdminActor = Boolean(req.admin);
     const mediaLimits = getProfileMediaLimits(effectiveVipLevel(user));
     const uploadedProfileImage = (req.file) || (req.files && req.files.profileImage && req.files.profileImage[0]);
     if (uploadedProfileImage) {
@@ -1108,7 +1183,8 @@ exports.userProfileAdmin = async (req, res) => {
     if (req.admin.role === 1) {
       const Admin = require("../admin/admin.model");
       const agents = await Admin.find({ adminId: req.admin._id }).distinct("_id");
-      if (!agents.includes(profileUser.agentId?.toString())) {
+      const isManaged = profileUser.agentId && agents.some((id) => id.toString() === profileUser.agentId.toString());
+      if (!isManaged) {
         return res.status(403).json({ status: false, message: "You can only view profiles of users managed by your agents!" });
       }
     } else if (req.admin.role === 2) {
@@ -1323,7 +1399,8 @@ exports.isBlock = async (req, res) => {
     if (req.admin.role === 1) {
       const Admin = require("../admin/admin.model");
       const agents = await Admin.find({ adminId: req.admin._id }).distinct("_id");
-      if (!agents.includes(user.agentId?.toString())) {
+      const isManaged = user.agentId && agents.some((id) => id.toString() === user.agentId.toString());
+      if (!isManaged) {
         return res.status(403).json({ status: false, message: "You can only block users managed by your agents!" });
       }
     } else if (req.admin.role === 2) {
@@ -1419,7 +1496,8 @@ exports.addOrLessCoin = async (req, res) => {
     if (req.admin.role === 1) {
       const Admin = require("../admin/admin.model");
       const agents = await Admin.find({ adminId: req.admin._id }).distinct("_id");
-      if (!agents.includes(user.agentId?.toString())) {
+      const isManaged = user.agentId && agents.some((id) => id.toString() === user.agentId.toString());
+      if (!isManaged) {
         return res.status(200).json({ status: false, message: "You can only assign coins to users managed by your agents!" });
       }
     } else if (req.admin.role === 2) {
@@ -1597,8 +1675,8 @@ exports.deleteUserVideo = async (req, res) => {
 //delete user account
 exports.deleteUserAccount = async (req, res) => {
   try {
-    if (!req.query.userId) {
-      return res.status(200).json({ status: false, message: "userId must be required!" });
+    if (!req.query.userId || !mongoose.Types.ObjectId.isValid(req.query.userId)) {
+      return res.status(400).json({ status: false, message: "Valid userId must be required!" });
     }
 
     const userId = new mongoose.Types.ObjectId(req.query.userId);
@@ -1613,7 +1691,8 @@ exports.deleteUserAccount = async (req, res) => {
       if (req.admin.role === 1) {
         const Admin = require("../admin/admin.model");
         const agents = await Admin.find({ adminId: req.admin._id }).distinct("_id");
-        if (!agents.includes(user.agentId?.toString())) {
+        const isManaged = user.agentId && agents.some((id) => id.toString() === user.agentId.toString());
+        if (!isManaged) {
           return res.status(403).json({ status: false, message: "You can only delete users managed by your agents!" });
         }
       } else if (req.admin.role === 2) {
@@ -2365,24 +2444,43 @@ exports.setBubble = async (req, res) => {
 // Claim Treasure Chest Reward from Audio / Video Room
 exports.claimChestReward = async (req, res) => {
   try {
-    const { userId, roomId, tierIndex, powerBar } = req.body;
-    if (!userId) {
-      return res.status(200).json({ status: false, message: "User ID is required" });
+    const { userId, roomId, tierIndex } = req.body || {};
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ status: false, message: "Valid User ID is required" });
+    }
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot claim reward for another user." });
+    }
+    if (!roomId || !mongoose.Types.ObjectId.isValid(roomId)) {
+      return res.status(400).json({ status: false, message: "Valid roomId is required to claim chest rewards" });
     }
 
-    if (powerBar !== undefined && parseInt(powerBar) < 100) {
-      return res.status(200).json({ status: false, message: "Power bar must reach 100% to claim chest rewards" });
+    const parsedTier = Number(tierIndex);
+    if (!Number.isInteger(parsedTier) || parsedTier < 0 || parsedTier > 3) {
+      return res.status(400).json({ status: false, message: "Valid tierIndex (0-3) is required" });
     }
 
-    const user = await User.findById(userId);
-    if (!user) {
-      return res.status(200).json({ status: false, message: "User not found" });
+    const liveUser = await LiveUser.findOne({
+      $or: [{ _id: roomId }, { liveStreamingId: roomId }],
+    });
+    if (!liveUser) {
+      return res.status(404).json({ status: false, message: "Active live room not found" });
     }
 
-    // Define chest rewards for each tier matching screenshots
+    const uidStr = String(userId);
+    const isHost = liveUser.userId && String(liveUser.userId) === uidStr;
+    const isAdmin = Array.isArray(liveUser.admins) && liveUser.admins.some((a) => String(a && (a.userId || a._id || a)) === uidStr);
+    const isViewer = Array.isArray(liveUser.view) && liveUser.view.some((v) => String(v && (v.userId || v._id || v)) === uidStr);
+    const isSeated = Array.isArray(liveUser.seats) && liveUser.seats.some((s) => s && s.userId && String(s.userId) === uidStr);
+    if (!isHost && !isAdmin && !isViewer && !isSeated) {
+      return res.status(403).json({ status: false, message: "You must be an active participant in the room to claim chest rewards" });
+    }
+
+    // Define chest rewards for each tier matching client tiers
     const chestRewardTiers = [
       {
         tier: 1,
+        requiredLevel: 1,
         name: "Copper Treasure Chest",
         diamonds: 1300,
         frameId: "frame_silver",
@@ -2391,6 +2489,7 @@ exports.claimChestReward = async (req, res) => {
       },
       {
         tier: 2,
+        requiredLevel: 5,
         name: "Silver Crystal Chest",
         diamonds: 5320,
         frameId: "frame_cyber_neon",
@@ -2399,6 +2498,7 @@ exports.claimChestReward = async (req, res) => {
       },
       {
         tier: 3,
+        requiredLevel: 8,
         name: "Purple Royal Chest",
         diamonds: 5320,
         frameId: "frame_galaxy_nebula",
@@ -2407,6 +2507,7 @@ exports.claimChestReward = async (req, res) => {
       },
       {
         tier: 4,
+        requiredLevel: 10,
         name: "Golden Emperor Chest",
         diamonds: 6700,
         frameId: "frame_royal_gold",
@@ -2415,34 +2516,63 @@ exports.claimChestReward = async (req, res) => {
       },
     ];
 
-    const idx = Math.min(Math.max(parseInt(tierIndex) || 0, 0), chestRewardTiers.length - 1);
-    const tier = chestRewardTiers[idx];
-
-    // Grant diamonds
-    user.diamond = (user.diamond || 0) + tier.diamonds;
-
-    // Grant Frame in Backpack without forcing auto-equip onto user's avatar
-    if (!user.purchasedFrames) user.purchasedFrames = [];
-    if (!user.purchasedFrames.includes(tier.frameId)) {
-      user.purchasedFrames.push(tier.frameId);
+    const tier = chestRewardTiers[parsedTier];
+    const roomLevel = Number(liveUser.roomLevel || 1);
+    if (roomLevel < tier.requiredLevel) {
+      return res.status(403).json({
+        status: false,
+        message: `Reach Room Level ${tier.requiredLevel} to unlock ${tier.name}!`,
+      });
     }
 
-    // Grant Animation
-    if (!user.purchasedAnimations) user.purchasedAnimations = [];
-    if (!user.purchasedAnimations.includes(tier.animationId)) {
-      user.purchasedAnimations.push(tier.animationId);
-    }
-    user.equippedEntryAnimation = tier.animationId;
+    const targetExp = Number(liveUser.roomTargetExp) > 0 ? Number(liveUser.roomTargetExp) : 5250;
+    const roomPower = Math.min(100, Math.round((Number(liveUser.roomExp || 0) / targetExp) * 100));
+    const pkScore = Number(liveUser.pkState && liveUser.pkState.score1 || 0) + Number(liveUser.pkState && liveUser.pkState.score2 || 0);
+    const pkPower = Math.min(100, Math.round((pkScore / 1000) * 100));
+    const serverPowerBar = Math.max(roomPower, pkPower);
 
-    await user.save();
+    if (serverPowerBar < 100) {
+      return res.status(403).json({
+        status: false,
+        message: `Power bar must reach 100% to claim chest rewards (server progress: ${serverPowerBar}%)`,
+      });
+    }
+
+    const sessionId = String(liveUser.liveStreamingId || liveUser._id);
+    const claimKey = `chest_${sessionId}_tier_${parsedTier}`;
+
+    const existingUser = await User.findById(userId);
+    if (!existingUser) {
+      return res.status(404).json({ status: false, message: "User not found" });
+    }
+
+    const updatedUser = await User.findOneAndUpdate(
+      { _id: existingUser._id, pkChestsClaimed: { $ne: claimKey } },
+      {
+        $addToSet: {
+          pkChestsClaimed: claimKey,
+          purchasedFrames: tier.frameId,
+          purchasedAnimations: tier.animationId,
+        },
+        $inc: { diamond: tier.diamonds },
+        $set: { equippedEntryAnimation: tier.animationId },
+      },
+      { new: true }
+    );
+    if (!updatedUser) {
+      return res.status(409).json({
+        status: false,
+        message: "Treasure chest already claimed for this room session!",
+      });
+    }
 
     // Broadcast in socket if roomId is active
     if (global.io && roomId) {
       global.io.emit("treasureChestClaimed", {
         roomId: roomId,
-        userId: user._id,
-        userName: user.name,
-        userImage: user.profileImage,
+        userId: updatedUser._id,
+        userName: updatedUser.name,
+        userImage: updatedUser.profileImage,
         tierName: tier.name,
         diamonds: tier.diamonds,
         frameName: tier.frameName,
@@ -2452,12 +2582,12 @@ exports.claimChestReward = async (req, res) => {
     return res.status(200).json({
       status: true,
       message: `Congratulations! You received ${tier.diamonds} Diamonds, ${tier.frameName}, and exclusive entrance animation!`,
-      diamonds: user.diamond,
+      diamonds: updatedUser.diamond,
       awardedDiamonds: tier.diamonds,
       frameId: tier.frameId,
       frameName: tier.frameName,
       animationId: tier.animationId,
-      user: user,
+      user: updatedUser,
     });
   } catch (error) {
     console.error("claimChestReward error:", error);
@@ -2477,6 +2607,7 @@ exports.globalSearch = async (req, res) => {
     const cleanedIdQuery = rawQuery.replace(/^(id\s*[:#-]?\s*|#)/i, "").trim();
     let searchQuery = {
       isBlock: { $ne: true },
+      isDeleted: { $ne: true },
       email: { $not: /^system_room_host_\d+@chatallucan\.com$/i },
     };
 
@@ -2509,9 +2640,10 @@ exports.globalSearch = async (req, res) => {
     }
 
     const users = await User.find(searchQuery)
-      .select("name username uniqueId profileImage age gender level isVIP bio isAdmin isOnline currentFrame")
-      .sort({ isVIP: -1, createdAt: -1 })
-      .limit(30);
+      .select("name username uniqueId profileImage age gender level isVip bio isAdmin isOnline currentFrame")
+      .sort({ isVip: -1, createdAt: -1 })
+      .limit(30)
+      .lean();
 
     // Prioritize exact uniqueId matches at the top
     if (cleanedIdQuery.length > 0 && /^\d+$/.test(cleanedIdQuery)) {
@@ -3663,6 +3795,16 @@ exports.sendDirectGift = async (req, res) => {
     if (!senderId || !receiverId || !diamondCost) {
       return res.status(200).json({ status: false, message: "Missing gift parameters!" });
     }
+    if (!mongoose.Types.ObjectId.isValid(senderId) || !mongoose.Types.ObjectId.isValid(receiverId)) {
+      return res.status(400).json({ status: false, message: "Invalid senderId or receiverId!" });
+    }
+    if (req.user && String(req.user._id) !== String(senderId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot send gift from another user." });
+    }
+    const rawCost = Number(diamondCost);
+    if (!Number.isFinite(rawCost) || rawCost <= 0) {
+      return res.status(400).json({ status: false, message: "Gift cost must be positive!" });
+    }
 
     const {
       clampGiftDiamondPrice,
@@ -3695,23 +3837,24 @@ exports.sendDirectGift = async (req, res) => {
     const totalCost = paymentResult.diamondEquivalent;
     const isDiamond = paymentResult.currencyType !== "coin";
 
-    receiver.receivedGiftCount = (receiver.receivedGiftCount || 0) + multiplier;
-    if (isDiamond) {
-      receiver.receivedGiftDiamonds = (receiver.receivedGiftDiamonds || 0) + totalCost;
-    } else {
-      receiver.receivedGiftCoins = (receiver.receivedGiftCoins || 0) + totalCost;
-    }
-    receiver.totalGiftEarnings = (receiver.totalGiftEarnings || 0) + totalCost;
-    receiver.exp = (receiver.exp || 0) + totalCost;
     if (!isSelf) {
-      receiver.spentCoin = (receiver.spentCoin || 0) + totalCost;
+      receiver.receivedGiftCount = (receiver.receivedGiftCount || 0) + multiplier;
+      if (isDiamond) {
+        receiver.receivedGiftDiamonds = (receiver.receivedGiftDiamonds || 0) + totalCost;
+      } else {
+        receiver.receivedGiftCoins = (receiver.receivedGiftCoins || 0) + totalCost;
+      }
+      receiver.totalGiftEarnings = (receiver.totalGiftEarnings || 0) + totalCost;
+      receiver.exp = (receiver.exp || 0) + totalCost;
     }
 
     const { calculateLevel, calculateVipLevel } = require("../../util/levelConfig");
     const newSenderLevel = calculateLevel(sender.spentCoin);
     if (newSenderLevel > (sender.level || 1)) sender.level = newSenderLevel;
-    const newReceiverLevel = calculateLevel(receiver.spentCoin || receiver.exp);
-    if (newReceiverLevel > (receiver.level || 1)) receiver.level = newReceiverLevel;
+    if (!isSelf) {
+      const newReceiverLevel = calculateLevel(receiver.exp);
+      if (newReceiverLevel > (receiver.level || 1)) receiver.level = newReceiverLevel;
+    }
 
     sender.vipExp = (sender.vipExp || 0) + multiplier / 10.0;
     const newVipLevel = calculateVipLevel(sender.vipExp);

@@ -242,7 +242,8 @@ exports.deleteUser = async (req, res) => {
       return ownerDeniedResponse(res, "Cannot delete a protected super admin account.");
     }
 
-    user.isDelete = true;
+    user.isDeleted = true;
+    user.deletedAt = new Date();
     await user.save();
     await AppAdminLog.create({
       adminId,
@@ -267,7 +268,8 @@ exports.recoverUser = async (req, res) => {
     const user = await User.findById(targetUserId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
 
-    user.isDelete = false;
+    user.isDeleted = false;
+    user.deletedAt = null;
     await user.save();
     await AppAdminLog.create({
       adminId,

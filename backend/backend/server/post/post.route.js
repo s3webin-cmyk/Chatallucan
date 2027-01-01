@@ -43,8 +43,8 @@ route.get("/postById", checkAccessWithSecretKey(), PostController.getPostById);
 route.post("/incrementViews", checkAccessWithSecretKey(), PostController.incrementViews);
 
 // Admin: moderation queue
-route.get("/admin/flagged", PostController.adminGetFlagged);
-route.put("/admin/moderate/:id", PostController.adminModerate);
+route.get("/admin/flagged", AdminMiddleware, PostController.adminGetFlagged);
+route.put("/admin/moderate/:id", AdminMiddleware, PostController.adminModerate);
 
 // Admin: get all posts for a specific user
 route.get("/admin/userPosts", AdminMiddleware, PostController.adminGetUserPosts);

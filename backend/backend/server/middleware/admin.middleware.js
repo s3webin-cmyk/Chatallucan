@@ -20,9 +20,9 @@ module.exports = async (req, res, next) => {
 
     let decodeToken;
     try {
-      decodeToken = jwt.verify(Authorization, config.JWT_SECRET, { ignoreExpiration: true });
+      decodeToken = jwt.verify(Authorization, config.JWT_SECRET);
     } catch (jwtErr) {
-      return res.status(401).json({ status: false, message: "Invalid admin session token." });
+      return res.status(401).json({ status: false, message: "Invalid or expired admin session token." });
     }
 
     if (!decodeToken || !decodeToken._id) {

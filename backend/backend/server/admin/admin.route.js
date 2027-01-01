@@ -11,6 +11,7 @@ const adminController = require("./admin.controller");
 
 //admin middleware
 const AdminMiddleware = require("../middleware/admin.middleware");
+const { requireAdminRole } = require("../../middleware/auth");
 
 //create admin
 route.post("/signup", AdminMiddleware, upload.single("image"), adminController.store);
@@ -68,17 +69,17 @@ route.get("/getVerifiedAgents", adminController.getVerifiedAgents);
 //Get available admins for mandatory room assignment (App)
 route.get("/availableAdmins", adminController.getAvailableAdmins);
 
-// App Admin Management
-route.get("/getAppAdmins", AdminMiddleware, adminController.getAppAdmins);
-route.post("/assignAppAdmin", AdminMiddleware, adminController.assignAppAdmin);
-route.delete("/removeAppAdmin/:userId", AdminMiddleware, adminController.removeAppAdmin);
-route.patch("/updateAppAdmin/:adminId", AdminMiddleware, adminController.updateAppAdmin);
-route.get("/getAppAdminLogs", AdminMiddleware, adminController.getAppAdminLogs);
+// App Admin Management (Superadmin only)
+route.get("/getAppAdmins", AdminMiddleware, requireAdminRole(0), adminController.getAppAdmins);
+route.post("/assignAppAdmin", AdminMiddleware, requireAdminRole(0), adminController.assignAppAdmin);
+route.delete("/removeAppAdmin/:userId", AdminMiddleware, requireAdminRole(0), adminController.removeAppAdmin);
+route.patch("/updateAppAdmin/:adminId", AdminMiddleware, requireAdminRole(0), adminController.updateAppAdmin);
+route.get("/getAppAdminLogs", AdminMiddleware, requireAdminRole(0), adminController.getAppAdminLogs);
 
-// App Agent Management (SuperAdmin)
-route.get("/getAppAgents", AdminMiddleware, adminController.getAppAgents);
-route.post("/assignAppAgent", AdminMiddleware, adminController.assignAppAgent);
-route.delete("/removeAppAgent/:userId", AdminMiddleware, adminController.removeAppAgent);
-route.post("/assignUserToAgent", AdminMiddleware, adminController.assignUserToAgent);
+// App Agent Management (SuperAdmin only)
+route.get("/getAppAgents", AdminMiddleware, requireAdminRole(0), adminController.getAppAgents);
+route.post("/assignAppAgent", AdminMiddleware, requireAdminRole(0), adminController.assignAppAgent);
+route.delete("/removeAppAgent/:userId", AdminMiddleware, requireAdminRole(0), adminController.removeAppAgent);
+route.post("/assignUserToAgent", AdminMiddleware, requireAdminRole(0), adminController.assignUserToAgent);
 
 module.exports = route;

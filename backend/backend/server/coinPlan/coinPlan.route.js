@@ -9,6 +9,7 @@ const upload = multer({
 const CoinPlanController = require("./coinPlan.controller");
 
 const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 //create coin plan [Backend]
 route.post("/", checkAccessWithSecretKey(), CoinPlanController.store);
@@ -29,9 +30,9 @@ route.delete("/", checkAccessWithSecretKey(), CoinPlanController.destroy);
 route.put("/", checkAccessWithSecretKey(), CoinPlanController.activeInactive);
 
 //create coinHistory for android
-route.post("/createHistory", checkAccessWithSecretKey(), CoinPlanController.createHistory);
+route.post("/createHistory", verifyUserOrSecretKey, CoinPlanController.createHistory);
 
 //create coinHistory for android
-route.get("/purchaseHistory", checkAccessWithSecretKey(), CoinPlanController.purchaseHistory);
+route.get("/purchaseHistory", verifyUserOrSecretKey, CoinPlanController.purchaseHistory);
 
 module.exports = route;

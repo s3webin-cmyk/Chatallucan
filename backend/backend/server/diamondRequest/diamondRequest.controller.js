@@ -1,9 +1,41 @@
 const DiamondRequest = require("./diamondRequest.model");
 const User = require("../user/user.model");
 const History = require("../history/history.model");
+const mongoose = require("mongoose");
 const dayjs = require("dayjs");
 const admin = require("../../util/privateKey");
 const { resolveAppAdminContext } = require("../appAdmin/roleAccess.helper");
+
+async function requireFullDiamondAdmin(req, res) {
+  if (req.admin) {
+    if (req.admin.role !== 0) {
+      res.status(403).json({
+        status: false,
+        message: "Only Super Admin can manage coin/diamond mint requests.",
+      });
+      return false;
+    }
+    return true;
+  }
+
+  const adminId = (req.body && req.body.adminId) || (req.query && req.query.adminId);
+  if (!adminId || !mongoose.Types.ObjectId.isValid(adminId)) {
+    res.status(403).json({
+      status: false,
+      message: "Admin authentication or valid full-access adminId is required.",
+    });
+    return false;
+  }
+  const ctx = await resolveAppAdminContext(adminId);
+  if (!ctx.hasFullAdminAccess) {
+    res.status(403).json({
+      status: false,
+      message: "Limited Admins cannot manage coin/diamond mint requests.",
+    });
+    return false;
+  }
+  return true;
+}
 
 exports.createRequest = async (req, res) => {
   try {
@@ -27,8 +59,11 @@ exports.createRequest = async (req, res) => {
     );
     const reason = req.body.reason || `${reqType === "coin" ? "Coins" : "Diamonds"} Request`;
 
-    if (!userId) {
-      return res.status(200).json({ status: false, message: "User ID is required" });
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(200).json({ status: false, message: "Valid User ID is required" });
+    }
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot create request for another user." });
     }
     if (!amount || amount <= 0) {
       return res.status(200).json({ status: false, message: `Valid ${reqType} amount is required` });
@@ -68,8 +103,11 @@ exports.createRequest = async (req, res) => {
 exports.getUserRequests = async (req, res) => {
   try {
     const userId = req.query.userId || req.body.userId;
-    if (!userId) {
-      return res.status(200).json({ status: false, message: "User ID is required" });
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(200).json({ status: false, message: "Valid User ID is required" });
+    }
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot view another user's requests." });
     }
 
     const requests = await DiamondRequest.find({ userId }).sort({ createdAt: -1 }).limit(50);
@@ -82,16 +120,7 @@ exports.getUserRequests = async (req, res) => {
 
 exports.getAdminRequests = async (req, res) => {
   try {
-    const adminId = req.query.adminId || req.body.adminId;
-    if (adminId) {
-      const ctx = await resolveAppAdminContext(adminId);
-      if (!ctx.hasFullAdminAccess) {
-        return res.status(403).json({
-          status: false,
-          message: "Limited Admins cannot manage coin/diamond mint requests.",
-        });
-      }
-    }
+    if (!(await requireFullDiamondAdmin(req, res))) return;
     const status = req.query.status !== undefined ? parseInt(req.query.status) : null;
     let query = {};
     if (status !== null && !isNaN(status)) {
@@ -111,28 +140,30 @@ exports.getAdminRequests = async (req, res) => {
 
 exports.approveRequest = async (req, res) => {
   try {
-    const adminId = req.body.adminId || req.query.adminId;
-    if (adminId) {
-      const ctx = await resolveAppAdminContext(adminId);
-      if (!ctx.hasFullAdminAccess) {
-        return res.status(403).json({
-          status: false,
-          message: "Limited Admins cannot approve coin/diamond mint requests.",
-        });
-      }
-    }
+    if (!(await requireFullDiamondAdmin(req, res))) return;
     const requestId = req.body.requestId || req.query.requestId;
-    if (!requestId) {
-      return res.status(200).json({ status: false, message: "requestId is required" });
+    if (!requestId || !mongoose.Types.ObjectId.isValid(requestId)) {
+      return res.status(200).json({ status: false, message: "Valid requestId is required" });
     }
 
-    const request = await DiamondRequest.findById(requestId);
-    if (!request) {
+    const existing = await DiamondRequest.findById(requestId);
+    if (!existing) {
       return res.status(200).json({ status: false, message: "Request not found" });
     }
-
-    if (request.status === 1) {
+    if (existing.status === 1) {
       return res.status(200).json({ status: false, message: "Request already approved" });
+    }
+    if (existing.status === 2) {
+      return res.status(200).json({ status: false, message: "Request already declined" });
+    }
+
+    const request = await DiamondRequest.findOneAndUpdate(
+      { _id: requestId, status: 0 },
+      { $set: { status: 1, adminNote: req.body.adminNote || "Approved by Admin" } },
+      { new: true }
+    );
+    if (!request) {
+      return res.status(200).json({ status: false, message: "Request already processed" });
     }
 
     const isCoin =
@@ -255,24 +286,21 @@ exports.approveRequest = async (req, res) => {
 
 exports.rejectRequest = async (req, res) => {
   try {
-    const adminId = req.body.adminId || req.query.adminId;
-    if (adminId) {
-      const ctx = await resolveAppAdminContext(adminId);
-      if (!ctx.hasFullAdminAccess) {
-        return res.status(403).json({
-          status: false,
-          message: "Limited Admins cannot reject coin/diamond mint requests.",
-        });
-      }
-    }
+    if (!(await requireFullDiamondAdmin(req, res))) return;
     const requestId = req.body.requestId || req.query.requestId;
-    if (!requestId) {
-      return res.status(200).json({ status: false, message: "requestId is required" });
+    if (!requestId || !mongoose.Types.ObjectId.isValid(requestId)) {
+      return res.status(200).json({ status: false, message: "Valid requestId is required" });
     }
 
     const request = await DiamondRequest.findById(requestId);
     if (!request) {
       return res.status(200).json({ status: false, message: "Request not found" });
+    }
+    if (request.status === 1) {
+      return res.status(200).json({ status: false, message: "Request already approved" });
+    }
+    if (request.status === 2) {
+      return res.status(200).json({ status: false, message: "Request already declined" });
     }
 
     request.status = 2; // Declined

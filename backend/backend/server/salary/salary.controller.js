@@ -125,10 +125,14 @@ exports.getSalaryStats = async (req, res) => {
 // Process / Pay Salary
 exports.paySalary = async (req, res) => {
   try {
+    if (!req.admin || Number(req.admin.role) !== 0) {
+      return res.status(403).json({ status: false, message: "Forbidden: Superadmin access required" });
+    }
     const { adminId, amount, month } = req.body;
+    const payAmount = Number(amount);
 
-    if (!adminId || !amount || !month) {
-      return res.status(200).json({ status: false, message: "Invalid Details" });
+    if (!adminId || !mongoose.Types.ObjectId.isValid(adminId) || !Number.isFinite(payAmount) || payAmount <= 0 || !month) {
+      return res.status(400).json({ status: false, message: "Valid adminId, positive amount, and month are required" });
     }
 
     let salary = await Salary.findOne({ adminId, month });

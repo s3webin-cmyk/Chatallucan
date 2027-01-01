@@ -89,43 +89,53 @@ exports.getRewardStatus = async (req, res) => {
   }
 };
 
+const truthDareRewardCooldown = new Map();
+
 // Claim PK Battle Chest Reward
 exports.claimPKReward = async (req, res) => {
   try {
-    const { userId, tierName, diamonds, rewardName, rewardType } = req.body;
+    const { userId, tierName } = req.body || {};
     if (!userId) {
-      return res.status(200).json({ status: false, message: "UserId is required" });
+      return res.status(400).json({ status: false, message: "UserId is required" });
     }
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot claim reward for another user." });
+    }
+    if (tierName !== "TruthDare") {
+      return res.status(403).json({
+        status: false,
+        message: "PK chest rewards must be claimed through verified room/challenge endpoints.",
+      });
+    }
+
+    const now = Date.now();
+    const uid = String(userId);
+    const lastClaim = truthDareRewardCooldown.get(uid) || 0;
+    if (now - lastClaim < 60 * 1000) {
+      return res.status(429).json({
+        status: false,
+        message: "Please wait before claiming another Truth & Dare reward.",
+      });
+    }
+
     const user = await User.findById(userId);
     if (!user) {
-      return res.status(200).json({ status: false, message: "User not found" });
+      return res.status(404).json({ status: false, message: "User not found" });
     }
 
-    let diamondsAdded = parseInt(diamonds) || 0;
-    if (diamondsAdded > 0) {
-      user.diamond = (user.diamond || 0) + diamondsAdded;
-    }
-
-    // Award bonus coins as well for completing PK goals
-    let coinsBonus = tierName === "Royal" ? 5000 : (tierName === "Gold" ? 2000 : (tierName === "Silver" ? 1000 : 500));
-    user.coin = (user.coin || 0) + coinsBonus;
-
-    // If reward is a frame or theme, assign it
-    if (rewardType === "frame" && rewardName) {
-      user.activeFrame = rewardName;
-    } else if (rewardType === "skin" && rewardName) {
-      user.activeSkin = rewardName;
-    }
-
-    await user.save();
+    const diamondsAdded = 50;
+    const updatedUser = await User.findByIdAndUpdate(
+      user._id,
+      { $inc: { diamond: diamondsAdded } },
+      { new: true }
+    );
+    truthDareRewardCooldown.set(uid, now);
 
     return res.status(200).json({
       status: true,
-      message: `Congratulations! Received ${diamondsAdded} Diamonds & ${coinsBonus} Coins from ${tierName || 'PK'} Chest!`,
-      diamond: user.diamond,
-      coin: user.coin,
-      activeFrame: user.activeFrame,
-      activeSkin: user.activeSkin,
+      message: `Congratulations! Received ${diamondsAdded} Diamonds from Truth & Dare!`,
+      diamond: updatedUser.diamond,
+      coin: updatedUser.coin,
     });
   } catch (error) {
     console.log(error);

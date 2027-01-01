@@ -113,20 +113,19 @@ exports.showFriends = async (req, res) => {
     if (!req.query.userId || !req.query.type) {
       return res.status(200).json({ status: false, message: "Invalid Details" });
     }
+    if (!mongoose.Types.ObjectId.isValid(req.query.userId)) {
+      return res.status(400).json({
+        status: false,
+        message: "Invalid userId",
+        userFollow: [],
+      });
+    }
 
     const userId = new mongoose.Types.ObjectId(req.query.userId);
 
     const [array1, array2] = await Promise.all([Block.find({ from: userId }).distinct("to"), Block.find({ to: userId }).distinct("from")]);
 
     const blockUser = [...array1, ...array2];
-
-    if (!mongoose.Types.ObjectId.isValid(req.query.userId)) {
-      return res.status(200).json({
-        status: true,
-        message: "Successfully Request Show......!",
-        userFollow: [],
-      });
-    }
 
     var matchQuery, lookUp;
     if (req.query.type === "following") {
@@ -202,6 +201,12 @@ exports.showList = async (req, res) => {
   try {
     if (!req.query.userId || !req.query.type) {
       return res.status(200).json({ status: false, message: "Invalid Details" });
+    }
+    if (!mongoose.Types.ObjectId.isValid(req.query.userId)) {
+      return res.status(400).json({ status: false, message: "Invalid userId" });
+    }
+    if (req.query.type !== "following" && req.query.type !== "followers") {
+      return res.status(400).json({ status: false, message: "Invalid type: must be following or followers" });
     }
 
     var matchQuery, lookUp, projectQuery;

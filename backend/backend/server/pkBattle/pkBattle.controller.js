@@ -293,12 +293,22 @@ exports.acceptChallenge = async (req, res) => {
 exports.addScore = async (req, res) => {
   try {
     const { battleId, hostSide, points, giftName, senderName } = req.body; // hostSide: "A" or "B"
+    if (!battleId || !mongoose.Types.ObjectId.isValid(battleId)) {
+      return res.status(400).json({ status: false, message: "Valid battleId is required" });
+    }
+    if (hostSide !== "A" && hostSide !== "B") {
+      return res.status(400).json({ status: false, message: "hostSide must be 'A' or 'B'" });
+    }
+    const pts = Number(points);
+    if (!Number.isFinite(pts) || pts <= 0) {
+      return res.status(400).json({ status: false, message: "Points must be a positive number" });
+    }
+
     const battle = await PKBattle.findById(battleId);
     if (!battle || battle.status !== "active") {
       return res.status(400).json({ status: false, message: "Battle not active" });
     }
 
-    const pts = parseInt(points) || 1;
     if (hostSide === "A") {
       battle.hostA.score = (battle.hostA.score || 0) + pts;
     } else {
@@ -310,6 +320,8 @@ exports.addScore = async (req, res) => {
       battleId: battle._id.toString(),
       score1: battle.hostA.score,
       score2: battle.hostB.score,
+      hostAScore: battle.hostA.score,
+      hostBScore: battle.hostB.score,
       lastGifter: senderName || "Supporter",
       giftName: giftName || "Gift",
       points: pts,
@@ -351,6 +363,7 @@ exports.selectPunishment = async (req, res) => {
     const forfeitPayload = {
       battleId: battle._id.toString(),
       dareText: battle.punishmentDare,
+      punishment: battle.punishmentDare,
       forfeitSeconds: battle.forfeitSeconds || 60,
     };
 
@@ -375,23 +388,43 @@ exports.completeBattle = async (req, res) => {
   try {
     const { battleId, score1, score2 } = req.body;
     let battle = null;
-    if (battleId && mongoose.Types.ObjectId.isValid(battleId)) {
-      battle = await PKBattle.findById(battleId);
+    if (battleId) {
+      if (!mongoose.Types.ObjectId.isValid(battleId)) {
+        return res.status(400).json({ status: false, message: "Invalid battleId" });
+      }
+      const existingBattle = await PKBattle.findById(battleId);
+      if (!existingBattle) {
+        return res.status(404).json({ status: false, message: "Battle not found" });
+      }
+      if (existingBattle.status === "ended") {
+        return res.status(200).json({ status: false, message: "Battle already completed" });
+      }
+      battle = await PKBattle.findOneAndUpdate(
+        { _id: battleId, status: { $ne: "ended" } },
+        { $set: { status: "ended", endedAt: new Date(), rewardDiamonds: 0 } },
+        { new: true }
+      );
+      if (!battle) {
+        return res.status(200).json({ status: false, message: "Battle already completed" });
+      }
     }
 
     let hostAId, hostBId, s1, s2;
     if (battle) {
       hostAId = battle.hostA.userId;
       hostBId = battle.hostB.userId;
-      s1 = score1 !== undefined ? parseInt(score1) : (battle.hostA.score || 0);
-      s2 = score2 !== undefined ? parseInt(score2) : (battle.hostB.score || 0);
-      battle.hostA.score = s1;
-      battle.hostB.score = s2;
+      s1 = Math.max(0, Number(battle.hostA.score || 0));
+      s2 = Math.max(0, Number(battle.hostB.score || 0));
     } else {
       hostAId = req.body.hostAId;
       hostBId = req.body.hostBId;
-      s1 = parseInt(score1) || 0;
-      s2 = parseInt(score2) || 0;
+      const rawS1 = score1 !== undefined ? Number(score1) : 0;
+      const rawS2 = score2 !== undefined ? Number(score2) : 0;
+      if (!Number.isFinite(rawS1) || rawS1 < 0 || !Number.isFinite(rawS2) || rawS2 < 0) {
+        return res.status(400).json({ status: false, message: "Scores must be non-negative numbers" });
+      }
+      s1 = Math.floor(rawS1);
+      s2 = Math.floor(rawS2);
     }
 
     if (!hostAId || !hostBId) {
@@ -456,10 +489,7 @@ exports.completeBattle = async (req, res) => {
     await Promise.all([userA.save(), userB.save()]);
 
     if (battle) {
-      battle.status = "ended";
       battle.winnerId = winnerId;
-      battle.rewardDiamonds = 0;
-      battle.endedAt = new Date();
       await battle.save();
     }
 

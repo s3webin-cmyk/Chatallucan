@@ -108,15 +108,47 @@ const LiveUserFunction = async (liveUser, user) => {
   return liveUser;
 };
 
+function computeUserAge(user) {
+  if (!user) return null;
+  if (user.age !== undefined && user.age !== null && user.age !== "") {
+    const n = Number(user.age);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  const dobRaw = (user.dob || "").toString().trim();
+  if (!dobRaw) return null;
+  let birth = null;
+  const dmy = dobRaw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmy) {
+    birth = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+  } else {
+    const parsed = new Date(dobRaw);
+    if (!Number.isNaN(parsed.getTime())) birth = parsed;
+  }
+  if (!birth || Number.isNaN(birth.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - birth.getFullYear();
+  const m = now.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age--;
+  return age;
+}
+
 exports.userIsLive = async (req, res) => {
   try {
-    if (!req.body.userId) {
-      return res.status(200).json({ status: false, message: "Invalid Detail...!" });
+    if (!req.body.userId || !mongoose.Types.ObjectId.isValid(req.body.userId)) {
+      return res.status(400).json({ status: false, message: "Invalid Detail...!" });
     }
 
     const user = await User.findById(req.body.userId);
     if (!user) {
       return res.status(200).json({ status: false, message: "User Is Not Exist...!" });
+    }
+
+    const hostAge = computeUserAge(user);
+    if (hostAge !== null && hostAge < 18) {
+      return res.status(403).json({
+        status: false,
+        message: "You must be at least 18 years old to start a live room.",
+      });
     }
 
     if (!global.settingJSON) {
@@ -1335,11 +1367,13 @@ exports.updateRoomSettings = async (req, res) => {
       userUpdate.micPermission = matchedMic;
     }
 
+    let familyRoomAccessChanged = false;
     if (req.body.familyRoomAccess !== undefined || (liveUser.isFamilyRoom && roomEnterPermission !== undefined)) {
       const rawFamAccess = (req.body.familyRoomAccess ?? roomEnterPermission ?? "Family Only").toString().trim().toLowerCase();
       if (rawFamAccess === "any users" || rawFamAccess === "everyone") {
         liveUser.familyRoomAccess = "Any Users";
         liveUser.roomEnterPermission = "Any Users";
+        familyRoomAccessChanged = true;
         if (familyDoc) {
           familyDoc.roomAccessMode = "Any Users";
           await familyDoc.save();
@@ -1347,6 +1381,7 @@ exports.updateRoomSettings = async (req, res) => {
       } else if (rawFamAccess === "family only") {
         liveUser.familyRoomAccess = "Family Only";
         liveUser.roomEnterPermission = "Family Only";
+        familyRoomAccessChanged = true;
         if (familyDoc) {
           familyDoc.roomAccessMode = "Family Only";
           await familyDoc.save();
@@ -1439,6 +1474,16 @@ exports.updateRoomSettings = async (req, res) => {
       };
       for (const rk of getRoomKeys(liveUser, liveStreamingId)) {
         liveSocket.in(rk).emit("roomSettingsUpdate", settingsPayload);
+        if (familyRoomAccessChanged) {
+          liveSocket.in(rk).emit("familyRoomAccessUpdated", {
+            liveRoom: rk,
+            liveStreamingId: String(liveUser.liveStreamingId || liveStreamingId),
+            roomId: String(liveUser._id),
+            familyId: liveUser.familyId ? liveUser.familyId.toString() : null,
+            familyRoomAccess: liveUser.familyRoomAccess || "Family Only",
+            roomEnterPermission: liveUser.roomEnterPermission,
+          });
+        }
         if (mode !== undefined) {
           liveSocket.in(rk).emit("roomModeChanged", {
             liveRoom: rk,
@@ -1825,6 +1870,13 @@ exports.checkRoomEntry = async (req, res) => {
             : "This room is currently locked by the host.",
         });
       }
+      if (userId) {
+        global.__verifiedRoomEntries = global.__verifiedRoomEntries || new Map();
+        const expiryMs = Date.now() + 10 * 60 * 1000;
+        for (const rk of getRoomKeys(liveUser, liveStreamingId)) {
+          global.__verifiedRoomEntries.set(`${rk}:${userId}`, expiryMs);
+        }
+      }
     }
 
     if (viewer && (viewer.isAppAdmin || viewer.isAdmin)) {
@@ -1967,6 +2019,18 @@ exports.payRoomEntry = async (req, res) => {
     if (!userId || !liveStreamingId) {
       return res.status(200).json({ status: false, message: "Missing userId or liveStreamingId" });
     }
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ status: false, message: "Invalid userId" });
+    }
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot pay entry for another user" });
+    }
+    if (fee !== undefined && fee !== null && fee !== "") {
+      const parsedFee = Number(fee);
+      if (!Number.isFinite(parsedFee) || parsedFee <= 0) {
+        return res.status(400).json({ status: false, message: "fee must be a positive number" });
+      }
+    }
 
     const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
       ? { $or: [{ liveStreamingId }, { _id: liveStreamingId }] }
@@ -1984,6 +2048,11 @@ exports.payRoomEntry = async (req, res) => {
     }
 
     if (hasPaidEntry(liveUser._id.toString(), userId.toString())) {
+      global.__paidRoomEntries = global.__paidRoomEntries || new Map();
+      const paidExpiryMs = Date.now() + 24 * 60 * 60 * 1000;
+      for (const rk of getRoomKeys(liveUser, liveStreamingId)) {
+        global.__paidRoomEntries.set(`${rk}:${userId}`, paidExpiryMs);
+      }
       return res.status(200).json({
         status: true,
         alreadyPaid: true,
@@ -1993,8 +2062,19 @@ exports.payRoomEntry = async (req, res) => {
       });
     }
 
-    const amount = Math.max(1, Number(fee || liveUser.entryDiamondFee || 1));
-    if ((viewer.diamond || 0) < amount) {
+    const amount = fee !== undefined && fee !== null && fee !== ""
+      ? Math.floor(Number(fee))
+      : Math.max(1, Number(liveUser.entryDiamondFee || 1));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ status: false, message: "Invalid room entry fee" });
+    }
+
+    const updatedViewer = await User.findOneAndUpdate(
+      { _id: viewer._id, diamond: { $gte: amount } },
+      { $inc: { diamond: -amount } },
+      { new: true }
+    );
+    if (!updatedViewer) {
       return res.status(200).json({
         status: false,
         insufficientDiamonds: true,
@@ -2003,9 +2083,12 @@ exports.payRoomEntry = async (req, res) => {
       });
     }
 
-    viewer.diamond -= amount;
-    await viewer.save();
     markPaidEntry(liveUser._id.toString(), userId.toString());
+    global.__paidRoomEntries = global.__paidRoomEntries || new Map();
+    const paidExpiryMs = Date.now() + 24 * 60 * 60 * 1000;
+    for (const rk of getRoomKeys(liveUser, liveStreamingId)) {
+      global.__paidRoomEntries.set(`${rk}:${userId}`, paidExpiryMs);
+    }
 
     if (liveUser.userId) {
       await User.findByIdAndUpdate(liveUser.userId, { $inc: { diamond: amount, receivedGiftDiamonds: amount } }).catch(() => {});
@@ -2013,7 +2096,7 @@ exports.payRoomEntry = async (req, res) => {
 
     const History = require("../history/history.model");
     await History.create({
-      userId: viewer._id,
+      userId: updatedViewer._id,
       receiverId: liveUser.userId || null,
       diamond: amount,
       type: 0,
@@ -2024,7 +2107,7 @@ exports.payRoomEntry = async (req, res) => {
     return res.status(200).json({
       status: true,
       message: `${amount} Diamond deducted for room entry!`,
-      diamond: viewer.diamond,
+      diamond: updatedViewer.diamond,
       deducted: amount,
     });
   } catch (error) {
@@ -2217,7 +2300,14 @@ exports.startGiftPK = async (req, res) => {
 // Support PK Contender with Score
 exports.supportGiftPK = async (req, res) => {
   try {
-    const { liveStreamingId, contender, amount } = req.body;
+    const { liveStreamingId, contender, amount, userId, currencyType } = req.body;
+    if (!liveStreamingId) {
+      return res.status(400).json({ status: false, message: "liveStreamingId is required" });
+    }
+    const addScore = Number(amount);
+    if (!Number.isFinite(addScore) || addScore <= 0) {
+      return res.status(400).json({ status: false, message: "Positive amount is required" });
+    }
     const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
       ? { $or: [{ liveStreamingId: liveStreamingId }, { _id: liveStreamingId }] }
       : { liveStreamingId: liveStreamingId };
@@ -2227,7 +2317,46 @@ exports.supportGiftPK = async (req, res) => {
       return res.status(200).json({ status: false, message: "No active PK battle found" });
     }
 
-    const addScore = parseInt(amount) || 1;
+    if (userId) {
+      if (!mongoose.Types.ObjectId.isValid(userId)) {
+        return res.status(400).json({ status: false, message: "Invalid userId" });
+      }
+      if (req.user && String(req.user._id) !== String(userId)) {
+        return res.status(403).json({ status: false, message: "Forbidden: cannot support PK from another user" });
+      }
+      const normCurrency = String(currencyType || "coin").trim().toLowerCase();
+      let balanceField = "coin";
+      if (normCurrency === "diamond" || normCurrency === "diamonds") balanceField = "diamond";
+      else if (normCurrency === "vipcoin" || normCurrency === "vip_coin") balanceField = "vipCoinBalance";
+      else if (normCurrency === "vipstar" || normCurrency === "vip_star" || normCurrency === "star") balanceField = "starBalance";
+
+      if (balanceField === "vipCoinBalance" || balanceField === "starBalance") {
+        const senderDoc = await User.findById(userId).select("isVip vipLevel");
+        if (!senderDoc) {
+          return res.status(404).json({ status: false, message: "Sender not found" });
+        }
+        if (effectiveVipLevel(senderDoc) <= 0) {
+          return res.status(403).json({ status: false, message: "Only VIP users can support PK using VIP Coins or VIP Stars!" });
+        }
+      }
+
+      const debitAmt = Math.floor(addScore);
+      const updatedSender = await User.findOneAndUpdate(
+        { _id: userId, [balanceField]: { $gte: debitAmt } },
+        { $inc: { [balanceField]: -debitAmt, spentCoin: debitAmt } },
+        { new: true }
+      );
+      if (!updatedSender) {
+        const exists = await User.findById(userId).select("_id");
+        if (!exists) {
+          return res.status(404).json({ status: false, message: "Sender not found" });
+        }
+        return res.status(200).json({ status: false, message: `Insufficient ${balanceField} to support PK!` });
+      }
+    } else {
+      return res.status(400).json({ status: false, message: "userId is required to support PK with gift points" });
+    }
+
     if (contender === 1) {
       liveUser.pkState.score1 = (liveUser.pkState.score1 || 0) + addScore;
     } else {
@@ -2295,7 +2424,10 @@ exports.addRoomExp = async (req, res) => {
     const liveUser = await LiveUser.findOne(query);
     if (!liveUser) return res.status(200).json({ status: false, message: "Room not found" });
 
-    const addExp = parseInt(expAmount) || 50;
+    const addExp = Number(expAmount);
+    if (!Number.isFinite(addExp) || addExp <= 0) {
+      return res.status(400).json({ status: false, message: "expAmount must be positive" });
+    }
     liveUser.roomExp = (liveUser.roomExp || 0) + addExp;
     let didLevelUp = false;
 

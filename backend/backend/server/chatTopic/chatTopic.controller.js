@@ -91,10 +91,10 @@ exports.getChatThumbList = async (req, res) => {
           $match: {
             $or: [
               {
-                $and: [{ senderId: { $eq: user._id } }, { senderId: { $nin: blockUser } }],
+                $and: [{ senderId: { $eq: user._id } }, { receiverId: { $nin: blockUser } }],
               },
               {
-                $and: [{ receiverId: { $eq: user._id } }, { receiverId: { $nin: blockUser } }],
+                $and: [{ receiverId: { $eq: user._id } }, { senderId: { $nin: blockUser } }],
               },
             ],
           },

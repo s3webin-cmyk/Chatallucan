@@ -87,8 +87,8 @@ exports.blockUser = async (req, res) => {
 
 exports.showBlockUser = async (req, res) => {
   try {
-    if (!req.query.userId) {
-      return res.status(200).json({ status: false, message: "Invalid Details" });
+    if (!req.query.userId || !mongoose.Types.ObjectId.isValid(req.query.userId)) {
+      return res.status(400).json({ status: false, message: "Invalid Details" });
     }
 
     const userId = new mongoose.Types.ObjectId(req.query.userId);

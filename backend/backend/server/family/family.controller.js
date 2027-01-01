@@ -6,6 +6,7 @@ const LiveStreamingHistory = require("../liveStreamingHistory/liveStreamingHisto
 const { buildAgoraRoomToken } = require("../liveUser/permanentRoomsService");
 const { resizeSeatsArray } = require("../liveUser/roomLevelRules");
 const { getRoomKeys } = require("../liveUser/roomLifecycleHelper");
+const mongoose = require("mongoose");
 
 function deriveFamilyRoomNumber(familyIdStr) {
   let hash = 0;
@@ -122,26 +123,17 @@ exports.createFamily = async (req, res) => {
   try {
     const { userId, name, announcement, country, bio } = req.body;
 
-    if (!userId || !name) {
-      return res.status(200).json({ status: false, message: "User ID and Family name are required!" });
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId) || !name) {
+      return res.status(200).json({ status: false, message: "Valid User ID and Family name are required!" });
     }
 
-    const user = await User.findById(userId);
-    if (!user) {
+    const existingUser = await User.findById(userId);
+    if (!existingUser) {
       return res.status(200).json({ status: false, message: "User does not exist!" });
     }
 
-    // Check diamond balance (30 diamonds required)
-    const currentDiamonds = user.diamond || 0;
-    if (currentDiamonds < 30) {
-      return res.status(200).json({
-        status: false,
-        message: `You need 30 Diamonds to create a family! Current balance: ${currentDiamonds} Diamonds.`
-      });
-    }
-
     // Check if user is already in a family
-    const existingFamily = await Family.findOne({ "members.userId": user._id });
+    const existingFamily = await Family.findOne({ "members.userId": existingUser._id });
     if (existingFamily) {
       return res.status(200).json({
         status: false,
@@ -149,9 +141,19 @@ exports.createFamily = async (req, res) => {
       });
     }
 
-    // Deduct 30 diamonds
-    user.diamond = currentDiamonds - 30;
-    await user.save();
+    // Atomically deduct 30 diamonds (consistent with 30 Diamonds fee)
+    const user = await User.findOneAndUpdate(
+      { _id: existingUser._id, diamond: { $gte: 30 } },
+      { $inc: { diamond: -30 } },
+      { new: true }
+    );
+    if (!user) {
+      const currentDiamonds = existingUser.diamond || 0;
+      return res.status(200).json({
+        status: false,
+        message: `You need 30 Diamonds to create a family! Current balance: ${currentDiamonds} Diamonds.`
+      });
+    }
 
     // Create Family
     const family = new Family();
@@ -211,7 +213,7 @@ exports.getMyFamily = async (req, res) => {
 
     const family = await Family.findOne({ "members.userId": req.query.userId })
       .populate("ownerId", "name profileImage uniqueId image level")
-      .populate("members.userId", "name profileImage uniqueId image diamond level isVIP");
+      .populate("members.userId", "name profileImage uniqueId image diamond level isVip isVIP");
 
     if (!family) {
       return res.status(200).json({ status: false, message: "You are not in any family!", family: null });
@@ -315,7 +317,7 @@ exports.joinFamily = async (req, res) => {
       if (existingFamily._id.toString() === family._id.toString()) {
         const populatedSame = await Family.findById(family._id)
           .populate("ownerId", "name profileImage uniqueId image level")
-          .populate("members.userId", "name profileImage uniqueId image diamond level isVIP");
+          .populate("members.userId", "name profileImage uniqueId image diamond level isVip isVIP");
         return res.status(200).json({
           status: true,
           alreadyMember: true,
@@ -362,7 +364,7 @@ exports.joinFamily = async (req, res) => {
 
     const populatedFamily = await Family.findById(family._id)
       .populate("ownerId", "name profileImage uniqueId image level")
-      .populate("members.userId", "name profileImage uniqueId image diamond level isVIP");
+      .populate("members.userId", "name profileImage uniqueId image diamond level isVip isVIP");
 
     return res.status(200).json({
       status: true,
@@ -423,7 +425,7 @@ exports.getFamilyDetails = async (req, res) => {
     }
     const family = await Family.findById(familyId)
       .populate("ownerId", "name profileImage uniqueId image level")
-      .populate("members.userId", "name profileImage uniqueId image diamond level isVIP");
+      .populate("members.userId", "name profileImage uniqueId image diamond level isVip isVIP");
     if (!family) {
       return res.status(200).json({ status: false, message: "Family not found!" });
     }

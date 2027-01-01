@@ -16,6 +16,7 @@ const UserController = require("./user.controller");
 
 const AdminMiddleware = require("../middleware/admin.middleware");
 const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 //Login User API
 route.post("/login", checkAccessWithSecretKey(), upload.single("profileImage"), UserController.userLogin);
@@ -27,7 +28,7 @@ route.post("/signup", checkAccessWithSecretKey(), upload.single("profileImage"),
 route.get("/profile", checkAccessWithSecretKey(), UserController.userProfile);
 
 //User Profile Image & Video Avatar
-route.patch("/", upload.fields([{ name: "profileImage", maxCount: 1 }, { name: "video", maxCount: 1 }]), UserController.userProfileUpdate);
+route.patch("/", verifyUserOrSecretKey, upload.fields([{ name: "profileImage", maxCount: 1 }, { name: "video", maxCount: 1 }]), UserController.userProfileUpdate);
 route.post("/deleteOrRecoverId", checkAccessWithSecretKey(), UserController.deleteOrRecoverId);
 
 route.get("/userGet", AdminMiddleware, UserController.userGet);
@@ -65,7 +66,7 @@ route.post("/setAnimation", checkAccessWithSecretKey(), UserController.setAnimat
 route.get("/storeBubbles", checkAccessWithSecretKey(), UserController.getStoreBubbles);
 route.post("/buyBubble", checkAccessWithSecretKey(), UserController.buyBubble);
 route.post("/setBubble", checkAccessWithSecretKey(), UserController.setBubble);
-route.post("/claimChestReward", checkAccessWithSecretKey(), UserController.claimChestReward);
+route.post("/claimChestReward", verifyUserOrSecretKey, UserController.claimChestReward);
 
 
 // [App] Close Friends
@@ -88,7 +89,7 @@ route.get("/visitors", checkAccessWithSecretKey(), UserController.getVisitors);
 // [App] Currency Transfer (Send Coins & Send Diamonds with 5% fee)
 route.post("/transferCurrency", checkAccessWithSecretKey(), UserController.directTransfer);
 route.post("/directTransfer", checkAccessWithSecretKey(), UserController.directTransfer);
-route.post("/sendGift", checkAccessWithSecretKey(), UserController.sendDirectGift);
+route.post("/sendGift", verifyUserOrSecretKey, UserController.sendDirectGift);
 
 // [App] Close Friends Dashboard & Honor Level
 route.get("/closeFriendsDashboard", checkAccessWithSecretKey(), UserController.getCloseFriendsDashboard);

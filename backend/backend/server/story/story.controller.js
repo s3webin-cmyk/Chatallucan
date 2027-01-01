@@ -55,8 +55,8 @@ exports.createStory = async (req, res) => {
 // Get Stories (Following + Mine)
 exports.getStories = async (req, res) => {
     try {
-        if (!req.query.userId) {
-            return res.status(200).json({ status: false, message: "User Id is required!" });
+        if (!req.query.userId || !mongoose.Types.ObjectId.isValid(req.query.userId)) {
+            return res.status(400).json({ status: false, message: "Valid User Id is required!" });
         }
 
         const userId = new mongoose.Types.ObjectId(req.query.userId);

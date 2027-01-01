@@ -9,6 +9,7 @@ const historySchema = new mongoose.Schema(
     coinPlanId: { type: mongoose.Schema.Types.ObjectId, ref: "CoinPlan" },
 
     paymentGateway: String,
+    transactionId: { type: String, default: undefined },
     date: String,
 
     isIncome: { type: Boolean, default: true },
@@ -36,5 +37,6 @@ historySchema.index({ userId: 1 });
 historySchema.index({ receiverId: 1 });
 historySchema.index({ giftId: 1 });
 historySchema.index({ coinPlanId: 1 });
+historySchema.index({ transactionId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model("History", historySchema);

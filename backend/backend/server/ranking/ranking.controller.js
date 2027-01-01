@@ -13,20 +13,26 @@ exports.getRankings = async (req, res) => {
     let list = [];
 
     if (type === "gifter") {
-      list = await User.find({ isFake: false })
+      list = await User.find({ isFake: false, isDeleted: { $ne: true } })
         .sort({ spentCoin: -1 })
         .limit(50)
-        .select("name profileImage spentCoin uniqueId level isVIP bio");
+        .select("name profileImage spentCoin uniqueId level isVip bio")
+        .lean();
     } else if (type === "receiver") {
-      list = await User.find({ isFake: false })
-        .sort({ diamond: -1 })
+      const rawReceivers = await User.find({ isFake: false, isDeleted: { $ne: true } })
+        .sort({ receivedGiftDiamonds: -1, totalGiftEarnings: -1 })
         .limit(50)
-        .select("name profileImage diamond uniqueId level isVIP bio");
+        .select("name profileImage receivedGiftDiamonds totalGiftEarnings uniqueId level isVip bio")
+        .lean();
+      list = rawReceivers.map((u) => ({
+        ...u,
+        diamond: u.receivedGiftDiamonds || u.totalGiftEarnings || 0,
+      }));
     } else if (type === "family") {
       list = await Family.find()
         .sort({ totalStars: -1 })
         .limit(50)
-        .populate("ownerId", "name profileImage uniqueId level isVIP")
+        .populate("ownerId", "name profileImage uniqueId level isVip")
         .select("name image totalStars ownerId level");
     } else {
       return res.status(200).json({ status: false, message: "Invalid ranking type!" });

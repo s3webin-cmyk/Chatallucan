@@ -56,56 +56,87 @@ exports.adminIndex = async (req, res) => {
 // statusUpdate by admin
 exports.requestAccept = async (req, res) => {
   try {
-    if (!req.query.withdrawRequestId) {
+    if (!req.query.withdrawRequestId || !mongoose.Types.ObjectId.isValid(req.query.withdrawRequestId)) {
       return res.status(200).json({ status: false, message: "Invalid Details" });
     }
 
-    const withdrawRequest = await WithdrawRequest.findById(req.query.withdrawRequestId);
-    if (!withdrawRequest) {
+    const existing = await WithdrawRequest.findById(req.query.withdrawRequestId);
+    if (!existing) {
       return res.status(200).json({ status: false, message: "withdraw Request doesn't Exist." });
     }
 
     if (req.admin.role !== 0) {
-      return res.status(200).json({ status: false, message: "Only Super Admin can approve withdrawal requests!" });
+      return res.status(403).json({ status: false, message: "Only Super Admin can approve withdrawal requests!" });
     }
 
-    const user = await User.findById(withdrawRequest?.userId);
-    const adminRequest = await require("../admin/admin.model").findById(withdrawRequest?.adminId);
+    if (existing.status == 1) {
+      return res.status(200).json({ status: false, message: "withdraw Request already accepted by the admin." });
+    }
+
+    if (existing.status == 2) {
+      return res.status(200).json({ status: false, message: "withdraw Request already declined by the admin." });
+    }
+
+    const user = existing.userId ? await User.findById(existing.userId) : null;
+    const AdminModel = require("../admin/admin.model");
+    const adminRequest = existing.adminId ? await AdminModel.findById(existing.adminId) : null;
 
     if (!user && !adminRequest) {
       return res.status(200).json({ status: false, message: "Requester does not found." });
     }
 
-    if (withdrawRequest.status == 1) {
-      return res.status(200).json({ status: false, message: "withdraw Request already accepted by the admin." });
+    const amount = Number(existing.diamond) || 0;
+    if (amount <= 0) {
+      return res.status(200).json({ status: false, message: "Invalid withdrawal amount." });
     }
 
-    if (withdrawRequest.status == 2) {
-      return res.status(200).json({ status: false, message: "withdraw Request already declined by the admin." });
+    const withdrawRequest = await WithdrawRequest.findOneAndUpdate(
+      { _id: existing._id, status: 0 },
+      { $set: { status: 1 } },
+      { new: true }
+    );
+    if (!withdrawRequest) {
+      return res.status(200).json({ status: false, message: "withdraw Request already processed." });
     }
 
-    if (user) {
-      user.diamond = user.diamond > withdrawRequest?.diamond ? user.diamond - withdrawRequest?.diamond : 0;
-      const outgoing = new History();
-      outgoing.userId = user._id;
-      outgoing.diamond = withdrawRequest?.diamond;
-      outgoing.type = 4;
-      outgoing.isIncome = false;
-      outgoing.date = new Date().toLocaleString();
-      await Promise.all([user.save(), outgoing.save()]);
-    } else if (adminRequest) {
-      adminRequest.wallet = adminRequest.wallet > withdrawRequest?.diamond ? adminRequest.wallet - withdrawRequest?.diamond : 0;
-      const outgoing = new History();
-      outgoing.adminId = adminRequest._id;
-      outgoing.diamond = withdrawRequest?.diamond;
-      outgoing.type = 4;
-      outgoing.isIncome = false;
-      outgoing.date = new Date().toLocaleString();
-      await Promise.all([adminRequest.save(), outgoing.save()]);
+    // Only deduct here if NOT already deducted at submission time (e.g. /wallet/withdraw)
+    if (!withdrawRequest.deductedOnSubmit) {
+      if (user) {
+        const updatedUser = await User.findOneAndUpdate(
+          { _id: user._id, diamond: { $gte: amount } },
+          { $inc: { diamond: -amount } },
+          { new: true }
+        );
+        if (!updatedUser) {
+          await WithdrawRequest.findByIdAndUpdate(withdrawRequest._id, { $set: { status: 0 } });
+          return res.status(200).json({ status: false, message: "Insufficient diamonds!" });
+        }
+        const outgoing = new History();
+        outgoing.userId = user._id;
+        outgoing.diamond = amount;
+        outgoing.type = 4;
+        outgoing.isIncome = false;
+        outgoing.date = new Date().toLocaleString();
+        await outgoing.save();
+      } else if (adminRequest) {
+        const updatedAdmin = await AdminModel.findOneAndUpdate(
+          { _id: adminRequest._id, wallet: { $gte: amount } },
+          { $inc: { wallet: -amount } },
+          { new: true }
+        );
+        if (!updatedAdmin) {
+          await WithdrawRequest.findByIdAndUpdate(withdrawRequest._id, { $set: { status: 0 } });
+          return res.status(200).json({ status: false, message: "Insufficient wallet balance!" });
+        }
+        const outgoing = new History();
+        outgoing.adminId = adminRequest._id;
+        outgoing.diamond = amount;
+        outgoing.type = 4;
+        outgoing.isIncome = false;
+        outgoing.date = new Date().toLocaleString();
+        await outgoing.save();
+      }
     }
-
-    withdrawRequest.status = 1;
-    await withdrawRequest.save();
 
     res.status(200).json({ status: true, message: "Withdrawal Request Accepted.", withdrawRequest });
 
@@ -139,34 +170,52 @@ exports.requestAccept = async (req, res) => {
 // request decline by admin
 exports.requestDecline = async (req, res) => {
   try {
-    if (!req.query.withdrawRequestId) {
+    if (!req.query.withdrawRequestId || !mongoose.Types.ObjectId.isValid(req.query.withdrawRequestId)) {
       return res.status(200).json({ status: false, message: "Invalid Details" });
     }
 
-    const withdrawRequest = await WithdrawRequest.findById(req.query.withdrawRequestId);
-    if (!withdrawRequest) {
+    const existing = await WithdrawRequest.findById(req.query.withdrawRequestId);
+    if (!existing) {
       return res.status(200).json({ status: false, message: "withdrawRequest doesn't Exist !!" });
     }
 
     if (req.admin.role !== 0) {
-      return res.status(200).json({ status: false, message: "Only Super Admin can decline withdrawal requests!" });
+      return res.status(403).json({ status: false, message: "Only Super Admin can decline withdrawal requests!" });
     }
 
-    if (withdrawRequest.status == 1) {
+    if (existing.status == 1) {
       return res.status(200).json({ status: false, message: "withdraw Request already accepted by the admin." });
     }
 
-    if (withdrawRequest.status == 2) {
+    if (existing.status == 2) {
       return res.status(200).json({ status: false, message: "withdraw Request already declined by the admin." });
     }
 
-    withdrawRequest.status = 2;
-    await withdrawRequest.save();
+    const withdrawRequest = await WithdrawRequest.findOneAndUpdate(
+      { _id: existing._id, status: 0 },
+      { $set: { status: 2 } },
+      { new: true }
+    );
+    if (!withdrawRequest) {
+      return res.status(200).json({ status: false, message: "withdraw Request already processed." });
+    }
+
+    // Refund diamonds if they were deducted on submit (e.g. /wallet/withdraw)
+    if (withdrawRequest.deductedOnSubmit && withdrawRequest.userId && Number(withdrawRequest.diamond) > 0) {
+      const refundAmount = Number(withdrawRequest.diamond);
+      await User.findByIdAndUpdate(withdrawRequest.userId, { $inc: { diamond: refundAmount } });
+      const refundHistory = new History();
+      refundHistory.userId = withdrawRequest.userId;
+      refundHistory.diamond = refundAmount;
+      refundHistory.type = 4;
+      refundHistory.isIncome = true;
+      refundHistory.date = new Date().toLocaleString();
+      await refundHistory.save();
+    }
 
     return res.status(200).json({ status: true, message: "Success!!", withdrawRequest });
   } catch (error) {
     console.log(error);
-    deleteFile(req.file);
     return res.status(500).json({ status: false, error: error.message || "Server Error!!" });
   }
 };
@@ -198,6 +247,10 @@ exports.adminStore = async (req, res) => {
   try {
     if (!req.body.diamond || !req.body.details || !req.body.paymentGateway) {
       return res.status(200).json({ status: false, message: "Invalid Details" });
+    }
+    const diamondAmount = Number(req.body.diamond);
+    if (!Number.isInteger(diamondAmount) || diamondAmount <= 0) {
+      return res.status(200).json({ status: false, message: "Valid positive integer diamond amount is required!" });
     }
 
     const adminId = req.admin._id;
@@ -255,6 +308,13 @@ exports.store = async (req, res) => {
     if (!req.body.diamond || !req.body.details || !req.body.paymentGateway || !req.body.userId) {
       return res.status(200).json({ status: false, message: "Invalid Details" });
     }
+    if (!mongoose.Types.ObjectId.isValid(req.body.userId)) {
+      return res.status(200).json({ status: false, message: "Invalid User ID" });
+    }
+    const diamondAmount = Number(req.body.diamond);
+    if (!Number.isInteger(diamondAmount) || diamondAmount <= 0) {
+      return res.status(200).json({ status: false, message: "Valid positive integer diamond amount is required!" });
+    }
 
     const userId = new mongoose.Types.ObjectId(req.body.userId);
 
@@ -268,14 +328,14 @@ exports.store = async (req, res) => {
       return res.status(200).json({ status: false, message: "WithdrawRequest is exist !!" });
     }
 
-    if (user?.diamond < parseInt(req.body.diamond)) {
+    if (user?.diamond < diamondAmount) {
       return res.status(200).json({ status: false, message: "You don't have enough Diamond !!" });
     }
 
     const withdrawRequest = new WithdrawRequest();
     withdrawRequest.userId = req.body.userId;
     withdrawRequest.details = req.body.details;
-    withdrawRequest.diamond = parseInt(req.body.diamond);
+    withdrawRequest.diamond = diamondAmount;
     withdrawRequest.paymentGateway = req.body.paymentGateway;
     withdrawRequest.status = 0;
     withdrawRequest.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
@@ -310,7 +370,6 @@ exports.store = async (req, res) => {
     }
   } catch (error) {
     console.log(error);
-    deleteFile(req.file);
     return res.status(500).json({ status: false, error: error.message || "Server Error" });
   }
 };

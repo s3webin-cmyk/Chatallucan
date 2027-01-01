@@ -11,8 +11,16 @@ exports.createRequest = async (req, res) => {
         const { userId, coin, amount } = req.body;
         const agentId = req.admin._id;
 
-        if (!userId || !coin) {
-            return res.status(200).json({ status: false, message: "User ID and Coin amount are required" });
+        if (!userId || !mongoose.Types.ObjectId.isValid(userId) || coin === undefined || coin === null) {
+            return res.status(400).json({ status: false, message: "Valid User ID and positive Coin amount are required" });
+        }
+        const coinAmount = Number(coin);
+        if (!Number.isInteger(coinAmount) || coinAmount <= 0) {
+            return res.status(400).json({ status: false, message: "Coin amount must be a positive integer" });
+        }
+        const parsedAmount = amount !== undefined && amount !== null ? Number(amount) : 0;
+        if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
+            return res.status(400).json({ status: false, message: "Amount must be non-negative" });
         }
 
         const user = await User.findById(userId);
@@ -26,7 +34,7 @@ exports.createRequest = async (req, res) => {
             return res.status(200).json({ status: false, message: "Agent account not found" });
         }
 
-        if (agent.availableStock < coin) {
+        if (agent.availableStock < coinAmount) {
             return res.status(200).json({ 
                 status: false, 
                 message: `Insufficient stock! Your available stock is ${agent.availableStock} stars.` 
@@ -37,8 +45,8 @@ exports.createRequest = async (req, res) => {
         const request = new CoinSell();
         request.agentId = agentId;
         request.userId = userId;
-        request.coin = coin;
-        request.amount = amount || 0;
+        request.coin = coinAmount;
+        request.amount = parsedAmount;
         request.date = moment().format("YYYY-MM-DD HH:mm:ss");
         
         await request.save();
@@ -95,59 +103,76 @@ exports.getAdminRequests = async (req, res) => {
 // Approve or Decline Request (Superadmin only)
 exports.approveRequest = async (req, res) => {
     try {
+        if (!req.admin || Number(req.admin.role) !== 0) {
+            return res.status(403).json({ status: false, message: "Forbidden: Superadmin access required" });
+        }
         const { requestId, status } = req.body; // status: 1 (Approve), 2 (Decline)
 
-        if (!requestId || ![1, 2].includes(status)) {
-            return res.status(200).json({ status: false, message: "Invalid Details" });
+        if (!requestId || !mongoose.Types.ObjectId.isValid(requestId) || ![1, 2].includes(status)) {
+            return res.status(400).json({ status: false, message: "Invalid Details" });
         }
 
-        const request = await CoinSell.findById(requestId);
-        if (!request) {
-            return res.status(200).json({ status: false, message: "Request not found" });
+        const existing = await CoinSell.findById(requestId);
+        if (!existing) {
+            return res.status(404).json({ status: false, message: "Request not found" });
         }
 
-        if (request.status !== 0) {
+        if (existing.status !== 0) {
             return res.status(200).json({ status: false, message: "Request already processed" });
         }
 
-        request.status = status;
-        request.approvalDate = moment().format("YYYY-MM-DD HH:mm:ss");
+        const saleCoins = Number(existing.coin);
+        if (status === 1 && (!Number.isInteger(saleCoins) || saleCoins <= 0)) {
+            return res.status(400).json({ status: false, message: "Invalid negative or zero coin amount in request" });
+        }
+
+        const approvalDate = moment().format("YYYY-MM-DD HH:mm:ss");
+        const request = await CoinSell.findOneAndUpdate(
+            { _id: requestId, status: 0 },
+            { $set: { status, approvalDate } },
+            { new: true }
+        );
+        if (!request) {
+            return res.status(200).json({ status: false, message: "Request already processed" });
+        }
 
         if (status === 1) {
-            // Credit Coins to User
-            const user = await User.findById(request.userId);
-            if (!user) {
-                return res.status(200).json({ status: false, message: "User not found" });
-            }
-
-            user.coin += request.coin;
-            user.purchasedCoin += request.coin;
-            user.isCoinPlan = true;
-            
-            // --- NEW: Deduct from Agent Stock ---
-            const agent = await Admin.findById(request.agentId);
+            // Atomically deduct from Agent Stock first
+            const agent = await Admin.findOneAndUpdate(
+                { _id: request.agentId, availableStock: { $gte: saleCoins } },
+                { $inc: { availableStock: -saleCoins } },
+                { new: true }
+            );
             if (!agent) {
-                return res.status(200).json({ status: false, message: "Agent not found" });
-            }
-
-            if (agent.availableStock < request.coin) {
+                await CoinSell.findByIdAndUpdate(request._id, { $set: { status: 0, approvalDate: null } });
                 return res.status(200).json({ 
                     status: false, 
                     message: "Approval failed: Agent no longer has sufficient stock to fulfill this sale." 
                 });
             }
 
-            agent.availableStock -= request.coin;
-            // ------------------------------------
+            const user = await User.findByIdAndUpdate(
+                request.userId,
+                {
+                    $inc: { coin: saleCoins, purchasedCoin: saleCoins },
+                    $set: { isCoinPlan: true },
+                },
+                { new: true }
+            );
+            if (!user) {
+                await Admin.findByIdAndUpdate(request.agentId, { $inc: { availableStock: saleCoins } });
+                await CoinSell.findByIdAndUpdate(request._id, { $set: { status: 0, approvalDate: null } });
+                return res.status(200).json({ status: false, message: "User not found" });
+            }
 
             const history = new History();
             history.userId = user._id;
-            history.coin = request.coin;
+            history.coin = saleCoins;
             history.type = 2; // Purchased / Admin Credit
             history.paymentGateway = "Agent Sell"; 
             history.date = moment().format("YYYY-MM-DD HH:mm:ss");
 
-            await Promise.all([user.save(), agent.save(), history.save()]);
+            await history.save();
 
             if (global.io) {
                 const userRoom = user._id.toString();
@@ -155,9 +180,9 @@ exports.approveRequest = async (req, res) => {
                     userId: userRoom,
                     coin: user.coin,
                     diamond: user.diamond,
-                    creditedAmount: request.coin,
+                    creditedAmount: saleCoins,
                     type: "coin",
-                    message: `🎉 +${request.coin} coins credited to your wallet!`,
+                    message: `🎉 +${saleCoins} coins credited to your wallet!`,
                 });
                 global.io.to(userRoom).emit("walletUpdate", {
                     userId: userRoom,
@@ -167,12 +192,10 @@ exports.approveRequest = async (req, res) => {
                 global.io.to(userRoom).emit("currencyReceived", {
                     senderName: agent.name || "Agent",
                     type: "coins",
-                    amount: request.coin,
+                    amount: saleCoins,
                 });
             }
         }
-
-        await request.save();
 
         return res.status(200).json({
             status: true,

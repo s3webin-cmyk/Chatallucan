@@ -9,7 +9,8 @@ const upload = multer({
 const userGiftController = require("./userGift.controller");
 
 const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
-route.post("/", checkAccessWithSecretKey(), upload.any(), userGiftController.sendGift);
+route.post("/", verifyUserOrSecretKey, upload.any(), userGiftController.sendGift);
 
 module.exports = route;

@@ -36,7 +36,10 @@ const creditCoins = (order) =>
         d && d.status ? resolve(d) : reject(new Error((d && (d.message || d.error)) || "credit failed"));
       },
     };
-    CoinPlanController.createHistory({ body }, res).catch(reject);
+    CoinPlanController.createHistory(
+      { body, _internalVerified: true, _internalTxId: `payu:${order.txnid}` },
+      res
+    ).catch(reject);
   });
 
 // Ask PayU directly whether the transaction really succeeded (don't trust the browser).
