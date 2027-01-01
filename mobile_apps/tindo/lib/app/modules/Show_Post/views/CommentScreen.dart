@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:get/get.dart';
+import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/data/AppImages.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/modules/Show_Post/controllers/CommentScreenController.dart';
@@ -30,7 +31,7 @@ class _CommentScreenState extends State<CommentScreen> {
   static String _resolveImageStatic(String? url) {
     if (url == null || url.isEmpty) return "";
     if (url.startsWith('http')) return url;
-    final base = "https://api.chatallucan.com/"; // Chat All U Can API base URL
+    final base = Constant.BASE_URL;
     if (base.endsWith('/') && url.startsWith('/')) {
       return base.substring(0, base.length - 1) + url;
     } else if (!base.endsWith('/') && !url.startsWith('/')) {
@@ -43,9 +44,14 @@ class _CommentScreenState extends State<CommentScreen> {
   final FocusNode _focusNode = FocusNode();
   @override
   void initState() {
-    // TODO: implement initState
     commentScreenController.getUserlist(widget.postID);
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
   }
 
   @override
@@ -246,14 +252,13 @@ class _CommentScreenState extends State<CommentScreen> {
                 ),
                 const SizedBox(width: 4),
                 GestureDetector(
-                  onTap: () {
+                  onTap: () async {
                     if (commentScreenController.commentfield.text.trim().isNotEmpty) {
-                      commentScreenController.sendComment(
-                        postId: widget.postID, 
-                        index: widget.index, 
-                        postScreenType: widget.postScreenType
+                      await commentScreenController.sendComment(
+                        postId: widget.postID,
+                        index: widget.index,
+                        postScreenType: widget.postScreenType,
                       );
-                      commentScreenController.commentfield.clear();
                       _focusNode.unfocus();
                     }
                   },

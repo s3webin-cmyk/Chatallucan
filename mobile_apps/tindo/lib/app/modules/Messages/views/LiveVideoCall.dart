@@ -6,22 +6,40 @@ import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/modules/Messages/controllers/LiveVideoController.dart';
+import 'package:socket_io_client/socket_io_client.dart' as io;
 
 class LivevideoCall extends StatefulWidget {
   final ClientRoleType clientRole;
   final String token;
   final String channelName;
   final String callId;
+  final String? callerId;
+  final bool isOutgoingCaller;
   const LivevideoCall({
     Key? key,
     required this.clientRole,
     required this.token,
     required this.channelName,
     required this.callId,
+    this.callerId,
+    this.isOutgoingCaller = false,
   }) : super(key: key);
+
+  /// True only when the active user is the outgoing caller (never compares History callId to userID).
+  static bool shouldBillCurrentUser({
+    required String? callerId,
+    required String currentUserId,
+    bool isOutgoingCaller = false,
+  }) {
+    if (callerId != null && callerId.trim().isNotEmpty) {
+      return callerId.trim() == currentUserId.trim();
+    }
+    return isOutgoingCaller;
+  }
 
   @override
   State<LivevideoCall> createState() => _LivevideoCallState();
@@ -30,8 +48,11 @@ class LivevideoCall extends StatefulWidget {
 class _LivevideoCallState extends State<LivevideoCall> {
   LiveVideoController liveVideoController = Get.put(LiveVideoController());
   RtcEngine? _engine;
+  io.Socket? _callSocket;
   bool _isEngineInitialized = false;
   bool _isEnding = false;
+  bool _initialCallReceiveEmitted = false;
+  bool _disconnectEmitted = false;
   Timer? _billingTimer;
   final _users = <int>[];
   final infoString = <String>[];
@@ -40,6 +61,63 @@ class _LivevideoCallState extends State<LivevideoCall> {
   bool muted = false;
   bool viewPanel = false;
   bool isVolume = true;
+
+  bool get _isCaller => LivevideoCall.shouldBillCurrentUser(
+        callerId: widget.callerId,
+        currentUserId: userID,
+        isOutgoingCaller: widget.isOutgoingCaller,
+      );
+
+  void _initCallSocket() {
+    _disposeCallSocket();
+    if (widget.callId.trim().isEmpty) return;
+    final token = (getstorage.read("authToken") ?? "").toString().trim();
+    final builder = io.OptionBuilder()
+        .setTransports(['websocket'])
+        .enableForceNew()
+        .setQuery({"callRoom": widget.callId});
+    if (token.isNotEmpty) {
+      builder
+          .setAuth({'token': token})
+          .setExtraHeaders({'Authorization': 'Bearer $token'});
+    }
+    final s = io.io(Constant.BASE_URL, builder.build());
+    _callSocket = s;
+    s.onConnect((_) {
+      _emitInitialCallReceiveIfCaller();
+    });
+    s.connect();
+  }
+
+  void _emitInitialCallReceiveIfCaller() {
+    if (!_isCaller || _initialCallReceiveEmitted) return;
+    _initialCallReceiveEmitted = true;
+    try {
+      _callSocket?.emit("callReceive", {
+        'callId': widget.callId,
+        'coin': videoCallCharge,
+        'videoCallRoom': widget.callId,
+      });
+    } catch (_) {}
+  }
+
+  void _emitCallDisconnectOnce() {
+    if (_disconnectEmitted) return;
+    _disconnectEmitted = true;
+    try {
+      _callSocket?.emit("callDisconnect", {'callId': widget.callId});
+    } catch (_) {}
+  }
+
+  void _disposeCallSocket() {
+    final s = _callSocket;
+    _callSocket = null;
+    if (s == null) return;
+    try {
+      s.disconnect();
+      s.dispose();
+    } catch (_) {}
+  }
 
   Future<void> initialize() async {
     try {
@@ -95,9 +173,7 @@ class _LivevideoCallState extends State<LivevideoCall> {
     if (_isEnding) return;
     _isEnding = true;
     if (emitDisconnect) {
-      try {
-        socket.emit("callDisconnect", {'callId': widget.callId});
-      } catch (_) {}
+      _emitCallDisconnectOnce();
     }
     if (mounted) {
       Get.back();
@@ -241,57 +317,49 @@ class _LivevideoCallState extends State<LivevideoCall> {
 
   @override
   void initState() {
-    connect();
-    if (widget.callId == userID) {
-      userCoins.value = userCoins.value - videoCallCharge;
+    super.initState();
+    _initCallSocket();
+    if (_isCaller) {
+      userCoins.value = (userCoins.value - videoCallCharge).clamp(0, 1 << 30);
+      getstorage.write("UserCoins", userCoins.value);
       log("++++++++++++++++++++&&&+${userCoins.value}");
     }
     _billingTimer = Timer.periodic(const Duration(minutes: 1), (timer) {
-      if(mounted) {
-        setState(() {
-        if (widget.callId == userID) {
-          log("____*************${userCoins.value}^^$videoCallCharge");
-          if (userCoins.value >= videoCallCharge) {
-            log("@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@${userCoins.value}");
-            socket.emit("callReceive", {
-              'callId': widget.callId,
-              'coin': videoCallCharge,
-              'videoCallRoom': widget.callId,
-            });
-            userCoins.value = userCoins.value - videoCallCharge;
-            log("@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@${userCoins.value}");
-          } else {
-            _finishAndCloseCall(emitDisconnect: true);
-          }
+      if (!mounted) return;
+      if (_isCaller) {
+        log("____*************${userCoins.value}^^$videoCallCharge");
+        if (userCoins.value >= videoCallCharge) {
+          _callSocket?.emit("callReceive", {
+            'callId': widget.callId,
+            'coin': videoCallCharge,
+            'videoCallRoom': widget.callId,
+          });
+          setState(() {
+            userCoins.value = (userCoins.value - videoCallCharge).clamp(0, 1 << 30);
+            getstorage.write("UserCoins", userCoins.value);
+          });
+        } else {
+          _finishAndCloseCall(emitDisconnect: true);
         }
-      });
       }
     });
     initialize();
-    super.initState();
   }
 
   @override
   void dispose() {
     _billingTimer?.cancel();
+    _emitCallDisconnectOnce();
+    _disposeCallSocket();
     releaseAgoraEngineSafely(_engine);
     super.dispose();
-  }
-
-  void connect() {
-    socket.emit("callReceive", {
-      'callId': widget.callId,
-      'coin': videoCallCharge,
-      'videoCallRoom': widget.callId,
-    });
   }
 
   @override
   Widget build(BuildContext context) {
     return WillPopScope(
       onWillPop: () async {
-        //liveVideoController.cameraController?.pausePreview();
-        Get.back();
+        _finishAndCloseCall(emitDisconnect: true);
         return false;
       },
       child: Scaffold(

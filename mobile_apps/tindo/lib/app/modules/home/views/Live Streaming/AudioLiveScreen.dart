@@ -135,6 +135,35 @@ class AudioLiveScreen extends StatefulWidget {
     return (data['punishment'] ?? data['dareText'] ?? '').toString();
   }
 
+  /// Reads cleared timestamp from either `clearedAt` or `chatClearedAt`.
+  static String resolveClearedAt(dynamic data) {
+    if (data is! Map) return '';
+    final raw = data['clearedAt'] ?? data['chatClearedAt'] ?? '';
+    final s = raw.toString().trim();
+    return (s == 'null') ? '' : s;
+  }
+
+  /// Prefers explicit `data['seatIndex']` when accepting an invite if valid and unoccupied.
+  static int resolveInviteSeatIndex(dynamic data, List seats, int activeMicCount) {
+    if (data is Map && data['seatIndex'] != null) {
+      final requested = int.tryParse(data['seatIndex'].toString());
+      if (requested != null && requested >= 0 && requested < activeMicCount) {
+        if (requested >= seats.length) {
+          return requested;
+        }
+        final seat = seats[requested];
+        if (seat == null || (seat is Map && seat['userId'] == null)) {
+          return requested;
+        }
+      }
+    }
+    int emptyIndex = seats.indexWhere((element) => element != null && element['userId'] == null);
+    if (emptyIndex == -1 && seats.length < activeMicCount) {
+      emptyIndex = seats.length;
+    }
+    return emptyIndex;
+  }
+
   @override
   State<AudioLiveScreen> createState() => _AudioLiveScreenState();
 }
@@ -287,6 +316,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     }
     try {
       RoomMusicController.to.stopMusic();
+      RoomMusicController.to.clearRoomContext();
     } catch (_) {}
     globalRoomManager.closeRoom(callerWidget: widget);
     globalRoomManager.exitRoomToApp(
@@ -619,9 +649,43 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     try {
       http.post(
         Uri.parse("${Constant.BASE_URL}liveUser/updateRoomSettings?liveStreamingId=${widget.mongoID}"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: _authHeaders(json: true),
         body: jsonEncode({"userId": userID, "mode": _roomMode}),
       );
+    } catch (_) {}
+  }
+
+  Map<String, String> _authHeaders({bool json = false}) {
+    final token = (getstorage.read("authToken") ?? "").toString().trim();
+    return {
+      "key": Constant.SECRET_KEY,
+      if (json) "Content-Type": "application/json",
+      if (token.isNotEmpty) "Authorization": "Bearer $token",
+    };
+  }
+
+  Future<void> _refreshWalletFromServer() async {
+    if (userID.isEmpty) return;
+    try {
+      final uri = Uri.parse("${Constant.BASE_URL}${Constant.walletStats}")
+          .replace(queryParameters: {"userId": userID});
+      final res = await http.get(uri, headers: _authHeaders());
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data is Map && data["status"] == true) {
+          final wallet = data["wallet"] ?? data["stats"] ?? data;
+          if (wallet is Map) {
+            if (wallet["coin"] != null) {
+              userCoins.value = num.tryParse(wallet["coin"].toString())?.toInt() ?? userCoins.value;
+              getstorage.write("UserCoins", userCoins.value);
+            }
+            if (wallet["diamond"] != null) {
+              userDiamond.value = num.tryParse(wallet["diamond"].toString())?.toInt() ?? userDiamond.value;
+              getstorage.write("UserDiamond", userDiamond.value);
+            }
+          }
+        }
+      }
     } catch (_) {}
   }
 
@@ -1252,10 +1316,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     // Call backend API to initiate PK Battle
     http.post(
       Uri.parse("${Constant.BASE_URL}pkBattle/challenge"),
-      headers: {
-        "key": Constant.SECRET_KEY,
-        "Content-Type": "application/json",
-      },
+      headers: _authHeaders(json: true),
       body: jsonEncode({
         "hostAId": userID,
         "hostAName": userName,
@@ -1503,10 +1564,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     // Notify backend completeBattle to credit Diamonds & PK EXP in real time
     http.post(
       Uri.parse("${Constant.BASE_URL}pkBattle/completeBattle"),
-      headers: {
-        "key": Constant.SECRET_KEY,
-        "Content-Type": "application/json",
-      },
+      headers: _authHeaders(json: true),
       body: jsonEncode({
         "battleId": _pkBattleId,
         "winnerId": winnerId,
@@ -1539,9 +1597,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           t.cancel();
           _pkActive = false;
           _pkInForfeit = false;
-          if (userID == winnerId) {
-            PkRewardDialog.show(context, diamondCount: 15);
-          }
+          _refreshWalletFromServer();
           Fluttertoast.showToast(msg: "PK Battle & Forfeit finished! 🏁");
         }
       });
@@ -1551,7 +1607,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   void _showPunishmentDarePicker() {
     http.get(
       Uri.parse("${Constant.BASE_URL}pkBattle/punishments"),
-      headers: {"key": Constant.SECRET_KEY},
+      headers: _authHeaders(),
     ).then((res) {
       List<String> dares = [
         "Sing the chorus of a romantic song 🎤",
@@ -1696,10 +1752,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     setState(() => _pkPunishmentDare = dare);
     http.post(
       Uri.parse("${Constant.BASE_URL}pkBattle/selectPunishment"),
-      headers: {
-        "key": Constant.SECRET_KEY,
-        "Content-Type": "application/json",
-      },
+      headers: _authHeaders(json: true),
       body: jsonEncode({
         "battleId": _pkBattleId,
         "punishment": dare,
@@ -1873,13 +1926,17 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       _mySocket?.dispose();
     } catch (_) {}
 
-    final s = io.io(
-        Constant.BASE_URL,
-        io.OptionBuilder()
-            .setTransports(['websocket'])
-            .enableForceNew()
-            .setQuery({"obj": obj})
-            .build());
+    final authToken = (getstorage.read("authToken") ?? "").toString().trim();
+    final socketBuilder = io.OptionBuilder()
+        .setTransports(['websocket'])
+        .enableForceNew()
+        .setQuery({"obj": obj});
+    if (authToken.isNotEmpty) {
+      socketBuilder
+          .setAuth({'token': authToken})
+          .setExtraHeaders({'Authorization': 'Bearer $authToken'});
+    }
+    final s = io.io(Constant.BASE_URL, socketBuilder.build());
     _mySocket = s;
     liveSocket = s;
     for (final ev in [
@@ -1920,6 +1977,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       "roomEmoji",
       "reaction",
       "gift",
+      "giftRejected",
     ]) {
       liveSocket.off(ev);
     }
@@ -2000,8 +2058,8 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         if (data["isPlaying"] != null) {
           _isMusicPlaying = data["isPlaying"] == true;
         }
-        final syncedClearedAt = data["chatClearedAt"]?.toString().trim() ?? "";
-        if (syncedClearedAt.isNotEmpty && syncedClearedAt != "null" && syncedClearedAt != _lastChatClearedAt) {
+        final syncedClearedAt = AudioLiveScreen.resolveClearedAt(data);
+        if (syncedClearedAt.isNotEmpty && syncedClearedAt != _lastChatClearedAt) {
           _lastChatClearedAt = syncedClearedAt;
           _roomComments.clear();
           dummyCommentList.clear();
@@ -2339,9 +2397,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         if (msgRoom.isNotEmpty && msgRoom != widget.liveRoomId && msgRoom != widget.mongoID) {
           return;
         }
-        final clearedAt = data is Map ? (data["chatClearedAt"] ?? "").toString().trim() : "";
+        final clearedAt = AudioLiveScreen.resolveClearedAt(data);
         setState(() {
-          if (clearedAt.isNotEmpty && clearedAt != "null") {
+          if (clearedAt.isNotEmpty) {
             _lastChatClearedAt = clearedAt;
           }
           _roomComments.clear();
@@ -2669,8 +2727,13 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
 
     liveSocket.on("pkBattleEnded", (data) {
       if (mounted) {
-        if (data['winnerId'] == userID) {
-          PkRewardDialog.show(context, diamondCount: 15);
+        _refreshWalletFromServer();
+        final winnerId = data is Map ? data['winnerId']?.toString() : null;
+        final serverReward = data is Map
+            ? (num.tryParse((data['rewardDiamonds'] ?? 0).toString())?.toInt() ?? 0)
+            : 0;
+        if (winnerId != null && winnerId == userID && serverReward > 0) {
+          PkRewardDialog.show(context, diamondCount: serverReward);
         }
       }
     });
@@ -2834,12 +2897,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         requesterName: "Host ${data['name'] ?? ''}",
         seatLabel: "the stage",
         onAccept: () async {
-          int emptyIndex =
-              seats.indexWhere((element) => element != null && element['userId'] == null);
-          if (emptyIndex == -1 && seats.length < activeMicCount) {
-            emptyIndex = seats.length;
-          }
-          if (emptyIndex != -1) {
+          final int targetSeatIndex =
+              AudioLiveScreen.resolveInviteSeatIndex(data, seats, activeMicCount);
+          if (targetSeatIndex != -1) {
             try {
               await promoteAgoraToBroadcasterSeat(_usableEngine);
               if (mounted) setState(() => isMicMuted = false);
@@ -2853,7 +2913,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               "agoraUID": 0,
               "name": userName,
               "profileImage": userProfile.value,
-              "seatIndex": emptyIndex,
+              "seatIndex": targetSeatIndex,
             });
           } else {
             Fluttertoast.showToast(msg: "No empty seats available");
@@ -2873,7 +2933,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     try {
       final res = await http.get(
         Uri.parse("${Constant.BASE_URL}liveUser/roomProfile?liveStreamingId=${widget.mongoID}&viewerId=$userID"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: _authHeaders(),
       );
       if (res.statusCode == 200) {
         final data = json.decode(res.body);
@@ -3607,7 +3667,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                       try {
                                         http.post(
                                           Uri.parse("${Constant.BASE_URL}liveUser/updateRoomSettings?liveStreamingId=${widget.mongoID}"),
-                                          headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+                                          headers: _authHeaders(json: true),
                                           body: jsonEncode({"userId": userID, "micCount": val}),
                                         );
                                       } catch (e) {
@@ -3621,7 +3681,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                       try {
                                         await http.post(
                                           Uri.parse("${Constant.BASE_URL}liveUser/updateRoomSettings?liveStreamingId=${widget.mongoID}"),
-                                          headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+                                          headers: _authHeaders(json: true),
                                           body: jsonEncode({"userId": userID, "roomSkin": theme}),
                                         );
                                       } catch (e) {

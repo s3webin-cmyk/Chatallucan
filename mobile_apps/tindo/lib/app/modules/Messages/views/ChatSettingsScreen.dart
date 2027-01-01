@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/data/AppImages.dart';
+import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
@@ -30,7 +33,17 @@ class ChatSettingsScreen extends StatefulWidget {
 class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
   bool isPinned = false;
   bool isMuted = false;
-  late SharedPreferences prefs;
+  bool _isSubmitting = false;
+  SharedPreferences? prefs;
+
+  Map<String, String> _authHeaders({bool json = false}) {
+    final token = (getstorage.read("authToken") ?? "").toString().trim();
+    return {
+      "key": Constant.SECRET_KEY,
+      if (json) "Content-Type": "application/json",
+      if (token.isNotEmpty) "Authorization": "Bearer $token",
+    };
+  }
 
   @override
   void initState() {
@@ -39,11 +52,90 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
   }
 
   Future<void> _loadSettings() async {
-    prefs = await SharedPreferences.getInstance();
+    final instance = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
-      isPinned = prefs.getBool('pin_${widget.chatRoomId}') ?? false;
-      isMuted = prefs.getBool('mute_${widget.chatRoomId}') ?? false;
+      prefs = instance;
+      isPinned = instance.getBool('pin_${widget.chatRoomId}') ?? false;
+      isMuted = instance.getBool('mute_${widget.chatRoomId}') ?? false;
     });
+  }
+
+  Future<void> _setPin(bool val) async {
+    setState(() => isPinned = val);
+    final instance = prefs ?? await SharedPreferences.getInstance();
+    prefs = instance;
+    await instance.setBool('pin_${widget.chatRoomId}', val);
+    Fluttertoast.showToast(msg: val ? "Chat Pinned" : "Chat Unpinned");
+  }
+
+  Future<void> _setMute(bool val) async {
+    setState(() => isMuted = val);
+    final instance = prefs ?? await SharedPreferences.getInstance();
+    prefs = instance;
+    await instance.setBool('mute_${widget.chatRoomId}', val);
+    Fluttertoast.showToast(msg: val ? "Notifications Muted" : "Notifications Unmuted");
+  }
+
+  Future<void> _followUser() async {
+    if (_isSubmitting || widget.receiverId.isEmpty) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final res = await http.post(
+        Uri.parse("${Constant.BASE_URL}${Constant.followRequestUrl}"),
+        headers: _authHeaders(json: true),
+        body: jsonEncode({"fromUserId": userID, "toUserId": widget.receiverId}),
+      );
+      final data = jsonDecode(res.body);
+      Fluttertoast.showToast(msg: data["message"]?.toString() ?? (data["status"] == true ? "Updated follow status" : "Failed to follow"));
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Unable to follow user");
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _reportUser() async {
+    if (_isSubmitting || widget.receiverId.isEmpty) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final res = await http.post(
+        Uri.parse("${Constant.BASE_URL}${Constant.postReport}"),
+        headers: _authHeaders(json: true),
+        body: jsonEncode({
+          "fromUserId": userID,
+          "toUserId": widget.receiverId,
+          "reason": "Reported from chat settings",
+        }),
+      );
+      final data = jsonDecode(res.body);
+      Fluttertoast.showToast(msg: data["message"]?.toString() ?? (data["status"] == true ? "Report submitted" : "Failed to report"));
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Unable to submit report");
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _blockUser() async {
+    if (_isSubmitting || widget.receiverId.isEmpty) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final uri = Uri.parse("${Constant.BASE_URL}${Constant.blockRequest}").replace(
+        queryParameters: {"from": userID, "to": widget.receiverId},
+      );
+      final res = await http.post(
+        uri,
+        headers: _authHeaders(json: true),
+        body: jsonEncode({"from": userID, "to": widget.receiverId}),
+      );
+      final data = jsonDecode(res.body);
+      Fluttertoast.showToast(msg: data["message"]?.toString() ?? (data["status"] == true ? "Block status updated" : "Failed to block user"));
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Unable to block user");
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   void _showConfirmDialog(String title, String content, VoidCallback onConfirm) {
@@ -58,7 +150,7 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
             onPressed: () {
               Get.back();
               onConfirm();
-            }, 
+            },
             child: const Text("Confirm", style: TextStyle(color: Colors.red)),
           ),
         ],
@@ -107,11 +199,7 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                         child: CachedNetworkImage(
                           placeholder: (context, url) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                           fit: BoxFit.cover,
-                          imageUrl: (() {
-                            String url = widget.image.toString();
-                            String fullUrl = url.startsWith('http') ? url : "${Constant.BASE_URL}$url";
-                            return fullUrl.contains('?') ? "$fullUrl&t=${DateTime.now().hour}" : "$fullUrl?t=${DateTime.now().hour}";
-                          }()),
+                          imageUrl: Constant.resolveImage(widget.image),
                         ),
                       ),
                     ),
@@ -126,33 +214,19 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 5),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(color: Colors.pink.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: const [
-                                Icon(Icons.female, size: 12, color: Colors.pink),
-                                Text("22", style: TextStyle(fontSize: 10, color: Colors.pink, fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                          ),
                         ],
                       ),
                     ),
                     GestureDetector(
-                      onTap: () {
-                        Fluttertoast.showToast(msg: "Followed ${widget.name}");
-                      },
+                      onTap: _isSubmitting ? null : _followUser,
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF6B48FF),
+                          color: _isSubmitting ? Colors.grey : const Color(0xFF6B48FF),
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: Row(
-                          children: const [
+                        child: const Row(
+                          children: [
                             Icon(Icons.add, color: Colors.white, size: 16),
                             SizedBox(width: 4),
                             Text("Follow", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
@@ -163,9 +237,9 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                   ],
                 ),
               ),
-              
+
               const SizedBox(height: 15),
-              
+
               // Settings block 1
               Container(
                 decoration: BoxDecoration(
@@ -175,30 +249,25 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                 ),
                 child: Column(
                   children: [
-                    _buildSettingItem("Alias", trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey), onTap: () {
-                      Fluttertoast.showToast(msg: "Set Alias functionality");
-                    }),
+                    _buildSettingItem(
+                      "Alias",
+                      textColor: Colors.grey,
+                      trailing: const Text("Coming soon", style: TextStyle(fontSize: 12, color: Colors.grey)),
+                      onTap: null,
+                    ),
                     _buildDivider(),
-                    _buildSettingItem("Pin chat", 
+                    _buildSettingItem("Pin chat",
                       trailing: CupertinoSwitch(
-                        value: isPinned, 
-                        onChanged: (val) {
-                          setState(() { isPinned = val; });
-                          prefs.setBool('pin_${widget.chatRoomId}', val);
-                          Fluttertoast.showToast(msg: val ? "Chat Pinned" : "Chat Unpinned");
-                        },
+                        value: isPinned,
+                        onChanged: _setPin,
                         activeColor: const Color(0xFF6B48FF),
                       )
                     ),
                     _buildDivider(),
-                    _buildSettingItem("Mute notifications", 
+                    _buildSettingItem("Mute notifications",
                       trailing: CupertinoSwitch(
-                        value: isMuted, 
-                        onChanged: (val) {
-                          setState(() { isMuted = val; });
-                          prefs.setBool('mute_${widget.chatRoomId}', val);
-                          Fluttertoast.showToast(msg: val ? "Notifications Muted" : "Notifications Unmuted");
-                        },
+                        value: isMuted,
+                        onChanged: _setMute,
                         activeColor: const Color(0xFF6B48FF),
                       )
                     ),
@@ -207,7 +276,7 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
               ),
 
               const SizedBox(height: 15),
-              
+
               // Actions block
               Container(
                 decoration: BoxDecoration(
@@ -217,30 +286,27 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                 ),
                 child: Column(
                   children: [
-                    _buildSettingItem("Clear chat history", onTap: () {
-                      _showConfirmDialog("Clear History", "Are you sure you want to clear chat history?", () {
-                        Fluttertoast.showToast(msg: "Chat history cleared");
-                      });
-                    }),
+                    _buildSettingItem(
+                      "Clear chat history",
+                      textColor: Colors.grey,
+                      trailing: const Text("Unavailable", style: TextStyle(fontSize: 12, color: Colors.grey)),
+                      onTap: null,
+                    ),
                     _buildDivider(),
                     _buildSettingItem("Report", onTap: () {
-                      _showConfirmDialog("Report User", "Do you want to report this user?", () {
-                        Fluttertoast.showToast(msg: "Report submitted");
-                      });
+                      _showConfirmDialog("Report User", "Do you want to report this user?", _reportUser);
                     }),
                     _buildDivider(),
                     _buildSettingItem("Block", onTap: () {
-                      _showConfirmDialog("Block User", "Are you sure you want to block this user?", () {
-                        Fluttertoast.showToast(msg: "User blocked");
-                      });
+                      _showConfirmDialog("Block User", "Are you sure you want to block this user?", _blockUser);
                     }),
                   ],
                 ),
               ),
 
               const SizedBox(height: 15),
-              
-              // Delete block
+
+              // Delete block (server endpoint disabled; clean disabled state)
               Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -248,14 +314,10 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                   boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)],
                 ),
                 child: _buildSettingItem(
-                  "Delete", 
-                  textColor: Colors.red,
-                  onTap: () {
-                    _showConfirmDialog("Delete Chat", "Are you sure you want to delete this chat completely?", () {
-                      Fluttertoast.showToast(msg: "Chat deleted");
-                      Get.back(); // Go back to inbox
-                    });
-                  }
+                  "Delete",
+                  textColor: Colors.grey,
+                  trailing: const Text("Unavailable", style: TextStyle(fontSize: 12, color: Colors.grey)),
+                  onTap: null,
                 ),
               ),
             ],
@@ -267,7 +329,7 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
 
   Widget _buildSettingItem(String title, {Widget? trailing, Color textColor = Colors.black, VoidCallback? onTap}) {
     return InkWell(
-      onTap: onTap ?? () {},
+      onTap: onTap,
       borderRadius: BorderRadius.circular(15),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 16),

@@ -33,6 +33,21 @@ class RoomMusicController extends GetxController {
     _activeSocket = socket;
   }
 
+  void clearRoomContext() {
+    if (_usingAgoraMixing && isAgoraEngineUsable(_agoraEngine)) {
+      try {
+        _agoraEngine!.stopAudioMixing();
+      } catch (_) {}
+    }
+    _usingAgoraMixing = false;
+    _agoraEngine = null;
+    _activeRoomId = null;
+    _activeSocket = null;
+    isPlaying.value = false;
+    currentPosition.value = Duration.zero;
+    currentTrackTitle.value = "";
+  }
+
   void _emitMusicState(String trackName, bool playing) {
     currentTrackTitle.value = trackName;
     if (_activeSocket != null && _activeRoomId != null && _activeRoomId!.isNotEmpty) {
@@ -208,14 +223,45 @@ class RoomMusicController extends GetxController {
 
   void toggleLoop() {
     isLooping.value = !isLooping.value;
-    audioPlayer.setLoopMode(isLooping.value ? LoopMode.one : LoopMode.off);
+    if (_usingAgoraMixing && isAgoraEngineUsable(_agoraEngine)) {
+      try {
+        final savedPos = currentPosition.value.inMilliseconds;
+        final path = (currentPlayingIndex.value >= 0 && currentPlayingIndex.value < playlist.length)
+            ? playlist[currentPlayingIndex.value]['path']?.toString()
+            : null;
+        if (path != null && path.isNotEmpty) {
+          _agoraEngine!.stopAudioMixing();
+          _agoraEngine!.startAudioMixing(
+            filePath: path,
+            loopback: false,
+            cycle: isLooping.value ? -1 : 1,
+          );
+          if (savedPos > 0) {
+            _agoraEngine!.setAudioMixingPosition(savedPos);
+          }
+          _agoraEngine!.adjustAudioMixingVolume((volume.value * 100).round());
+        }
+      } catch (_) {}
+    } else {
+      audioPlayer.setLoopMode(isLooping.value ? LoopMode.one : LoopMode.off);
+    }
     Fluttertoast.showToast(msg: isLooping.value ? "Repeat Current: ON" : "Repeat Current: OFF");
   }
 
   void removeTrack(int index) {
+    if (index < 0 || index >= playlist.length) return;
     if (index == currentPlayingIndex.value) {
+      if (_usingAgoraMixing && isAgoraEngineUsable(_agoraEngine)) {
+        try {
+          _agoraEngine!.stopAudioMixing();
+        } catch (_) {}
+      }
+      _usingAgoraMixing = false;
       audioPlayer.stop();
+      isPlaying.value = false;
+      currentPosition.value = Duration.zero;
       currentPlayingIndex.value = -1;
+      _emitMusicState("", false);
     } else if (index < currentPlayingIndex.value) {
       currentPlayingIndex.value--;
     }
@@ -224,12 +270,25 @@ class RoomMusicController extends GetxController {
   }
 
   void seek(Duration position) {
-    audioPlayer.seek(position);
+    currentPosition.value = position;
+    if (_usingAgoraMixing && isAgoraEngineUsable(_agoraEngine)) {
+      try {
+        _agoraEngine!.setAudioMixingPosition(position.inMilliseconds);
+      } catch (_) {}
+    } else {
+      audioPlayer.seek(position);
+    }
   }
 
   void setVolume(double val) {
-    volume.value = val;
-    audioPlayer.setVolume(val);
+    volume.value = val.clamp(0.0, 1.0);
+    if (_usingAgoraMixing && isAgoraEngineUsable(_agoraEngine)) {
+      try {
+        _agoraEngine!.adjustAudioMixingVolume((volume.value * 100).round());
+      } catch (_) {}
+    } else {
+      audioPlayer.setVolume(volume.value);
+    }
   }
 
   String formatDuration(Duration duration) {

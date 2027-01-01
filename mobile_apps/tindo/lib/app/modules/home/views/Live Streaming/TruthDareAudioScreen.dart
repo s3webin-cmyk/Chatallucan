@@ -230,10 +230,17 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       _mySocket?.dispose();
     } catch (_) {}
 
-    final s = io.io(
-      Constant.BASE_URL,
-      io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build(),
-    );
+    final authToken = (getstorage.read("authToken") ?? "").toString().trim();
+    final socketBuilder = io.OptionBuilder()
+        .setTransports(['websocket'])
+        .enableForceNew()
+        .setQuery({"obj": obj});
+    if (authToken.isNotEmpty) {
+      socketBuilder
+          .setAuth({'token': authToken})
+          .setExtraHeaders({'Authorization': 'Bearer $authToken'});
+    }
+    final s = io.io(Constant.BASE_URL, socketBuilder.build());
     _mySocket = s;
 
     for (final ev in [
@@ -246,9 +253,33 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       "kickUser",
       "reaction",
       "gift",
+      "giftRejected",
     ]) {
       s.off(ev);
     }
+
+    s.on("giftRejected", (data) {
+      if (!mounted || data is! Map) return;
+      if (data["coin"] != null) {
+        userCoins.value = num.tryParse(data["coin"].toString())?.toInt() ?? userCoins.value;
+        getstorage.write("UserCoins", userCoins.value);
+      }
+      if (data["diamond"] != null) {
+        userDiamond.value = num.tryParse(data["diamond"].toString())?.toInt() ?? userDiamond.value;
+        getstorage.write("UserDiamond", userDiamond.value);
+      }
+      if (data["vipCoinBalance"] != null) {
+        userVipCoins.value = num.tryParse(data["vipCoinBalance"].toString())?.toInt() ?? userVipCoins.value;
+      }
+      if (data["starBalance"] != null) {
+        userVipStars.value = num.tryParse(data["starBalance"].toString())?.toInt() ?? userVipStars.value;
+      }
+      Fluttertoast.showToast(
+        msg: (data["message"] ?? "Gift could not be sent").toString(),
+        backgroundColor: Colors.redAccent,
+        textColor: Colors.white,
+      );
+    });
 
     s.onConnect((_) {
       s.emit("addView", {
@@ -490,11 +521,13 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
 
   Future<void> _claimDareReward() async {
     try {
+      final token = (getstorage.read("authToken") ?? "").toString().trim();
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}reward/claimPKReward"),
         headers: {
           "key": Constant.SECRET_KEY,
           "Content-Type": "application/json",
+          if (token.isNotEmpty) "Authorization": "Bearer $token",
         },
         body: jsonEncode({
           "userId": userID,
@@ -523,10 +556,12 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
 
   Future<void> _fetchTruthDarePrompts() async {
     try {
+      final token = (getstorage.read("authToken") ?? "").toString().trim();
       final response = await http.get(
         Uri.parse("${Constant.BASE_URL}reward/getTruthDarePrompts"),
         headers: {
           "key": Constant.SECRET_KEY,
+          if (token.isNotEmpty) "Authorization": "Bearer $token",
         },
       );
       final data = jsonDecode(response.body);
@@ -2042,18 +2077,19 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                           var giftItem = liveStreamingController.getGiftList[index];
                           return GestureDetector(
                             onTap: () {
-                              if (userCoins.value >= (giftItem.coin ?? 0)) {
+                              final int price = giftItem.coin?.toInt() ?? 0;
+                              if (userCoins.value >= price) {
                                 _mySocket?.emit("UserGift", {
                                   "senderUserId": userID,
                                   "receiverUserId": selectedRecipientId,
                                   "gift": giftItem.toJson(),
                                   "liveStreamingId": widget.liveRoomId,
-                                  "coin": giftItem.coin,
+                                  "coin": price,
                                   "count": 1,
                                 });
-                                userCoins.value -= giftItem.coin!.toInt();
+                                userCoins.value -= price;
                                 getstorage.write("UserCoins", userCoins.value);
-                                
+
                                 Get.back();
                                 Fluttertoast.showToast(msg: "Gift sent successfully!");
                               } else {

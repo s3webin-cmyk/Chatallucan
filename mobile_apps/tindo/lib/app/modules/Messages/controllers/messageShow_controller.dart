@@ -194,6 +194,11 @@ class MessageShowController extends GetxController {
     log("===============ChatTOPIc == $topicId");
     var data = await OldChatServices().oldChatServices(topicId: topicId);
     oldChatModel = data;
+    oldChatList.clear();
+    dateYt.clear();
+    position.clear();
+    messagestaus = "";
+    messageShowstaus = "ABC";
     if (data != null && data.status == true && data.chat != null) {
       data.chat!.forEach((element) {
         try {
@@ -235,10 +240,22 @@ class MessageShowController extends GetxController {
           }
 
         final int msgType = element.messageType?.toInt() ?? 0;
-        if (msgType == 0 || msgType == 1 || msgType == 3) {
+        if (msgType == 0 || msgType == 1) {
           oldChatList.add(ChatShowModel(
               messageType: msgType,
               message: "${element.message ?? ""}",
+              profilePic: "",
+              messageTime: finalTime,
+              senderID: "${element.senderId ?? ""}",
+              coin: element.coin?.toString(),
+              chatBubble: element.chatBubble));
+        } else if (msgType == 3) {
+          final videoUrl = (element.video?.toString().trim().isNotEmpty == true)
+              ? element.video.toString().trim()
+              : (element.message?.toString() ?? "");
+          oldChatList.add(ChatShowModel(
+              messageType: msgType,
+              message: videoUrl,
               profilePic: "",
               messageTime: finalTime,
               senderID: "${element.senderId ?? ""}",
@@ -317,17 +334,54 @@ class MessageShowController extends GetxController {
     update();
   }
 
+  /// Optional callback registered by Message_Show to append/emit uploaded media bubbles.
+  void Function(int messageType, String mediaUrl, String? serverMsgId)? onFileUploaded;
+
   /// send ChatFile
   Future sendChatFile(String messageType, File sendData) async {
     log("++++++$topicId");
+    final resolvedTopicId = (topicId ?? "").trim();
+    if (resolvedTopicId.isEmpty) return;
     var data = await SendChatFileServices().sendChatFile(
-        topicId: "$topicId",
+        topicId: resolvedTopicId,
         messageType: messageType,
         senderId: userID,
         sendData: sendData);
     sendChatFileModel = data;
-    if (sendChatFileModel?.status == true) {
-      log("+++++++++++++++++++____hiiiiiiiiiiiiiiiiiiiiii");
+    final uploaded = sendChatFileModel?.chat;
+    if (sendChatFileModel?.status == true && uploaded != null) {
+      final int parsedType = int.tryParse(messageType) ?? (uploaded.messageType?.toInt() ?? 2);
+      String mediaUrl = "";
+      if (parsedType == 2) {
+        mediaUrl = (uploaded.image ?? uploaded.message ?? "").toString();
+      } else if (parsedType == 3) {
+        mediaUrl = (uploaded.video ?? uploaded.message ?? "").toString();
+      } else if (parsedType == 4) {
+        mediaUrl = (uploaded.audio ?? uploaded.message ?? "").toString();
+      } else {
+        mediaUrl = (uploaded.message ?? "").toString();
+      }
+      if (mediaUrl.isNotEmpty) {
+        if (onFileUploaded != null) {
+          onFileUploaded!(parsedType, mediaUrl, uploaded.id);
+        } else {
+          final now = DateTime.now();
+          dateYt.add("Today");
+          if (position.isEmpty || (dateYt.length >= 2 && dateYt[dateYt.length - 2] != "Today")) {
+            position.add(1);
+          } else {
+            position.add(0);
+          }
+          oldChatList.add(ChatShowModel(
+            messageType: parsedType,
+            message: mediaUrl,
+            profilePic: "",
+            messageTime: DateFormat.jm().format(now),
+            senderID: userID,
+          ));
+          update();
+        }
+      }
     }
   }
 

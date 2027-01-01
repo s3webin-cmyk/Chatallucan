@@ -28,9 +28,18 @@ class _AppBannerAdState extends State<AppBannerAd> {
       size: AdSize.banner,
       request: const AdRequest(),
       listener: BannerAdListener(
-        onAdLoaded: (_) => setState(() => _isLoaded = true),
+        onAdLoaded: (ad) {
+          if (!mounted) {
+            ad.dispose();
+            return;
+          }
+          setState(() => _isLoaded = true);
+        },
         onAdFailedToLoad: (ad, error) {
           ad.dispose();
+          if (identical(_bannerAd, ad)) {
+            _bannerAd = null;
+          }
           debugPrint('Banner ad failed: $error');
         },
       ),
@@ -39,7 +48,9 @@ class _AppBannerAdState extends State<AppBannerAd> {
 
   @override
   void dispose() {
-    _bannerAd?.dispose();
+    final ad = _bannerAd;
+    _bannerAd = null;
+    ad?.dispose();
     super.dispose();
   }
 
@@ -79,5 +90,9 @@ class AppInterstitialAd {
     load(); // Preload next ad
   }
 
-  static void dispose() => _interstitialAd?.dispose();
+  static void dispose() {
+    final ad = _interstitialAd;
+    _interstitialAd = null;
+    ad?.dispose();
+  }
 }

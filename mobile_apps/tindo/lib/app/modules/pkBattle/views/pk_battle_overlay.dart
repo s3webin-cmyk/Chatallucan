@@ -9,6 +9,31 @@ import 'package:chat_all_u_can/app/data/Colors.dart';
 class PKBattleOverlay extends GetView<PKBattleController> {
   const PKBattleOverlay({Key? key}) : super(key: key);
 
+  static int parseSideScore(dynamic side) {
+    if (side is! Map) return 0;
+    final raw = side['score'] ?? side['diamonds'] ?? 0;
+    return num.tryParse(raw.toString())?.toInt() ?? 0;
+  }
+
+  static int computeSecondsLeft(Map<String, dynamic> battle, {DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final expiresAt = battle['expiresAt'] != null
+        ? DateTime.tryParse(battle['expiresAt'].toString())
+        : null;
+    if (expiresAt != null) {
+      return expiresAt.difference(current).inSeconds;
+    }
+    final startedAt = battle['startedAt'] != null
+        ? DateTime.tryParse(battle['startedAt'].toString())
+        : null;
+    final durationSeconds =
+        num.tryParse((battle['durationSeconds'] ?? 180).toString())?.toInt() ?? 180;
+    if (startedAt != null) {
+      return startedAt.add(Duration(seconds: durationSeconds)).difference(current).inSeconds;
+    }
+    return 0;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!isPKBattleActive) return const SizedBox.shrink();
@@ -19,16 +44,14 @@ class PKBattleOverlay extends GetView<PKBattleController> {
 
       final String hostAName = battle['hostA']?['name']?.toString() ?? 'Host A';
       final String hostBName = battle['hostB']?['name']?.toString() ?? 'Host B';
-      
-      final int diamondsA = (battle['hostA']?['AD Coins'] ?? 0) as int;
-      final int diamondsB = (battle['hostB']?['AD Coins'] ?? 0) as int;
+
+      final int diamondsA = parseSideScore(battle['hostA']);
+      final int diamondsB = parseSideScore(battle['hostB']);
       final int total = diamondsA + diamondsB;
       final double ratioA = total > 0 ? diamondsA / total : 0.5;
 
-      // Calculate remaining time from battle['expiresAt']
-      final expiresAt = DateTime.parse(battle['expiresAt'].toString());
-      final secondsLeft = expiresAt.difference(DateTime.now()).inSeconds;
-      
+      final secondsLeft = computeSecondsLeft(battle);
+
       if (secondsLeft <= 0) return const SizedBox.shrink();
 
       final mins = secondsLeft ~/ 60;

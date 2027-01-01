@@ -10,7 +10,12 @@ final Set<RtcEngine> _releasedAgoraEngines = HashSet<RtcEngine>.identity();
 RtcEngine? _currentGlobalEngine;
 String? _currentGlobalChannel;
 Future<void>? _pendingEngineRelease;
+Future<void>? _pendingEngineCreate;
 Future<void>? _pendingPermissionRequest;
+
+/// Exposed for regression testing to verify released engine sets do not grow unbounded.
+int get debugTrackedReleasingEnginesCount => _releasingEngineFutures.length;
+int get debugTrackedReleasedEnginesCount => _releasedAgoraEngines.length;
 
 String? get activeGlobalAgoraChannel => _currentGlobalChannel;
 
@@ -58,25 +63,41 @@ Future<RtcEngine> createAndInitAgoraEngine(
   ChannelProfileType channelProfile = ChannelProfileType.channelProfileLiveBroadcasting,
   String? channelId,
 }) async {
-  if (_currentGlobalEngine != null) {
-    final prev = _currentGlobalEngine;
-    _currentGlobalEngine = null;
-    _currentGlobalChannel = null;
-    await releaseAgoraEngineSafely(prev);
-  }
-  if (_pendingEngineRelease != null) {
+  while (_pendingEngineCreate != null) {
     try {
-      await _pendingEngineRelease;
+      await _pendingEngineCreate;
     } catch (_) {}
   }
-  final engine = createAgoraRtcEngine();
-  await engine.initialize(RtcEngineContext(
-    appId: appId,
-    channelProfile: channelProfile,
-  ));
-  _currentGlobalEngine = engine;
-  _currentGlobalChannel = channelId?.trim();
-  return engine;
+  final createCompleter = Completer<void>();
+  _pendingEngineCreate = createCompleter.future;
+  try {
+    if (_currentGlobalEngine != null) {
+      final prev = _currentGlobalEngine;
+      _currentGlobalEngine = null;
+      _currentGlobalChannel = null;
+      await releaseAgoraEngineSafely(prev);
+    }
+    if (_pendingEngineRelease != null) {
+      try {
+        await _pendingEngineRelease;
+      } catch (_) {}
+    }
+    final engine = createAgoraRtcEngine();
+    await engine.initialize(RtcEngineContext(
+      appId: appId,
+      channelProfile: channelProfile,
+    ));
+    _currentGlobalEngine = engine;
+    _currentGlobalChannel = channelId?.trim();
+    return engine;
+  } finally {
+    if (!createCompleter.isCompleted) {
+      createCompleter.complete();
+    }
+    if (identical(_pendingEngineCreate, createCompleter.future)) {
+      _pendingEngineCreate = null;
+    }
+  }
 }
 
 /// Safely leaves the channel and releases an Agora RtcEngine at most once.
@@ -125,6 +146,8 @@ Future<void> releaseAgoraEngineSafely(RtcEngine? engine) async {
   try {
     await teardown;
   } finally {
+    _releasingEngineFutures.remove(engine);
+    _releasedAgoraEngines.remove(engine);
     if (identical(_pendingEngineRelease, teardown)) {
       _pendingEngineRelease = null;
     }
