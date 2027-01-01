@@ -3,11 +3,30 @@ import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import '../controllers/coins_controller.dart';
 
-class WithdrawalRequestView extends GetView<CoinsController> {
+class WithdrawalRequestView extends StatefulWidget {
+  const WithdrawalRequestView({super.key});
+
+  @override
+  State<WithdrawalRequestView> createState() => _WithdrawalRequestViewState();
+}
+
+class _WithdrawalRequestViewState extends State<WithdrawalRequestView> {
+  CoinsController get controller =>
+      Get.isRegistered<CoinsController>() ? Get.find<CoinsController>() : Get.put(CoinsController());
+
   final TextEditingController amountController = TextEditingController();
   final TextEditingController bankNameController = TextEditingController();
   final TextEditingController accountNumberController = TextEditingController();
   final TextEditingController ifscController = TextEditingController();
+
+  @override
+  void dispose() {
+    amountController.dispose();
+    bankNameController.dispose();
+    accountNumberController.dispose();
+    ifscController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

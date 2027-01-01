@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 import 'dart:io';
 
@@ -37,7 +38,7 @@ class UpdateUserService {
         request.files.add(addVideo);
       }
 
-      request.headers.addAll({"key": Constant.SECRET_KEY});
+      request.headers.addAll(AuthHeaders.headers());
 
       Map<String, String> requestBody = <String, String>{
         "userId": currentUserId,

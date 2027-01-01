@@ -9,110 +9,11 @@ import 'package:get/get_core/src/get_main.dart';
 import 'package:http/http.dart' as http;
 import '../API_Models/stripe_pay_model.dart';
 import '../API_Models/success_purchase_model.dart';
+import '../API_Services/app_url.dart';
+import '../API_Services/auth_headers.dart';
 import '../API_Services/success_purchas_service.dart';
 import '../data/APP_variables/AppVariable.dart';
-import '../data/APP_variables/payment_releted.dart';
 import '../data/Colors.dart';
-
-// class StripeService {
-//   Map<String, dynamic>? paymentIntentData;
-//
-//   Future<void> makePayment({
-//     required String amount,
-//     required String currency,
-//     required String coinPlanId,
-//     required int coins,
-//   }) async {
-//     try {
-//       debugPrint("Start Payment");
-//       paymentIntentData = await createPaymentIntent(amount, currency);
-//
-//       debugPrint("After payment intent");
-//       print(paymentIntentData);
-//       if (paymentIntentData != null) {
-//         debugPrint(" payment intent is not null .........");
-//         await Stripe.instance.initPaymentSheet(
-//             paymentSheetParameters: SetupPaymentSheetParameters(
-//           customFlow: true,
-//           merchantDisplayName: 'Prospects',
-//           customerId: paymentIntentData!['customer'],
-//           paymentIntentClientSecret: paymentIntentData!['client_secret'],
-//           // applePay: const PaymentSheetApplePay(merchantCountryCode: '+92'),
-//           googlePay: const PaymentSheetGooglePay(merchantCountryCode: '+91', testEnv: true),
-//           style: ThemeMode.dark,
-//         ));
-//         displayPaymentSheet(coinPlanId, coins);
-//       }
-//     } catch (e, s) {
-//       debugPrint("After payment intent Error: ${e.toString()}");
-//       debugPrint("After payment intent s Error: ${s.toString()}");
-//     }
-//   }
-//
-//   displayPaymentSheet(String coinPlanId, int coins) async {
-//     try {
-//       await Stripe.instance.presentPaymentSheet();
-//       // ToastMessage.success('Payment Successful');
-//       updateUserPlan(coinPlanId, coins);
-//     } on Exception catch (e) {
-//       if (e is StripeException) {
-//         debugPrint("Error from Stripe: ${e.error.localizedMessage}");
-//       } else {
-//         debugPrint("Unforcen Error: $e");
-//       }
-//     } catch (e) {
-//       debugPrint("Exception $e");
-//     }
-//   }
-//
-//   createPaymentIntent(String amount, String currency) async {
-//     try {
-//       Map<String, dynamic> body = {
-//         'amount': calculate(amount),
-//         'currency': currency,
-//         'payment_method_types[]': 'card',
-//       };
-//
-//       debugPrint("Start Payment Intent http rwq post method");
-//
-//       var response = await http.post(Uri.parse("https://api.stripe.com/v1/payment_intents"), body: body, headers: {
-//         "Authorization": "Bearer $stripSecrateKey",
-//         "Content-Type": 'application/x-www-form-urlencoded'
-//       });
-//       debugPrint("End Payment Intent http rwq post method");
-//       debugPrint(response.body.toString());
-//
-//       return jsonDecode(response.body);
-//     } catch (e) {
-//       debugPrint('err charging user: ${e.toString()}');
-//     }
-//   }
-//
-//   calculate(String amount) {
-//     final a = (int.parse(amount)) * 100;
-//     return a.toString();
-//   }
-//
-//   updateUserPlan(
-//     String coinPlanId,
-//     int coins,
-//   ) async {
-//     Fluttertoast.showToast(
-//       msg: "Payment Successfully",
-//       backgroundColor: ThemeColor.pink,
-//       fontSize: 15,
-//       textColor: Colors.white,
-//       timeInSecForIosWeb: 4,
-//     );
-//     userCoins.value = userCoins.value + coins;
-//     SuccessPurchasService().successPurchas(coinPlanId: coinPlanId, paymentGateway: "Stripe Pay");
-//     // await coinHistoryController.coinPlanHistory(
-//     //     loginUserId, coinPlanId, "Stripe Pay");
-//     // selectedIndex = 0;
-//     // Get.offAll(() => const MyApp());
-//     Get.back();
-//   }
-// }
 
 class StripeService {
   init() async {
@@ -140,6 +41,32 @@ class StripeService {
     return (parsed * 100).round().toString();
   }
 
+  static Map<String, dynamic> buildIntentPayload({
+    required String coinPlanId,
+    required String userId,
+    required String currency,
+  }) {
+    return {
+      'coinPlanId': coinPlanId,
+      'userId': userId,
+      'currency': currency.trim().toUpperCase(),
+    };
+  }
+
+  static String merchantCountryCodeForCurrency(String currency) {
+    switch (currency.trim().toUpperCase()) {
+      case 'INR':
+        return 'IN';
+      case 'EUR':
+        return 'DE';
+      case 'GBP':
+        return 'GB';
+      case 'USD':
+      default:
+        return 'US';
+    }
+  }
+
   //StripPayment
   Future<dynamic> stripePay(
       {required bool isCoinPlan,
@@ -149,34 +76,41 @@ class StripeService {
       required String coinPlanId,
       required bool isTest}) async {
     try {
-      Map<String, dynamic> body = {
-        'amount': calculateAmountInCents(amount),
-        'currency': "USD",
-        'description': 'Name: $userName',
-      };
+      calculateAmountInCents(amount);
+      final payload = buildIntentPayload(
+        coinPlanId: coinPlanId,
+        userId: userID,
+        currency: currency,
+      );
 
       debugPrint("Start Payment Intent http rwq post method");
 
-      var response = await http.post(Uri.parse("https://api.stripe.com/v1/payment_intents"),
-          body: body,
-          headers: {"Authorization": "Bearer $stripSecrateKey", "Content-Type": 'application/x-www-form-urlencoded'});
+      var response = await http.post(
+        Uri.parse("${Constant.BASE_URL}coinPlan/createStripeIntent"),
+        body: jsonEncode(payload),
+        headers: AuthHeaders.headers(json: true),
+      );
       debugPrint("End Payment Intent http rwq post method");
       debugPrint(response.body.toString());
 
       if (response.statusCode == 200) {
-        StripePayModel res = StripePayModel.fromJson(jsonDecode(response.body));
+        final decoded = jsonDecode(response.body);
+        StripePayModel res = StripePayModel.fromJson(decoded);
+        final clientSecret = res.clientSecret ?? decoded['clientSecret']?.toString();
+        final paymentIntentId = res.id ?? decoded['paymentIntentId']?.toString() ?? decoded['id']?.toString();
+        final countryCode = merchantCountryCodeForCurrency(currency);
 
         SetupPaymentSheetParameters setupPaymentSheetParameters = SetupPaymentSheetParameters(
-          paymentIntentClientSecret: res.clientSecret,
+          paymentIntentClientSecret: clientSecret,
           appearance: const PaymentSheetAppearance(colors: PaymentSheetAppearanceColors(primary: Colors.pinkAccent)),
           merchantDisplayName: 'Chat All U Can',
-          googlePay: const PaymentSheetGooglePay(
-            merchantCountryCode: 'US',
-            testEnv: true,
+          googlePay: PaymentSheetGooglePay(
+            merchantCountryCode: countryCode,
+            testEnv: isTest,
           ),
-          applePay: const PaymentSheetApplePay(
+          applePay: PaymentSheetApplePay(
             buttonType: PlatformButtonType.buy,
-            merchantCountryCode: 'US',
+            merchantCountryCode: countryCode,
           ),
           billingDetails: BillingDetails(name: userName),
           allowsDelayedPaymentMethods: true,
@@ -187,7 +121,7 @@ class StripeService {
             SuccessPurchaseModel? data = await SuccessPurchasService().successPurchas(
               coinPlanId: coinPlanId,
               paymentGateway: "Stripe Pay",
-              paymentIntentId: res.id,
+              paymentIntentId: paymentIntentId,
             );
             if (data?.status == true) {
               final purchasedCoins = data?.history?.coin?.toInt() ?? 0;

@@ -1,4 +1,5 @@
 import 'dart:developer';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
@@ -11,7 +12,7 @@ class SendLikeServices extends GetxService {
     final queryParameters = {"postId": postId, "userId": userID};
     final response = await http.post(
       Uri.https(url, Constant.sendLike, queryParameters),
-      headers: {"key": Constant.SECRET_KEY},
+      headers: AuthHeaders.headers(),
     );
 
     if (response.statusCode == 200) {

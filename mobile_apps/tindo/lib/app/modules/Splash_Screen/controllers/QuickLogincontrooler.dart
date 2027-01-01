@@ -251,4 +251,13 @@ class QuickLoginController extends GetxController {
     nameController.text = nicName[0];
     update();
   }
+
+  @override
+  void onClose() {
+    nameController.dispose();
+    emailController.dispose();
+    locationController.dispose();
+    referralController.dispose();
+    super.onClose();
+  }
 }

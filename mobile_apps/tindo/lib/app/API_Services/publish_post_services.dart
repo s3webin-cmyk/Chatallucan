@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
@@ -11,10 +12,7 @@ class PublishPostService {
       
       final response = await http.post(
         Uri.parse(url),
-        headers: {
-          "key": Constant.SECRET_KEY,
-          "Content-Type": "application/json",
-        },
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({"postId": postId}),
       );
 

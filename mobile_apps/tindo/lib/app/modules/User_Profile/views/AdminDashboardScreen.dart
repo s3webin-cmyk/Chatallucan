@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'own_balance_transfer_dialog.dart';
 
@@ -76,7 +77,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.get(
         Uri.parse("${Constant.BASE_URL}appAdmin/checkAdmin?userId=$userID"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       ).timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
@@ -125,29 +126,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
       }
       _denyAccess("Server verification failed. Access denied.");
     } catch (e) {
-      // In case of timeout/network glitch, check only strict owner/co-admin local identity
-      if (isAppAdmin.value) {
-        final storedEmail = (getstorage.read("UserEmail") ?? "").toString().toLowerCase().trim();
-        final storedUid = (getstorage.read("UserUniqueId") ?? userUniqueId).toString().trim();
-        final bool offlinePrimaryOwner = storedEmail == "droy1998dipak@gmail.com";
-        final bool offlineOwner = offlinePrimaryOwner || storedEmail == "devenmori@gmail.com";
-        final bool offlineCoAdmin = storedUid == "17616714" || storedEmail == "p40349150@gmail.com";
-        if (mounted) {
-          setState(() {
-            isAuthorized = true;
-            isOwner = offlineOwner;
-            isPrimaryOwner = offlinePrimaryOwner;
-            isCoAdmin = offlineCoAdmin;
-            hasFullAccess = offlineOwner || offlineCoAdmin;
-            isVerifying = false;
-            myBalance["diamond"] = userDiamond.value;
-            myBalance["coin"] = userCoins.value;
-          });
-          _fetchAllData();
-        }
-      } else {
-        _denyAccess("Network error during verification.");
-      }
+      _denyAccess("Network error during verification.");
     }
   }
 
@@ -156,7 +135,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     getstorage.write("isAppAdmin", false);
     Fluttertoast.showToast(msg: msg, backgroundColor: Colors.red, textColor: Colors.white);
     if (mounted) {
-      Get.back();
+      setState(() {
+        isVerifying = false;
+        isAuthorized = false;
+      });
+      if (Navigator.of(context).canPop()) {
+        Get.back();
+      }
     }
   }
 
@@ -359,7 +344,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
           )
         ],
       ),
-    );
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      uidCtrl.dispose();
+      phoneCtrl.dispose();
+      emailCtrl.dispose();
+      bioCtrl.dispose();
+      levelCtrl.dispose();
+      roomLevelCtrl.dispose();
+      coinsCtrl.dispose();
+      diamondCtrl.dispose();
+    });
   }
 
   Future<void> _showUserInboxDialog(Map<String, dynamic> user) async {
@@ -819,7 +814,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      titleController.dispose();
+      squadController.dispose();
+      squadLevelController.dispose();
+    });
   }
 
   void _showAssignDressupDialog(Map<String, dynamic> user) {
@@ -952,7 +951,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
           )
         ],
       ),
-    );
+    ).whenComplete(() {
+      uidCtrl.dispose();
+    });
   }
 
   Future<void> _createAgent(String query) async {
@@ -1244,7 +1245,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
           )
         ],
       ),
-    );
+    ).whenComplete(() {
+      uidCtrl.dispose();
+      coinsCtrl.dispose();
+      diamondsCtrl.dispose();
+      reasonCtrl.dispose();
+    });
   }
 
   Future<void> _directApproveCoins({

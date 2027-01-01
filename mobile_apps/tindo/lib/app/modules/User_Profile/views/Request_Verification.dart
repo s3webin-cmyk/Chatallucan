@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 
@@ -19,6 +21,12 @@ class _RequestVerificationState extends State<RequestVerification> {
   File? documentImage;
   File? selfieImage;
   bool isLoading = false;
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    super.dispose();
+  }
 
   Future pickImage(bool isDocument) async {
     final pickedFile = await ImagePicker().pickImage(source: ImageSource.gallery);
@@ -53,7 +61,7 @@ class _RequestVerificationState extends State<RequestVerification> {
         Uri.parse("${Constant.BASE_URL}verification"),
       );
 
-      request.headers.addAll({"key": Constant.SECRET_KEY});
+      request.headers.addAll(AuthHeaders.headers());
       request.fields['userId'] = userID;
       request.fields['name'] = nameController.text;
 
@@ -62,18 +70,21 @@ class _RequestVerificationState extends State<RequestVerification> {
 
       var response = await request.send();
       var responseData = await response.stream.bytesToString();
-      
+
+      if (!mounted) return;
       setState(() {
         isLoading = false;
       });
 
-      if (response.statusCode == 200) {
+      final parsed = jsonDecode(responseData);
+      if (response.statusCode == 200 && parsed is Map && parsed["status"] == true) {
         Get.back();
         Get.snackbar("Success", "Verification request submitted successfully.");
       } else {
-        Get.snackbar("Error", "Failed to submit request.");
+        Get.snackbar("Error", (parsed is Map ? parsed["message"]?.toString() : null) ?? "Failed to submit request.");
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         isLoading = false;
       });

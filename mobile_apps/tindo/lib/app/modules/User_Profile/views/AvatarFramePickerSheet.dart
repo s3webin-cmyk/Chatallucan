@@ -4,7 +4,9 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:fluttertoast/fluttertoast.dart';
 import '../../../API_Services/app_url.dart';
+import '../../../API_Services/auth_headers.dart';
 import '../../../data/APP_variables/AppVariable.dart';
+import '../controllers/user_profile_controller.dart';
 import 'Backpack_View.dart';
 
 class AvatarFramePickerSheet extends StatefulWidget {
@@ -68,11 +70,11 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
       );
       final profileFut = http.get(
         profileUri,
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       final animFut = http.get(
         Uri.parse("${Constant.BASE_URL}user/animations"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       final results = await Future.wait([profileFut, animFut]);
       if (!mounted) return;
@@ -112,15 +114,16 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
       final endpoint = (isOwned || isFree) ? "user/setAnimation" : "user/buyAnimation";
       final res = await http.post(
         Uri.parse("${Constant.BASE_URL}$endpoint"),
-        headers: {
-          "Content-Type": "application/json",
-          "key": Constant.SECRET_KEY,
-        },
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({"userId": userID, "animationId": animId}),
       );
       final data = jsonDecode(res.body);
       if (!mounted) return;
       if (data["status"] == true) {
+        getstorage.write("equippedEntryAnimation", animId);
+        if (Get.isRegistered<UserProfileController>()) {
+          Get.find<UserProfileController>().profileget();
+        }
         Fluttertoast.showToast(msg: data["message"] ?? "🚀 Entrance Animation equipped!");
         setState(() {
           _selectedAnimId = animId;

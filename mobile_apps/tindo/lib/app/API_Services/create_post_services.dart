@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 import 'dart:io';
 
@@ -41,7 +42,7 @@ class CreatePostServices extends GetxService {
     }
     if (songTitle != null) requestBody["songTitle"] = songTitle;
 
-    request.headers.addAll({"key": Constant.SECRET_KEY});
+    request.headers.addAll(AuthHeaders.headers());
     request.fields.addAll(requestBody);
 
     var res1 = await request.send();
@@ -79,7 +80,7 @@ class CreatePostServices extends GetxService {
     try {
       final response = await http.delete(
           Uri.parse(Constant.BASE_URL + "post?postId=" + postId),
-          headers: {"key": Constant.SECRET_KEY});
+          headers: AuthHeaders.headers());
       return response.statusCode == 200;
     } catch (e) {
       log("Delete error: $e");

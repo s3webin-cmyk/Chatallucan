@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:get/get.dart';
@@ -40,7 +41,7 @@ class GetAllPostServices extends GetxService {
 
     log("Requesting Posts: $uri");
 
-    final response = await http.get(uri, headers: {"key": Constant.SECRET_KEY});
+    final response = await http.get(uri, headers: AuthHeaders.headers());
     log("Constant.statusCode::::${response.statusCode}");
 
     if (response.statusCode == 200) {

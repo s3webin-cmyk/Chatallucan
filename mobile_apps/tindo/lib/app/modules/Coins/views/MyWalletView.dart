@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import '../controllers/coins_controller.dart';
 import 'StarPlansGrid.dart';
@@ -129,7 +130,11 @@ class MyWalletView extends GetView<CoinsController> {
   }
 
   Widget _buildVipEconomyCard(BuildContext context) {
-    return Container(
+    return Obx(() {
+      if (userVipLevel.value < 1) {
+        return const SizedBox.shrink();
+      }
+      return Container(
       margin: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -189,6 +194,7 @@ class MyWalletView extends GetView<CoinsController> {
         ],
       ),
     );
+    });
   }
 
   Widget _buildSmallBalance(String label, RxInt balance) {

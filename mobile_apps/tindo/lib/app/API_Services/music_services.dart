@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 import 'dart:io';
 import 'package:http/http.dart' as http;
@@ -10,7 +11,7 @@ class MusicServices {
     try {
       var response = await http.get(
         Uri.parse("${Constant.BASE_URL}${Constant.musicList}?userId=$userID"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (response.statusCode == 200) {
         var data = jsonDecode(response.body);
@@ -28,7 +29,7 @@ class MusicServices {
   Future<bool> uploadMusic(File audioFile, String title) async {
     try {
       var request = http.MultipartRequest("POST", Uri.parse("${Constant.BASE_URL}${Constant.musicUpload}"));
-      request.headers.addAll({"key": Constant.SECRET_KEY});
+      request.headers.addAll(AuthHeaders.headers());
       request.fields["userId"] = userID;
       request.fields["title"] = title;
       request.files.add(await http.MultipartFile.fromPath("audioFile", audioFile.path));
@@ -47,7 +48,7 @@ class MusicServices {
     try {
       var response = await http.delete(
         Uri.parse("${Constant.BASE_URL}${Constant.musicDelete}?musicId=$musicId"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (response.statusCode == 200) {
         var data = jsonDecode(response.body);

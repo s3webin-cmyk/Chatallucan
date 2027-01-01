@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 import 'dart:io';
 
@@ -30,7 +31,7 @@ class UserGoLive extends GetxService {
       var addImage = await http.MultipartFile.fromPath('coverImage', couverImage.path);
       request.files.add(addImage);
     }
-    request.headers.addAll({"key": Constant.SECRET_KEY});
+    request.headers.addAll(AuthHeaders.headers());
 
     Map<String, String> requestBody = <String, String>{
       "userId": userId,

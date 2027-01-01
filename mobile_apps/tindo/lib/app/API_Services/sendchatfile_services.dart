@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 import 'dart:io';
 
@@ -30,7 +31,7 @@ class SendChatFileServices extends GetxService {
         addImage = await http.MultipartFile.fromPath('audio', sendData.path);
       }
       request.files.add(addImage);
-      request.headers.addAll({'Content-Type': 'application/json; charset=UTF-8', "key": Constant.SECRET_KEY});
+      request.headers.addAll(AuthHeaders.headers(json: true));
       Map<String, String> requestBody = <String, String>{
         "topicId": topicId,
         "messageType": messageType,

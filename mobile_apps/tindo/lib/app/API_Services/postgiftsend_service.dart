@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:get/get.dart';
@@ -29,7 +30,7 @@ class PostGiftSendService extends GetxService {
           Uri.https(url, Constant.sendGiftUrl, queryParameters);
 
       http.Response response =
-          await client.post(uri, headers: {"key": Constant.SECRET_KEY});
+          await client.post(uri, headers: AuthHeaders.headers());
 
       var data = jsonDecode(response.body);
 

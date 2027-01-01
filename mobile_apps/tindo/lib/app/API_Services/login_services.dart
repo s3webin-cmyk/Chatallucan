@@ -6,12 +6,71 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Models/update_fcm_model.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/API_Services/update_fcm_services.dart';
 
 import '../API_Models/login_model.dart';
 import '../data/APP_variables/AppVariable.dart';
 
 class LoginServices extends GetxService {
+  static int parseSafeInt(dynamic value, {int fallback = 0}) {
+    if (value == null) return fallback;
+    if (value is int) return value;
+    if (value is double) return value.isNaN || value.isInfinite ? fallback : value.toInt();
+    final parsed = num.tryParse(value.toString().trim());
+    if (parsed == null || parsed.isNaN || parsed.isInfinite) return fallback;
+    return parsed.toInt();
+  }
+
+  static void persistSessionFromResponse(Map<String, dynamic> userdata) {
+    if (userdata["status"] != true || userdata["user"] is! Map) return;
+    final user = Map<String, dynamic>.from(userdata["user"] as Map);
+
+    AuthHeaders.saveToken(userdata["token"]);
+
+    final coins = parseSafeInt(user["coin"]);
+    final diamond = parseSafeInt(user["diamond"]);
+    final vipLevel = parseSafeInt(user["vipLevel"]);
+    final vipCoins = parseSafeInt(user["vipCoinBalance"]);
+    final vipStars = parseSafeInt(user["starBalance"]);
+
+    getstorage.write("UserID", (user["_id"] ?? "").toString());
+    getstorage.write("UserUniqueId", (user["uniqueId"] ?? "").toString());
+    getstorage.write("UserEmail", (user["email"] ?? "").toString());
+    getstorage.write("UserProfile", (user["profileImage"] ?? "").toString());
+    getstorage.write('UserName', (user["name"] ?? "").toString());
+    getstorage.write('Gender', (user["gender"] ?? "").toString());
+    getstorage.write("Country", (user["country"] ?? "").toString());
+    getstorage.write("UserCoins", coins);
+    getstorage.write("UserBio", (user["bio"] ?? "").toString());
+    getstorage.write("UserDOB", (user["dob"] ?? "").toString());
+    getstorage.write("userDiamond", diamond);
+    getstorage.write("isAppAdmin", user["isAppAdmin"] ?? false);
+    getstorage.write("isAppAgent", user["isAgent"] ?? false);
+    getstorage.write("isVip", user["isVip"] ?? false);
+    getstorage.write("userVipLevel", vipLevel);
+    getstorage.write("currentPendant", (user["currentPendant"] ?? "").toString());
+    getstorage.write('login', true);
+
+    userID = (user["_id"] ?? "").toString();
+    userUniqueId = (user["uniqueId"] ?? "").toString();
+    userName = (user["name"] ?? "").toString();
+    final rawProfile = (user["profileImage"] ?? "").toString();
+    userProfile.value = rawProfile.isEmpty ? "" : "$rawProfile?t=${DateTime.now().millisecondsSinceEpoch}";
+    userProfile.refresh();
+    userCoins.value = coins;
+    userGender = (user["gender"] ?? "").toString();
+    userBio = (user["bio"] ?? "").toString();
+    userDOB = (user["dob"] ?? "").toString();
+    userDiamond.value = diamond;
+    userVipCoins.value = vipCoins;
+    userVipStars.value = vipStars;
+    isAppAdmin.value = parseSafeBool(user["isAppAdmin"]);
+    isAppAgent.value = parseSafeBool(user["isAgent"]);
+    isVip.value = parseSafeBool(user["isVip"]);
+    userVipLevel.value = vipLevel;
+    currentPendant.value = (user["currentPendant"] ?? "").toString();
+  }
   loginServices({
     required String identity,
     required int platformType,
@@ -38,9 +97,7 @@ class LoginServices extends GetxService {
         log("addImage :: ${addImage.filename}");
         request.files.add(addImage);
       }
-      request.headers.addAll({'Content-Type': 'application/json; charset=UTF-8', "key": Constant.SECRET_KEY});
-
-      request.headers.addAll({"key": Constant.SECRET_KEY});
+      request.headers.addAll(AuthHeaders.headers());
 
       Map<String, String> requestBody = <String, String>{
         "identity": identity,
@@ -61,46 +118,8 @@ class LoginServices extends GetxService {
       if (response.statusCode == 200) {
         log("Quick login Response body :: ${response.body}");
         var userdata = jsonDecode(response.body);
-        if (userdata["status"] == true && userdata["user"] != null) {
-          getstorage.write("UserID", userdata["user"]["_id"]);
-          getstorage.write("UserUniqueId", (userdata["user"]["uniqueId"] ?? "").toString());
-          getstorage.write("UserEmail", (userdata["user"]["email"] ?? "").toString());
-          getstorage.write("UserProfile", userdata["user"]["profileImage"]);
-          getstorage.write('UserName', userdata["user"]["name"]);
-          getstorage.write('Gender', userdata["user"]["gender"]);
-          getstorage.write("Country", userdata["user"]["country"]);
-          getstorage.write("UserCoins", userdata["user"]["coin"]);
-          getstorage.write("UserBio", userdata["user"]["bio"].toString());
-          getstorage.write("UserDOB", userdata["user"]["dob"].toString());
-          getstorage.write("userDiamond", userdata["user"]["diamond"]);
-          getstorage.write("isAppAdmin", userdata["user"]["isAppAdmin"] ?? false);
-          getstorage.write("isAppAgent", userdata["user"]["isAgent"] ?? false);
-          getstorage.write("isVip", userdata["user"]["isVip"] ?? false);
-          getstorage.write("userVipLevel", (userdata["user"]["vipLevel"] ?? 0).toInt());
-          getstorage.write("currentPendant", userdata["user"]["currentPendant"] ?? "");
-          getstorage.write('login', true);
-
-          userID = getstorage.read("UserID");
-          userUniqueId = (getstorage.read("UserUniqueId") ?? "").toString();
-          userName = getstorage.read("UserName");
-          userProfile.value = "${getstorage.read("UserProfile") ?? ""}?t=${DateTime.now().millisecondsSinceEpoch}";
-          userProfile.refresh();
-          if (getstorage.read("UserCoins") is int) {
-            userCoins.value = getstorage.read("UserCoins");
-          } else {
-            userCoins.value = double.parse(getstorage.read("UserCoins").toString()).toInt();
-          }
-          userGender = getstorage.read("Gender");
-          userBio = getstorage.read("UserBio");
-          userDOB = getstorage.read("UserDOB");
-          userDiamond.value = getstorage.read("userDiamond");
-          userVipCoins.value = int.tryParse((userdata["user"]["vipCoinBalance"] ?? 0).toString()) ?? 0;
-          userVipStars.value = int.tryParse((userdata["user"]["starBalance"] ?? 0).toString()) ?? 0;
-          isAppAdmin.value = parseSafeBool(getstorage.read("isAppAdmin"));
-          isAppAgent.value = parseSafeBool(getstorage.read("isAppAgent"));
-          isVip.value = parseSafeBool(getstorage.read("isVip"));
-          userVipLevel.value = (getstorage.read("userVipLevel") ?? 0).toInt();
-          currentPendant.value = getstorage.read("currentPendant") ?? "";
+        if (userdata is Map<String, dynamic> && userdata["status"] == true && userdata["user"] != null) {
+          persistSessionFromResponse(userdata);
           updateFCM();
         }
         return LoginModel.fromJson(jsonDecode(response.body));
@@ -136,7 +155,7 @@ class LoginServices extends GetxService {
         addImage = await http.MultipartFile.fromPath('profileImage', profileImage.path);
         request.files.add(addImage);
       }
-      request.headers.addAll({'Content-Type': 'application/json; charset=UTF-8', "key": Constant.SECRET_KEY});
+      request.headers.addAll(AuthHeaders.headers());
 
       Map<String, String> requestBody = <String, String>{
         "identity": identity,
@@ -158,46 +177,8 @@ class LoginServices extends GetxService {
       if (response.statusCode == 200) {
         log("Signup Response body :: ${response.body}");
         var userdata = jsonDecode(response.body);
-        if (userdata["status"] == true && userdata["user"] != null) {
-          getstorage.write("UserID", userdata["user"]["_id"]);
-          getstorage.write("UserUniqueId", (userdata["user"]["uniqueId"] ?? "").toString());
-          getstorage.write("UserEmail", (userdata["user"]["email"] ?? "").toString());
-          getstorage.write("UserProfile", userdata["user"]["profileImage"]);
-          getstorage.write('UserName', userdata["user"]["name"]);
-          getstorage.write('Gender', userdata["user"]["gender"]);
-          getstorage.write("Country", userdata["user"]["country"]);
-          getstorage.write("UserCoins", userdata["user"]["coin"]);
-          getstorage.write("UserBio", userdata["user"]["bio"].toString());
-          getstorage.write("UserDOB", userdata["user"]["dob"].toString());
-          getstorage.write("userDiamond", userdata["user"]["diamond"]);
-          getstorage.write("isAppAdmin", userdata["user"]["isAppAdmin"] ?? false);
-          getstorage.write("isAppAgent", userdata["user"]["isAgent"] ?? false);
-          getstorage.write("isVip", userdata["user"]["isVip"] ?? false);
-          getstorage.write("userVipLevel", (userdata["user"]["vipLevel"] ?? 0).toInt());
-          getstorage.write("currentPendant", userdata["user"]["currentPendant"] ?? "");
-          getstorage.write('login', true);
-
-          userID = getstorage.read("UserID");
-          userUniqueId = (getstorage.read("UserUniqueId") ?? "").toString();
-          userName = getstorage.read("UserName");
-          userProfile.value = "${getstorage.read("UserProfile") ?? ""}?t=${DateTime.now().millisecondsSinceEpoch}";
-          userProfile.refresh();
-          if (getstorage.read("UserCoins") is int) {
-            userCoins.value = getstorage.read("UserCoins");
-          } else {
-            userCoins.value = double.parse(getstorage.read("UserCoins").toString()).toInt();
-          }
-          userGender = getstorage.read("Gender");
-          userBio = getstorage.read("UserBio");
-          userDOB = getstorage.read("UserDOB");
-          userDiamond.value = getstorage.read("userDiamond");
-          userVipCoins.value = int.tryParse((userdata["user"]["vipCoinBalance"] ?? 0).toString()) ?? 0;
-          userVipStars.value = int.tryParse((userdata["user"]["starBalance"] ?? 0).toString()) ?? 0;
-          isAppAdmin.value = parseSafeBool(getstorage.read("isAppAdmin"));
-          isAppAgent.value = parseSafeBool(getstorage.read("isAppAgent"));
-          isVip.value = parseSafeBool(getstorage.read("isVip"));
-          userVipLevel.value = (getstorage.read("userVipLevel") ?? 0).toInt();
-          currentPendant.value = getstorage.read("currentPendant") ?? "";
+        if (userdata is Map<String, dynamic> && userdata["status"] == true && userdata["user"] != null) {
+          persistSessionFromResponse(userdata);
           updateFCM();
         }
         return LoginModel.fromJson(jsonDecode(response.body));

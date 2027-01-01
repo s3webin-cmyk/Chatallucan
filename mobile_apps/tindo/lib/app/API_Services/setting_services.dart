@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:get/get.dart';
@@ -12,7 +13,7 @@ class SettingService extends GetxService {
     try {
       final response = await http.get(
         Uri.parse(Constant.BASE_URL + Constant.settingUrl),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       ).timeout(const Duration(seconds: 15));
 
       log("Setting api url :: ${Constant.BASE_URL + Constant.settingUrl}");

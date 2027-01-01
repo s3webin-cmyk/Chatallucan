@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/Branch_IO/BranchIOController.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/modules/Messages/views/Message_Show.dart';
@@ -49,6 +52,12 @@ class _SecondUserProfileViewState extends State<SecondUserProfileView> with Sing
     userProfileController.profileget(widget.userID);
   }
 
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
   static String _resolveImageStatic(String? url) {
     if (url == null || url.isEmpty) return "";
     if (url.startsWith('http')) return url;
@@ -89,79 +98,137 @@ class _SecondUserProfileViewState extends State<SecondUserProfileView> with Sing
   }
 
   void _showGiftDialog(BuildContext context, Map<String, dynamic> profile) {
+    String selectedName = "Rose";
+    int selectedCost = 10;
+    bool isSending = false;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) {
-        return Container(
-          padding: const EdgeInsets.all(20),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.only(topLeft: Radius.circular(25), topRight: Radius.circular(25)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(10))),
-              const SizedBox(height: 15),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Container(
+              padding: const EdgeInsets.all(20),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.only(topLeft: Radius.circular(25), topRight: Radius.circular(25)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text("Send Gift to ${profile["name"] ?? "User"}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(10))),
+                  const SizedBox(height: 15),
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Icon(Icons.monetization_on, color: Colors.amber, size: 18),
-                      const SizedBox(width: 4),
-                      Text("$userCoins Coins", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.orange)),
+                      Text("Send Gift to ${profile["name"] ?? "User"}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      Row(
+                        children: [
+                          const Icon(Icons.monetization_on, color: Colors.amber, size: 18),
+                          const SizedBox(width: 4),
+                          Text("${userCoins.value} Coins", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.orange)),
+                        ],
+                      )
                     ],
-                  )
-                ],
-              ),
-              const SizedBox(height: 20),
-              Wrap(
-                spacing: 15,
-                runSpacing: 15,
-                children: [
-                  _buildQuickGiftOption("Rose", "🌹", 10),
-                  _buildQuickGiftOption("Heart", "💖", 50),
-                  _buildQuickGiftOption("Crown", "👑", 200),
-                  _buildQuickGiftOption("Rocket", "🚀", 500),
-                  _buildQuickGiftOption("Castle", "🏰", 1000),
-                  _buildQuickGiftOption("Diamond", "💎", 2000),
-                ],
-              ),
-              const SizedBox(height: 25),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Get.back();
-                    Fluttertoast.showToast(msg: "Gift sent to ${profile["name"]}!");
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF6B48FF),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: const Text("Send Gift", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-                ),
+                  const SizedBox(height: 20),
+                  Wrap(
+                    spacing: 15,
+                    runSpacing: 15,
+                    children: [
+                      for (final g in [
+                        ("Rose", "🌹", 10),
+                        ("Heart", "💖", 50),
+                        ("Crown", "👑", 200),
+                        ("Rocket", "🚀", 500),
+                        ("Castle", "🏰", 1000),
+                        ("Diamond", "💎", 2000),
+                      ])
+                        GestureDetector(
+                          onTap: () => setModalState(() {
+                            selectedName = g.$1;
+                            selectedCost = g.$3;
+                          }),
+                          child: _buildQuickGiftOption(g.$1, g.$2, g.$3, isSelected: selectedName == g.$1),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 25),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: isSending
+                          ? null
+                          : () async {
+                              if (userCoins.value < selectedCost) {
+                                Fluttertoast.showToast(msg: "Insufficient coins");
+                                return;
+                              }
+                              setModalState(() => isSending = true);
+                              try {
+                                final res = await http.post(
+                                  Uri.parse("${Constant.BASE_URL}user/sendDirectGift"),
+                                  headers: AuthHeaders.headers(json: true),
+                                  body: jsonEncode({
+                                    "senderId": userID,
+                                    "receiverId": (profile["_id"] ?? widget.userID).toString(),
+                                    "giftName": selectedName,
+                                    "coin": selectedCost,
+                                  }),
+                                );
+                                final data = jsonDecode(res.body);
+                                if (res.statusCode == 200 && data["status"] == true) {
+                                  if (data["senderCoin"] != null) {
+                                    userCoins.value = int.tryParse(data["senderCoin"].toString()) ?? (userCoins.value - selectedCost);
+                                  } else {
+                                    userCoins.value = (userCoins.value - selectedCost).clamp(0, 1 << 30);
+                                  }
+                                  Get.back();
+                                  Fluttertoast.showToast(msg: "Gift sent to ${profile["name"] ?? "User"}!");
+                                } else {
+                                  Fluttertoast.showToast(msg: data["message"]?.toString() ?? "Failed to send gift");
+                                }
+                              } catch (_) {
+                                Fluttertoast.showToast(msg: "Failed to send gift");
+                              } finally {
+                                if (context.mounted) {
+                                  setModalState(() => isSending = false);
+                                }
+                              }
+                            },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF6B48FF),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: Text(
+                        isSending ? "Sending..." : "Send Gift ($selectedCost 🪙)",
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
               ),
-              const SizedBox(height: 10),
-            ],
-          ),
+            );
+          },
         );
       },
     );
   }
 
-  Widget _buildQuickGiftOption(String name, String emoji, int cost) {
+  Widget _buildQuickGiftOption(String name, String emoji, int cost, {bool isSelected = false}) {
     return Container(
       width: 90,
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFF7F8FA),
+        color: isSelected ? const Color(0xFFEDE7F6) : const Color(0xFFF7F8FA),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.withOpacity(0.2)),
+        border: Border.all(
+          color: isSelected ? const Color(0xFF6B48FF) : Colors.grey.withOpacity(0.2),
+          width: isSelected ? 2 : 1,
+        ),
       ),
       child: Column(
         children: [
@@ -176,6 +243,17 @@ class _SecondUserProfileViewState extends State<SecondUserProfileView> with Sing
   }
 
   void _showReportDialog(BuildContext context, String targetUserId) {
+    Widget reportTile(String reason) {
+      return ListTile(
+        title: Text(reason),
+        onTap: () {
+          userProfileController.report.value = reason;
+          Get.back();
+          userProfileController.sendReport(postID: targetUserId, postimage: "");
+        },
+      );
+    }
+
     showDialog(
       context: context,
       builder: (context) {
@@ -185,27 +263,9 @@ class _SecondUserProfileViewState extends State<SecondUserProfileView> with Sing
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ListTile(
-                title: const Text("Inappropriate Content"),
-                onTap: () {
-                  Get.back();
-                  userProfileController.sendReport(postID: targetUserId, postimage: "");
-                },
-              ),
-              ListTile(
-                title: const Text("Spam or Harassment"),
-                onTap: () {
-                  Get.back();
-                  userProfileController.sendReport(postID: targetUserId, postimage: "");
-                },
-              ),
-              ListTile(
-                title: const Text("Underage or Impersonation"),
-                onTap: () {
-                  Get.back();
-                  userProfileController.sendReport(postID: targetUserId, postimage: "");
-                },
-              ),
+              reportTile("Inappropriate Content"),
+              reportTile("Spam or Harassment"),
+              reportTile("Underage or Impersonation"),
             ],
           ),
           actions: [
