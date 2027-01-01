@@ -1,14 +1,14 @@
 const express = require("express");
 const route = express.Router();
 
-const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 const ChatTopicController = require("./chatTopic.controller");
 
 //create chat topic
-route.post("/createRoom", checkAccessWithSecretKey(), ChatTopicController.store);
+route.post("/createRoom", verifyUserOrSecretKey, ChatTopicController.store);
 
 //get Thumb List of chat
-route.get("/chatList", checkAccessWithSecretKey(), ChatTopicController.getChatThumbList);
+route.get("/chatList", verifyUserOrSecretKey, ChatTopicController.getChatThumbList);
 
 module.exports = route;

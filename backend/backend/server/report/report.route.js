@@ -14,11 +14,12 @@ const upload = multer({
 // Post Controller Path
 const reportController = require("./report.controller");
 const checkAccessWithSecretKey = require("../../checkAccess");
+const AdminMiddleware = require("../middleware/admin.middleware");
 
 //Create Post API
 route.post("/", checkAccessWithSecretKey(), reportController.report);
 
 //Get Post API
-route.get("/", checkAccessWithSecretKey(), reportController.showReport);
+route.get("/", AdminMiddleware, reportController.showReport);
 
 module.exports = route;

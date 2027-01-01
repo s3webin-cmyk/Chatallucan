@@ -12,6 +12,12 @@ exports.followRequest = async (req, res) => {
     if (!req.query.userFromId || !req.query.userToId) {
       return res.status(200).json({ status: false, message: "Invalid Details" });
     }
+    if (!mongoose.Types.ObjectId.isValid(req.query.userFromId) || !mongoose.Types.ObjectId.isValid(req.query.userToId)) {
+      return res.status(400).json({ status: false, message: "Invalid userFromId or userToId" });
+    }
+    if (req.user && String(req.query.userFromId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot follow as another user." });
+    }
 
     const userFromId = new mongoose.Types.ObjectId(req.query.userFromId);
     const userToId = new mongoose.Types.ObjectId(req.query.userToId);

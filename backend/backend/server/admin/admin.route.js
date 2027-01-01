@@ -23,7 +23,7 @@ route.post("/login", adminController.login);
 route.post("/agentSignup", upload.single("image"), adminController.agentSignup);
 
 //update code
-route.patch("/updateCode", adminController.updateCode);
+route.patch("/updateCode", AdminMiddleware, requireAdminRole(0), adminController.updateCode);
 
 //get Profile
 route.get("/adminData", AdminMiddleware, adminController.getAdminData);

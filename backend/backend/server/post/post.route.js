@@ -17,7 +17,7 @@ const AdminMiddleware = require("../middleware/admin.middleware");
 const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 //Create Post API
-route.post("/", checkAccessWithSecretKey(), upload.fields([{ name: "postImage", maxCount: 1 }, { name: "video", maxCount: 1 }]), PostController.addPost);
+route.post("/", verifyUserOrSecretKey, upload.fields([{ name: "postImage", maxCount: 1 }, { name: "video", maxCount: 1 }]), PostController.addPost);
 
 //Get Post API
 route.get("/", checkAccessWithSecretKey(), PostController.showPost);
@@ -32,7 +32,7 @@ route.get("/storiesFeed", checkAccessWithSecretKey(), PostController.getStoryFee
 route.delete("/", verifyUserOrSecretKey, PostController.deletePost);
 
 //publish post from collection
-route.post("/publish", checkAccessWithSecretKey(), PostController.publishPost);
+route.post("/publish", verifyUserOrSecretKey, PostController.publishPost);
 
 //update post
 route.patch("/", verifyUserOrSecretKey, PostController.updatePost);

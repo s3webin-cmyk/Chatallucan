@@ -29,7 +29,7 @@ route.get("/profile", checkAccessWithSecretKey(), UserController.userProfile);
 
 //User Profile Image & Video Avatar
 route.patch("/", verifyUserOrSecretKey, upload.fields([{ name: "profileImage", maxCount: 1 }, { name: "video", maxCount: 1 }]), UserController.userProfileUpdate);
-route.post("/deleteOrRecoverId", checkAccessWithSecretKey(), UserController.deleteOrRecoverId);
+route.post("/deleteOrRecoverId", verifyUserOrSecretKey, UserController.deleteOrRecoverId);
 
 route.get("/userGet", AdminMiddleware, UserController.userGet);
 
@@ -58,24 +58,24 @@ route.post("/resetLevel", AdminMiddleware, UserController.resetLevel);
 
 // [App] Frame & Animation Store
 route.get("/frames", checkAccessWithSecretKey(), UserController.getFrames);
-route.post("/buyFrame", checkAccessWithSecretKey(), UserController.buyFrame);
-route.post("/setFrame", checkAccessWithSecretKey(), UserController.setFrame);
+route.post("/buyFrame", verifyUserOrSecretKey, UserController.buyFrame);
+route.post("/setFrame", verifyUserOrSecretKey, UserController.setFrame);
 route.get("/animations", checkAccessWithSecretKey(), UserController.getAnimations);
-route.post("/buyAnimation", checkAccessWithSecretKey(), UserController.buyAnimation);
-route.post("/setAnimation", checkAccessWithSecretKey(), UserController.setAnimation);
+route.post("/buyAnimation", verifyUserOrSecretKey, UserController.buyAnimation);
+route.post("/setAnimation", verifyUserOrSecretKey, UserController.setAnimation);
 route.get("/storeBubbles", checkAccessWithSecretKey(), UserController.getStoreBubbles);
-route.post("/buyBubble", checkAccessWithSecretKey(), UserController.buyBubble);
-route.post("/setBubble", checkAccessWithSecretKey(), UserController.setBubble);
+route.post("/buyBubble", verifyUserOrSecretKey, UserController.buyBubble);
+route.post("/setBubble", verifyUserOrSecretKey, UserController.setBubble);
 route.post("/claimChestReward", verifyUserOrSecretKey, UserController.claimChestReward);
 
 
 // [App] Close Friends
-route.post("/addCloseFriend", checkAccessWithSecretKey(), UserController.addCloseFriend);
-route.post("/removeCloseFriend", checkAccessWithSecretKey(), UserController.removeCloseFriend);
-route.post("/requestCloseFriend", checkAccessWithSecretKey(), UserController.requestCloseFriend);
-route.post("/approveCloseFriend", checkAccessWithSecretKey(), UserController.approveCloseFriend);
-route.post("/rejectCloseFriend", checkAccessWithSecretKey(), UserController.rejectCloseFriend);
-route.get("/getCloseFriendRequests", checkAccessWithSecretKey(), UserController.getCloseFriendRequests);
+route.post("/addCloseFriend", verifyUserOrSecretKey, UserController.addCloseFriend);
+route.post("/removeCloseFriend", verifyUserOrSecretKey, UserController.removeCloseFriend);
+route.post("/requestCloseFriend", verifyUserOrSecretKey, UserController.requestCloseFriend);
+route.post("/approveCloseFriend", verifyUserOrSecretKey, UserController.approveCloseFriend);
+route.post("/rejectCloseFriend", verifyUserOrSecretKey, UserController.rejectCloseFriend);
+route.get("/getCloseFriendRequests", verifyUserOrSecretKey, UserController.getCloseFriendRequests);
 
 // [App] Recommended Users
 route.get("/recommended", checkAccessWithSecretKey(), UserController.getRecommendedUsers);
@@ -94,16 +94,16 @@ route.post("/sendGift", verifyUserOrSecretKey, UserController.sendDirectGift);
 // [App] Close Friends Dashboard & Honor Level
 route.get("/closeFriendsDashboard", checkAccessWithSecretKey(), UserController.getCloseFriendsDashboard);
 route.get("/honorLevelDetails", checkAccessWithSecretKey(), UserController.getHonorLevelDetails);
-route.post("/inviteCloseFriend", checkAccessWithSecretKey(), UserController.inviteCloseFriend);
+route.post("/inviteCloseFriend", verifyUserOrSecretKey, UserController.inviteCloseFriend);
 route.get("/relationshipRanking", checkAccessWithSecretKey(), UserController.getRelationshipRanking);
 
 // [App] 3D Avatar Dressup Store & Equipment
 route.get("/dressups", checkAccessWithSecretKey(), UserController.getDressups);
-route.post("/claimDressup", checkAccessWithSecretKey(), UserController.claimDressup);
-route.post("/buyDressup", checkAccessWithSecretKey(), UserController.buyDressup);
-route.post("/equipDressup", checkAccessWithSecretKey(), UserController.equipDressup);
-route.post("/equipOfficialBadge", checkAccessWithSecretKey(), UserController.equipOfficialBadge);
-route.post("/equipVipItem", checkAccessWithSecretKey(), UserController.equipVipItem);
+route.post("/claimDressup", verifyUserOrSecretKey, UserController.claimDressup);
+route.post("/buyDressup", verifyUserOrSecretKey, UserController.buyDressup);
+route.post("/equipDressup", verifyUserOrSecretKey, UserController.equipDressup);
+route.post("/equipOfficialBadge", verifyUserOrSecretKey, UserController.equipOfficialBadge);
+route.post("/equipVipItem", verifyUserOrSecretKey, UserController.equipVipItem);
 
 module.exports = route;
 

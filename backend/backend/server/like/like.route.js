@@ -9,9 +9,10 @@ const upload = multer({
 const LikeController = require("./like.controller");
 
 const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 //create Like
-route.post("/", checkAccessWithSecretKey(), LikeController.likePost);
+route.post("/", verifyUserOrSecretKey, LikeController.likePost);
 
 //get gift [Backend]
 route.get("/", checkAccessWithSecretKey(), LikeController.showPostLike);

@@ -11,9 +11,10 @@ const upload = multer({ storage });
 
 const commentController = require("./comment.controller");
 const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 //Create Post API
-route.post("/", checkAccessWithSecretKey(), commentController.comment);
+route.post("/", verifyUserOrSecretKey, commentController.comment);
 
 //Get Post API
 route.get("/", checkAccessWithSecretKey(), commentController.showComment);

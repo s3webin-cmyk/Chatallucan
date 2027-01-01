@@ -366,6 +366,9 @@ exports.refreshToken = async (req, res) => {
 //update admin code [Backend]
 exports.updateCode = async (req, res) => {
   try {
+    if (!req.admin || Number(req.admin.role) !== 0) {
+      return res.status(403).json({ status: false, message: "Forbidden: Super Admin access required." });
+    }
     if (!req.body || !req.body.email || !req.body.password) {
       return res.status(200).json({ status: false, message: "Invalid details!!" });
     }
@@ -378,7 +381,7 @@ exports.updateCode = async (req, res) => {
       });
     }
 
-    const isPassword = await bcrypt.compareSync(req.body.password, admin.password);
+    const isPassword = bcrypt.compareSync(req.body.password, admin.password);
     if (!isPassword) {
       return res.status(200).send({
         status: false,
@@ -386,61 +389,15 @@ exports.updateCode = async (req, res) => {
       });
     }
 
-    admin.purchaseCode = "BYPASSED";
-
-    function _0x2deb() {
-      const _0x3c00c9 = ["1918264bmYBcW", "2537204PvqTMB", "24VrBHIP", "2106785BHAZCF", "Friends Forever Company", "7356642cJmJMC", "5096420HSiBzb", "4203042CPHreB", "30205eVQoMe", "9lfrNDq", "purchaseCo"];
-      _0x2deb = function () {
-        return _0x3c00c9;
-      };
-      return _0x2deb();
-    }
-    const _0x7dd57f = _0x4752;
-    (function (_0x408a25, _0x300e1f) {
-      const _0x411e9f = _0x4752,
-        _0x397b03 = _0x408a25();
-      while (!![]) {
-        try {
-          const _0x271394 =
-            (parseInt(_0x411e9f(0xc0)) / (0x3ea + -0x87c * -0x2 + 0x14e1 * -0x1)) * (parseInt(_0x411e9f(0xba)) / (0x694 + -0x1bcd + 0x153b)) +
-            -parseInt(_0x411e9f(0xbf)) / (0x1 * 0x16ed + -0xba6 + -0xb44) +
-            parseInt(_0x411e9f(0xb9)) / (0xef2 + -0xb61 + -0x12f * 0x3) +
-            parseInt(_0x411e9f(0xbb)) / (0x13ff + 0x1b8e + -0x2f88) +
-            parseInt(_0x411e9f(0xbd)) / (0xa75 * 0x1 + -0x16bb + 0xc4c) +
-            -parseInt(_0x411e9f(0xbe)) / (-0x13cd + -0x1104 + 0x24d8) +
-            (parseInt(_0x411e9f(0xb8)) / (-0x9fc + 0x17 * -0xa + 0xaea)) * (parseInt(_0x411e9f(0xb6)) / (-0x2172 + -0x92 * -0x38 + 0x18b));
-          if (_0x271394 === _0x300e1f) break;
-          else _0x397b03["push"](_0x397b03["shift"]());
-        } catch (_0x1175f5) {
-          _0x397b03["push"](_0x397b03["shift"]());
-        }
-      }
-    })(_0x2deb, -0x2d0d3 * -0x6 + 0x45c1b + -0x9bc17);
-    function _0x4752(_0x5489e9, _0x113924) {
-      const _0x61e9b6 = _0x2deb();
-      return (
-        (_0x4752 = function (_0x38e0b5, _0x4566df) {
-          _0x38e0b5 = _0x38e0b5 - (0x2570 + -0x1 * -0x777 + -0x2c31);
-          let _0x3b2263 = _0x61e9b6[_0x38e0b5];
-          return _0x3b2263;
-        }),
-        _0x4752(_0x5489e9, _0x113924)
-      );
-    }
-
-    const data = true; // Bypassed purchase code check
-    if (data) {
+    if (req.body.purchaseCode) {
+      admin.purchaseCode = String(req.body.purchaseCode).trim();
       await admin.save();
-      return res.status(200).send({
-        status: true,
-        message: "Purchase Code Update Successfully!",
-      });
-    } else {
-      return res.status(200).send({
-        status: true,
-        message: "Purchase Code is Invalid !!!",
-      });
     }
+
+    return res.status(200).send({
+      status: true,
+      message: "Purchase Code Update Successfully!",
+    });
   } catch (error) {
     console.log(error);
     return res.status(500).json({ status: false, error });

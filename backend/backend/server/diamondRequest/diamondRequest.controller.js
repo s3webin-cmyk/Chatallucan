@@ -18,15 +18,15 @@ async function requireFullDiamondAdmin(req, res) {
     return true;
   }
 
-  const adminId = (req.body && req.body.adminId) || (req.query && req.query.adminId);
-  if (!adminId || !mongoose.Types.ObjectId.isValid(adminId)) {
+  const actorId = req.user && req.user._id;
+  if (!actorId || !mongoose.Types.ObjectId.isValid(actorId)) {
     res.status(403).json({
       status: false,
-      message: "Admin authentication or valid full-access adminId is required.",
+      message: "Authenticated Super Admin or full-access App Admin JWT is required.",
     });
     return false;
   }
-  const ctx = await resolveAppAdminContext(adminId);
+  const ctx = await resolveAppAdminContext(actorId);
   if (!ctx.hasFullAdminAccess) {
     res.status(403).json({
       status: false,

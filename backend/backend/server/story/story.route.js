@@ -9,7 +9,7 @@ const checkAccessWithSecretKey = require("../../checkAccess");
 const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 // Create Story
-route.post("/", checkAccessWithSecretKey(), upload.fields([{ name: "image", maxCount: 1 }, { name: "video", maxCount: 1 }, { name: "audio", maxCount: 1 }]), StoryController.createStory);
+route.post("/", verifyUserOrSecretKey, upload.fields([{ name: "image", maxCount: 1 }, { name: "video", maxCount: 1 }, { name: "audio", maxCount: 1 }]), StoryController.createStory);
 
 // Get Stories
 route.get("/", checkAccessWithSecretKey(), StoryController.getStories);

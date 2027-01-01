@@ -19,6 +19,9 @@ exports.comment = async (req, res) => {
     if (!req.query.postId || !req.query.userId || !req.body.comment) {
       return res.status(200).json({ status: false, message: "Invalid Details" });
     }
+    if (!mongoose.Types.ObjectId.isValid(req.query.userId)) {
+      return res.status(400).json({ status: false, message: "Invalid userId" });
+    }
 
     const userId = new mongoose.Types.ObjectId(req.query.userId);
     let postIdStr = req.query.postId;
@@ -26,6 +29,9 @@ exports.comment = async (req, res) => {
     if (postIdStr.startsWith("fake_")) {
       postId = getDeterministicObjectId(postIdStr);
     } else {
+      if (!mongoose.Types.ObjectId.isValid(postIdStr)) {
+        return res.status(400).json({ status: false, message: "Invalid postId" });
+      }
       postId = new mongoose.Types.ObjectId(postIdStr);
     }
 
@@ -130,6 +136,9 @@ exports.showComment = async (req, res) => {
     if (postIdStr.startsWith("fake_")) {
       postId = getDeterministicObjectId(postIdStr);
     } else {
+      if (!mongoose.Types.ObjectId.isValid(postIdStr)) {
+        return res.status(400).json({ status: false, message: "Invalid postId" });
+      }
       postId = new mongoose.Types.ObjectId(postIdStr);
     }
 

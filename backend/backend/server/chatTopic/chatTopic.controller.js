@@ -16,15 +16,29 @@ const mongoose = require("mongoose");
 //Create Chat topic
 exports.store = async (req, res) => {
   try {
-    if (!req.query.senderId || !req.query.receiverId) {
+    const rawSenderId = req.user ? req.user._id : req.query.senderId;
+    if (req.user && req.query.senderId && String(req.query.senderId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot create chat room as another user." });
+    }
+    if (!rawSenderId || !req.query.receiverId) {
       return res.status(200).json({ status: false, message: "Invalid details!!" });
     }
-    if (!mongoose.Types.ObjectId.isValid(req.query.senderId) || !mongoose.Types.ObjectId.isValid(req.query.receiverId)) {
+    if (!mongoose.Types.ObjectId.isValid(rawSenderId) || !mongoose.Types.ObjectId.isValid(req.query.receiverId)) {
       return res.status(400).json({ status: false, message: "Invalid senderId or receiverId!!" });
     }
 
-    const senderId = new mongoose.Types.ObjectId(req.query.senderId);
+    const senderId = new mongoose.Types.ObjectId(rawSenderId);
     const receiverId = new mongoose.Types.ObjectId(req.query.receiverId);
+
+    const isBlocked = await Block.exists({
+      $or: [
+        { from: senderId, to: receiverId },
+        { from: receiverId, to: senderId },
+      ],
+    });
+    if (isBlocked) {
+      return res.status(403).json({ status: false, message: "Cannot create chat room: user is blocked." });
+    }
 
     const [sender, receiver, chatTopic] = await Promise.all([
       User.findById(senderId),
@@ -70,11 +84,15 @@ exports.store = async (req, res) => {
 //Get Thumb List of chat
 exports.getChatThumbList = async (req, res) => {
   try {
-    if (!req.query.userId || !mongoose.Types.ObjectId.isValid(req.query.userId)) {
+    const rawUserId = req.user ? req.user._id : req.query.userId;
+    if (req.user && req.query.userId && String(req.query.userId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot view another user's chat list." });
+    }
+    if (!rawUserId || !mongoose.Types.ObjectId.isValid(rawUserId)) {
       return res.status(400).json({ status: false, message: "Valid userId must be required!!" });
     }
 
-    const userId = new mongoose.Types.ObjectId(req.query.userId);
+    const userId = new mongoose.Types.ObjectId(rawUserId);
 
     const [user, array1, array2] = await Promise.all([User.findById(userId), Block.find({ from: userId }).distinct("to"), Block.find({ to: userId }).distinct("from")]);
 

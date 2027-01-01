@@ -14,9 +14,10 @@ const upload = multer({
 // Follow Controller Path
 const FollowController = require("./follow.controller");
 const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 //Login Follow API
-route.post("/request", checkAccessWithSecretKey(), FollowController.followRequest);
+route.post("/request", verifyUserOrSecretKey, FollowController.followRequest);
 
 //Show My Follow List
 route.get("/showFriends", checkAccessWithSecretKey(), FollowController.showFriends);

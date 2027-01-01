@@ -235,6 +235,9 @@ exports.status = async (req, res) => {
     const txnid = req.query.txnid;
     let order = await PayuOrder.findOne({ txnid });
     if (!order) return res.json({ status: false, message: "Unknown transaction" });
+    if (req.user && String(order.userId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot access another user's payment order." });
+    }
     if (order.status === "pending" || order.status === "processing") {
       await settle(txnid, null);
       order = await PayuOrder.findOne({ txnid });

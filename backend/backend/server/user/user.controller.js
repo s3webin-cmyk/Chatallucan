@@ -3858,6 +3858,12 @@ exports.claimDressup = async (req, res) => {
 exports.buyDressup = async (req, res) => {
   try {
     const { userId, dressupId } = req.body;
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ status: false, message: "Valid userId is required" });
+    }
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot purchase dressup for another user." });
+    }
     const user = await User.findById(userId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
 
@@ -3867,9 +3873,12 @@ exports.buyDressup = async (req, res) => {
 
     if (!user.dressups) user.dressups = ["casual_tank"];
     if (user.dressups.includes(dressupId)) {
-      user.currentDressup = dressupId;
-      await user.save();
-      return res.status(200).json({ status: true, message: "Dressup equipped!", currentDressup: dressupId, user });
+      const updated = await User.findByIdAndUpdate(
+        user._id,
+        { $set: { currentDressup: dressupId } },
+        { new: true }
+      );
+      return res.status(200).json({ status: true, message: "Dressup equipped!", currentDressup: dressupId, user: updated });
     }
 
     const isPrivileged = Boolean(user.isAppAdmin || user.isAdmin);
@@ -3880,30 +3889,49 @@ exports.buyDressup = async (req, res) => {
       return res.status(200).json({ status: false, message: `Requires VIP Level ${item.vipRequirement} to unlock ${item.name}` });
     }
 
+    let updatedUser;
     if (item.price > 0 && !item.isFree && !isPrivileged) {
-      if (item.currency === "coin") {
-        if (user.coin < item.price) {
-          return res.status(200).json({ status: false, message: "Insufficient coins" });
-        }
-        user.coin -= item.price;
-      } else {
-        if (user.diamond < item.price) {
-          return res.status(200).json({ status: false, message: "Insufficient diamonds" });
-        }
-        user.diamond -= item.price;
+      const field = item.currency === "coin" ? "coin" : "diamond";
+      const incQuery = { [field]: -item.price };
+      if (field === "coin") {
+        incQuery.spentCoin = item.price;
       }
+      updatedUser = await User.findOneAndUpdate(
+        { _id: user._id, [field]: { $gte: item.price }, dressups: { $ne: dressupId } },
+        {
+          $inc: incQuery,
+          $addToSet: { dressups: dressupId },
+          $set: { currentDressup: dressupId },
+        },
+        { new: true }
+      );
+      if (!updatedUser) {
+        const fresh = await User.findById(user._id);
+        if (fresh && Array.isArray(fresh.dressups) && fresh.dressups.includes(dressupId)) {
+          return res.status(200).json({ status: true, message: "Dressup equipped!", currentDressup: dressupId, user: fresh });
+        }
+        return res.status(200).json({
+          status: false,
+          message: field === "coin" ? "Insufficient coins" : "Insufficient diamonds",
+        });
+      }
+    } else {
+      updatedUser = await User.findByIdAndUpdate(
+        user._id,
+        {
+          $addToSet: { dressups: dressupId },
+          $set: { currentDressup: dressupId },
+        },
+        { new: true }
+      );
     }
-
-    user.dressups.push(dressupId);
-    user.currentDressup = dressupId;
-    await user.save();
 
     return res.status(200).json({
       status: true,
       message: `Successfully purchased and equipped ${item.name}!`,
-      user,
-      currentDressup: user.currentDressup,
-      unlockedDressups: user.dressups,
+      user: updatedUser,
+      currentDressup: updatedUser.currentDressup,
+      unlockedDressups: updatedUser.dressups,
     });
   } catch (error) {
     return res.status(500).json({ status: false, error: error.message });
@@ -4044,7 +4072,7 @@ exports.sendDirectGift = async (req, res) => {
 
     const {
       clampGiftDiamondPrice,
-      debitSenderForGift,
+      computeGiftCost,
       awardGiftIntimacy,
     } = require("../gift/giftEconomy.helper");
 
@@ -4064,50 +4092,86 @@ exports.sendDirectGift = async (req, res) => {
     }
 
     const requestedCurrency = currencyType || ((sender.diamond || 0) >= unitCost * multiplier ? "diamond" : "coin");
-    const paymentResult = debitSenderForGift(sender, unitCost, multiplier, requestedCurrency, false, { receiverId });
-    if (!paymentResult.ok) {
-      return res.status(paymentResult.statusCode || 200).json({
+    const costInfo = computeGiftCost(unitCost, multiplier, requestedCurrency, false);
+    const vipLv = effectiveVipLevel(sender);
+    if ((costInfo.currencyType === "vipCoin" || costInfo.currencyType === "vipStar") && vipLv <= 0) {
+      return res.status(403).json({
         status: false,
-        message: paymentResult.message,
+        message: "Only VIP users can gift using VIP Coins or VIP Stars!",
       });
     }
 
-    const totalCost = paymentResult.diamondEquivalent;
-    const isDiamond = paymentResult.currencyType !== "coin";
-
-    receiver.receivedGiftCount = (receiver.receivedGiftCount || 0) + multiplier;
-    if (isDiamond) {
-      receiver.receivedGiftDiamonds = (receiver.receivedGiftDiamonds || 0) + totalCost;
-    } else {
-      receiver.receivedGiftCoins = (receiver.receivedGiftCoins || 0) + totalCost;
+    const balanceFieldMap = {
+      vipStar: "starBalance",
+      vipCoin: "vipCoinBalance",
+      coin: "coin",
+      diamond: "diamond",
+    };
+    const balanceField = balanceFieldMap[costInfo.currencyType] || "diamond";
+    const updatedSender = await User.findOneAndUpdate(
+      { _id: sender._id, [balanceField]: { $gte: costInfo.unitsNeeded } },
+      {
+        $inc: {
+          [balanceField]: -costInfo.unitsNeeded,
+          spentCoin: costInfo.diamondEquivalent,
+          vipExp: multiplier / 10.0,
+        },
+      },
+      { new: true }
+    );
+    if (!updatedSender) {
+      return res.status(200).json({
+        status: false,
+        message: `Insufficient ${costInfo.currencyType} (need ${costInfo.unitsNeeded})`,
+      });
     }
-    receiver.totalGiftEarnings = (receiver.totalGiftEarnings || 0) + totalCost;
-    receiver.exp = (receiver.exp || 0) + totalCost;
+
+    const totalCost = costInfo.diamondEquivalent;
+    const isDiamond = costInfo.currencyType !== "coin";
+
+    const updatedReceiver = await User.findByIdAndUpdate(
+      receiver._id,
+      {
+        $inc: {
+          receivedGiftCount: multiplier,
+          [isDiamond ? "receivedGiftDiamonds" : "receivedGiftCoins"]: totalCost,
+          totalGiftEarnings: totalCost,
+          exp: totalCost,
+        },
+      },
+      { new: true }
+    );
 
     const { calculateLevel, calculateVipLevel } = require("../../util/levelConfig");
-    const newSenderLevel = calculateLevel(sender.spentCoin);
-    if (newSenderLevel > (sender.level || 1)) sender.level = newSenderLevel;
-    const newReceiverLevel = calculateLevel(receiver.exp);
-    if (newReceiverLevel > (receiver.level || 1)) receiver.level = newReceiverLevel;
+    const newSenderLevel = calculateLevel(updatedSender.spentCoin);
+    const newVipLevel = calculateVipLevel(updatedSender.vipExp);
+    const senderLevelUpdate = {};
+    if (newSenderLevel > (updatedSender.level || 1)) senderLevelUpdate.level = newSenderLevel;
+    if (newVipLevel > (updatedSender.vipLevel || 0)) senderLevelUpdate.vipLevel = newVipLevel;
+    if (Object.keys(senderLevelUpdate).length > 0) {
+      await User.updateOne({ _id: updatedSender._id }, { $set: senderLevelUpdate });
+    }
 
-    sender.vipExp = (sender.vipExp || 0) + multiplier / 10.0;
-    const newVipLevel = calculateVipLevel(sender.vipExp);
-    if (newVipLevel > (sender.vipLevel || 0)) sender.vipLevel = newVipLevel;
+    if (updatedReceiver) {
+      const newReceiverLevel = calculateLevel(updatedReceiver.exp);
+      if (newReceiverLevel > (updatedReceiver.level || 1)) {
+        await User.updateOne({ _id: updatedReceiver._id }, { $set: { level: newReceiverLevel } });
+      }
+    }
 
-    await Promise.all([sender.save(), receiver.save()]);
-    const intimacyGain = await awardGiftIntimacy(sender._id, receiver._id, totalCost);
+    const intimacyGain = await awardGiftIntimacy(updatedSender._id, receiver._id, totalCost);
 
     try {
       const History = require("../history/history.model");
-      const isVipCurrency = paymentResult.currencyType === "vipCoin" || paymentResult.currencyType === "vipStar";
+      const isVipCurrency = costInfo.currencyType === "vipCoin" || costInfo.currencyType === "vipStar";
       await History.create({
-        userId: sender._id,
+        userId: updatedSender._id,
         receiverId: receiver._id,
-        coin: paymentResult.currencyType === "coin" ? paymentResult.unitsNeeded : 0,
-        diamond: paymentResult.currencyType === "diamond" ? paymentResult.unitsNeeded : (isVipCurrency ? paymentResult.diamondEquivalent : 0),
+        coin: costInfo.currencyType === "coin" ? costInfo.unitsNeeded : 0,
+        diamond: costInfo.currencyType === "diamond" ? costInfo.unitsNeeded : (isVipCurrency ? costInfo.diamondEquivalent : 0),
         paymentGateway: isVipCurrency
-          ? `${paymentResult.currencyType}:${paymentResult.unitsNeeded}`
-          : paymentResult.currencyType,
+          ? `${costInfo.currencyType}:${costInfo.unitsNeeded}`
+          : costInfo.currencyType,
         isIncome: false,
         type: 0,
         date: new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
@@ -4119,12 +4183,12 @@ exports.sendDirectGift = async (req, res) => {
     return res.status(200).json({
       status: true,
       message: `Sent ${giftName || "Gift"} x${multiplier} to ${receiver.name || "user"}!`,
-      senderDiamond: sender.diamond || 0,
-      senderCoin: sender.coin || 0,
-      senderVipCoin: sender.vipCoinBalance || 0,
-      senderVipStar: sender.starBalance || 0,
-      usedCurrency: paymentResult.currencyType,
-      unitsCharged: paymentResult.unitsNeeded,
+      senderDiamond: updatedSender.diamond || 0,
+      senderCoin: updatedSender.coin || 0,
+      senderVipCoin: updatedSender.vipCoinBalance || 0,
+      senderVipStar: updatedSender.starBalance || 0,
+      usedCurrency: costInfo.currencyType,
+      unitsCharged: costInfo.unitsNeeded,
       diamondEquivalent: totalCost,
       intimacyGain,
     });
@@ -4137,10 +4201,13 @@ exports.sendDirectGift = async (req, res) => {
 // [App] VIP 16 Delete & Recover ID (Up to 3 times)
 exports.deleteOrRecoverId = async (req, res) => {
   try {
-    const userId = (req.body.userId || req.query.userId || "").toString().trim();
+    const userId = (req.body.userId || req.query.userId || (req.user ? req.user._id : "")).toString().trim();
     const action = (req.body.action || req.query.action || "delete").toString().trim().toLowerCase();
     if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
       return res.status(200).json({ status: false, message: "Valid userId is required." });
+    }
+    if (req.user && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot delete or recover another user's ID." });
     }
 
     const user = await User.findById(userId);
