@@ -473,6 +473,156 @@ void main() {
     }
   });
 
+  test('Bug #27: VideoCallreceive.runEmitAfterConnect waits for connect and flush before returning', () async {
+    // 1. Already connected: emits immediately, waits flushDelay before completing.
+    final events1 = <String>[];
+    final sw = Stopwatch()..start();
+    final ok1 = await VideoCallreceive.runEmitAfterConnect(
+      isConnected: true,
+      waitForConnect: (_) async {
+        events1.add('wait');
+        return true;
+      },
+      emitEvents: () => events1.add('emit'),
+      flushDelay: const Duration(milliseconds: 40),
+    );
+    sw.stop();
+    expect(ok1, isTrue);
+    expect(events1, ['emit']);
+    expect(sw.elapsedMilliseconds, greaterThanOrEqualTo(30));
+
+    // 2. Delayed connect: waits for onConnect, emits once, flushes before returning.
+    final events2 = <String>[];
+    final ok2 = await VideoCallreceive.runEmitAfterConnect(
+      isConnected: false,
+      waitForConnect: (timeout) async {
+        events2.add('connecting');
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        events2.add('connected');
+        return true;
+      },
+      emitEvents: () => events2.add('emit'),
+      flushDelay: const Duration(milliseconds: 20),
+    );
+    expect(ok2, isTrue);
+    expect(events2, ['connecting', 'connected', 'emit']);
+
+    // 3. Connect timeout/disposed: returns false and never emits.
+    final events3 = <String>[];
+    final ok3 = await VideoCallreceive.runEmitAfterConnect(
+      isConnected: false,
+      waitForConnect: (_) async => false,
+      emitEvents: () => events3.add('emit'),
+      flushDelay: const Duration(milliseconds: 20),
+    );
+    expect(ok3, isFalse);
+    expect(events3, isEmpty);
+  });
+
+  testWidgets('Bug #27: VideoCallreceive accept defers navigation and decline waits before closing', (tester) async {
+    final sentinelSocket = io.io(
+      'http://127.0.0.1:1',
+      io.OptionBuilder().setTransports(['websocket']).disableAutoConnect().build(),
+    );
+    socket = sentinelSocket;
+
+    final errors = <FlutterErrorDetails>[];
+    final prev = FlutterError.onError;
+    FlutterError.onError = (d) => errors.add(d);
+    try {
+      // Accept flow: tapping accept must NOT synchronously dispose VideoCallreceive before connect/flush.
+      await tester.pumpWidget(
+        const GetMaterialApp(
+          home: VideoCallreceive(
+            callerName: 'Caller',
+            callerImage: '',
+            callID: 'call_accept_1',
+            receiveCallData: {
+              'callId': 'call_accept_1',
+              'token': 'tok',
+              'channel': 'chan',
+            },
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.byIcon(Icons.call));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(VideoCallreceive), findsOneWidget,
+          reason: 'Accept must wait for videoCallRoom connect/emit/flush before Get.off');
+      expect(identical(socket, sentinelSocket), isTrue);
+
+      // Unmount while awaiting connect: completer unblocks cleanly with zero navigation/errors.
+      await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(errors, isEmpty);
+
+      // Decline flow: push real route (Get.testMode=false), tap decline, verify flush wait before pop.
+      Get.testMode = false;
+      try {
+        await tester.pumpWidget(
+          const GetMaterialApp(
+            home: Scaffold(body: Center(child: Text('HomeRoute'))),
+          ),
+        );
+        await tester.pump();
+        unawaited(Get.to(() => const VideoCallreceive(
+              callerName: 'Caller',
+              callerImage: '',
+              callID: 'call_decline_1',
+              receiveCallData: {
+                'callId': 'call_decline_1',
+                'token': 'tok',
+                'channel': 'chan',
+              },
+            )));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.byType(VideoCallreceive), findsOneWidget);
+
+        await tester.tap(find.byIcon(Icons.call_end));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byType(VideoCallreceive), findsOneWidget,
+            reason: 'Decline must wait for connect/flush window before Get.back()');
+
+        // Advance past the 1500ms connect timeout so Decline completes and pops back.
+        await tester.pump(const Duration(milliseconds: 1700));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.byType(VideoCallreceive), findsNothing);
+        expect(find.text('HomeRoute'), findsOneWidget);
+        expect(identical(socket, sentinelSocket), isTrue);
+        expect(errors, isEmpty);
+      } finally {
+        Get.testMode = true;
+      }
+    } finally {
+      sentinelSocket.dispose();
+      FlutterError.onError = prev;
+    }
+  });
+
+  test('Bug #27: Message_Show routes all chat and gift emits through (_chatSocket ?? socket)', () {
+    final file = File('lib/app/modules/Messages/views/Message_Show.dart');
+    expect(file.existsSync(), isTrue, reason: 'Expected Message_Show.dart at package root');
+    final source = file.readAsStringSync();
+
+    final roomScopedEmits = RegExp(r'\(_chatSocket\s*\?\?\s*socket\)\.emit\(\s*["\x27]chat["\x27]').allMatches(source).length;
+    expect(roomScopedEmits, greaterThanOrEqualTo(3),
+        reason: 'sendMessage, _handleSendLuxuryGift, and giftsheet must all use (_chatSocket ?? socket).emit("chat", ...)');
+
+    final lines = source.split('\n');
+    final rawGlobalEmits = <String>[];
+    for (int idx = 0; idx < lines.length; idx++) {
+      final line = lines[idx];
+      if (RegExp(r'\bsocket\.emit\(\s*["\x27]chat["\x27]').hasMatch(line) &&
+          !line.contains('(_chatSocket ?? socket).emit')) {
+        rawGlobalEmits.add('L${idx + 1}: ${line.trim()}');
+      }
+    }
+    expect(rawGlobalEmits, isEmpty,
+        reason: 'Found raw global socket.emit("chat", ...) in Message_Show.dart: $rawGlobalEmits');
+  });
+
   // =========================================================================
   // BUG #28: Safe casts, null guards, Obx reactivity, scrollController.hasClients, dispose
   // =========================================================================

@@ -1084,7 +1084,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
       return base.endsWith('/') ? base + url : '$base/$url';
     }());
 
-    socket.emit("chat", {
+    (_chatSocket ?? socket).emit("chat", {
       "topicId": widget.chatRoomId,
       "senderId": widget.senderId,
       "receiverId": recipientId.isNotEmpty ? recipientId : widget.userId2,
@@ -1208,7 +1208,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                         userCoins.value -= totalCost;
                         getstorage.write("UserCoins", userCoins.value);
                         
-                        socket.emit("chat", {
+                        (_chatSocket ?? socket).emit("chat", {
                           "topicId": widget.chatRoomId,
                           "senderId": widget.senderId,
                           "receiverId": widget.userId2,
