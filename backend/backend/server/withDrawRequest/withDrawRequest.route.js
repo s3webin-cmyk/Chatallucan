@@ -4,7 +4,7 @@ const route = express.Router();
 const WithdrawRequestController = require("./withDrawRequest.controller");
 
 const AdminMiddleware = require("../middleware/admin.middleware");
-const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 //Get request [ adminPanel ]
 route.get("/get", AdminMiddleware, WithdrawRequestController.adminIndex);
@@ -16,7 +16,7 @@ route.patch("/requestAccept", AdminMiddleware, WithdrawRequestController.request
 route.patch("/requestDecline", AdminMiddleware, WithdrawRequestController.requestDecline);
 
 //Create Withdraw [Backend]
-route.post("/", checkAccessWithSecretKey(), WithdrawRequestController.store);
+route.post("/", verifyUserOrSecretKey, WithdrawRequestController.store);
 
 //Create Withdraw [adminPanel]
 route.post("/createAdmin", AdminMiddleware, WithdrawRequestController.adminStore);
@@ -25,12 +25,12 @@ route.post("/createAdmin", AdminMiddleware, WithdrawRequestController.adminStore
 route.get("/adminGet", AdminMiddleware, WithdrawRequestController.adminGetWithdraw);
 
 //Get request [app ]
-route.get("/", checkAccessWithSecretKey(), WithdrawRequestController.index);
+route.get("/", verifyUserOrSecretKey, WithdrawRequestController.index);
 
 //Update request [app]
-route.patch("/", checkAccessWithSecretKey(), WithdrawRequestController.update);
+route.patch("/", verifyUserOrSecretKey, WithdrawRequestController.update);
 
 //Get request [app]
-route.delete("/", checkAccessWithSecretKey(), WithdrawRequestController.delete);
+route.delete("/", verifyUserOrSecretKey, WithdrawRequestController.delete);
 
 module.exports = route;

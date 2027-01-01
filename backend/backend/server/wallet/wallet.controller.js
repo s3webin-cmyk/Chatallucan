@@ -70,58 +70,79 @@ exports.convertVipCurrency = async (req, res) => {
       return res.status(403).json({ status: false, message: "Forbidden: cannot convert currency for another user." });
     }
 
-    const user = await User.findById(userId);
-    if (!user) return res.status(200).json({ status: false, message: "User not found!" });
+    const existingUser = await User.findById(userId).select("isVip vipLevel");
+    if (!existingUser) return res.status(200).json({ status: false, message: "User not found!" });
+    if (effectiveVipLevel(existingUser) <= 0) {
+      return res.status(403).json({ status: false, message: "VIP currency conversion is only available for VIP members." });
+    }
 
     const D_PER_STAR = VIP_ECONOMY.STAR_TO_DIAMOND; // 100
     const D_PER_VCOIN = VIP_ECONOMY.VIP_COIN_TO_DIAMOND; // 10
+    let debitField;
+    let creditField;
+    let debitAmt;
+    let creditAmt;
     let msg = "";
+    let insufficientMsg = "";
 
     if (direction === "diamondToStar") {
-      const diamondCost = qty * D_PER_STAR;
-      if ((user.diamond || 0) < diamondCost) {
-        return res.status(200).json({ status: false, message: `Need ${diamondCost} Diamonds for ${qty} Stars.` });
-      }
-      user.diamond -= diamondCost;
-      user.starBalance = (user.starBalance || 0) + qty;
-      msg = `Converted ${diamondCost} Diamonds into ${qty} Stars!`;
+      debitField = "diamond";
+      creditField = "starBalance";
+      debitAmt = qty * D_PER_STAR;
+      creditAmt = qty;
+      msg = `Converted ${debitAmt} Diamonds into ${qty} Stars!`;
+      insufficientMsg = `Need ${debitAmt} Diamonds for ${qty} Stars.`;
     } else if (direction === "starToDiamond") {
-      if ((user.starBalance || 0) < qty) {
-        return res.status(200).json({ status: false, message: `Insufficient Stars (${user.starBalance || 0} available).` });
-      }
-      const gain = qty * D_PER_STAR;
-      user.starBalance -= qty;
-      user.diamond = (user.diamond || 0) + gain;
-      msg = `Converted ${qty} Stars into ${gain} Diamonds!`;
+      debitField = "starBalance";
+      creditField = "diamond";
+      debitAmt = qty;
+      creditAmt = qty * D_PER_STAR;
+      msg = `Converted ${qty} Stars into ${creditAmt} Diamonds!`;
+      insufficientMsg = `Insufficient Stars (need ${qty}).`;
     } else if (direction === "diamondToVipCoin") {
-      const diamondCost = qty * D_PER_VCOIN;
-      if ((user.diamond || 0) < diamondCost) {
-        return res.status(200).json({ status: false, message: `Need ${diamondCost} Diamonds for ${qty} VIP Coins.` });
-      }
-      user.diamond -= diamondCost;
-      user.vipCoinBalance = (user.vipCoinBalance || 0) + qty;
-      msg = `Converted ${diamondCost} Diamonds into ${qty} VIP Coins!`;
+      debitField = "diamond";
+      creditField = "vipCoinBalance";
+      debitAmt = qty * D_PER_VCOIN;
+      creditAmt = qty;
+      msg = `Converted ${debitAmt} Diamonds into ${qty} VIP Coins!`;
+      insufficientMsg = `Need ${debitAmt} Diamonds for ${qty} VIP Coins.`;
     } else if (direction === "vipCoinToDiamond") {
-      if ((user.vipCoinBalance || 0) < qty) {
-        return res.status(200).json({ status: false, message: `Insufficient VIP Coins (${user.vipCoinBalance || 0} available).` });
-      }
-      const gain = qty * D_PER_VCOIN;
-      user.vipCoinBalance -= qty;
-      user.diamond = (user.diamond || 0) + gain;
-      msg = `Converted ${qty} VIP Coins into ${gain} Diamonds!`;
+      debitField = "vipCoinBalance";
+      creditField = "diamond";
+      debitAmt = qty;
+      creditAmt = qty * D_PER_VCOIN;
+      msg = `Converted ${qty} VIP Coins into ${creditAmt} Diamonds!`;
+      insufficientMsg = `Insufficient VIP Coins (need ${qty}).`;
     } else {
       return res.status(200).json({ status: false, message: "Unsupported conversion direction." });
     }
 
-    await user.save();
+    const updatedUser = await User.findOneAndUpdate(
+      { _id: userId, [debitField]: { $gte: debitAmt } },
+      { $inc: { [debitField]: -debitAmt, [creditField]: creditAmt } },
+      { new: true }
+    );
+    if (!updatedUser) {
+      return res.status(200).json({ status: false, message: insufficientMsg });
+    }
+
+    const history = new History();
+    history.userId = updatedUser._id;
+    history.diamond = debitField === "diamond" ? debitAmt : (creditField === "diamond" ? creditAmt : 0);
+    history.coin = 0;
+    history.type = 5; // conversion / exchange
+    history.isIncome = creditField === "diamond";
+    history.date = moment().format("YYYY-MM-DD HH:mm:ss");
+    await history.save();
+
     return res.status(200).json({
       status: true,
       message: msg,
       data: {
-        diamonds: user.diamond,
-        starBalance: user.starBalance || 0,
-        vipCoinBalance: user.vipCoinBalance || 0,
-        coins: user.coin,
+        diamonds: updatedUser.diamond,
+        starBalance: updatedUser.starBalance || 0,
+        vipCoinBalance: updatedUser.vipCoinBalance || 0,
+        coins: updatedUser.coin,
       },
     });
   } catch (error) {
@@ -129,7 +150,7 @@ exports.convertVipCurrency = async (req, res) => {
   }
 };
 
-// [App] Play Lucky Spin Mini-Game using VIP Stars (1 Star = 20 Diamonds value)
+// [App] Play Lucky Spin Mini-Game using VIP Stars (rebalanced negative-EV house edge)
 exports.playStarGame = async (req, res) => {
   try {
     const { userId, starBet = 1 } = req.body;
@@ -140,7 +161,7 @@ exports.playStarGame = async (req, res) => {
     if (req.user && String(req.user._id) !== String(userId)) {
       return res.status(403).json({ status: false, message: "Forbidden: cannot play for another user." });
     }
-    const user = await User.findOneAndUpdate(
+    let user = await User.findOneAndUpdate(
       { _id: userId, starBalance: { $gte: bet } },
       { $inc: { starBalance: -bet } },
       { new: true }
@@ -150,29 +171,34 @@ exports.playStarGame = async (req, res) => {
       if (!exists) return res.status(200).json({ status: false, message: "User not found!" });
       return res.status(200).json({ status: false, message: `Need ${bet} Star(s) to play!` });
     }
-    // Balanced arcade multipliers: 0x, 1x, 2x, 3x, 5x Stars or bonus Coins
+    // Rebalanced negative-EV multipliers (~28.5% house edge):
+    // 0.03 * 3S + 0.12 * 2S + 0.25 * 1S = 0.58 Stars EV; 0.30 * 15C = 4.5 Coins EV
     const roll = Math.random();
     let wonStars = 0;
     let wonCoins = 0;
     let prizeLabel = "Better luck next spin!";
-    if (roll > 0.94) {
-      wonStars = bet * 5;
+    if (roll > 0.97) {
+      wonStars = bet * 3;
       prizeLabel = `JACKPOT! Won ${wonStars} Stars!`;
-    } else if (roll > 0.78) {
+    } else if (roll > 0.85) {
       wonStars = bet * 2;
       prizeLabel = `Big Win! Won ${wonStars} Stars!`;
-    } else if (roll > 0.48) {
+    } else if (roll > 0.60) {
       wonStars = bet;
-      wonCoins = 50 * bet;
-      prizeLabel = `Won ${wonStars} Star + ${wonCoins} Coins!`;
-    } else if (roll > 0.25) {
-      wonCoins = 40 * bet;
+      prizeLabel = `Won ${wonStars} Star(s)!`;
+    } else if (roll > 0.30) {
+      wonCoins = 15 * bet;
       prizeLabel = `Bonus ${wonCoins} Coins!`;
     }
 
-    user.starBalance += wonStars;
-    user.coin = (user.coin || 0) + wonCoins;
-    await user.save();
+    if (wonStars > 0 || wonCoins > 0) {
+      const credited = await User.findByIdAndUpdate(
+        userId,
+        { $inc: { starBalance: wonStars, coin: wonCoins } },
+        { new: true }
+      );
+      if (credited) user = credited;
+    }
 
     return res.status(200).json({
       status: true,
@@ -259,6 +285,10 @@ exports.withdraw = async (req, res) => {
     const diamondToWithdraw = Number(diamond);
     if (!Number.isInteger(diamondToWithdraw) || diamondToWithdraw <= 0) {
       return res.status(200).json({ status: false, message: "Valid positive integer diamond amount is required!" });
+    }
+    const withdrawLimit = Number((global.settingJSON && global.settingJSON.withdrawLimit) || 0);
+    if (withdrawLimit > 0 && diamondToWithdraw < withdrawLimit) {
+      return res.status(200).json({ status: false, message: `Minimum withdrawal limit is ${withdrawLimit} diamonds.` });
     }
 
     const user = await User.findOneAndUpdate(

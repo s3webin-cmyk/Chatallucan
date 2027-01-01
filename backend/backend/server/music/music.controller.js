@@ -1,28 +1,37 @@
 const Music = require("./music.model");
 const User = require("../user/user.model");
 const fs = require("fs");
+const path = require("path");
+const mongoose = require("mongoose");
 const config = require("../../config");
 const { baseURL } = config;
 
 exports.uploadMusic = async (req, res) => {
   try {
-    if (!req.body.userId || !req.body.title) {
-      return res.status(200).json({ status: false, message: "Invalid Details" });
+    const rawUserId = req.user ? String(req.user._id) : req.body.userId;
+    if (!rawUserId || !req.body.title) {
+      return res.status(400).json({ status: false, message: "Invalid Details" });
     }
-    
-    if (!req.files || !req.files.audioFile) {
-        return res.status(200).json({ status: false, message: "Please upload an audio file" });
+    if (!mongoose.Types.ObjectId.isValid(rawUserId)) {
+      return res.status(400).json({ status: false, message: "Invalid userId" });
+    }
+    if (req.user && req.body.userId && String(req.body.userId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot upload music for another user" });
     }
 
-    const userId = await User.findById(req.body.userId);
-    if (!userId) {
-      return res.status(200).json({ status: false, message: "User does not exists !" });
+    if (!req.files || !req.files.audioFile) {
+      return res.status(400).json({ status: false, message: "Please upload an audio file" });
+    }
+
+    const user = await User.findById(rawUserId);
+    if (!user) {
+      return res.status(404).json({ status: false, message: "User does not exists !" });
     }
 
     const music = new Music();
-    music.userId = req.body.userId;
-    music.title = req.body.title;
-    music.duration = req.body.duration || 0;
+    music.userId = user._id;
+    music.title = String(req.body.title).trim();
+    music.duration = Number(req.body.duration) || 0;
     music.audioFile = baseURL + req.files.audioFile[0].path;
 
     await music.save();
@@ -79,9 +88,16 @@ const defaultTracks = [
 
 exports.getMyMusic = async (req, res) => {
     try {
-        const userId = req.query.userId;
-        const userMusicList = (userId && userId.toString() !== "null" && userId.toString() !== "undefined")
-            ? await Music.find({ userId }).sort({ createdAt: -1 })
+        const rawUserId = req.user ? String(req.user._id) : req.query.userId;
+        const hasValidUserId =
+            rawUserId &&
+            rawUserId.toString() !== "null" &&
+            rawUserId.toString() !== "undefined";
+        if (hasValidUserId && !mongoose.Types.ObjectId.isValid(rawUserId)) {
+            return res.status(400).json({ status: false, message: "Invalid userId" });
+        }
+        const userMusicList = hasValidUserId
+            ? await Music.find({ userId: rawUserId }).sort({ createdAt: -1 })
             : [];
         const dbDefaultMusic = await Music.find({ isDefault: true }).sort({ createdAt: -1 });
 
@@ -104,19 +120,35 @@ exports.getMyMusic = async (req, res) => {
 
 exports.deleteMusic = async (req, res) => {
     try {
-        if (!req.query.musicId) {
-            return res.status(200).json({ status: false, message: "Invalid Details" });
+        if (!req.user && !req.admin) {
+            return res.status(401).json({ status: false, message: "Authentication required" });
         }
-        
+        if (!req.query.musicId || !mongoose.Types.ObjectId.isValid(req.query.musicId)) {
+            return res.status(400).json({ status: false, message: "Valid musicId is required" });
+        }
+
         const music = await Music.findById(req.query.musicId);
-        if(!music) {
-            return res.status(200).json({ status: false, message: "Music not found" });
+        if (!music) {
+            return res.status(404).json({ status: false, message: "Music not found" });
         }
-        
-        if (music.audioFile) {
-            const imagePath = music.audioFile.split("storage")[1];
-            if (imagePath && fs.existsSync("storage" + imagePath)) {
-                fs.unlinkSync("storage" + imagePath);
+
+        const isAdmin = Boolean(req.admin || (req.user && (req.user.isAppAdmin || req.user.isAdmin)));
+        const isOwner = Boolean(req.user && music.userId && String(music.userId) === String(req.user._id));
+        if (!isAdmin && !isOwner) {
+            return res.status(403).json({ status: false, message: "Forbidden: cannot delete another user's music" });
+        }
+
+        if (music.audioFile && typeof music.audioFile === "string") {
+            const storageRoot = path.resolve(__dirname, "../../storage");
+            const marker = music.audioFile.includes("storage/")
+                ? "storage/"
+                : (music.audioFile.includes("storage\\") ? "storage\\" : null);
+            if (marker) {
+                const rel = music.audioFile.split(marker).slice(1).join(marker).replace(/^[/\\]+/, "");
+                const resolved = path.resolve(storageRoot, rel);
+                if (resolved.startsWith(storageRoot + path.sep) && fs.existsSync(resolved)) {
+                    fs.unlinkSync(resolved);
+                }
             }
         }
         await music.deleteOne();
@@ -125,4 +157,4 @@ exports.deleteMusic = async (req, res) => {
         console.log(error);
         return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
     }
-}
+};

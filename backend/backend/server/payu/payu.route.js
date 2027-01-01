@@ -1,11 +1,11 @@
 const express = require("express");
 const route = express.Router();
-const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 const PayuController = require("./payu.controller");
 
-// App (needs app secret key)
-route.post("/initiate", checkAccessWithSecretKey(), PayuController.initiate);
-route.get("/status", checkAccessWithSecretKey(), PayuController.status);
+// App (requires user JWT or secretKey in grace mode)
+route.post("/initiate", verifyUserOrSecretKey, PayuController.initiate);
+route.get("/status", verifyUserOrSecretKey, PayuController.status);
 
 // PayU (public; each handler verifies PayU's signature / confirms with PayU)
 route.all("/callback", PayuController.callback);

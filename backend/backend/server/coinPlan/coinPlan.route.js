@@ -9,30 +9,34 @@ const upload = multer({
 const CoinPlanController = require("./coinPlan.controller");
 
 const checkAccessWithSecretKey = require("../../checkAccess");
+const AdminMiddleware = require("../middleware/admin.middleware");
 const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 //create coin plan [Backend]
-route.post("/", checkAccessWithSecretKey(), CoinPlanController.store);
+route.post("/", AdminMiddleware, CoinPlanController.store);
 
 //get coin plan [Backend]
-route.get("/", checkAccessWithSecretKey(), CoinPlanController.index);
+route.get("/", AdminMiddleware, CoinPlanController.index);
 
 //get coin plan [APP]
 route.get("/appPlan", checkAccessWithSecretKey(), CoinPlanController.appPlan);
 
 //update coin plan [Backend]
-route.patch("/", checkAccessWithSecretKey(), CoinPlanController.update);
+route.patch("/", AdminMiddleware, CoinPlanController.update);
 
 //delete coin plan [Backend]
-route.delete("/", checkAccessWithSecretKey(), CoinPlanController.destroy);
+route.delete("/", AdminMiddleware, CoinPlanController.destroy);
 
 //active deactivate coin plan [Backend]
-route.put("/", checkAccessWithSecretKey(), CoinPlanController.activeInactive);
+route.put("/", AdminMiddleware, CoinPlanController.activeInactive);
+
+//create Stripe PaymentIntent server-side [APP]
+route.post("/createStripeIntent", verifyUserOrSecretKey, CoinPlanController.createStripeIntent);
 
 //create coinHistory for android
 route.post("/createHistory", verifyUserOrSecretKey, CoinPlanController.createHistory);
 
-//create coinHistory for android
-route.get("/purchaseHistory", verifyUserOrSecretKey, CoinPlanController.purchaseHistory);
+//all purchase coinHistory [Backend]
+route.get("/purchaseHistory", AdminMiddleware, CoinPlanController.purchaseHistory);
 
 module.exports = route;

@@ -122,49 +122,70 @@ exports.getSalaryStats = async (req, res) => {
   }
 };
 
+const activeSalaryLocks = new Set();
+
 // Process / Pay Salary
 exports.paySalary = async (req, res) => {
+  const { adminId, amount, month } = req.body || {};
+  const lockKey = adminId && month ? `${adminId}:${month}` : null;
+  let acquired = false;
   try {
     if (!req.admin || Number(req.admin.role) !== 0) {
       return res.status(403).json({ status: false, message: "Forbidden: Superadmin access required" });
     }
-    const { adminId, amount, month } = req.body;
     const payAmount = Number(amount);
 
-    if (!adminId || !mongoose.Types.ObjectId.isValid(adminId) || !Number.isFinite(payAmount) || payAmount <= 0 || !month) {
+    if (!adminId || !mongoose.Types.ObjectId.isValid(adminId) || !Number.isFinite(payAmount) || payAmount <= 0 || !month || typeof month !== "string") {
       return res.status(400).json({ status: false, message: "Valid adminId, positive amount, and month are required" });
     }
 
-    let salary = await Salary.findOne({ adminId, month });
+    const normalizedMonth = month.trim();
+    const key = `${adminId}:${normalizedMonth}`;
+    if (activeSalaryLocks.has(key)) {
+      return res.status(409).json({ status: false, message: "Salary payment already in progress for this admin and month" });
+    }
+    activeSalaryLocks.add(key);
+    acquired = true;
 
-    if (salary && salary.status === 1) {
+    const existingPaid = await Salary.findOne({ adminId, month: normalizedMonth, status: 1 });
+    if (existingPaid) {
       return res.status(200).json({ status: false, message: "Salary already paid for this month" });
     }
 
+    const salary = await Salary.findOneAndUpdate(
+      { adminId, month: normalizedMonth, status: { $ne: 1 } },
+      {
+        $set: {
+          amount: payAmount,
+          status: 1, // Paid
+          date: moment().format("YYYY-MM-DD HH:mm:ss"),
+        },
+        $setOnInsert: {
+          adminId,
+          month: normalizedMonth,
+        },
+      },
+      { upsert: true, new: true }
+    );
+
     if (!salary) {
-      salary = new Salary();
-      salary.adminId = adminId;
-      salary.month = month;
+      return res.status(200).json({ status: false, message: "Salary already paid for this month" });
     }
-
-    salary.amount = amount;
-    salary.status = 1; // Paid
-    salary.date = moment().format("YYYY-MM-DD HH:mm:ss");
-
-    await salary.save();
-
-    // Optionally update Admin's wallet if needed
-    // const admin = await Admin.findById(adminId);
-    // admin.wallet += amount;
-    // await admin.save();
 
     return res.status(200).json({
       status: true,
       message: "Salary processed successfully",
-      salary
+      salary,
     });
   } catch (error) {
+    if (error && error.code === 11000) {
+      return res.status(200).json({ status: false, message: "Salary already paid for this month" });
+    }
     console.error(error);
     return res.status(500).json({ status: false, message: error.message || "Internal Server Error" });
+  } finally {
+    if (acquired && lockKey) {
+      activeSalaryLocks.delete(`${adminId}:${month.trim()}`);
+    }
   }
 };

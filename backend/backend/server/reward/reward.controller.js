@@ -5,53 +5,70 @@ const dayjs = require("dayjs");
 // Daily Check-In
 exports.dailyCheckIn = async (req, res) => {
   try {
-    const userId = req.body.userId;
-    if (!userId) {
-      return res.status(200).json({ status: false, message: "UserId is required" });
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ status: false, message: "Authentication required" });
     }
-    const user = await User.findById(userId);
-    if (!user) {
-      return res.status(200).json({ status: false, message: "User not found" });
+    const userId = req.user._id;
+    if (req.body && req.body.userId && String(req.body.userId) !== String(userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot check in for another user." });
     }
 
-    const today = dayjs().startOf('day');
-    
-    // Check if user has lastCheckIn Date
-    if (user.lastCheckIn) {
-      const lastCheckInDate = dayjs(user.lastCheckIn).startOf('day');
-      
-      // If last check in was today
+    const existing = await User.findById(userId).select("lastCheckIn consecutiveCheckIns");
+    if (!existing) {
+      return res.status(404).json({ status: false, message: "User not found" });
+    }
+
+    const today = dayjs().startOf("day");
+    const startOfDay = today.toDate();
+    const yesterday = today.subtract(1, "day");
+
+    let newConsecutive = 1;
+    if (existing.lastCheckIn) {
+      const lastCheckInDate = dayjs(existing.lastCheckIn).startOf("day");
       if (today.isSame(lastCheckInDate)) {
         return res.status(200).json({
           status: false,
           message: "You have already claimed your reward for today.",
-          consecutiveCheckIns: user.consecutiveCheckIns,
+          consecutiveCheckIns: existing.consecutiveCheckIns || 0,
         });
       }
-      
-      // If last check in was yesterday, increment. Otherwise, reset to 1
-      if (today.subtract(1, 'day').isSame(lastCheckInDate)) {
-        user.consecutiveCheckIns = (user.consecutiveCheckIns || 0) + 1;
-      } else {
-        user.consecutiveCheckIns = 1;
+      if (yesterday.isSame(lastCheckInDate)) {
+        newConsecutive = (existing.consecutiveCheckIns || 0) + 1;
       }
-    } else {
-      user.consecutiveCheckIns = 1;
     }
 
     // Define rewards (e.g. 50 coins * consecutive days, max 350)
-    let rewardCoins = 50 * user.consecutiveCheckIns;
-    if (rewardCoins > 350) rewardCoins = 350;
+    const rewardCoins = Math.min(350, 50 * newConsecutive);
 
-    user.coin += rewardCoins;
-    user.lastCheckIn = new Date();
-    await user.save();
+    // Atomic conditional update so concurrent requests can never multi-claim
+    const updatedUser = await User.findOneAndUpdate(
+      {
+        _id: userId,
+        $or: [
+          { lastCheckIn: { $lt: startOfDay } },
+          { lastCheckIn: null },
+          { lastCheckIn: { $exists: false } },
+        ],
+      },
+      {
+        $set: { lastCheckIn: new Date(), consecutiveCheckIns: newConsecutive },
+        $inc: { coin: rewardCoins },
+      },
+      { new: true }
+    );
+    if (!updatedUser) {
+      return res.status(200).json({
+        status: false,
+        message: "You have already claimed your reward for today.",
+        consecutiveCheckIns: existing.consecutiveCheckIns || 0,
+      });
+    }
 
     return res.status(200).json({
       status: true,
       message: `Checked in successfully! You received ${rewardCoins} coins.`,
       rewardCoins,
-      consecutiveCheckIns: user.consecutiveCheckIns,
+      consecutiveCheckIns: updatedUser.consecutiveCheckIns,
     });
   } catch (error) {
     console.log(error);
@@ -62,7 +79,11 @@ exports.dailyCheckIn = async (req, res) => {
 // Get Reward Status
 exports.getRewardStatus = async (req, res) => {
   try {
-    const user = await User.findById(req.query.userId);
+    const userId = req.query.userId;
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ status: false, message: "Valid userId is required" });
+    }
+    const user = await User.findById(userId);
     if (!user) {
       return res.status(200).json({ status: false, message: "User not found" });
     }
@@ -90,53 +111,21 @@ exports.getRewardStatus = async (req, res) => {
   }
 };
 
-const truthDareRewardCooldown = new Map();
-
 // Claim PK Battle Chest Reward
 exports.claimPKReward = async (req, res) => {
   try {
-    const { userId, tierName } = req.body || {};
-    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
-      return res.status(400).json({ status: false, message: "Valid UserId is required" });
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ status: false, message: "Authentication required" });
     }
-    if (req.user && String(req.user._id) !== String(userId)) {
+    const userId = req.user._id;
+    if (req.body && req.body.userId && String(req.body.userId) !== String(userId)) {
       return res.status(403).json({ status: false, message: "Forbidden: cannot claim reward for another user." });
     }
-    if (tierName !== "TruthDare") {
-      return res.status(403).json({
-        status: false,
-        message: "PK chest rewards must be claimed through verified room/challenge endpoints.",
-      });
-    }
 
-    const now = Date.now();
-    const uid = String(userId);
-    const lastClaim = truthDareRewardCooldown.get(uid) || 0;
-    if (now - lastClaim < 60 * 1000) {
-      return res.status(429).json({
-        status: false,
-        message: "Please wait before claiming another Truth & Dare reward.",
-      });
-    }
-
-    const user = await User.findById(userId);
-    if (!user) {
-      return res.status(404).json({ status: false, message: "User not found" });
-    }
-
-    const diamondsAdded = 50;
-    const updatedUser = await User.findByIdAndUpdate(
-      user._id,
-      { $inc: { diamond: diamondsAdded } },
-      { new: true }
-    );
-    truthDareRewardCooldown.set(uid, now);
-
-    return res.status(200).json({
-      status: true,
-      message: `Congratulations! Received ${diamondsAdded} Diamonds from Truth & Dare!`,
-      diamond: updatedUser.diamond,
-      coin: updatedUser.coin,
+    // Unverified TruthDare 50D faucet removed: require server-verified completion record
+    return res.status(403).json({
+      status: false,
+      message: "Rewards require a server-verified completion record through room or PK challenge endpoints.",
     });
   } catch (error) {
     console.log(error);

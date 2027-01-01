@@ -38,6 +38,7 @@ const {
   ROOM_ENTER_PERMISSIONS,
   MIC_PERMISSIONS,
   effectiveVipLevel,
+  getMaxMicsForLevel,
   getMaxMicsForPolicy,
   getMaxRoomAdminsForVip,
   getRoomThemePictureLimit,
@@ -614,8 +615,8 @@ exports.getLiveUserList = async (req, res) => {
 
 exports.afterLiveHistory = async (req, res) => {
   try {
-    if (!req.query.liveStreamingId) {
-      return res.status(200).json({ status: false, message: "Invalid Detail...!" });
+    if (!req.query.liveStreamingId || !mongoose.Types.ObjectId.isValid(req.query.liveStreamingId)) {
+      return res.status(400).json({ status: false, message: "Invalid Detail...!" });
     }
 
     const liveStreaming = await LiveStreamingHistory.findById(req.query.liveStreamingId);
@@ -675,10 +676,15 @@ exports.getLiveMonitoring = async (req, res) => {
 
 exports.closeLive = async (req, res) => {
   try {
+    if (!req.user && !req.admin) {
+      return res.status(401).json({ status: false, message: "Authentication required" });
+    }
     const liveUserMongoId = req.query.liveUserMongoId || req.body.liveUserMongoId;
     const liveStreamingId = req.query.liveStreamingId || req.body.liveStreamingId;
     const userId = req.query.userId || req.body.userId;
-    const callerId = req.query.callerId || req.body.callerId || userId;
+    const callerId = req.user
+      ? String(req.user._id)
+      : (req.admin ? String(req.admin._id) : (req.query.callerId || req.body.callerId || userId));
     const isAdminClose =
       req.query.isAdminClose === "true" ||
       req.body.isAdminClose === true ||
@@ -708,8 +714,9 @@ exports.closeLive = async (req, res) => {
     if (liveUser) {
       const hostIdStr = liveUser.userId ? liveUser.userId.toString() : "";
       const callerStr = callerId ? callerId.toString() : "";
-      const isHost = Boolean(hostIdStr && (!callerStr || hostIdStr === callerStr));
-      const isAppAdminForce = Boolean(forceEndRoom || (isAdminClose && !isHost));
+      const isGlobalAdmin = Boolean(req.admin || (req.user && (req.user.isAppAdmin || req.user.isAdmin)));
+      const isHost = Boolean(hostIdStr && callerStr && hostIdStr === callerStr);
+      const isAppAdminForce = Boolean(isGlobalAdmin && (forceEndRoom || isAdminClose));
       const activeAdmins = getActiveNonHostAdminsInRoom(liveUser, global.io, callerStr);
 
       if (liveUser.isPermanentAdminRoom === true || liveUser.isFamilyRoom === true) {
@@ -728,13 +735,19 @@ exports.closeLive = async (req, res) => {
               liveUser.seats[i] = {
                 ...(s.toObject ? s.toObject() : s),
                 userId: null,
-                name: null,
-                image: null,
-                frame: "",
-                uniqueId: "",
+                uniqueId: null,
+                agoraUID: null,
                 agoraUid: null,
-                isMute: false,
+                name: null,
+                profileImage: null,
+                image: null,
+                currentFrame: "",
+                frame: "",
+                vipLevel: 0,
                 isMuted: false,
+                isMute: false,
+                isVideoMuted: false,
+                seatIndex: i,
               };
             }
           }
@@ -828,11 +841,15 @@ exports.closeLive = async (req, res) => {
         message: "Live Session Closed Successfully",
       });
     } else {
-      if (userId && mongoose.Types.ObjectId.isValid(userId)) {
-        await LiveUser.deleteMany({ userId: new mongoose.Types.ObjectId(userId) });
-        await User.findByIdAndUpdate(userId, { isLive: false, isBusy: false });
+      const isGlobalAdmin = Boolean(req.admin || (req.user && (req.user.isAppAdmin || req.user.isAdmin)));
+      const callerStr = req.user ? String(req.user._id) : "";
+      if (isGlobalAdmin || (userId && callerStr && String(userId) === callerStr)) {
+        if (userId && mongoose.Types.ObjectId.isValid(userId)) {
+          await LiveUser.deleteMany({ userId: new mongoose.Types.ObjectId(userId) });
+          await User.findByIdAndUpdate(userId, { isLive: false, isBusy: false });
+        }
       }
-      if (liveStreamingId && mongoose.Types.ObjectId.isValid(liveStreamingId)) {
+      if (isGlobalAdmin && liveStreamingId && mongoose.Types.ObjectId.isValid(liveStreamingId)) {
         await LiveUser.deleteMany({
           $or: [
             { liveStreamingId: new mongoose.Types.ObjectId(liveStreamingId) },
@@ -1036,8 +1053,8 @@ exports.getRoomAdmins = async (req, res) => {
   try {
     const { hostId, userId } = req.query;
     const targetHostId = hostId || userId;
-    if (!targetHostId) {
-      return res.status(200).json({ status: false, message: "Host ID or User ID is required" });
+    if (!targetHostId || !mongoose.Types.ObjectId.isValid(targetHostId)) {
+      return res.status(400).json({ status: false, message: "Valid Host ID or User ID is required" });
     }
 
     let liveUsers = await LiveUser.find({
@@ -1159,13 +1176,18 @@ exports.adminCloseRoom = async (req, res) => {
 
 exports.claimReward = async (req, res) => {
   try {
-    if (!req.query.liveUserMongoId) {
-      return res.status(200).json({ status: false, message: "Invalid Details" });
+    if (!req.query.liveUserMongoId || !mongoose.Types.ObjectId.isValid(req.query.liveUserMongoId)) {
+      return res.status(400).json({ status: false, message: "Invalid Details" });
     }
 
     const liveUser = await LiveUser.findById(req.query.liveUserMongoId).populate("userId");
     if (!liveUser) {
-      return res.status(200).json({ status: false, message: "Live user doc not found." });
+      return res.status(404).json({ status: false, message: "Live user doc not found." });
+    }
+
+    const hostId = liveUser.userId && liveUser.userId._id ? liveUser.userId._id : liveUser.userId;
+    if (req.user && !req.admin && hostId && String(hostId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: only the room host can claim this reward." });
     }
 
     if (liveUser.isRewardClaimed) {
@@ -1182,22 +1204,31 @@ exports.claimReward = async (req, res) => {
       });
     }
 
-    const user = await User.findById(liveUser.userId);
-    if (!user) {
-      return res.status(200).json({ status: false, message: "Host user account not found." });
+    // Atomic claim prevents concurrent TOCTOU double-claims
+    const claimed = await LiveUser.findOneAndUpdate(
+      { _id: liveUser._id, isRewardClaimed: { $ne: true } },
+      { $set: { isRewardClaimed: true } },
+      { new: true }
+    );
+    if (!claimed) {
+      return res.status(200).json({ status: false, message: "Already claimed for this session." });
     }
 
-    user.coin += 30; // 30 Stars (internally coin)
-    await user.save();
-
-    liveUser.isRewardClaimed = true;
-    await liveUser.save();
+    const updatedUser = await User.findByIdAndUpdate(
+      hostId,
+      { $inc: { coin: 30 } },
+      { new: true }
+    );
+    if (!updatedUser) {
+      await LiveUser.findByIdAndUpdate(liveUser._id, { $set: { isRewardClaimed: false } }).catch(() => {});
+      return res.status(404).json({ status: false, message: "Host user account not found." });
+    }
 
     return res.status(200).json({
       status: true,
       message: "30 Stars claimed successfully!",
       reward: 30,
-      totalCoins: user.coin
+      totalCoins: updatedUser.coin
     });
 
   } catch (error) {
@@ -1242,11 +1273,14 @@ exports.updateRoomSettings = async (req, res) => {
 
     const hostUser = liveUser.userId ? await User.findById(liveUser.userId) : null;
     const hostVipLevel = effectiveVipLevel(hostUser);
-    const actorId = userId ? userId.toString() : "";
-    const isHostUser = !actorId || (liveUser.userId && liveUser.userId.toString() === actorId);
-    const isRoomAdmin = Array.isArray(liveUser.admins) && liveUser.admins.map((a) => a.toString()).includes(actorId);
-    const actorUser = (actorId && mongoose.Types.ObjectId.isValid(actorId)) ? await User.findById(actorId) : null;
-    const isAppAdmin = Boolean(actorUser && (actorUser.isAppAdmin || actorUser.isAdmin));
+    if (!req.user && !req.admin) {
+      return res.status(401).json({ status: false, message: "Authentication required" });
+    }
+    const actorId = req.user ? String(req.user._id) : (req.admin ? String(req.admin._id) : "");
+    const actorUser = req.user || null;
+    const isAppAdmin = Boolean(req.admin || (actorUser && (actorUser.isAppAdmin || actorUser.isAdmin)));
+    const isHostUser = Boolean(actorId && liveUser.userId && liveUser.userId.toString() === actorId);
+    const isRoomAdmin = Boolean(actorId && Array.isArray(liveUser.admins) && liveUser.admins.map((a) => a.toString()).includes(actorId));
 
     let isFamilyMemberActor = false;
     let familyDoc = null;
@@ -1554,43 +1588,103 @@ exports.getLiveRoom = async (req, res) => {
       (liveUser.roomImage && liveUser.roomImage.toString().trim()) ||
       (hostUser.roomImage && hostUser.roomImage.toString().trim()) ||
       "";
+
+    // Gate Agora publisher token so unauthorized callers cannot obtain tokens for locked/paid/restricted rooms
+    let canReceiveToken = false;
+    const callerId = req.user ? String(req.user._id) : (req.admin ? String(req.admin._id) : "");
+    const hostIdStr = hostUser._id ? hostUser._id.toString() : (liveUser.userId ? liveUser.userId.toString() : "");
+    const adminList = Array.isArray(liveUser.admins) ? liveUser.admins.map((a) => a.toString()) : [];
+    const isCallerAdmin = Boolean(req.admin || (req.user && (req.user.isAppAdmin || req.user.isAdmin)) || (callerId && adminList.includes(callerId)));
+    const isCallerHost = Boolean(callerId && hostIdStr && callerId === hostIdStr);
+
+    if (isCallerAdmin || isCallerHost) {
+      canReceiveToken = true;
+    } else if (callerId) {
+      const isHardBlocked =
+        (Array.isArray(liveUser.blockedUsers) && liveUser.blockedUsers.includes(callerId)) ||
+        (hostIdStr && mongoose.Types.ObjectId.isValid(callerId) && mongoose.Types.ObjectId.isValid(hostIdStr)
+          ? Boolean(await Block.exists({ from: hostIdStr, to: callerId }))
+          : false);
+      const isLocked = liveUser.isLocked === true;
+      let passedLock = !isLocked;
+      if (isLocked) {
+        const suppliedPass = (req.query.password || "").toString().trim();
+        const roomPass = (liveUser.lockPassword || "").toString().trim();
+        const hasVerifiedMap =
+          global.__verifiedRoomEntries &&
+          getRoomKeys(liveUser, liveStreamingId).some((rk) => {
+            const exp = global.__verifiedRoomEntries.get(`${rk}:${callerId}`);
+            return exp && exp > Date.now();
+          });
+        passedLock = Boolean(hasVerifiedMap || (roomPass && suppliedPass === roomPass));
+      }
+      const requiredFee = Number(liveUser.entryDiamondFee || 0);
+      const passedFee = requiredFee <= 0 || hasPaidEntry(liveUser._id.toString(), callerId);
+      const perm = (liveUser.roomEnterPermission || "Everyone").toString().trim().toLowerCase();
+      let passedPerm = perm === "everyone" || perm === "any users";
+      if (!passedPerm && perm === "followers only" && mongoose.Types.ObjectId.isValid(hostIdStr) && mongoose.Types.ObjectId.isValid(callerId)) {
+        passedPerm = Boolean(await Follow.exists({ from: callerId, to: hostIdStr }));
+      } else if (!passedPerm && perm === "vip only") {
+        passedPerm = Boolean(req.user && (req.user.isVip === true || Number(req.user.vipLevel || 0) > 0));
+      } else if (!passedPerm && perm === "non-vip only") {
+        passedPerm = Boolean(req.user && !(req.user.isVip === true || Number(req.user.vipLevel || 0) > 0));
+      } else if (!passedPerm && perm === "girls only") {
+        const g = (req.user?.gender || "").toString().trim().toLowerCase();
+        passedPerm = g === "female" || g === "girl";
+      } else if (!passedPerm && perm === "family only" && liveUser.isFamilyRoom && liveUser.familyId) {
+        const fam = await Family.findById(liveUser.familyId).select("ownerId members").lean();
+        passedPerm = Boolean(
+          fam && (
+            (fam.ownerId && fam.ownerId.toString() === callerId) ||
+            (Array.isArray(fam.members) && fam.members.some((m) => m.userId && m.userId.toString() === callerId))
+          )
+        );
+      }
+      canReceiveToken = !isHardBlocked && passedLock && passedFee && passedPerm;
+    }
+
+    const liveUserPayload = {
+      _id: liveUser._id,
+      liveStreamingId: liveUser.liveStreamingId || liveUser._id,
+      roomNumber: effectiveRoomNumber,
+      channel: liveUser.channel,
+      userId: hostUser._id ? hostUser._id.toString() : (liveUser.userId ? liveUser.userId.toString() : null),
+      uniqueId: hostUser.uniqueId ? hostUser.uniqueId.toString() : effectiveRoomNumber.toString(),
+      name: effectiveTitle,
+      image: resolvedRoomImg,
+      roomImage: resolvedRoomImg,
+      roomName: effectiveTitle,
+      roomTitle: effectiveTitle,
+      roomSkin: liveUser.roomSkin || "Nature",
+      isVideoRoom: liveUser.isVideoRoom === true,
+      isMultiLive: liveUser.isMultiLive === true,
+      isAudioLive: liveUser.isAudioLive === true,
+      type: liveUser.type || 0,
+      seats: resizeSeatsArray(liveUser.seats || [], Math.min(MAX_SEATS_CAP, liveUser.micCount || getMaxMicsForLevel(liveUser.roomLevel || 1))),
+      micCount: Math.min(MAX_SEATS_CAP, liveUser.micCount || getMaxMicsForLevel(liveUser.roomLevel || 1)),
+      roomLevel: liveUser.roomLevel || 1,
+      roomEnterPermission: liveUser.roomEnterPermission || "Everyone",
+      micPermission: liveUser.micPermission || "Everyone",
+      mode: liveUser.mode || "chat",
+      isLocked: liveUser.isLocked === true,
+      isPermanentAdminRoom: liveUser.isPermanentAdminRoom === true,
+      isFamilyRoom: liveUser.isFamilyRoom === true,
+      familyId: liveUser.familyId ? liveUser.familyId.toString() : null,
+      familyRoomAccess: liveUser.familyRoomAccess || liveUser.roomEnterPermission || "Family Only",
+      entryDiamondFee: liveUser.entryDiamondFee || 0,
+      adminId: liveUser.adminId,
+      adminName: liveUser.adminName,
+      adminImage: liveUser.adminImage,
+    };
+    if (canReceiveToken) {
+      liveUserPayload.token = liveUser.token;
+    }
+
     return res.status(200).json({
       status: true,
       isLive: true,
       message: "Room is live",
-      liveUser: {
-        _id: liveUser._id,
-        liveStreamingId: liveUser.liveStreamingId || liveUser._id,
-        roomNumber: effectiveRoomNumber,
-        channel: liveUser.channel,
-        token: liveUser.token,
-        userId: hostUser._id ? hostUser._id.toString() : (liveUser.userId ? liveUser.userId.toString() : null),
-        uniqueId: hostUser.uniqueId ? hostUser.uniqueId.toString() : effectiveRoomNumber.toString(),
-        name: effectiveTitle,
-        image: resolvedRoomImg,
-        roomImage: resolvedRoomImg,
-        roomName: effectiveTitle,
-        roomTitle: effectiveTitle,
-        roomSkin: liveUser.roomSkin || "Nature",
-        isVideoRoom: liveUser.isVideoRoom === true,
-        isMultiLive: liveUser.isMultiLive === true,
-        isAudioLive: liveUser.isAudioLive === true,
-        type: liveUser.type || 0,
-        seats: resizeSeatsArray(liveUser.seats || [], Math.min(MAX_SEATS_CAP, liveUser.micCount || getMaxMicsForLevel(liveUser.roomLevel || 1))),
-        micCount: Math.min(MAX_SEATS_CAP, liveUser.micCount || getMaxMicsForLevel(liveUser.roomLevel || 1)),
-        roomLevel: liveUser.roomLevel || 1,
-        roomEnterPermission: liveUser.roomEnterPermission || "Everyone",
-        micPermission: liveUser.micPermission || "Everyone",
-        mode: liveUser.mode || "chat",
-        isPermanentAdminRoom: liveUser.isPermanentAdminRoom === true,
-        isFamilyRoom: liveUser.isFamilyRoom === true,
-        familyId: liveUser.familyId ? liveUser.familyId.toString() : null,
-        familyRoomAccess: liveUser.familyRoomAccess || liveUser.roomEnterPermission || "Family Only",
-        entryDiamondFee: liveUser.entryDiamondFee || 0,
-        adminId: liveUser.adminId,
-        adminName: liveUser.adminName,
-        adminImage: liveUser.adminImage,
-      },
+      liveUser: liveUserPayload,
     });
   } catch (error) {
     console.error("getLiveRoom Error:", error);
@@ -2015,21 +2109,16 @@ exports.checkRoomEntry = async (req, res) => {
 // Deduct diamond entry fee from joining viewer (Video Mode & Female Audio Room)
 exports.payRoomEntry = async (req, res) => {
   try {
-    const { userId, liveStreamingId, fee } = req.body;
-    if (!userId || !liveStreamingId) {
-      return res.status(200).json({ status: false, message: "Missing userId or liveStreamingId" });
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ status: false, message: "Authentication required" });
     }
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
-      return res.status(400).json({ status: false, message: "Invalid userId" });
+    const { liveStreamingId, fee } = req.body || {};
+    const userId = String(req.user._id);
+    if (!liveStreamingId) {
+      return res.status(400).json({ status: false, message: "Missing liveStreamingId" });
     }
-    if (req.user && String(req.user._id) !== String(userId)) {
+    if (req.body && req.body.userId && String(req.body.userId) !== userId) {
       return res.status(403).json({ status: false, message: "Forbidden: cannot pay entry for another user" });
-    }
-    if (fee !== undefined && fee !== null && fee !== "") {
-      const parsedFee = Number(fee);
-      if (!Number.isFinite(parsedFee) || parsedFee <= 0) {
-        return res.status(400).json({ status: false, message: "fee must be a positive number" });
-      }
     }
 
     const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
@@ -2040,14 +2129,14 @@ exports.payRoomEntry = async (req, res) => {
       User.findById(userId),
     ]);
 
-    if (!viewer) return res.status(200).json({ status: false, message: "Viewer not found" });
+    if (!viewer) return res.status(404).json({ status: false, message: "Viewer not found" });
     if (!liveUser) return res.status(200).json({ status: true, message: "Room closed", diamond: viewer.diamond });
 
-    if (liveUser.userId && liveUser.userId.toString() === userId.toString()) {
+    if (liveUser.userId && liveUser.userId.toString() === userId) {
       return res.status(200).json({ status: true, message: "Host enters free", diamond: viewer.diamond });
     }
 
-    if (hasPaidEntry(liveUser._id.toString(), userId.toString())) {
+    if (hasPaidEntry(liveUser._id.toString(), userId)) {
       global.__paidRoomEntries = global.__paidRoomEntries || new Map();
       const paidExpiryMs = Date.now() + 24 * 60 * 60 * 1000;
       for (const rk of getRoomKeys(liveUser, liveStreamingId)) {
@@ -2063,12 +2152,21 @@ exports.payRoomEntry = async (req, res) => {
     }
 
     const dbFee = Math.floor(Number(liveUser.entryDiamondFee || 0));
-    const amount = dbFee > 0
-      ? dbFee
-      : Math.max(1, fee !== undefined && fee !== null && fee !== "" ? Math.floor(Number(fee)) : 1);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return res.status(400).json({ status: false, message: "Invalid room entry fee" });
+    if (dbFee <= 0 && fee !== undefined && fee !== null && fee !== "") {
+      return res.status(400).json({
+        status: false,
+        message: "Client-supplied fee is not permitted when room entry fee is 0.",
+      });
     }
+    if (dbFee <= 0) {
+      return res.status(200).json({
+        status: true,
+        message: "Room entry is free",
+        diamond: viewer.diamond,
+        deducted: 0,
+      });
+    }
+    const amount = dbFee;
 
     const updatedViewer = await User.findOneAndUpdate(
       { _id: viewer._id, diamond: { $gte: amount } },
@@ -2558,21 +2656,51 @@ exports.uploadSkin = async (req, res) => {
 
 exports.deleteSkin = async (req, res) => {
   try {
-    const { skinUrl } = req.body;
-    if (skinUrl) {
-      const fs = require("fs");
-      const path = require("path");
-      let filePath = skinUrl;
-      if (skinUrl.includes("storage/")) {
-        const parts = skinUrl.split("storage/");
-        filePath = path.join(__dirname, "../../storage", parts[1]);
+    if (!req.user && !req.admin) {
+      return res.status(401).json({ status: false, message: "Authentication required" });
+    }
+    const { skinUrl } = req.body || {};
+    if (!skinUrl || typeof skinUrl !== "string" || skinUrl.includes("\0")) {
+      return res.status(400).json({ status: false, message: "Valid skinUrl is required" });
+    }
+
+    const path = require("path");
+    const fs = require("fs");
+    const storageRoot = path.resolve(__dirname, "../../storage");
+    const marker = skinUrl.includes("storage/")
+      ? "storage/"
+      : (skinUrl.includes("storage\\") ? "storage\\" : null);
+    if (!marker) {
+      return res.status(400).json({ status: false, message: "Invalid skinUrl path" });
+    }
+    const rel = skinUrl.split(marker).slice(1).join(marker).replace(/^[/\\]+/, "");
+    const resolved = path.resolve(storageRoot, rel);
+    if (!resolved.startsWith(storageRoot + path.sep)) {
+      return res.status(400).json({ status: false, message: "Invalid skinUrl path" });
+    }
+
+    const isAdmin = Boolean(req.admin || (req.user && (req.user.isAppAdmin || req.user.isAdmin)));
+    if (!isAdmin) {
+      const normalizedRel = rel.replace(/\\/g, "/");
+      const gallery = Array.isArray(req.user.roomSkinsGallery) ? req.user.roomSkinsGallery : [];
+      const ownsSkin = gallery.some((item) => {
+        if (typeof item !== "string") return false;
+        const normItem = item.replace(/\\/g, "/");
+        return normItem === skinUrl.replace(/\\/g, "/") || normItem.endsWith(`/${normalizedRel}`) || normItem === `storage/${normalizedRel}`;
+      });
+      if (!ownsSkin) {
+        return res.status(403).json({ status: false, message: "Forbidden: you do not own this room skin." });
       }
-      if (fs.existsSync(filePath)) {
-        try {
-          fs.unlinkSync(filePath);
-        } catch (e) {
-          console.log("Error unlinking skin file:", e.message);
-        }
+      await User.findByIdAndUpdate(req.user._id, {
+        $pull: { roomSkinsGallery: { $in: gallery.filter((g) => typeof g === "string" && (g === skinUrl || g.replace(/\\/g, "/").endsWith(`/${normalizedRel}`) || g.replace(/\\/g, "/") === `storage/${normalizedRel}`)) } },
+      }).catch(() => {});
+    }
+
+    if (fs.existsSync(resolved)) {
+      try {
+        fs.unlinkSync(resolved);
+      } catch (e) {
+        console.log("Error unlinking skin file:", e.message);
       }
     }
     return res.status(200).json({ status: true, message: "Room skin deleted successfully" });
