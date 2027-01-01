@@ -199,13 +199,18 @@ class QuickLoginController extends GetxController {
           Fluttertoast.showToast(msg: "No account found with this email. Please create a new account.");
         } else {
           // Likely blocked or other error
-          Get.defaultDialog(
-            title: "Access Denied",
-            middleText: data.message ?? "Your account has been restricted. Please contact support.",
-            textConfirm: "OK",
-            confirmTextColor: Colors.white,
-            onConfirm: () => Get.back(),
-          );
+          final msg = data.message ?? "Your account has been restricted. Please contact support.";
+          if (Get.overlayContext != null) {
+            Get.defaultDialog(
+              title: "Access Denied",
+              middleText: msg,
+              textConfirm: "OK",
+              confirmTextColor: Colors.white,
+              onConfirm: () => Get.back(),
+            );
+          } else {
+            Fluttertoast.showToast(msg: msg);
+          }
         }
       } else if (data.user?.name == "" || data.user?.country == "") {
         Get.to(() => const QuickLoginScreen());
