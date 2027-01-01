@@ -5,6 +5,22 @@ const Block = require("../block/block.model");
 const { baseURL } = require("../../config");
 const mongoose = require("mongoose");
 const fs = require("fs");
+const path = require("path");
+const storageRoot = path.resolve(__dirname, "../../storage");
+
+function safeUnlinkStoryFile(fileUrl) {
+    if (!fileUrl || typeof fileUrl !== "string") return;
+    const normalized = fileUrl.replace(/\\/g, "/");
+    const markerIdx = normalized.indexOf("storage/");
+    if (markerIdx === -1) return;
+    const relPart = normalized.slice(markerIdx + "storage/".length);
+    if (!relPart) return;
+    const resolved = path.resolve(storageRoot, relPart);
+    if (!resolved.startsWith(storageRoot + path.sep)) return;
+    if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+        fs.unlinkSync(resolved);
+    }
+}
 
 // Create Story
 exports.createStory = async (req, res) => {
@@ -177,28 +193,27 @@ exports.viewStory = async (req, res) => {
 // Delete Story
 exports.deleteStory = async (req, res) => {
     try {
-        if (!req.query.storyId) {
-            return res.status(200).json({ status: false, message: "Story Id is required!" });
+        if (!req.query.storyId || !mongoose.Types.ObjectId.isValid(req.query.storyId)) {
+            return res.status(400).json({ status: false, message: "Valid storyId is required!" });
         }
 
         const story = await Story.findById(req.query.storyId);
         if (!story) {
-            return res.status(200).json({ status: false, message: "Story not found!" });
+            return res.status(404).json({ status: false, message: "Story not found!" });
         }
 
-        // Delete files
-        if (story.image) {
-            const imagePath = story.image.split("storage")[1];
-            if (imagePath && fs.existsSync("storage" + imagePath)) {
-                fs.unlinkSync("storage" + imagePath);
-            }
+        const isAuthorized = req.admin
+            ? true
+            : req.user
+                ? (Boolean(req.user.isAdmin || req.user.isAppAdmin) || String(story.userId) === String(req.user._id))
+                : Boolean((req.query.userId || req.body?.userId) && String(story.userId) === String(req.query.userId || req.body?.userId));
+        if (!isAuthorized) {
+            return res.status(403).json({ status: false, message: "Forbidden: only the story owner or admin can delete this story." });
         }
-        if (story.video) {
-            const videoPath = story.video.split("storage")[1];
-            if (videoPath && fs.existsSync("storage" + videoPath)) {
-                fs.unlinkSync("storage" + videoPath);
-            }
-        }
+
+        // Delete files safely inside storage root
+        safeUnlinkStoryFile(story.image);
+        safeUnlinkStoryFile(story.video);
 
         await Story.deleteOne({ _id: story._id });
 

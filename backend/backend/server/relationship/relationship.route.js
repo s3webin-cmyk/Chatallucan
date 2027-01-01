@@ -1,10 +1,10 @@
 const express = require("express");
 const route = express.Router();
-const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyToken, verifyUserOrSecretKey } = require("../../middleware/auth");
 
 const RelationshipController = require("./relationship.controller");
 
-route.post("/add", checkAccessWithSecretKey(), RelationshipController.addRelationship);
-route.get("/", checkAccessWithSecretKey(), RelationshipController.getRelationships);
+route.post("/add", verifyToken, RelationshipController.addRelationship);
+route.get("/", verifyUserOrSecretKey, RelationshipController.getRelationships);
 
 module.exports = route;

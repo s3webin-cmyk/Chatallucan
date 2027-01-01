@@ -20,13 +20,18 @@ exports.likePost = async (req, res) => {
       return res.status(200).json({ status: false, message: "Invalid Details" });
     }
 
+    if (!mongoose.Types.ObjectId.isValid(req.query.userId)) {
+      return res.status(400).json({ status: false, message: "Invalid userId" });
+    }
     const userId = new mongoose.Types.ObjectId(req.query.userId);
-    let postIdStr = req.query.postId;
+    let postIdStr = String(req.query.postId);
     let postId;
     if (postIdStr.startsWith("fake_")) {
       postId = getDeterministicObjectId(postIdStr);
-    } else {
+    } else if (mongoose.Types.ObjectId.isValid(postIdStr)) {
       postId = new mongoose.Types.ObjectId(postIdStr);
+    } else {
+      return res.status(400).json({ status: false, message: "Invalid postId" });
     }
 
     const user = await User.findById(userId);
@@ -85,40 +90,44 @@ exports.likePost = async (req, res) => {
       like: true,
     });
 
-    const receiverId = await User.findById(post.userId);
+    try {
+      const receiverId = await User.findById(post.userId);
 
-    if (receiverId.fcm_token !== null) {
-      const adminPromise = await admin;
+      if (receiverId && receiverId.fcm_token) {
+        const adminPromise = await admin;
 
-      const payload = {
-        token: receiverId.fcm_token,
-        notification: {
-          body: post.description,
-          title: user.name,
-          image: post ? post.postImage : "",
-        },
-        data: {
-          type: "ADMIN",
-        },
-      };
+        const payload = {
+          token: receiverId.fcm_token,
+          notification: {
+            body: post.description,
+            title: user.name,
+            image: post ? post.postImage : "",
+          },
+          data: {
+            type: "ADMIN",
+          },
+        };
 
-      adminPromise
-        .messaging()
-        .send(payload)
-        .then(async (response) => {
-          console.log("Successfully sent with response: ", response);
+        adminPromise
+          .messaging()
+          .send(payload)
+          .then(async (response) => {
+            console.log("Successfully sent with response: ", response);
 
-          const notification = new Notification();
-          notification.receiverId = receiverId._id;
-          notification.type = 1;
-          notification.userId = user._id;
-          notification.postImage = post.postImage;
-          notification.description = post.description;
-          await notification.save();
-        })
-        .catch((error) => {
-          console.log("Error sending message:      ", error);
-        });
+            const notification = new Notification();
+            notification.receiverId = receiverId._id;
+            notification.type = 1;
+            notification.userId = user._id;
+            notification.postImage = post.postImage;
+            notification.description = post.description;
+            await notification.save();
+          })
+          .catch((error) => {
+            console.log("Error sending message:      ", error);
+          });
+      }
+    } catch (notifErr) {
+      console.log("likePost notification error:", notifErr.message);
     }
   } catch (error) {
     console.log(error);
@@ -133,12 +142,17 @@ exports.showPostLike = async (req, res) => {
       return res.status(200).json({ status: false, message: "Invalid Details" });
     }
 
-    let postIdStr = req.query.postId;
+    let postIdStr = String(req.query.postId);
     let postId;
     if (postIdStr.startsWith("fake_")) {
       postId = getDeterministicObjectId(postIdStr);
-    } else {
+    } else if (mongoose.Types.ObjectId.isValid(postIdStr)) {
       postId = new mongoose.Types.ObjectId(postIdStr);
+    } else {
+      return res.status(400).json({ status: false, message: "Invalid postId" });
+    }
+    if (!req.query.loginUserId || !mongoose.Types.ObjectId.isValid(req.query.loginUserId)) {
+      return res.status(400).json({ status: false, message: "Valid loginUserId is required" });
     }
     const loginUserId = new mongoose.Types.ObjectId(req.query.loginUserId);
 

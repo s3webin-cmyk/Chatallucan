@@ -18,9 +18,11 @@ const Follow = require("./server/follow/follow.model");
 const Family = require("./server/family/family.model");
 const Block = require("./server/block/block.model");
 const PKBattle = require("./server/pkBattle/pkBattle.model");
+const Setting = require("./server/setting/setting.model");
 const {
   MAX_SEATS_CAP,
   effectiveVipLevel,
+  getMaxRoomAdminsForVip,
   getMaxMicsForLevel,
   getMaxMicsForPolicy,
   normalizeMicCount,
@@ -223,6 +225,177 @@ async function resolveActorAuth(socket, liveUser = null) {
     isPrivileged: isHost || isRoomAdmin || isAppAdmin,
     actorUser,
   };
+}
+
+async function checkRoomEntryGate(liveUser, rawViewerId, options = {}) {
+  if (!liveUser) return { allowed: true, userDoc: null };
+  const socket = options.socket || null;
+  const suppliedPass = (options.password || options.lockPassword || "").toString().trim();
+  const viewerId = (rawViewerId || "").toString().trim();
+
+  if (socket?.data?.boundUserId && viewerId && viewerId !== socket.data.boundUserId) {
+    return { allowed: false, reason: "identity_mismatch", message: "Socket identity mismatch." };
+  }
+
+  if (!viewerId) {
+    const hasRestrictions =
+      liveUser.isLocked === true ||
+      liveUser.isFamilyRoom === true ||
+      Number(liveUser.entryDiamondFee || 0) > 0 ||
+      ((liveUser.roomEnterPermission || "Everyone").toString().trim().toLowerCase() !== "everyone");
+    if (hasRestrictions) {
+      return { allowed: false, reason: "auth_required", message: "User ID is required to enter this room." };
+    }
+    return { allowed: true, userDoc: null };
+  }
+
+  let userDoc = null;
+  if (mongoose.Types.ObjectId.isValid(viewerId)) {
+    try {
+      userDoc = await User.findById(viewerId)
+        .select("uniqueId name profileImage vipLevel isVip currentFrame isAppAdmin isAdmin gender")
+        .lean();
+    } catch (_) {}
+  }
+
+  const hostIdStr = liveUser.userId ? liveUser.userId.toString() : "";
+  const isHostUser = Boolean(hostIdStr && viewerId === hostIdStr);
+  const adminIds = Array.isArray(liveUser.admins) ? liveUser.admins.map((a) => (a ? a.toString() : "")) : [];
+  if (liveUser.adminId) adminIds.push(liveUser.adminId.toString());
+  const isRoomAdmin = adminIds.includes(viewerId);
+  const isGlobalAdmin = Boolean(userDoc && (userDoc.isAppAdmin || userDoc.isAdmin));
+
+  // 1. Blocklist / kicked enforcement
+  if (!isHostUser && !isGlobalAdmin) {
+    const isInRoomBlocklist =
+      Array.isArray(liveUser.blockedUsers) &&
+      liveUser.blockedUsers.some((id) => id && id.toString() === viewerId);
+    let isHostBlocked = false;
+    if (!isInRoomBlocklist && hostIdStr && mongoose.Types.ObjectId.isValid(hostIdStr) && mongoose.Types.ObjectId.isValid(viewerId)) {
+      isHostBlocked = Boolean(await Block.exists({ from: hostIdStr, to: viewerId }));
+    }
+    if (isInRoomBlocklist || isHostBlocked) {
+      return {
+        allowed: false,
+        reason: "kicked_blocked",
+        message: "You were removed from this room. Only the Room Owner can restore access!",
+      };
+    }
+  }
+
+  // 2. Family Room gate
+  if (liveUser.isFamilyRoom === true && liveUser.familyId && !isGlobalAdmin) {
+    const accessMode = (liveUser.familyRoomAccess || liveUser.roomEnterPermission || "Family Only").trim().toLowerCase();
+    if (accessMode === "family only") {
+      const fam = await Family.findById(liveUser.familyId).select("ownerId members").lean();
+      const isFamMember = Boolean(
+        fam && (
+          (fam.ownerId && fam.ownerId.toString() === viewerId) ||
+          (Array.isArray(fam.members) && fam.members.some((m) => m.userId && m.userId.toString() === viewerId))
+        )
+      );
+      if (!isFamMember) {
+        return {
+          allowed: false,
+          reason: "family_only",
+          message: "Only members of this family can enter while set to Family Only.",
+        };
+      }
+    }
+  }
+
+  // 3. Room Lock, Enter Permission & Paid Entry gates for non-privileged viewers
+  if (!isHostUser && !isRoomAdmin && !isGlobalAdmin) {
+    if (liveUser.isLocked === true) {
+      const roomPass = (liveUser.lockPassword || "").toString().trim();
+      const hasVerifiedLock = hasVerifiedEntryInGlobalMap("__verifiedRoomEntries", liveUser, viewerId);
+      const cachedPass = socket?.data?.verifiedPassRooms?.get(liveUser._id.toString());
+      const hasSocketPass = Boolean(roomPass && cachedPass === roomPass);
+      if (!hasVerifiedLock && !hasSocketPass && (!roomPass || suppliedPass !== roomPass)) {
+        return {
+          allowed: false,
+          reason: "room_locked",
+          message: roomPass
+            ? "This room is locked. Enter the room passcode to join."
+            : "This room is currently locked by the host.",
+        };
+      }
+      if (roomPass && suppliedPass === roomPass && socket) {
+        socket.data = socket.data || {};
+        if (!socket.data.verifiedPassRooms) socket.data.verifiedPassRooms = new Map();
+        socket.data.verifiedPassRooms.set(liveUser._id.toString(), roomPass);
+      }
+    }
+
+    if (liveUser.isFamilyRoom !== true) {
+      const enterPerm = (liveUser.roomEnterPermission || "Everyone").toString().trim().toLowerCase();
+      if (enterPerm === "followers only") {
+        const isFollower =
+          mongoose.Types.ObjectId.isValid(viewerId) &&
+          mongoose.Types.ObjectId.isValid(hostIdStr) &&
+          Boolean(await Follow.exists({ from: viewerId, to: hostIdStr }));
+        if (!isFollower) {
+          return {
+            allowed: false,
+            reason: "followers_only",
+            message: "Follow the room host to enter this room (Followers Only).",
+          };
+        }
+      } else if (enterPerm === "vip only") {
+        const isVipUser = Boolean(userDoc && (userDoc.isVip === true || Number(userDoc.vipLevel || 0) > 0));
+        if (!isVipUser) {
+          return {
+            allowed: false,
+            reason: "vip_only",
+            message: "This room is restricted to VIP members only!",
+          };
+        }
+      } else if (enterPerm === "non-vip only") {
+        const isVipUser = Boolean(userDoc && (userDoc.isVip === true || Number(userDoc.vipLevel || 0) > 0));
+        if (isVipUser) {
+          return {
+            allowed: false,
+            reason: "non_vip_only",
+            message: "This room is restricted to Non-VIP guests only!",
+          };
+        }
+      } else if (enterPerm === "girls only") {
+        const g = (userDoc?.gender || "").toString().trim().toLowerCase();
+        if (g !== "female" && g !== "girl") {
+          return {
+            allowed: false,
+            reason: "girls_only",
+            message: "This room is restricted to Girls Only!",
+          };
+        }
+      } else if (enterPerm === "request to enter") {
+        const isApproved =
+          hasApprovedRoomEntry(liveUser, viewerId) ||
+          hasVerifiedEntryInGlobalMap("__verifiedRoomEntries", liveUser, viewerId);
+        if (!isApproved) {
+          return {
+            allowed: false,
+            reason: "request_required",
+            message: "This room requires Host approval to enter.",
+          };
+        }
+      }
+    }
+
+    const requiredFee = Number(liveUser.entryDiamondFee || 0);
+    if (requiredFee > 0) {
+      const hasPaid = hasVerifiedEntryInGlobalMap("__paidRoomEntries", liveUser, viewerId);
+      if (!hasPaid) {
+        return {
+          allowed: false,
+          reason: "payment_required",
+          message: `Joining requires ${requiredFee} Diamond(s).`,
+        };
+      }
+    }
+  }
+
+  return { allowed: true, userDoc };
 }
 
 function getRoomMediaSnapshot(liveUser) {
@@ -479,9 +652,6 @@ global.io.on("connect", (socket) => {
     globalRoom && globalRoom !== "undefined" && globalRoom !== "null"
       ? globalRoom.toString().trim()
       : "";
-  if (validGlobalRoom) {
-    socket.join(validGlobalRoom);
-  }
 
   const setting = global.settingJSON ? global.settingJSON : null;
   console.log("setting in socket.js:  ", setting?._id);
@@ -516,20 +686,43 @@ global.io.on("connect", (socket) => {
       : "";
 
   socket.data = socket.data || {};
-  const boundUid = validShowUserRoom || validGlobalRoom || "";
-  if (boundUid) {
-    socket.data.boundUserId = boundUid;
+  const strictClientAuth = process.env.STRICT_CLIENT_AUTH !== "false";
+  const jwtUid = socket.data.jwtVerified ? String(socket.data.boundUserId || "") : "";
+  if (!jwtUid && !strictClientAuth) {
+    const fallbackUid = validShowUserRoom || validGlobalRoom || "";
+    if (fallbackUid) {
+      socket.data.boundUserId = fallbackUid;
+    }
+  }
+  const effectiveActorId = (socket.data.boundUserId || "").toString().trim();
+
+  const canJoinUserRoom = (roomId) => {
+    if (!roomId) return false;
+    if (socket.data.isAdmin === true) return true;
+    if (jwtUid) return roomId === jwtUid;
+    if (!strictClientAuth) return !effectiveActorId || roomId === effectiveActorId;
+    return false;
+  };
+
+  const canJoinGlobalRoom = canJoinUserRoom(validGlobalRoom);
+  if (canJoinGlobalRoom) {
+    socket.join(validGlobalRoom);
+  } else if (validGlobalRoom) {
+    console.warn(`[SOCKET CONNECT] Denied globalRoom join for ${socket.id}: ${validGlobalRoom}`);
   }
 
-  if (liveRoom) socket.join(liveRoom.toString()); // liveUser's LiveStreamingId
-  if (mongoRoomId) socket.join(mongoRoomId.toString()); // liveUser's _id
-  if (liveUserRoom) socket.join(liveUserRoom.toString()); // liveUser's userId
-  if (validShowUserRoom) socket.join(validShowUserRoom); // showUserRoom's userId
-
-  if (chatRoom && chatRoom !== "undefined" && chatRoom !== "null") {
-    socket.join(chatRoom.toString());
-    console.log(`[SOCKET CONNECT] User ${socket.id} explicitly joined room: ${chatRoom}`);
+  const canJoinShowUserRoom = canJoinUserRoom(validShowUserRoom);
+  if (canJoinShowUserRoom) {
+    socket.join(validShowUserRoom); // showUserRoom's userId
+  } else if (validShowUserRoom) {
+    console.warn(`[SOCKET CONNECT] Denied showUserRoom join for ${socket.id}: ${validShowUserRoom}`);
   }
+
+  const validChatRoom =
+    chatRoom && chatRoom !== "undefined" && chatRoom !== "null"
+      ? chatRoom.toString().trim()
+      : "";
+
   if (videoCallRoom && videoCallRoom !== "undefined" && videoCallRoom !== "null") {
     socket.join(videoCallRoom.toString());
   }
@@ -571,139 +764,18 @@ global.io.on("connect", (socket) => {
       };
 
       const rawViewerId = (data?.userId || socket.data.boundUserId || "").toString().trim();
-      if (socket.data.boundUserId && data?.userId && data.userId.toString().trim() !== socket.data.boundUserId) {
-        denyEntry("identity_mismatch", "Socket identity mismatch.");
+      const gateResult = await checkRoomEntryGate(liveUser, rawViewerId, {
+        socket,
+        password: data?.password,
+        lockPassword: data?.lockPassword,
+      });
+      if (!gateResult.allowed) {
+        denyEntry(gateResult.reason, gateResult.message);
         return;
       }
 
-      if (liveUser && !rawViewerId) {
-        const hasRestrictions =
-          liveUser.isLocked === true ||
-          liveUser.isFamilyRoom === true ||
-          Number(liveUser.entryDiamondFee || 0) > 0 ||
-          ((liveUser.roomEnterPermission || "Everyone").toString().trim().toLowerCase() !== "everyone");
-        if (hasRestrictions) {
-          denyEntry("auth_required", "User ID is required to enter this room.");
-          return;
-        }
-      }
-
       if (liveUser && rawViewerId) {
-        let userDocForView = null;
-        if (mongoose.Types.ObjectId.isValid(rawViewerId)) {
-          try {
-            userDocForView = await User.findById(rawViewerId)
-              .select("uniqueId name profileImage vipLevel isVip currentFrame isAppAdmin isAdmin gender")
-              .lean();
-          } catch (_) {}
-        }
-
-        const hostIdStr = liveUser.userId ? liveUser.userId.toString() : "";
-        const isHostUser = Boolean(hostIdStr && rawViewerId === hostIdStr);
-        const adminIds = Array.isArray(liveUser.admins) ? liveUser.admins.map((a) => (a ? a.toString() : "")) : [];
-        if (liveUser.adminId) adminIds.push(liveUser.adminId.toString());
-        const isRoomAdmin = adminIds.includes(rawViewerId);
-        const isGlobalAdmin = Boolean(userDocForView && (userDocForView.isAppAdmin || userDocForView.isAdmin));
-
-        // 1. Blocklist / kicked enforcement (persists across room blockedUsers & Block collection)
-        if (!isHostUser && !isGlobalAdmin) {
-          const isInRoomBlocklist =
-            Array.isArray(liveUser.blockedUsers) &&
-            liveUser.blockedUsers.some((id) => id && id.toString() === rawViewerId);
-          let isHostBlocked = false;
-          if (!isInRoomBlocklist && hostIdStr && mongoose.Types.ObjectId.isValid(hostIdStr) && mongoose.Types.ObjectId.isValid(rawViewerId)) {
-            isHostBlocked = Boolean(await Block.exists({ from: hostIdStr, to: rawViewerId }));
-          }
-          if (isInRoomBlocklist || isHostBlocked) {
-            denyEntry("kicked_blocked", "You were removed from this room. Only the Room Owner can restore access!");
-            return;
-          }
-        }
-
-        // 2. Family Room gate
-        if (liveUser.isFamilyRoom === true && liveUser.familyId && !isGlobalAdmin) {
-          const accessMode = (liveUser.familyRoomAccess || liveUser.roomEnterPermission || "Family Only").trim().toLowerCase();
-          if (accessMode === "family only") {
-            const fam = await Family.findById(liveUser.familyId).select("ownerId members").lean();
-            const isFamMember = Boolean(
-              fam && (
-                (fam.ownerId && fam.ownerId.toString() === rawViewerId) ||
-                (Array.isArray(fam.members) && fam.members.some((m) => m.userId && m.userId.toString() === rawViewerId))
-              )
-            );
-            if (!isFamMember) {
-              denyEntry("family_only", "Only members of this family can enter while set to Family Only.");
-              return;
-            }
-          }
-        }
-
-        // 3. Room Lock, Enter Permission & Paid Entry gates for non-privileged viewers
-        if (!isHostUser && !isRoomAdmin && !isGlobalAdmin) {
-          if (liveUser.isLocked === true) {
-            const roomPass = (liveUser.lockPassword || "").toString().trim();
-            const suppliedPass = (data?.password || data?.lockPassword || "").toString().trim();
-            const hasVerifiedLock = hasVerifiedEntryInGlobalMap("__verifiedRoomEntries", liveUser, rawViewerId);
-            if (!hasVerifiedLock && (!roomPass || suppliedPass !== roomPass)) {
-              denyEntry(
-                "room_locked",
-                roomPass
-                  ? "This room is locked. Enter the room passcode to join."
-                  : "This room is currently locked by the host."
-              );
-              return;
-            }
-          }
-
-          if (liveUser.isFamilyRoom !== true) {
-            const enterPerm = (liveUser.roomEnterPermission || "Everyone").toString().trim().toLowerCase();
-            if (enterPerm === "followers only") {
-              const isFollower =
-                mongoose.Types.ObjectId.isValid(rawViewerId) &&
-                mongoose.Types.ObjectId.isValid(hostIdStr) &&
-                Boolean(await Follow.exists({ from: rawViewerId, to: hostIdStr }));
-              if (!isFollower) {
-                denyEntry("followers_only", "Follow the room host to enter this room (Followers Only).");
-                return;
-              }
-            } else if (enterPerm === "vip only") {
-              const isVipUser = Boolean(userDocForView && (userDocForView.isVip === true || Number(userDocForView.vipLevel || 0) > 0));
-              if (!isVipUser) {
-                denyEntry("vip_only", "This room is restricted to VIP members only!");
-                return;
-              }
-            } else if (enterPerm === "non-vip only") {
-              const isVipUser = Boolean(userDocForView && (userDocForView.isVip === true || Number(userDocForView.vipLevel || 0) > 0));
-              if (isVipUser) {
-                denyEntry("non_vip_only", "This room is restricted to Non-VIP guests only!");
-                return;
-              }
-            } else if (enterPerm === "girls only") {
-              const g = (userDocForView?.gender || "").toString().trim().toLowerCase();
-              if (g !== "female" && g !== "girl") {
-                denyEntry("girls_only", "This room is restricted to Girls Only!");
-                return;
-              }
-            } else if (enterPerm === "request to enter") {
-              const isApproved =
-                hasApprovedRoomEntry(liveUser, rawViewerId) ||
-                hasVerifiedEntryInGlobalMap("__verifiedRoomEntries", liveUser, rawViewerId);
-              if (!isApproved) {
-                denyEntry("request_required", "This room requires Host approval to enter.");
-                return;
-              }
-            }
-          }
-
-          const requiredFee = Number(liveUser.entryDiamondFee || 0);
-          if (requiredFee > 0) {
-            const hasPaid = hasVerifiedEntryInGlobalMap("__paidRoomEntries", liveUser, rawViewerId);
-            if (!hasPaid) {
-              denyEntry("payment_required", `Joining requires ${requiredFee} Diamond(s).`);
-              return;
-            }
-          }
-        }
+        const userDocForView = gateResult.userDoc;
 
         socket.data.activeUserId = rawViewerId;
         if (!socket.data.activeRoomIds) socket.data.activeRoomIds = new Set();
@@ -846,13 +918,25 @@ global.io.on("connect", (socket) => {
 
       let liveUser = filter ? await LiveUser.findOne(filter) : null;
 
-      if (liveUser && data?.userId) {
-        await vacateUserInRoom(io, liveUser, data.userId, {
+      const actorAuth = await resolveActorAuth(socket, liveUser);
+      const targetUserId = data?.userId ? data.userId.toString().trim() : "";
+      if (!actorAuth.isAuthenticated) {
+        socket.emit("actionDenied", { action: "lessView", message: "Authentication required." });
+        return;
+      }
+      if (targetUserId && !actorAuth.isPrivileged && actorAuth.actorId !== targetUserId) {
+        socket.emit("actionDenied", { action: "lessView", message: "Cannot remove another user from the room." });
+        return;
+      }
+      const effectiveUserId = targetUserId || actorAuth.actorId;
+
+      if (liveUser && effectiveUserId) {
+        await vacateUserInRoom(io, liveUser, effectiveUserId, {
           targetRoom,
           allowHostSeatClear: data?.keepSeat !== true,
         });
-      } else if (data?.userId && data?.liveStreamingId) {
-        await LiveView.deleteMany({ userId: data.userId, liveStreamingId: data.liveStreamingId });
+      } else if (effectiveUserId && data?.liveStreamingId) {
+        await LiveView.deleteMany({ userId: effectiveUserId, liveStreamingId: data.liveStreamingId });
       }
 
       const activeViews = getActiveViews(liveUser);
@@ -919,12 +1003,14 @@ global.io.on("connect", (socket) => {
       console.log("========= kickUser =========", data);
       const targetRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
       const liveUser = await findLiveUserByPayload(data, targetRoom);
-      if (liveUser) {
-        const auth = await resolveActorAuth(socket, liveUser);
-        if (!auth.isPrivileged) {
-          socket.emit("kickDenied", { message: "Only Host or Room Admins can kick users!" });
-          return;
-        }
+      if (!liveUser) {
+        socket.emit("kickDenied", { message: "Room not found or unauthorized." });
+        return;
+      }
+      const auth = await resolveActorAuth(socket, liveUser);
+      if (!auth.isPrivileged) {
+        socket.emit("kickDenied", { message: "Only Host or Room Admins can kick users!" });
+        return;
       }
 
       // Protect Room Owner from EVER being kicked
@@ -980,12 +1066,14 @@ global.io.on("connect", (socket) => {
       const targetRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
       const { userId, hostId } = data || {};
       const liveUser = await findLiveUserByPayload(data, targetRoom);
-      if (liveUser) {
-        const auth = await resolveActorAuth(socket, liveUser);
-        if (!auth.isPrivileged) {
-          socket.emit("kickDenied", { message: "Only Host or Room Admins can block users!" });
-          return;
-        }
+      if (!liveUser) {
+        socket.emit("kickDenied", { message: "Room not found or unauthorized." });
+        return;
+      }
+      const auth = await resolveActorAuth(socket, liveUser);
+      if (!auth.isPrivileged) {
+        socket.emit("kickDenied", { message: "Only Host or Room Admins can block users!" });
+        return;
       }
 
       // Protect Room Owner from EVER being blocked
@@ -1038,7 +1126,7 @@ global.io.on("connect", (socket) => {
             emitToRoomKeys(io, "seatUpdate", liveUser.seats, roomKeys);
             emitToRoomKeys(io, "view", getActiveViews(liveUser), roomKeys);
           }
-          const blockActorId = liveUser?.userId ? liveUser.userId.toString() : hostId;
+          const blockActorId = liveUser?.userId ? liveUser.userId.toString() : auth.actorId;
           if (blockActorId && userId) {
             const existingBlock = await Block.findOne({ from: blockActorId, to: userId });
             if (!existingBlock) {
@@ -1098,7 +1186,26 @@ global.io.on("connect", (socket) => {
         }
         const targetStr = targetUserId.toString();
         if (action === "add" || action === "assign") {
-          if (!liveUser.admins.map((a) => a.toString()).includes(targetStr)) {
+          if (
+            (!liveUser.userId || targetStr !== liveUser.userId.toString()) &&
+            !liveUser.admins.map((a) => a.toString()).includes(targetStr)
+          ) {
+            const hostOwnerUser = liveUser.userId
+              ? await User.findById(liveUser.userId).select("vipLevel isVip").lean()
+              : null;
+            const hostVipLevel = effectiveVipLevel(hostOwnerUser);
+            const maxAdmins = liveUser.isPermanentAdminRoom ? 50 : getMaxRoomAdminsForVip(hostVipLevel);
+            const currentNonHostCount = liveUser.admins.filter(
+              (a) => !liveUser.userId || a.toString() !== liveUser.userId.toString()
+            ).length;
+            if (currentNonHostCount >= maxAdmins) {
+              socket.emit("actionDenied", {
+                action: "assignRoomAdmin",
+                message: `Admin limit reached (${currentNonHostCount}/${maxAdmins}). Upgrade VIP to unlock more admin slots!`,
+                maxAdmins,
+              });
+              return;
+            }
             liveUser.admins.push(targetStr);
           }
         } else if (action === "remove" || action === "revoke") {
@@ -1191,8 +1298,8 @@ global.io.on("connect", (socket) => {
         return;
       }
       const parsedAmount = Number(amount);
-      if (!Number.isFinite(parsedAmount) || parsedAmount <= 0 || parsedAmount > 100) {
-        socket.emit("actionDenied", { action: "supportPK", message: "Support amount must be between 1 and 100." });
+      if (!Number.isInteger(parsedAmount) || parsedAmount <= 0 || parsedAmount > 100) {
+        socket.emit("actionDenied", { action: "supportPK", message: "Support amount must be an integer between 1 and 100." });
         return;
       }
       const cNum = Number(contender);
@@ -1205,17 +1312,41 @@ global.io.on("connect", (socket) => {
           await finalizeGiftPk(io, liveUser._id, targetRoom);
           return;
         }
-        const addScore = Math.floor(parsedAmount);
-        if (cNum === 1) {
-          liveUser.pkState.score1 = (liveUser.pkState.score1 || 0) + addScore;
-        } else {
-          liveUser.pkState.score2 = (liveUser.pkState.score2 || 0) + addScore;
+        const addScore = parsedAmount;
+        const debitedUser = await User.findOneAndUpdate(
+          { _id: actorId, coin: { $gte: addScore } },
+          { $inc: { coin: -addScore, spentCoin: addScore } },
+          { new: true }
+        );
+        if (!debitedUser) {
+          socket.emit("actionDenied", { action: "supportPK", message: `Insufficient coins (need ${addScore}) to support PK.` });
+          return;
         }
-        liveUser.pkState.remainingTime = rem;
-        liveUser.markModified("pkState");
-        await liveUser.save();
 
-        emitToRoomKeys(io, "pkScoreUpdated", liveUser.pkState, getRoomKeys(liveUser, targetRoom));
+        const scoreField = cNum === 1 ? "pkState.score1" : "pkState.score2";
+        const updatedLive = await LiveUser.findOneAndUpdate(
+          { _id: liveUser._id, "pkState.isActive": true },
+          { $inc: { [scoreField]: addScore }, $set: { "pkState.remainingTime": rem } },
+          { new: true }
+        );
+        if (!updatedLive) {
+          // PK ended concurrently — refund debited coins
+          await User.findByIdAndUpdate(actorId, { $inc: { coin: addScore, spentCoin: -addScore } });
+          socket.emit("actionDenied", { action: "supportPK", message: "PK battle is no longer active." });
+          return;
+        }
+
+        const walletPayload = {
+          userId: actorId,
+          diamond: debitedUser.diamond || 0,
+          coin: debitedUser.coin || 0,
+          vipCoinBalance: debitedUser.vipCoinBalance || 0,
+          starBalance: debitedUser.starBalance || 0,
+        };
+        socket.emit("walletUpdate", walletPayload);
+        global.io.to(actorId).emit("walletUpdate", walletPayload);
+
+        emitToRoomKeys(io, "pkScoreUpdated", updatedLive.pkState, getRoomKeys(updatedLive, targetRoom));
       }
     } catch (e) {
       console.log("Error in supportPK socket:", e.message);
@@ -1301,49 +1432,77 @@ global.io.on("connect", (socket) => {
     }
   });
 
-  // Add Room EXP & check Level Up
+  // Add Room EXP & check Level Up (privileged / server-triggered only)
   socket.on("addRoomExp", async (data) => {
     try {
-      const { liveStreamingId, expAmount, userName } = data;
+      const { liveStreamingId, expAmount, userName } = data || {};
       const targetRoom = liveStreamingId || liveRoom;
       if (!targetRoom) return;
 
-      const LiveUser = require("./server/liveUser/liveUser.model");
-      let liveUser = await LiveUser.findOne({
-        $or: [
-          { liveStreamingId: mongoose.Types.ObjectId.isValid(targetRoom) ? new mongoose.Types.ObjectId(targetRoom) : null },
-          { _id: mongoose.Types.ObjectId.isValid(targetRoom) ? new mongoose.Types.ObjectId(targetRoom) : null },
-        ].filter(Boolean),
-      });
+      const liveUser = await findLiveUserByPayload(data, targetRoom);
+      if (!liveUser) return;
 
-      if (liveUser) {
-        const addExp = parseInt(expAmount) || 50;
-        liveUser.roomExp = (liveUser.roomExp || 0) + addExp;
-        let didLevelUp = false;
+      const auth = await resolveActorAuth(socket, liveUser);
+      if (!auth.isAppAdmin) {
+        socket.emit("actionDenied", { action: "addRoomExp", message: "Unauthorized to add room EXP directly." });
+        return;
+      }
 
-        while (liveUser.roomExp >= (liveUser.roomTargetExp || 5250)) {
-          liveUser.roomExp -= liveUser.roomTargetExp;
-          liveUser.roomLevel = (liveUser.roomLevel || 1) + 1;
-          liveUser.roomTargetExp = Math.round((liveUser.roomTargetExp || 5250) * 1.5);
-          didLevelUp = true;
-        }
+      const rawExp = Number(expAmount);
+      if (!Number.isInteger(rawExp) || rawExp <= 0 || rawExp > 5000) {
+        socket.emit("actionDenied", { action: "addRoomExp", message: "expAmount must be a positive integer (1..5000)." });
+        return;
+      }
 
-        await liveUser.save();
-        await syncUserRoomProgress(liveUser.userId, liveUser);
+      let updatedLive = await LiveUser.findByIdAndUpdate(
+        liveUser._id,
+        { $inc: { roomExp: rawExp } },
+        { new: true }
+      );
+      if (!updatedLive) return;
 
-        global.io.in(targetRoom.toString()).emit("roomExpUpdated", {
-          roomExp: liveUser.roomExp,
-          roomTargetExp: liveUser.roomTargetExp,
-          roomLevel: liveUser.roomLevel,
-        });
+      let didLevelUp = false;
+      let roomExp = updatedLive.roomExp || 0;
+      let roomLevel = updatedLive.roomLevel || 1;
+      let roomTargetExp = updatedLive.roomTargetExp || 5250;
+      while (roomExp >= roomTargetExp) {
+        roomExp -= roomTargetExp;
+        roomLevel += 1;
+        roomTargetExp = Math.round(roomTargetExp * 1.5);
+        didLevelUp = true;
+      }
+      if (didLevelUp) {
+        updatedLive = await LiveUser.findByIdAndUpdate(
+          liveUser._id,
+          { $set: { roomExp, roomLevel, roomTargetExp } },
+          { new: true }
+        );
+      }
 
-        if (didLevelUp) {
-          global.io.in(targetRoom.toString()).emit("fanLevelUp", {
+      await syncUserRoomProgress(updatedLive.userId, updatedLive);
+
+      emitToRoomKeys(
+        io,
+        "roomExpUpdated",
+        {
+          roomExp: updatedLive.roomExp,
+          roomTargetExp: updatedLive.roomTargetExp,
+          roomLevel: updatedLive.roomLevel,
+        },
+        getRoomKeys(updatedLive, targetRoom)
+      );
+
+      if (didLevelUp) {
+        emitToRoomKeys(
+          io,
+          "fanLevelUp",
+          {
             userName: userName || "Fan",
-            hostName: liveUser.roomName || liveUser.name || "Host",
-            newLevel: liveUser.roomLevel,
-          });
-        }
+            hostName: updatedLive.roomName || updatedLive.name || "Host",
+            newLevel: updatedLive.roomLevel,
+          },
+          getRoomKeys(updatedLive, targetRoom)
+        );
       }
     } catch (e) {
       console.log("Error in addRoomExp socket:", e.message);
@@ -1374,12 +1533,30 @@ global.io.on("connect", (socket) => {
 
       let liveUser = null;
       if (data?.mongoId && mongoose.Types.ObjectId.isValid(data.mongoId)) {
-        liveUser = await LiveUser.findById(data.mongoId).select("_id liveStreamingId").lean();
+        liveUser = await LiveUser.findById(data.mongoId).lean();
       }
       if (!liveUser && targetRoom && mongoose.Types.ObjectId.isValid(targetRoom)) {
         liveUser = await LiveUser.findOne({
           $or: [{ liveStreamingId: targetRoom }, { _id: targetRoom }],
-        }).select("_id liveStreamingId").lean();
+        }).lean();
+      }
+
+      const senderUid = (data?.userID || data?.userId || socket.data.boundUserId || showUserRoom || "").toString().trim();
+      if (liveUser) {
+        const gateResult = await checkRoomEntryGate(liveUser, senderUid, {
+          socket,
+          password: data?.password,
+          lockPassword: data?.lockPassword,
+        });
+        if (!gateResult.allowed) {
+          socket.emit("roomAccessDenied", {
+            reason: gateResult.reason,
+            message: gateResult.message,
+            liveStreamingId: targetRoom,
+            mongoId: liveUser._id?.toString() || "",
+          });
+          return;
+        }
       }
 
       const historyId = liveUser?.liveStreamingId
@@ -1390,7 +1567,6 @@ global.io.on("connect", (socket) => {
         await LiveStreamingHistory.findByIdAndUpdate(historyId, { $inc: { comment: 1 } }).catch(() => {});
       }
 
-      const senderUid = (data?.userID || data?.userId || showUserRoom || "").toString();
       let senderDoc = null;
       if (senderUid && mongoose.Types.ObjectId.isValid(senderUid)) {
         senderDoc = await User.findById(senderUid)
@@ -1469,6 +1645,7 @@ global.io.on("connect", (socket) => {
           mongoId: liveUser?._id ? liveUser._id.toString() : (data?.mongoId || ""),
           clearedBy: auth.actorId,
           clearedAt,
+          chatClearedAt: clearedAt,
         },
         roomKeys
       );
@@ -1492,8 +1669,29 @@ global.io.on("connect", (socket) => {
   socket.on("pkChallengeResponse", async (data) => {
     try {
       console.log("========= pkChallengeResponse =========", data);
-      const { battleId, accepted, challengerId, targetId, challengerRoomId, targetRoomId, durationSeconds } = data;
-      
+      const { battleId, accepted, challengerId, targetId, challengerRoomId, targetRoomId, durationSeconds } = data || {};
+      const auth = await resolveActorAuth(socket, null);
+      if (!auth.isAuthenticated || !targetId || auth.actorId !== targetId.toString()) {
+        socket.emit("actionDenied", { action: "pkChallengeResponse", message: "Only the challenged target can respond." });
+        return;
+      }
+
+      // Mark battle active in DB only if target matches
+      const PKBattle = require("./server/pkBattle/pkBattle.model");
+      if (battleId && mongoose.Types.ObjectId.isValid(battleId)) {
+        const battleDoc = await PKBattle.findById(battleId).select("hostB.userId").lean();
+        if (battleDoc && battleDoc.hostB?.userId && battleDoc.hostB.userId.toString() !== auth.actorId) {
+          socket.emit("actionDenied", { action: "pkChallengeResponse", message: "Forbidden: not the defender for this PK battle." });
+          return;
+        }
+        if (accepted && battleDoc) {
+          await PKBattle.findByIdAndUpdate(battleId, {
+            status: "active",
+            startedAt: new Date(),
+          });
+        }
+      }
+
       if (!accepted) {
         if (challengerId) {
           global.io.to(challengerId.toString()).emit("pkChallengeDeclined", {
@@ -1501,15 +1699,6 @@ global.io.on("connect", (socket) => {
           });
         }
         return;
-      }
-
-      // Mark battle active in DB
-      const PKBattle = require("./server/pkBattle/pkBattle.model");
-      if (battleId && mongoose.Types.ObjectId.isValid(battleId)) {
-        await PKBattle.findByIdAndUpdate(battleId, {
-          status: "active",
-          startedAt: new Date(),
-        });
       }
 
       const startPayload = {
@@ -1781,19 +1970,26 @@ global.io.on("connect", (socket) => {
       console.log("========= User Gift In Data =========", data);
 
       // Standardize IDs
-      const senderId = data?.senderId || data?.senderUserId || data?.userId || data?.mongoId || data?.userID;
+      const actorId = getSocketActorId(socket);
+      const rawSenderId = data?.senderId || data?.senderUserId || data?.userId || data?.mongoId || data?.userID;
+      const senderId = rawSenderId || actorId;
       const receiverId = data?.receiverId || data?.receiverUserId;
       const giftData = data?.gift;
       const rawCount = data?.count !== undefined ? Number(data.count) : 1;
       const targetLiveRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
 
-      if (!Number.isFinite(rawCount) || rawCount <= 0) {
-        socket.emit("giftRejected", { message: "Gift count must be positive." });
-        socket.emit("gift", [null, "Gift count must be positive."]);
+      if (!Number.isInteger(rawCount) || rawCount <= 0 || rawCount > 9999) {
+        socket.emit("giftRejected", { message: "Gift count must be a positive integer." });
+        socket.emit("gift", [null, "Gift count must be a positive integer."]);
         return;
       }
-      const count = Math.floor(rawCount);
+      const count = rawCount;
 
+      if (!actorId || !mongoose.Types.ObjectId.isValid(actorId)) {
+        socket.emit("giftRejected", { message: "Authentication required to send gifts." });
+        socket.emit("gift", [null, "Authentication required to send gifts."]);
+        return;
+      }
       if (socket.data?.boundUserId && senderId && senderId.toString() !== socket.data.boundUserId) {
         socket.emit("giftRejected", { message: "Unauthorized gift sender." });
         socket.emit("gift", [null, "Unauthorized gift sender."]);
@@ -1801,7 +1997,6 @@ global.io.on("connect", (socket) => {
       }
 
       let giftFromDb = null;
-      let gift = null;
       if (giftData) {
         if (typeof giftData === "string" && mongoose.Types.ObjectId.isValid(giftData)) {
           giftFromDb = await Gift.findById(giftData);
@@ -1811,38 +2006,32 @@ global.io.on("connect", (socket) => {
         if (!giftFromDb && giftData.name) {
           giftFromDb = await Gift.findOne({ name: giftData.name });
         }
-        gift = giftFromDb;
-        if (!gift) {
-          gift = {
-            _id: new mongoose.Types.ObjectId(),
-            name: giftData.name || "Gift",
-            image: giftData.image || "",
-            animation: giftData.animation || "",
-            animationType: giftData.animationType || "none",
-            animationStyle: giftData.animationStyle || "pulse_aura",
-            coin: Number(giftData.coin ?? giftData.diamondPrice) || Math.abs(Number(data?.coin) || 10),
-          };
-        }
       }
+      if (!giftFromDb || giftFromDb.isActive === false) {
+        const msg = "Gift not found or inactive.";
+        socket.emit("giftRejected", { message: msg });
+        socket.emit("gift", [null, msg]);
+        return;
+      }
+      const gift = giftFromDb;
 
       const {
         clampGiftDiamondPrice,
+        computeGiftCost,
         splitGiftPoolExact,
-        debitSenderForGift,
         awardGiftIntimacy,
       } = require("./server/gift/giftEconomy.helper");
 
-      const isGiftFree = giftFromDb
-        ? Boolean(giftFromDb.isFree === true || Number(giftFromDb.coin) === 0)
-        : Boolean(giftData && giftData.isFree === true);
-      const rawUnitPrice = gift ? gift.coin : (giftData ? (giftData.coin ?? giftData.diamondPrice) : 10);
-      const unitDiamondPrice = clampGiftDiamondPrice(rawUnitPrice, isGiftFree);
+      // Read isFree and price solely from DB Gift document (never trust client fields)
+      const isGiftFree = Boolean(gift.isFree === true || Number(gift.coin) === 0);
+      const unitDiamondPrice = clampGiftDiamondPrice(gift.coin, isGiftFree);
       const requestedCurrency = data?.currencyType || (data?.isDiamond === true ? "diamond" : "coin");
+      const cost = computeGiftCost(unitDiamondPrice, count, requestedCurrency, isGiftFree);
 
-      console.log(`UserGift standard IDs - sender: ${senderId}, receiver: ${receiverId}, gift: ${gift ? gift.name : null}, unitD: ${unitDiamondPrice}, currency: ${requestedCurrency}, targetRoom: ${targetLiveRoom}`);
+      console.log(`UserGift standard IDs - sender: ${senderId}, receiver: ${receiverId}, gift: ${gift.name}, unitD: ${unitDiamondPrice}, currency: ${cost.currencyType}, targetRoom: ${targetLiveRoom}`);
 
-      if (!senderId || !receiverId || !gift) {
-        console.log("CRITICAL: Missing required entities for UserGift", { senderId, receiverId, hasGift: !!gift });
+      if (!senderId || !receiverId) {
+        console.log("CRITICAL: Missing required entities for UserGift", { senderId, receiverId });
         return;
       }
 
@@ -1865,13 +2054,13 @@ global.io.on("connect", (socket) => {
         console.log("Invalid senderId for UserGift:", senderId);
         return;
       }
-      const senderUser = await User.findById(senderId);
-      if (!senderUser) {
+      const senderPreCheck = await User.findById(senderId);
+      if (!senderPreCheck) {
         console.log("CRITICAL: Sender not found for UserGift");
         return;
       }
 
-      const senderIdStr = senderUser._id.toString();
+      const senderIdStr = senderPreCheck._id.toString();
       let stageRecipients = [];
       let receiverUser = null;
       if (isAllStage) {
@@ -1894,10 +2083,10 @@ global.io.on("connect", (socket) => {
           const msg = "No other seated users on stage to receive this gift!";
           socket.emit("giftRejected", {
             message: msg,
-            coin: senderUser.coin || 0,
-            diamond: senderUser.diamond || 0,
-            vipCoinBalance: senderUser.vipCoinBalance || 0,
-            starBalance: senderUser.starBalance || 0,
+            coin: senderPreCheck.coin || 0,
+            diamond: senderPreCheck.diamond || 0,
+            vipCoinBalance: senderPreCheck.vipCoinBalance || 0,
+            starBalance: senderPreCheck.starBalance || 0,
           });
           socket.emit("gift", [null, msg]);
           return;
@@ -1908,10 +2097,10 @@ global.io.on("connect", (socket) => {
           const msg = "You cannot send a gift to yourself!";
           socket.emit("giftRejected", {
             message: msg,
-            coin: senderUser.coin || 0,
-            diamond: senderUser.diamond || 0,
-            vipCoinBalance: senderUser.vipCoinBalance || 0,
-            starBalance: senderUser.starBalance || 0,
+            coin: senderPreCheck.coin || 0,
+            diamond: senderPreCheck.diamond || 0,
+            vipCoinBalance: senderPreCheck.vipCoinBalance || 0,
+            starBalance: senderPreCheck.starBalance || 0,
           });
           socket.emit("gift", [null, msg]);
           return;
@@ -1925,10 +2114,10 @@ global.io.on("connect", (socket) => {
           const msg = "You cannot send a gift to yourself!";
           socket.emit("giftRejected", {
             message: msg,
-            coin: senderUser.coin || 0,
-            diamond: senderUser.diamond || 0,
-            vipCoinBalance: senderUser.vipCoinBalance || 0,
-            starBalance: senderUser.starBalance || 0,
+            coin: senderPreCheck.coin || 0,
+            diamond: senderPreCheck.diamond || 0,
+            vipCoinBalance: senderPreCheck.vipCoinBalance || 0,
+            starBalance: senderPreCheck.starBalance || 0,
           });
           socket.emit("gift", [null, msg]);
           return;
@@ -1943,95 +2132,132 @@ global.io.on("connect", (socket) => {
       const requiredLevel = Number(gift.unlockLevel || 1);
       if (
         requiredLevel > 1 &&
-        !senderUser.isAppAdmin &&
-        !senderUser.isAdmin &&
-        Number(senderUser.level || 1) < requiredLevel
+        !senderPreCheck.isAppAdmin &&
+        !senderPreCheck.isAdmin &&
+        Number(senderPreCheck.level || 1) < requiredLevel
       ) {
         const msg = `Requires User Level ${requiredLevel} to send this gift`;
-        socket.emit("giftRejected", { message: msg, coin: senderUser.coin || 0, diamond: senderUser.diamond || 0, vipCoinBalance: senderUser.vipCoinBalance || 0, starBalance: senderUser.starBalance || 0 });
+        socket.emit("giftRejected", {
+          message: msg,
+          coin: senderPreCheck.coin || 0,
+          diamond: senderPreCheck.diamond || 0,
+          vipCoinBalance: senderPreCheck.vipCoinBalance || 0,
+          starBalance: senderPreCheck.starBalance || 0,
+        });
         socket.emit("gift", [null, msg]);
         return;
       }
 
-      const paymentResult = debitSenderForGift(
-        senderUser,
-        unitDiamondPrice,
-        count,
-        requestedCurrency,
-        isGiftFree,
-        { isSelfGift: !isAllStage && receiverUser._id.toString() === senderIdStr }
-      );
-      if (!paymentResult.ok) {
-        console.log("UserGift payment rejected:", paymentResult.message);
+      const { calculateLevel, calculateVipLevel } = require("./util/levelConfig");
+      const vipLv = effectiveVipLevel(senderPreCheck);
+      if (!isGiftFree && (cost.currencyType === "vipCoin" || cost.currencyType === "vipStar") && vipLv <= 0) {
+        const msg = "Only VIP users can gift using VIP Coins or VIP Stars!";
         socket.emit("giftRejected", {
-          message: paymentResult.message,
-          coin: senderUser.coin || 0,
-          diamond: senderUser.diamond || 0,
-          vipCoinBalance: senderUser.vipCoinBalance || 0,
-          starBalance: senderUser.starBalance || 0,
+          message: msg,
+          coin: senderPreCheck.coin || 0,
+          diamond: senderPreCheck.diamond || 0,
+          vipCoinBalance: senderPreCheck.vipCoinBalance || 0,
+          starBalance: senderPreCheck.starBalance || 0,
         });
-        socket.emit("gift", [null, paymentResult.message]);
+        socket.emit("gift", [null, msg]);
         return;
       }
 
-      const coin = paymentResult.diamondEquivalent; // PK, EXP & Intimacy always calculated in Diamonds!
-      const actualIsDiamond = paymentResult.currencyType !== "coin";
+      // Atomic sender debit ($gte + $inc) — prevents concurrent double-spend!
+      let senderUser = senderPreCheck;
+      if (!isGiftFree && cost.unitsNeeded > 0) {
+        const balanceField =
+          cost.currencyType === "vipStar"
+            ? "starBalance"
+            : cost.currencyType === "vipCoin"
+              ? "vipCoinBalance"
+              : cost.currencyType === "coin"
+                ? "coin"
+                : "diamond";
+        const expGain = count / 10.0;
+        const debited = await User.findOneAndUpdate(
+          { _id: senderPreCheck._id, [balanceField]: { $gte: cost.unitsNeeded } },
+          {
+            $inc: {
+              [balanceField]: -cost.unitsNeeded,
+              spentCoin: cost.diamondEquivalent,
+              vipExp: expGain,
+            },
+          },
+          { new: true }
+        );
+        if (!debited) {
+          const fresh = await User.findById(senderPreCheck._id).select("coin diamond vipCoinBalance starBalance").lean();
+          const label =
+            cost.currencyType === "vipStar"
+              ? "VIP Stars"
+              : cost.currencyType === "vipCoin"
+                ? "VIP Coins"
+                : cost.currencyType === "coin"
+                  ? "Coins"
+                  : "Diamonds";
+          const msg = `Insufficient ${label} (need ${cost.unitsNeeded})`;
+          socket.emit("giftRejected", {
+            message: msg,
+            coin: fresh?.coin || 0,
+            diamond: fresh?.diamond || 0,
+            vipCoinBalance: fresh?.vipCoinBalance || 0,
+            starBalance: fresh?.starBalance || 0,
+          });
+          socket.emit("gift", [null, msg]);
+          return;
+        }
+        senderUser = debited;
 
-      // Add EXP and Gift Earnings to receiver(s) accurately without ever incrementing receiver spentCoin
+        // Atomic level / VIP level upgrade (never regresses)
+        const newSenderLevel = calculateLevel(senderUser.spentCoin);
+        const newVipLevel = calculateVipLevel(senderUser.vipExp || 0);
+        const maxPatch = {};
+        if (newSenderLevel > (senderUser.level || 1)) maxPatch.level = newSenderLevel;
+        if (newVipLevel > (senderUser.vipLevel || 0)) maxPatch.vipLevel = newVipLevel;
+        if (Object.keys(maxPatch).length > 0) {
+          const leveled = await User.findByIdAndUpdate(senderUser._id, { $max: maxPatch }, { new: true });
+          if (leveled) senderUser = leveled;
+        }
+      }
+
+      const coin = cost.diamondEquivalent; // PK, EXP & Intimacy always calculated in Diamonds!
+      const actualIsDiamond = cost.currencyType !== "coin";
+      const paymentResult = cost;
+
+      // Atomically credit receiver(s) with $inc
       const expTargetUsers = (isAllStage && stageRecipients.length > 0 ? stageRecipients : [receiverUser])
         .filter((u) => u && u._id && u._id.toString() !== senderIdStr);
       const recipientShares = splitGiftPoolExact(coin, expTargetUsers.length);
-      const { calculateLevel, calculateVipLevel } = require("./util/levelConfig");
       for (let i = 0; i < expTargetUsers.length; i++) {
         const recUser = expTargetUsers[i];
         const share = recipientShares[i] || 0;
-        recUser.receivedGiftCount = (recUser.receivedGiftCount || 0) + count;
+        const recInc = { receivedGiftCount: count };
         if (share > 0) {
-          if (actualIsDiamond) {
-            recUser.receivedGiftDiamonds = (recUser.receivedGiftDiamonds || 0) + share;
-          } else {
-            recUser.receivedGiftCoins = (recUser.receivedGiftCoins || 0) + share;
+          if (actualIsDiamond) recInc.receivedGiftDiamonds = share;
+          else recInc.receivedGiftCoins = share;
+          recInc.totalGiftEarnings = share;
+          recInc.exp = share;
+        }
+        const updatedRec = await User.findByIdAndUpdate(recUser._id, { $inc: recInc }, { new: true });
+        if (updatedRec) {
+          const newRecLevel = calculateLevel(Math.max(Number(updatedRec.spentCoin || 0), Number(updatedRec.exp || 0)));
+          if (newRecLevel > (updatedRec.level || 1)) {
+            await User.findByIdAndUpdate(updatedRec._id, { $max: { level: newRecLevel } });
           }
-          recUser.totalGiftEarnings = (recUser.totalGiftEarnings || 0) + share;
-          recUser.exp = (recUser.exp || 0) + share;
-        }
-        const newRecLevel = calculateLevel(Math.max(Number(recUser.spentCoin || 0), Number(recUser.exp || 0)));
-        if (newRecLevel > (recUser.level || 1)) {
-          recUser.level = newRecLevel;
+          expTargetUsers[i] = updatedRec;
         }
       }
-
-      // Update Level for sender
-      const newSenderLevel = calculateLevel(senderUser.spentCoin);
-      if (newSenderLevel > (senderUser.level || 1)) {
-        console.log(`User ${senderUser.name} leveled up to ${newSenderLevel}!`);
-        senderUser.level = newSenderLevel;
-      }
-
-      // Update VIP Exp and VIP Level (10 gifts = 1 exp -> count / 10)
-      const expGain = count / 10.0;
-      senderUser.vipExp = (senderUser.vipExp || 0) + expGain;
-      const newVipLevel = calculateVipLevel(senderUser.vipExp);
-      if (newVipLevel > (senderUser.vipLevel || 0)) {
-        console.log(`User ${senderUser.name} VIP leveled up to ${newVipLevel}!`);
-        senderUser.vipLevel = newVipLevel;
-      }
-
-      const docsToSave = new Map();
-      docsToSave.set(senderIdStr, senderUser);
-      for (const recUser of expTargetUsers) {
-        if (!docsToSave.has(recUser._id.toString())) {
-          docsToSave.set(recUser._id.toString(), recUser);
-        }
-      }
-      await Promise.all(Array.from(docsToSave.values()).map((u) => u.save()));
+      if (!isAllStage && expTargetUsers.length > 0) receiverUser = expTargetUsers[0];
 
       // Award 1 intimacy point per 10 Diamonds value
-      const intimacyGain = await awardGiftIntimacy(
-        senderUser._id,
-        expTargetUsers.map((u) => u._id),
-        coin
-      );
+      const intimacyGain = coin > 0
+        ? await awardGiftIntimacy(
+            senderUser._id,
+            expTargetUsers.map((u) => u._id),
+            coin
+          )
+        : 0;
 
       // Keep sender's own wallet synced across all currencies
       const walletPayload = {
@@ -2116,33 +2342,39 @@ global.io.on("connect", (socket) => {
           }
 
           if (deltaA > 0 || deltaB > 0) {
-            activeBattle.hostA.score = (activeBattle.hostA.score || 0) + deltaA;
-            activeBattle.hostB.score = (activeBattle.hostB.score || 0) + deltaB;
-            await activeBattle.save();
-
-            const scoreUpdatePayload = {
-              battleId: activeBattle._id.toString(),
-              score1: activeBattle.hostA.score,
-              score2: activeBattle.hostB.score,
-              hostAScore: activeBattle.hostA.score,
-              hostBScore: activeBattle.hostB.score,
-              lastGifter: senderUser.name,
-              giftName: gift.name,
-              points: deltaA + deltaB,
-              receiverId: isAllStage ? "ALL_STAGE" : receiverUser._id.toString(),
-            };
-
-            const pkRooms = new Set(
-              [
-                activeBattle.hostA?.liveRoomId?.toString(),
-                activeBattle.hostA?.liveUserId?.toString(),
-                activeBattle.hostB?.liveRoomId?.toString(),
-                activeBattle.hostB?.liveUserId?.toString(),
-                targetLiveRoom?.toString(),
-                ...giftRoomKeys,
-              ].filter(Boolean)
+            const pkInc = {};
+            if (deltaA > 0) pkInc["hostA.score"] = deltaA;
+            if (deltaB > 0) pkInc["hostB.score"] = deltaB;
+            const updatedBattle = await PKBattle.findOneAndUpdate(
+              { _id: activeBattle._id, status: "active" },
+              { $inc: pkInc },
+              { new: true }
             );
-            emitToRoomKeys(io, "pkScoreUpdate", scoreUpdatePayload, Array.from(pkRooms));
+            if (updatedBattle) {
+              const scoreUpdatePayload = {
+                battleId: updatedBattle._id.toString(),
+                score1: updatedBattle.hostA.score,
+                score2: updatedBattle.hostB.score,
+                hostAScore: updatedBattle.hostA.score,
+                hostBScore: updatedBattle.hostB.score,
+                lastGifter: senderUser.name,
+                giftName: gift.name,
+                points: deltaA + deltaB,
+                receiverId: isAllStage ? "ALL_STAGE" : receiverUser._id.toString(),
+              };
+
+              const pkRooms = new Set(
+                [
+                  updatedBattle.hostA?.liveRoomId?.toString(),
+                  updatedBattle.hostA?.liveUserId?.toString(),
+                  updatedBattle.hostB?.liveRoomId?.toString(),
+                  updatedBattle.hostB?.liveUserId?.toString(),
+                  targetLiveRoom?.toString(),
+                  ...giftRoomKeys,
+                ].filter(Boolean)
+              );
+              emitToRoomKeys(io, "pkScoreUpdate", scoreUpdatePayload, Array.from(pkRooms));
+            }
           }
         }
       } catch (pkErr) {
@@ -2169,41 +2401,63 @@ global.io.on("connect", (socket) => {
                 if (recId === u2Id) d2 += share;
               }
               if (d1 > 0 || d2 > 0) {
-                liveUserDoc.pkState.score1 = (liveUserDoc.pkState.score1 || 0) + d1;
-                liveUserDoc.pkState.score2 = (liveUserDoc.pkState.score2 || 0) + d2;
-                liveUserDoc.pkState.remainingTime = rem;
-                liveUserDoc.markModified("pkState");
-                await liveUserDoc.save();
-                emitToRoomKeys(io, "pkScoreUpdated", liveUserDoc.pkState, giftRoomKeys);
+                const livePkInc = {};
+                if (d1 > 0) livePkInc["pkState.score1"] = d1;
+                if (d2 > 0) livePkInc["pkState.score2"] = d2;
+                const updatedPkLive = await LiveUser.findOneAndUpdate(
+                  { _id: liveUserDoc._id, "pkState.isActive": true },
+                  { $inc: livePkInc, $set: { "pkState.remainingTime": rem } },
+                  { new: true }
+                );
+                if (updatedPkLive) {
+                  emitToRoomKeys(io, "pkScoreUpdated", updatedPkLive.pkState, giftRoomKeys);
+                }
               }
             }
           }
 
-          // Add room EXP
-          const expGained = Math.max(10, Math.round(coin * 2));
-          liveUserDoc.roomExp = (liveUserDoc.roomExp || 0) + expGained;
-          let leveledUp = false;
-          while (liveUserDoc.roomExp >= (liveUserDoc.roomTargetExp || 5250)) {
-            liveUserDoc.roomExp -= liveUserDoc.roomTargetExp;
-            liveUserDoc.roomLevel = (liveUserDoc.roomLevel || 1) + 1;
-            liveUserDoc.roomTargetExp = Math.round((liveUserDoc.roomTargetExp || 5250) * 1.5);
-            leveledUp = true;
-          }
-          await liveUserDoc.save();
-          await syncUserRoomProgress(liveUserDoc.userId, liveUserDoc);
+          // Add room EXP atomically (skip for free gifts)
+          if (coin > 0) {
+            const expGained = Math.max(10, Math.round(coin * 2));
+            let updatedExpLive = await LiveUser.findByIdAndUpdate(
+              liveUserDoc._id,
+              { $inc: { roomExp: expGained } },
+              { new: true }
+            );
+            if (updatedExpLive) {
+              let leveledUp = false;
+              let rExp = updatedExpLive.roomExp || 0;
+              let rLevel = updatedExpLive.roomLevel || 1;
+              let rTarget = updatedExpLive.roomTargetExp || 5250;
+              while (rExp >= rTarget) {
+                rExp -= rTarget;
+                rLevel += 1;
+                rTarget = Math.round(rTarget * 1.5);
+                leveledUp = true;
+              }
+              if (leveledUp) {
+                updatedExpLive = await LiveUser.findByIdAndUpdate(
+                  liveUserDoc._id,
+                  { $set: { roomExp: rExp, roomLevel: rLevel, roomTargetExp: rTarget } },
+                  { new: true }
+                );
+              }
+              await syncUserRoomProgress(updatedExpLive.userId, updatedExpLive);
 
-          emitToRoomKeys(io, "roomExpUpdated", {
-            roomExp: liveUserDoc.roomExp,
-            roomTargetExp: liveUserDoc.roomTargetExp,
-            roomLevel: liveUserDoc.roomLevel,
-          }, giftRoomKeys);
+              emitToRoomKeys(io, "roomExpUpdated", {
+                roomExp: updatedExpLive.roomExp,
+                roomTargetExp: updatedExpLive.roomTargetExp,
+                roomLevel: updatedExpLive.roomLevel,
+              }, giftRoomKeys);
 
-          if (leveledUp) {
-            emitToRoomKeys(io, "fanLevelUp", {
-              userName: receiverUser.name || "Fan",
-              hostName: liveUserDoc.roomName || liveUserDoc.name || "Host",
-              newLevel: liveUserDoc.roomLevel,
-            }, giftRoomKeys);
+              if (leveledUp) {
+                emitToRoomKeys(io, "fanLevelUp", {
+                  userName: receiverUser.name || "Fan",
+                  hostName: updatedExpLive.roomName || updatedExpLive.name || "Host",
+                  newLevel: updatedExpLive.roomLevel,
+                }, giftRoomKeys);
+              }
+            }
           }
         }
       } catch (roomExpErr) {
@@ -2377,30 +2631,24 @@ global.io.on("connect", (socket) => {
     try {
       console.log("========= Chat In Data =========", data);
 
-      let receiverId = data.receiverId || data.receiverUserId;
-      const senderId = data.senderId || data.senderUserId;
-      const topicId = data.topicId || data.chatTopic;
-      const messageType = data.messageType;
-      const clientMsgId = data.clientMsgId ? String(data.clientMsgId) : "";
+      let receiverId = data?.receiverId || data?.receiverUserId;
+      const actorId = getSocketActorId(socket);
+      const senderId = (data?.senderId || data?.senderUserId || actorId || "").toString().trim();
+      const topicId = (data?.topicId || data?.chatTopic || "").toString().trim();
+      const messageType = data?.messageType;
+      const clientMsgId = data?.clientMsgId ? String(data.clientMsgId) : "";
 
       if (!topicId || !senderId) {
         console.log("CRITICAL: Missing required IDs for chat event");
         return;
       }
-
-      if (clientMsgId) {
-        global.__recentChatMsgIds = global.__recentChatMsgIds || new Map();
-        const nowTs = Date.now();
-        if (global.__recentChatMsgIds.has(clientMsgId)) {
-          console.log("Duplicate chat clientMsgId ignored:", clientMsgId);
-          return;
-        }
-        global.__recentChatMsgIds.set(clientMsgId, nowTs);
-        if (global.__recentChatMsgIds.size > 500) {
-          for (const [k, ts] of global.__recentChatMsgIds) {
-            if (nowTs - ts > 60000) global.__recentChatMsgIds.delete(k);
-          }
-        }
+      if (!mongoose.Types.ObjectId.isValid(topicId) || !mongoose.Types.ObjectId.isValid(senderId)) {
+        socket.emit("chat", null, "Invalid topicId or senderId.");
+        return;
+      }
+      if (!actorId || !mongoose.Types.ObjectId.isValid(actorId) || (socket.data?.boundUserId && senderId !== socket.data.boundUserId)) {
+        socket.emit("chat", null, "Unauthorized chat sender.");
+        return;
       }
 
       // Fetch entities
@@ -2416,12 +2664,45 @@ global.io.on("connect", (socket) => {
         return;
       }
 
-      // Fallback for receiverId if missing
-      if (!receiverId) {
-        if (chatTopic.senderId && chatTopic.senderId._id.toString() === senderId.toString()) {
-            receiverId = chatTopic.receiverId ? chatTopic.receiverId._id.toString() : null;
-        } else {
-            receiverId = chatTopic.senderId ? chatTopic.senderId._id.toString() : null;
+      // Enforce topic membership
+      const topicSenderId = chatTopic.senderId?._id ? chatTopic.senderId._id.toString() : (chatTopic.senderId ? chatTopic.senderId.toString() : "");
+      const topicReceiverId = chatTopic.receiverId?._id ? chatTopic.receiverId._id.toString() : (chatTopic.receiverId ? chatTopic.receiverId.toString() : "");
+      if (senderId !== topicSenderId && senderId !== topicReceiverId) {
+        socket.emit("chat", null, "Forbidden: you are not a member of this chat topic.");
+        return;
+      }
+
+      // Resolve receiver from topic (never trust spoofed receiverId outside topic)
+      receiverId = senderId === topicSenderId ? topicReceiverId : topicSenderId;
+
+      // Enforce bidirectional Block check
+      if (receiverId && mongoose.Types.ObjectId.isValid(receiverId)) {
+        const isBlocked = await Block.exists({
+          $or: [
+            { from: senderId, to: receiverId },
+            { from: receiverId, to: senderId },
+          ],
+        });
+        if (isBlocked) {
+          socket.emit("chat", null, "Cannot send message: user is blocked.");
+          return;
+        }
+      }
+
+      // Scoped dedup key by topicId:senderId:clientMsgId (AFTER auth/membership/block checks)
+      if (clientMsgId) {
+        global.__recentChatMsgIds = global.__recentChatMsgIds || new Map();
+        const dedupKey = `${topicId}:${senderId}:${clientMsgId}`;
+        const nowTs = Date.now();
+        if (global.__recentChatMsgIds.has(dedupKey)) {
+          console.log("Duplicate chat clientMsgId ignored:", dedupKey);
+          return;
+        }
+        global.__recentChatMsgIds.set(dedupKey, nowTs);
+        if (global.__recentChatMsgIds.size > 500) {
+          for (const [k, ts] of global.__recentChatMsgIds) {
+            if (nowTs - ts > 60000) global.__recentChatMsgIds.delete(k);
+          }
         }
       }
 
@@ -2449,76 +2730,102 @@ global.io.on("connect", (socket) => {
         // Gift Message
         const {
           clampGiftDiamondPrice,
-          debitSenderForGift,
+          computeGiftCost,
           awardGiftIntimacy,
         } = require("./server/gift/giftEconomy.helper");
 
         const giftData = data.gift;
         let gift = null;
         if (giftData) {
-          const gid = giftData._id || giftData.id;
+          const gid = typeof giftData === "string" ? giftData : (giftData._id || giftData.id);
           if (gid && mongoose.Types.ObjectId.isValid(gid)) {
             gift = await Gift.findById(gid);
           }
           if (!gift && giftData.name) {
             gift = await Gift.findOne({ name: giftData.name });
           }
-          if (!gift) {
-            gift = {
-              _id: new mongoose.Types.ObjectId(),
-              name: giftData.name || "Gift",
-              image: giftData.image || "",
-              coin: clampGiftDiamondPrice(giftData.diamondPrice ?? giftData.coin ?? data.coin ?? 10, Boolean(giftData.isFree)),
-              isFree: Boolean(giftData.isFree),
-            };
-          }
         }
 
-        if (!gift) {
-          console.log("CRITICAL: Gift not found");
-          return;
+        if (!gift || gift.isActive === false) {
+          return socket.emit("chat", null, "Gift not found or inactive.");
         }
         if (!receiverUser) {
-          console.log("CRITICAL: Receiver user not found for gift");
-          return;
+          return socket.emit("chat", null, "Receiver user not found.");
         }
 
         const isSelfGift = senderUser._id.toString() === receiverUser._id.toString();
         if (isSelfGift) {
-          return global.io.in(topicId.toString()).emit("chat", null, "You cannot send a gift to yourself!");
+          return socket.emit("chat", null, "You cannot send a gift to yourself!");
         }
 
-        const isGiftFree = Boolean(gift.isFree || (giftData && giftData.isFree));
-        const unitD = clampGiftDiamondPrice(gift.coin || (giftData && (giftData.diamondPrice ?? giftData.coin)) || data.coin || 10, isGiftFree);
-        const count = Math.max(1, parseInt(data.count || 1, 10) || 1);
+        const rawCount = data.count !== undefined ? Number(data.count) : 1;
+        if (!Number.isInteger(rawCount) || rawCount <= 0 || rawCount > 9999) {
+          return socket.emit("chat", null, "Gift count must be a positive integer.");
+        }
+        const count = rawCount;
+
+        // Read isFree and price solely from DB Gift document
+        const isGiftFree = Boolean(gift.isFree === true || Number(gift.coin) === 0);
+        const unitD = clampGiftDiamondPrice(gift.coin, isGiftFree);
         const requestedCurrency = data.currencyType || (data.isDiamond === true || data.isDiamonds === true ? "diamond" : "coin");
+        const cost = computeGiftCost(unitD, count, requestedCurrency, isGiftFree);
 
-        const paymentResult = debitSenderForGift(senderUser, unitD, count, requestedCurrency, isGiftFree, { isSelfGift });
-        if (!paymentResult.ok) {
-          console.log("Chat Gift Failed:", paymentResult.message);
-          return global.io.in(topicId.toString()).emit("chat", null, paymentResult.message);
+        const vipLv = effectiveVipLevel(senderUser);
+        if (!isGiftFree && (cost.currencyType === "vipCoin" || cost.currencyType === "vipStar") && vipLv <= 0) {
+          return socket.emit("chat", null, "Only VIP users can gift using VIP Coins or VIP Stars!");
         }
 
-        const diamondValue = paymentResult.diamondEquivalent;
-        const isDiamond = paymentResult.currencyType !== "coin";
+        let updatedSender = senderUser;
+        if (!isGiftFree && cost.unitsNeeded > 0) {
+          const balanceField =
+            cost.currencyType === "vipStar"
+              ? "starBalance"
+              : cost.currencyType === "vipCoin"
+                ? "vipCoinBalance"
+                : cost.currencyType === "coin"
+                  ? "coin"
+                  : "diamond";
+          const debited = await User.findOneAndUpdate(
+            { _id: senderUser._id, [balanceField]: { $gte: cost.unitsNeeded } },
+            {
+              $inc: {
+                [balanceField]: -cost.unitsNeeded,
+                spentCoin: cost.diamondEquivalent,
+              },
+            },
+            { new: true }
+          );
+          if (!debited) {
+            return socket.emit("chat", null, `Insufficient balance (need ${cost.unitsNeeded} ${cost.currencyType}).`);
+          }
+          updatedSender = debited;
+        }
+
+        const diamondValue = cost.diamondEquivalent;
+        const isDiamond = cost.currencyType !== "coin";
         chat.coin = diamondValue;
 
-        receiverUser.receivedGiftCount = (receiverUser.receivedGiftCount || 0) + count;
-        if (isDiamond) {
-          receiverUser.receivedGiftDiamonds = (receiverUser.receivedGiftDiamonds || 0) + diamondValue;
-        } else {
-          receiverUser.receivedGiftCoins = (receiverUser.receivedGiftCoins || 0) + diamondValue;
+        const recInc = { receivedGiftCount: count };
+        if (diamondValue > 0) {
+          if (isDiamond) recInc.receivedGiftDiamonds = diamondValue;
+          else recInc.receivedGiftCoins = diamondValue;
+          recInc.totalGiftEarnings = diamondValue;
+          recInc.exp = diamondValue;
         }
-        receiverUser.totalGiftEarnings = (receiverUser.totalGiftEarnings || 0) + diamondValue;
-        receiverUser.exp = (receiverUser.exp || 0) + diamondValue;
+        await User.findByIdAndUpdate(receiverUser._id, { $inc: recInc });
 
-        await Promise.all([senderUser.save(), receiverUser.save()]);
-        dmIntimacyGain = await awardGiftIntimacy(senderUser._id, receiverUser._id, diamondValue);
+        if (diamondValue > 0) {
+          dmIntimacyGain = await awardGiftIntimacy(updatedSender._id, receiverUser._id, diamondValue);
+        }
 
         const userSpend = new History();
-        userSpend.userId = senderUser._id;
-        userSpend.coin = paymentResult.currencyType === "coin" ? paymentResult.unitsNeeded : 0;
-        userSpend.diamond = paymentResult.currencyType === "diamond" ? paymentResult.unitsNeeded : 0;
+        userSpend.userId = updatedSender._id;
+        userSpend.coin = cost.currencyType === "coin" ? cost.unitsNeeded : 0;
+        userSpend.diamond = cost.currencyType === "diamond" ? cost.unitsNeeded : (cost.currencyType === "coin" ? 0 : cost.diamondEquivalent);
+        userSpend.paymentGateway =
+          cost.currencyType === "vipCoin" || cost.currencyType === "vipStar"
+            ? `${cost.currencyType}:${cost.unitsNeeded}`
+            : cost.currencyType;
         userSpend.type = 0;
         userSpend.isIncome = false;
         userSpend.receiverId = receiverUser._id;
@@ -2528,23 +2835,25 @@ global.io.on("connect", (socket) => {
 
         const userEarn = new History();
         userEarn.receiverId = receiverUser._id;
-        userEarn.diamond = 0;
-        userEarn.coin = 0;
-        userEarn.giftValue = diamondValue;
+        userEarn.diamond = isDiamond ? diamondValue : 0;
+        userEarn.coin = !isDiamond ? diamondValue : 0;
+        userEarn.paymentGateway = cost.currencyType;
         userEarn.type = 0;
         userEarn.isIncome = true;
-        userEarn.userId = senderUser._id;
+        userEarn.userId = updatedSender._id;
         userEarn.giftId = gift._id;
         userEarn.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
         await userEarn.save();
 
-        global.io.to(senderUser._id.toString()).emit("walletUpdate", {
-          userId: senderUser._id.toString(),
-          diamond: senderUser.diamond || 0,
-          coin: senderUser.coin || 0,
-          vipCoinBalance: senderUser.vipCoinBalance || 0,
-          starBalance: senderUser.starBalance || 0,
-        });
+        const walletPayload = {
+          userId: updatedSender._id.toString(),
+          diamond: updatedSender.diamond || 0,
+          coin: updatedSender.coin || 0,
+          vipCoinBalance: updatedSender.vipCoinBalance || 0,
+          starBalance: updatedSender.starBalance || 0,
+        };
+        global.io.to(updatedSender._id.toString()).emit("walletUpdate", walletPayload);
+        socket.emit("walletUpdate", walletPayload);
       } else if (messageType == 2) {
         chat.image = data.message;
       } else if (messageType == 3) {
@@ -2722,76 +3031,111 @@ global.io.on("connect", (socket) => {
 
   // ===================== callReceive Socket (Connect Call) =====================
   socket.on("callReceive", async (data) => {
-    console.log("========= callReceive In Data =========", data);
-    console.log("========= callReceive In videoCallRoom =========", videoCallRoom);
+    try {
+      console.log("========= callReceive In Data =========", data);
+      console.log("========= callReceive In videoCallRoom =========", videoCallRoom);
 
-    const coin = Number(data.coin);
-    console.log("coin", coin);
-
-    const diamondGain = coin; // 1:1 conversion for calls as well
-
-    console.log("diamondGain", diamondGain);
-
-    const callDetail = await History.findById(data.callId);
-    if (callDetail) {
-      const [sender, receiver] = await Promise.all([User.findById(callDetail.userId), User.findById(callDetail.receiverId)]);
-
-      if (sender && sender.coin >= coin) {
-        sender.coin -= coin;
-        sender.spentCoin = (sender.spentCoin || 0) + coin; // Update spentCoin for ranking
-        receiver.diamond += diamondGain; // Add diamonds to receiver
-
-        await Promise.all([sender.save(), receiver.save()]);
-
-        // Call History
-        await History.updateMany(
-          { callUniqueId: data.callId, callConnect: false },
-          {
-            $set: {
-              callConnect: true,
-              callStartTime: new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
-            },
-          },
-          {
-            $new: true,
-          }
-        );
-
-        // Sender History
-        await History.updateOne(
-          { callUniqueId: data.callId, isIncome: false },
-          {
-            $inc: { coin: coin },
-          },
-          {
-            $new: true,
-          }
-        );
-
-        // Receiver History
-        await History.updateOne(
-          { callUniqueId: data.callId, isIncome: true },
-          {
-            $inc: { diamond: diamondGain },
-          },
-          {
-            $new: true,
-          }
-        );
+      const actorId = getSocketActorId(socket);
+      if (!actorId || !mongoose.Types.ObjectId.isValid(actorId)) {
+        socket.emit("callReceiveError", { message: "Authentication required." });
+        return;
       }
+
+      if (!data?.callId || !mongoose.Types.ObjectId.isValid(data.callId.toString())) {
+        socket.emit("callReceiveError", { message: "Valid callId is required." });
+        return;
+      }
+
+      // Reject explicitly non-positive client coin values
+      if (data.coin !== undefined && data.coin !== null && data.coin !== "") {
+        const clientCoin = Number(data.coin);
+        if (!Number.isFinite(clientCoin) || clientCoin <= 0) {
+          socket.emit("callReceiveError", { message: "Call coin amount must be positive." });
+          return;
+        }
+      }
+
+      const callDetail = await History.findById(data.callId);
+      if (!callDetail) {
+        socket.emit("callReceiveError", { message: "Call record not found." });
+        return;
+      }
+
+      const callerIdStr = callDetail.userId ? callDetail.userId.toString() : "";
+      const receiverIdStr = callDetail.receiverId ? callDetail.receiverId.toString() : "";
+      if (actorId !== callerIdStr && actorId !== receiverIdStr && socket.data?.isAdmin !== true) {
+        socket.emit("callReceiveError", { message: "Forbidden: not a participant in this call." });
+        return;
+      }
+
+      // Derive call rate strictly server-side from Setting
+      let serverSetting = global.settingJSON;
+      if (!serverSetting || serverSetting.videoCallCharge === undefined) {
+        serverSetting = await Setting.findOne().sort({ createdAt: -1 }).select("videoCallCharge").lean();
+      }
+      const coin = Number(serverSetting?.videoCallCharge);
+      if (!Number.isFinite(coin) || coin <= 0) {
+        socket.emit("callReceiveError", { message: "Invalid server call rate." });
+        return;
+      }
+      const diamondGain = coin;
+
+      // Atomic debit from caller with $gte guard
+      const sender = await User.findOneAndUpdate(
+        { _id: callDetail.userId, coin: { $gte: coin } },
+        { $inc: { coin: -coin, spentCoin: coin } },
+        { new: true }
+      );
+      if (!sender) {
+        socket.emit("callReceiveError", { message: `Insufficient coins (need ${coin}).` });
+        return;
+      }
+
+      // Atomic credit to receiver
+      const receiver = await User.findByIdAndUpdate(
+        callDetail.receiverId,
+        { $inc: { diamond: diamondGain } },
+        { new: true }
+      );
+
+      // Call History
+      await History.updateMany(
+        { callUniqueId: data.callId.toString(), callConnect: false },
+        {
+          $set: {
+            callConnect: true,
+            callStartTime: new Date().toISOString(),
+          },
+        }
+      );
+
+      // Sender History
+      await History.updateOne(
+        { callUniqueId: data.callId.toString(), isIncome: false },
+        { $inc: { coin: coin } }
+      );
+
+      // Receiver History
+      await History.updateOne(
+        { callUniqueId: data.callId.toString(), isIncome: true },
+        { $inc: { diamond: diamondGain } }
+      );
 
       if (videoCallRoom) {
         io.in(videoCallRoom).emit("callReceive", sender, receiver);
-      } else {
+      } else if (data.videoCallRoom) {
         io.in(data.videoCallRoom).emit("callReceive", sender, receiver);
       }
 
-      const chat = await Chat.findOne({ callId: videoCallRoom });
+      const chat = await Chat.findOne({ callId: videoCallRoom || data.callId.toString() });
       if (chat) {
         chat.callType = 1; //1. receive , 2. decline , 3. missCall
         chat.isRead = true;
         await chat.save();
       }
+    } catch (err) {
+      console.error("callReceive error:", err);
+      socket.emit("callReceiveError", { message: "Failed to process call connect." });
     }
   });
 
@@ -2874,68 +3218,86 @@ global.io.on("connect", (socket) => {
   // ===================== callDisconnect Socket (Receiver Cut Call) =====================
 
   socket.on("callDisconnect", async (data) => {
-    console.log("========= callDisconnect In Data =========", data);
-    console.log("========= callDisconnect In callRoom =========", callRoom);
+    try {
+      console.log("========= callDisconnect In Data =========", data);
+      console.log("========= callDisconnect In callRoom =========", callRoom);
 
-    if (callRoom) {
-      query = callRoom;
-    } else if (videoCallRoom) {
-      query = videoCallRoom;
-    }
-    if (query) {
-      const history = await History.findById(query);
+      let callQuery = "";
+      if (callRoom) {
+        callQuery = callRoom;
+      } else if (videoCallRoom) {
+        callQuery = videoCallRoom;
+      } else if (data?.callId) {
+        callQuery = data.callId.toString();
+      }
 
-      if (history) {
-        await History.updateMany(
-          { callUniqueId: new mongoose.Types.ObjectId(data.callId) },
-          {
-            $set: {
-              callEndTime: new Date().toLocaleString("en-US", {
-                timeZone: "Asia/Kolkata",
-              }),
-              duration: moment.utc(moment(new Date(history.callEndTime)).diff(moment(new Date(history.callStartTime)))) / 1000,
-            },
-          },
-          { new: true }
-        );
+      const callIdStr = (data?.callId || callQuery || "").toString();
+      const endMs = Date.now();
+      const endIso = new Date(endMs).toISOString();
 
-        const chat = await Chat.findOne({ callId: query }); //historyId
+      if (callQuery && mongoose.Types.ObjectId.isValid(callQuery)) {
+        const history = await History.findById(callQuery);
 
-        console.log("{{{{{{{{{{{{{{{{{{{{ Before Chat }}}}}}}}}}}}}}}}}}}", chat);
+        if (history) {
+          const startMs = history.callStartTime ? new Date(history.callStartTime).getTime() : NaN;
+          const durationSec = Number.isFinite(startMs) ? Math.max(0, Math.round((endMs - startMs) / 1000)) : 0;
 
-        if (chat) {
-          console.log("{{{{{{{{{{{{{{{{{{{{ After Chat }}}}}}}}}}}}}}}}}}}", chat);
-          chat.callDuration = moment.utc(moment(new Date(history.callEndTime)).diff(moment(new Date(history.callStartTime)))).format("HH:mm:ss");
-          chat.callType = 1; // 1. receive
-          chat.isRead = true;
-          chat.messageType = 5;
-          await chat.save();
+          if (callIdStr) {
+            const matchIds = mongoose.Types.ObjectId.isValid(callIdStr)
+              ? [callIdStr, new mongoose.Types.ObjectId(callIdStr)]
+              : [callIdStr];
+            await History.updateMany(
+              { callUniqueId: { $in: matchIds } },
+              {
+                $set: {
+                  callEndTime: endIso,
+                  duration: durationSec,
+                },
+              }
+            );
+          }
+
+          const chat = await Chat.findOne({ callId: callQuery });
+          if (chat) {
+            chat.callDuration = moment.utc(durationSec * 1000).format("HH:mm:ss");
+            chat.callType = 1; // 1. receive
+            chat.isRead = true;
+            chat.messageType = 5;
+            await chat.save();
+          }
+
+          // Ensure both participants' isBusy cleared even if callHistory lookup is empty
+          await Promise.all([
+            history.receiverId ? User.findByIdAndUpdate(history.receiverId, { isBusy: false }) : null,
+            history.userId ? User.findByIdAndUpdate(history.userId, { isBusy: false }) : null,
+          ]);
         }
-
-        console.log("{{{{{{{{{{{{{{{{{{{{ After SAVE Chat }}}}}}}}}}}}}}}}}}}", chat);
-      }
-    }
-
-    const callHistory = await History.find({ callUniqueId: data.callId });
-
-    if (callHistory.length > 0) {
-      const receiver = await User.findById(callHistory[0].receiverId);
-
-      if (receiver) {
-        receiver.isBusy = false;
-        await receiver.save();
-
-        console.log("receiver busy in callDisconnect", receiver.isBusy);
       }
 
-      const user = await User.findById(callHistory[0].userId);
+      if (callIdStr) {
+        const matchIds = mongoose.Types.ObjectId.isValid(callIdStr)
+          ? [callIdStr, new mongoose.Types.ObjectId(callIdStr)]
+          : [callIdStr];
+        const callHistory = await History.find({ callUniqueId: { $in: matchIds } });
 
-      if (user) {
-        user.isBusy = false;
-        await user.save();
+        if (callHistory.length > 0) {
+          const receiver = callHistory[0].receiverId ? await User.findById(callHistory[0].receiverId) : null;
+          if (receiver) {
+            receiver.isBusy = false;
+            await receiver.save();
+            console.log("receiver busy in callDisconnect", receiver.isBusy);
+          }
 
-        console.log("user busy in callDisconnect---------", user.isBusy);
+          const user = callHistory[0].userId ? await User.findById(callHistory[0].userId) : null;
+          if (user) {
+            user.isBusy = false;
+            await user.save();
+            console.log("user busy in callDisconnect---------", user.isBusy);
+          }
+        }
       }
+    } catch (err) {
+      console.error("callDisconnect error:", err);
     }
   });
 
@@ -3065,6 +3427,21 @@ global.io.on("connect", (socket) => {
     }
 
     if (liveUser) {
+      const joinActorId = (socket.data.boundUserId || userId || "").toString().trim();
+      const gateResult = await checkRoomEntryGate(liveUser, joinActorId, {
+        socket,
+        password: data?.password,
+        lockPassword: data?.lockPassword,
+      });
+      if (!gateResult.allowed) {
+        socket.emit("seatDenied", {
+          reason: gateResult.reason,
+          message: gateResult.message,
+          seatIndex,
+        });
+        return;
+      }
+
       const roomKeys = getRoomKeys(liveUser, data?.liveRoom || data?.liveStreamingId || liveRoom);
       for (const rk of roomKeys) socket.join(rk);
       const roomLv = Math.max(1, Number(liveUser.roomLevel) || 1);
@@ -3507,8 +3884,6 @@ global.io.on("connect", (socket) => {
       const targetRoom = data?.liveRoom || data?.liveStreamingId || liveRoom;
       const mongoId = data?.mongoId;
       const hostUserId = data?.userId || data?.hostUserId;
-      const isAppAdminForce = data?.forceEnd === true || data?.closedByAdmin === true || (data?.isAdminClose === true && data?.isHostExit !== true);
-      const callerId = (data?.callerId || hostUserId || showUserRoom || "").toString();
 
       let lu = null;
       if (mongoId && mongoose.Types.ObjectId.isValid(mongoId)) {
@@ -3522,9 +3897,19 @@ global.io.on("connect", (socket) => {
           ],
         });
       }
+      const actorAuth = await resolveActorAuth(socket, lu);
+      if (!actorAuth.isAuthenticated) {
+        socket.emit("actionDenied", { action: "endRoom", message: "Authentication required." });
+        return;
+      }
+      const callerId = actorAuth.actorId;
       if (!lu && callerId && mongoose.Types.ObjectId.isValid(callerId)) {
         lu = await LiveUser.findOne({ userId: new mongoose.Types.ObjectId(callerId) });
       }
+      const auth = lu ? await resolveActorAuth(socket, lu) : actorAuth;
+      const isAppAdminForce =
+        auth.isAppAdmin &&
+        (data?.forceEnd === true || data?.closedByAdmin === true || (data?.isAdminClose === true && data?.isHostExit !== true));
 
       if (lu) {
         if (lu.isPermanentAdminRoom === true || lu.isFamilyRoom === true) {
@@ -3538,22 +3923,14 @@ global.io.on("connect", (socket) => {
             for (let i = 0; i < lu.seats.length; i++) {
               const s = lu.seats[i];
               if (s && s.userId && s.userId.toString() === callerId) {
-                lu.seats[i] = {
-                  ...(s.toObject ? s.toObject() : s),
-                  userId: null,
-                  name: null,
-                  image: null,
-                  frame: "",
-                  uniqueId: "",
-                  agoraUid: null,
-                  isMute: false,
-                  isMuted: false,
-                };
+                lu.seats[i] = makeEmptySeat(i, s);
               }
             }
             lu.markModified("seats");
           }
-          lu.isHostOffline = true;
+          if (auth.isHost || auth.isAppAdmin) {
+            lu.isHostOffline = true;
+          }
           await lu.save();
           const activeViews = getActiveViews(lu);
           for (const key of getRoomKeys(lu, targetRoom)) {
@@ -3562,12 +3939,11 @@ global.io.on("connect", (socket) => {
           }
           return;
         }
-        const roomHostStr = lu.userId ? lu.userId.toString() : "";
-        const isHostLeaving = Boolean(roomHostStr && (!callerId || roomHostStr === callerId));
+        const isHostLeaving = auth.isHost;
         const activeAdmins = getActiveNonHostAdminsInRoom(lu, io, callerId);
 
         if (!isAppAdminForce && isHostLeaving && activeAdmins.length > 0) {
-          console.log(`[Socket endRoom] Host ${roomHostStr} left room ${lu._id}, keeping live under admins:`, activeAdmins);
+          console.log(`[Socket endRoom] Host ${lu.userId} left room ${lu._id}, keeping live under admins:`, activeAdmins);
           await markHostOfflineKeepRoom(lu, {
             activeAdmins,
             io,
@@ -3583,15 +3959,22 @@ global.io.on("connect", (socket) => {
             }
             lu.markModified("view");
           }
-          const remainingAdmins = getActiveNonHostAdminsInRoom(lu, io, callerId);
-          if (!lu.isHostOffline || remainingAdmins.length > 0) {
-            await lu.save();
-            const activeViews = getActiveViews(lu);
-            for (const key of getRoomKeys(lu, targetRoom)) {
-              io.in(key).emit("view", activeViews);
+          if (callerId && Array.isArray(lu.seats)) {
+            for (let i = 0; i < lu.seats.length; i++) {
+              const s = lu.seats[i];
+              if (s && s.userId && s.userId.toString() === callerId) {
+                lu.seats[i] = makeEmptySeat(i, s);
+              }
             }
-            return;
+            lu.markModified("seats");
           }
+          await lu.save();
+          const activeViews = getActiveViews(lu);
+          for (const key of getRoomKeys(lu, targetRoom)) {
+            io.in(key).emit("view", activeViews);
+            io.in(key).emit("seatUpdate", lu.seats);
+          }
+          return;
         }
 
         await closeAndDeleteRoom(lu, {
@@ -3608,8 +3991,8 @@ global.io.on("connect", (socket) => {
         await User.findByIdAndUpdate(hostUserId, { isLive: false, isBusy: false });
       }
 
-      if (targetRoom) {
-        console.log(`[Socket] Room ${targetRoom} ended`);
+      if (targetRoom && isAppAdminForce) {
+        console.log(`[Socket] Room ${targetRoom} ended by admin`);
         io.in(targetRoom.toString()).emit("roomEnded", {
           liveStreamingId: targetRoom.toString(),
           message: "The room has been closed.",
@@ -4205,65 +4588,65 @@ global.io.on("connect", (socket) => {
     }
 
     if ((videoCallRoom && !callRoom) || (callRoom && !videoCallRoom)) {
-      if (callRoom) {
-        query = callRoom;
-      } else if (videoCallRoom) {
-        query = videoCallRoom;
-      }
-
-      const history = await History.findById(query);
-      if (query) {
-        if (history) {
-          await History.updateMany(
-            { callUniqueId: new mongoose.Types.ObjectId(query) },
-            {
-              $set: {
-                callEndTime: new Date().toLocaleString("en-US", {
-                  timeZone: "Asia/Kolkata",
-                }),
-                duration: moment.utc(moment(new Date(history.callEndTime)).diff(moment(new Date(history.callStartTime)))) / 1000,
-              },
-            },
-            { new: true }
-          );
-
-          const chat = await Chat.findOne({ callId: query }); //historyId
-
-          if (chat) {
-            chat.callDuration = moment.utc(moment(new Date(history.callEndTime)).diff(moment(new Date(history.callStartTime)))).format("HH:mm:ss");
-            chat.callType = 1; // 1. receive
-            chat.isRead = true;
-            chat.messageType = 5;
-            await chat.save();
-          }
-
-          const callerId = await User.findById(history.userId);
-          const receiverId = await User.findById(history.receiverId);
-
-          // Busy False Caller
-          if (callerId) {
-            callerId.isBusy = false;
-            await callerId.save();
-          }
-          // Busy False receiver
-          if (receiverId) {
-            receiverId.isBusy = false;
-            await receiverId.save();
-          }
-        }
-
-        // Set Call StartTime To EndTime Duration In Chat List
+      try {
+        let callQuery = "";
         if (callRoom) {
-          const chat = await Chat.findOne({ callId: callRoom }); //historyId
+          callQuery = callRoom;
+        } else if (videoCallRoom) {
+          callQuery = videoCallRoom;
+        }
 
-          if (chat) {
-            chat.callDuration = moment.utc(moment(new Date(history.callEndTime)).diff(moment(new Date(history.callStartTime)))).format("HH:mm:ss");
-            chat.callType = 1; // 1. receive
-            chat.isRead = true;
-            chat.messageType = 5;
-            await chat.save();
+        if (callQuery && mongoose.Types.ObjectId.isValid(callQuery)) {
+          const history = await History.findById(callQuery);
+          const endMs = Date.now();
+          const endIso = new Date(endMs).toISOString();
+
+          if (history) {
+            const startMs = history.callStartTime ? new Date(history.callStartTime).getTime() : NaN;
+            const durationSec = Number.isFinite(startMs) ? Math.max(0, Math.round((endMs - startMs) / 1000)) : 0;
+            const matchIds = [callQuery.toString(), new mongoose.Types.ObjectId(callQuery)];
+
+            await History.updateMany(
+              { callUniqueId: { $in: matchIds } },
+              {
+                $set: {
+                  callEndTime: endIso,
+                  duration: durationSec,
+                },
+              }
+            );
+
+            const chat = await Chat.findOne({ callId: callQuery });
+            if (chat) {
+              chat.callDuration = moment.utc(durationSec * 1000).format("HH:mm:ss");
+              chat.callType = 1; // 1. receive
+              chat.isRead = true;
+              chat.messageType = 5;
+              await chat.save();
+            }
+
+            await Promise.all([
+              history.userId ? User.findByIdAndUpdate(history.userId, { isBusy: false }) : null,
+              history.receiverId ? User.findByIdAndUpdate(history.receiverId, { isBusy: false }) : null,
+            ]);
+          }
+
+          // Set Call StartTime To EndTime Duration In Chat List
+          if (callRoom && history) {
+            const startMs = history.callStartTime ? new Date(history.callStartTime).getTime() : NaN;
+            const durationSec = Number.isFinite(startMs) ? Math.max(0, Math.round((endMs - startMs) / 1000)) : 0;
+            const chat = await Chat.findOne({ callId: callRoom });
+            if (chat) {
+              chat.callDuration = moment.utc(durationSec * 1000).format("HH:mm:ss");
+              chat.callType = 1; // 1. receive
+              chat.isRead = true;
+              chat.messageType = 5;
+              await chat.save();
+            }
           }
         }
+      } catch (callDiscErr) {
+        console.error("disconnect call cleanup error:", callDiscErr);
       }
     }
   });
@@ -4480,6 +4863,22 @@ global.io.on("connect", (socket) => {
       const lu = await LiveUser.findOne({ $or: [{ _id: targetId }, { liveStreamingId: targetId }] });
       if (!lu) return;
 
+      const syncActorId = (socket.data.boundUserId || data?.userId || "").toString().trim();
+      const gateResult = await checkRoomEntryGate(lu, syncActorId, {
+        socket,
+        password: data?.password,
+        lockPassword: data?.lockPassword,
+      });
+      if (!gateResult.allowed) {
+        socket.emit("roomAccessDenied", {
+          reason: gateResult.reason,
+          message: gateResult.message,
+          liveStreamingId: lu.liveStreamingId ? lu.liveStreamingId.toString() : targetId,
+          mongoId: lu._id.toString(),
+        });
+        return;
+      }
+
       for (const rk of getRoomKeys(lu, targetId)) socket.join(rk);
 
       // Hydrate any seat missing name/uniqueId cleanly from User DB
@@ -4542,15 +4941,48 @@ global.io.on("connect", (socket) => {
     }
   });
 
-  // Deferred async DB status updates after all socket.on listeners are synchronously registered
+  // Deferred async DB status updates & ownership-checked room joins after all socket.on listeners are synchronously registered
   void (async () => {
     try {
-      if (validGlobalRoom && mongoose.Types.ObjectId.isValid(validGlobalRoom)) {
+      if (canJoinGlobalRoom && validGlobalRoom && mongoose.Types.ObjectId.isValid(validGlobalRoom)) {
         console.log("check In globalRoom Connect ==================>", validGlobalRoom);
         const user = await User.findById(validGlobalRoom);
         if (user) {
           user.isOnline = true;
           await user.save();
+        }
+      }
+      if (validChatRoom) {
+        if (mongoose.Types.ObjectId.isValid(validChatRoom)) {
+          const topic = await ChatTopic.findById(validChatRoom).select("senderId receiverId").lean();
+          const isParticipant = Boolean(
+            topic &&
+            effectiveActorId &&
+            (String(topic.senderId) === effectiveActorId || String(topic.receiverId) === effectiveActorId)
+          );
+          if (isParticipant || socket.data.isAdmin === true) {
+            socket.join(validChatRoom);
+            console.log(`[SOCKET CONNECT] User ${socket.id} verified & joined chatRoom: ${validChatRoom}`);
+          } else {
+            console.warn(`[SOCKET CONNECT] Denied chatRoom join for ${socket.id}: ${validChatRoom}`);
+          }
+        }
+      }
+      const handshakeRoomTarget = (liveRoom || mongoRoomId || "").toString().trim();
+      if (handshakeRoomTarget) {
+        const lu = await findLiveUserByPayload({ liveRoom, mongoId: mongoRoomId }, handshakeRoomTarget);
+        if (lu) {
+          const gateResult = await checkRoomEntryGate(lu, effectiveActorId, { socket });
+          if (gateResult.allowed) {
+            for (const rk of getRoomKeys(lu, handshakeRoomTarget)) socket.join(rk);
+            if (liveUserRoom) socket.join(liveUserRoom.toString());
+          } else {
+            console.warn(`[SOCKET CONNECT] Denied handshake liveRoom join for ${socket.id}: ${gateResult.reason}`);
+          }
+        } else if (socket.data.isAdmin === true || (!strictClientAuth && !effectiveActorId)) {
+          if (liveRoom) socket.join(liveRoom.toString());
+          if (mongoRoomId) socket.join(mongoRoomId.toString());
+          if (liveUserRoom) socket.join(liveUserRoom.toString());
         }
       }
       if (videoCallRoom && videoCallRoom !== "undefined" && videoCallRoom !== "null" && mongoose.Types.ObjectId.isValid(videoCallRoom)) {

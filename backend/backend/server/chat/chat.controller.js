@@ -1,5 +1,6 @@
 const Chat = require("./chat.model");
 const ChatTopic = require("../chatTopic/chatTopic.model");
+const Block = require("../block/block.model");
 const mongoose = require("mongoose");
 
 //fs
@@ -11,23 +12,43 @@ var config = require("../../config");
 //create chat [with image,video,audio]
 exports.store = async (req, res) => {
   try {
-    if (!req.body.topicId || !req.body.messageType || !req.body.senderId) {
-      return res.status(200).json({ status: false, message: "Invalid details!!" });
+    const senderId = req.user ? String(req.user._id) : (req.body.senderId ? String(req.body.senderId).trim() : "");
+    if (!req.body.topicId || !req.body.messageType || !senderId) {
+      return res.status(400).json({ status: false, message: "Invalid details!!" });
     }
-    if (!mongoose.Types.ObjectId.isValid(req.body.topicId) || !mongoose.Types.ObjectId.isValid(req.body.senderId)) {
+    if (!mongoose.Types.ObjectId.isValid(req.body.topicId) || !mongoose.Types.ObjectId.isValid(senderId)) {
       return res.status(400).json({ status: false, message: "Invalid topicId or senderId!!" });
     }
 
     const chatTopic = await ChatTopic.findById(req.body.topicId).populate("senderId receiverId");
     if (!chatTopic) {
-      return res.status(200).json({ status: false, message: "Topic not Exist!!" });
+      return res.status(404).json({ status: false, message: "Topic not Exist!!" });
+    }
+
+    const topicSenderId = chatTopic.senderId?._id ? String(chatTopic.senderId._id) : String(chatTopic.senderId || "");
+    const topicReceiverId = chatTopic.receiverId?._id ? String(chatTopic.receiverId._id) : String(chatTopic.receiverId || "");
+    if (!req.admin && senderId !== topicSenderId && senderId !== topicReceiverId) {
+      return res.status(403).json({ status: false, message: "Forbidden: not a participant in this chat topic." });
+    }
+
+    const peerId = senderId === topicSenderId ? topicReceiverId : topicSenderId;
+    if (peerId && mongoose.Types.ObjectId.isValid(peerId)) {
+      const isBlocked = await Block.exists({
+        $or: [
+          { from: senderId, to: peerId },
+          { from: peerId, to: senderId },
+        ],
+      });
+      if (isBlocked) {
+        return res.status(403).json({ status: false, message: "Cannot send message: user is blocked." });
+      }
     }
 
     // Send Image,Audio And Video Send In Chat
     const chat = new Chat();
     const files = req.files || {};
 
-    chat.senderId = req.body.senderId;
+    chat.senderId = senderId;
     chat.topicId = chatTopic._id;
     chat.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
 
@@ -75,9 +96,32 @@ exports.store = async (req, res) => {
 //get old chat
 exports.getOldChat = async (req, res) => {
   try {
-    const chat = await Chat.find({ topicId: req.query.topicId });
-    // .skip(req.query.start ? parseInt(req.query.start) : 0)
-    // .limit(req.query.limit ? parseInt(req.query.limit) : 20);
+    const topicId = req.query.topicId ? String(req.query.topicId).trim() : "";
+    if (!topicId || !mongoose.Types.ObjectId.isValid(topicId)) {
+      return res.status(400).json({ status: false, message: "Valid topicId is required!" });
+    }
+
+    const chatTopic = await ChatTopic.findById(topicId).select("senderId receiverId").lean();
+    if (!chatTopic) {
+      return res.status(404).json({ status: false, message: "Topic not found!" });
+    }
+
+    if (req.user && !req.admin) {
+      const uid = String(req.user._id);
+      const isParticipant = String(chatTopic.senderId) === uid || String(chatTopic.receiverId) === uid;
+      if (!isParticipant) {
+        return res.status(403).json({ status: false, message: "Forbidden: not a participant in this chat topic." });
+      }
+    }
+
+    const start = Math.max(0, parseInt(req.query.start, 10) || 0);
+    const rawLimit = parseInt(req.query.limit, 10);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 20;
+
+    const chat = await Chat.find({ topicId })
+      .sort({ createdAt: 1 })
+      .skip(start)
+      .limit(limit);
 
     if (!chat) {
       return res.status(200).json({ status: false, message: "No data found!" });

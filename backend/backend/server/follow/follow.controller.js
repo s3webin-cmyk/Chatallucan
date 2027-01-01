@@ -455,19 +455,34 @@ exports.showList = async (req, res) => {
 exports.getInviteUsers = async (req, res) => {
   try {
     const { userId, type } = req.query;
-    if (!userId) {
-      return res.status(200).json({ status: false, message: "userId is required" });
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ status: false, message: "Valid userId is required" });
     }
 
     const currentUserId = new mongoose.Types.ObjectId(userId);
+    const [b1, b2] = await Promise.all([
+      Block.find({ from: currentUserId }).distinct("to"),
+      Block.find({ to: currentUserId }).distinct("from"),
+    ]);
+    const blockedIdSet = new Set([...b1, ...b2].map((id) => id.toString()));
+    const blockedOids = [...blockedIdSet]
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+    const isAllowedUser = (u) =>
+      u != null &&
+      u._id != null &&
+      u.isDeleted !== true &&
+      u.isBlock !== true &&
+      !blockedIdSet.has(u._id.toString());
+
     let users = [];
 
     if (type === "followers") {
       const follows = await Follow.find({ to: currentUserId })
-        .populate("from", "name profileImage image gender age uniqueId level isOnline")
+        .populate("from", "name profileImage image gender age uniqueId level isOnline isDeleted isBlock")
         .sort({ createdAt: -1 })
         .limit(50);
-      users = follows.map((f) => f.from).filter((u) => u != null);
+      users = follows.map((f) => f.from).filter(isAllowedUser);
     } else if (type === "friends") {
       const friends = await Follow.find({
         $or: [
@@ -475,14 +490,14 @@ exports.getInviteUsers = async (req, res) => {
           { to: currentUserId, friends: true },
         ],
       })
-        .populate("from to", "name profileImage image gender age uniqueId level isOnline")
+        .populate("from to", "name profileImage image gender age uniqueId level isOnline isDeleted isBlock")
         .sort({ updatedAt: -1 })
         .limit(50);
 
       const set = new Map();
       friends.forEach((f) => {
         const other = f.from && f.from._id.toString() !== currentUserId.toString() ? f.from : f.to;
-        if (other && other._id.toString() !== currentUserId.toString() && !set.has(other._id.toString())) {
+        if (isAllowedUser(other) && other._id.toString() !== currentUserId.toString() && !set.has(other._id.toString())) {
           set.set(other._id.toString(), other);
         }
       });
@@ -491,7 +506,11 @@ exports.getInviteUsers = async (req, res) => {
 
     // If followers or friends tab is empty or for 'recently', fetch active users from DB
     if (type === "recently" || users.length === 0) {
-      const recentUsers = await User.find({ _id: { $ne: currentUserId } })
+      const recentUsers = await User.find({
+        _id: { $ne: currentUserId, $nin: blockedOids },
+        isDeleted: { $ne: true },
+        isBlock: { $ne: true },
+      })
         .select("name profileImage image gender age uniqueId level isOnline")
         .sort({ updatedAt: -1, createdAt: -1 })
         .limit(30);
