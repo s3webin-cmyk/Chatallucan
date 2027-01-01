@@ -2124,12 +2124,23 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
             const SizedBox(height: 10),
             Expanded(
               child: FutureBuilder<List<dynamic>>(
-                future: http.get(Uri.parse('${Constant.BASE_URL}liveUser'),
-                    headers: {
-                      'key': Constant.SECRET_KEY,
-                      if ((getstorage.read('authToken') ?? '').toString().trim().isNotEmpty)
-                        'Authorization': 'Bearer ${(getstorage.read('authToken') ?? '').toString().trim()}',
-                    }).then((r) => jsonDecode(r.body)['liveUser'] ?? []),
+                future: http.get(
+                  Uri.parse('${Constant.BASE_URL}liveUser/liveHostList'),
+                  headers: {
+                    'key': Constant.SECRET_KEY,
+                    if ((getstorage.read('authToken') ?? '').toString().trim().isNotEmpty)
+                      'Authorization': 'Bearer ${(getstorage.read('authToken') ?? '').toString().trim()}',
+                  },
+                ).then((r) {
+                  if (r.statusCode != 200) return <dynamic>[];
+                  try {
+                    final decoded = jsonDecode(r.body);
+                    if (decoded is Map && decoded['liveUser'] is List) {
+                      return List<dynamic>.from(decoded['liveUser']);
+                    }
+                  } catch (_) {}
+                  return <dynamic>[];
+                }).catchError((_) => <dynamic>[]),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     return const Center(

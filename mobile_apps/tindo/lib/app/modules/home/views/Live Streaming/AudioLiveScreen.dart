@@ -1303,39 +1303,42 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     );
   }
 
-  void _sendPKChallenge({
+  Future<void> _sendPKChallenge({
     required String challengeeName,
     required String challengeeId,
     required String challengeeImage,
     String challengeeRoomId = '',
     int durationSeconds = 180,
-  }) {
+  }) async {
     final bool isHost = userID == widget.liveHostId;
     final String targetRoom = challengeeRoomId.isNotEmpty ? challengeeRoomId : widget.liveRoomId;
 
-    // Call backend API to initiate PK Battle
-    http.post(
-      Uri.parse("${Constant.BASE_URL}pkBattle/challenge"),
-      headers: _authHeaders(json: true),
-      body: jsonEncode({
-        "hostAId": userID,
-        "hostAName": userName,
-        "hostAImage": userProfile.value,
-        "hostALiveRoomId": widget.liveRoomId,
-        "hostBId": challengeeId,
-        "hostBName": challengeeName,
-        "hostBImage": challengeeImage,
-        "hostBLiveRoomId": targetRoom,
-        "durationSeconds": durationSeconds,
-      }),
-    ).then((res) {
+    // Call backend API to initiate PK Battle and wait for battleId before emitting socket events
+    try {
+      final res = await http.post(
+        Uri.parse("${Constant.BASE_URL}pkBattle/challenge"),
+        headers: _authHeaders(json: true),
+        body: jsonEncode({
+          "hostAId": userID,
+          "hostAName": userName,
+          "hostAImage": userProfile.value,
+          "hostALiveRoomId": widget.liveRoomId,
+          "hostBId": challengeeId,
+          "hostBName": challengeeName,
+          "hostBImage": challengeeImage,
+          "hostBLiveRoomId": targetRoom,
+          "durationSeconds": durationSeconds,
+        }),
+      );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        if (data['status'] == true && data['data'] != null) {
-          _pkBattleId = data['data']['_id']?.toString() ?? '';
+        if (data is Map && data['status'] == true) {
+          _pkBattleId = (data['battleId'] ?? data['battle']?['_id'] ?? data['data']?['_id'])?.toString() ?? '';
         }
       }
-    }).catchError((_) {});
+    } catch (_) {}
+
+    if (!mounted) return;
 
     if (isHost && (challengeeRoomId.isEmpty || challengeeRoomId == widget.liveRoomId)) {
       // Host starts in-room PK immediately
@@ -1380,7 +1383,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           'challengerId': userID,
           'challengerImage': userProfile.value,
           'challengee': challengeeName,
-          'challengeeId': challengeeId,
+          'targetId': challengeeId,
           'challengeeImage': challengeeImage,
           'durationSeconds': durationSeconds,
           'battleId': _pkBattleId,
@@ -2686,7 +2689,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     });
 
     liveSocket.on("pkChallengeRequest", (data) {
-      if (mounted && (_isHostOrRoomAdmin || userID == data['challengeeId'])) {
+      if (mounted && data is Map && (_isHostOrRoomAdmin || userID == (data['targetId'] ?? data['challengeeId']))) {
         _showHostPKApprovalDialog(Map<String, dynamic>.from(data));
       }
     });

@@ -161,6 +161,10 @@ class _RoomConfigBottomSheetState extends State<RoomConfigBottomSheet> {
         var uri = Uri.parse("${Constant.BASE_URL}liveUser/uploadSkin");
         var request = http.MultipartRequest("POST", uri);
         request.headers.addAll(_authHeaders());
+        final effectiveUserId = widget.userID.trim().isNotEmpty ? widget.userID.trim() : userID.trim();
+        if (effectiveUserId.isNotEmpty) {
+          request.fields["userId"] = effectiveUserId;
+        }
         request.files.add(await http.MultipartFile.fromPath("skinImage", pickedFile.path));
         var streamedResponse = await request.send().timeout(const Duration(seconds: 15));
         var response = await http.Response.fromStream(streamedResponse);
@@ -229,10 +233,14 @@ class _RoomConfigBottomSheetState extends State<RoomConfigBottomSheet> {
 
       if (skinPath.contains("storage/") || skinPath.startsWith("http")) {
         try {
+          final effectiveUserId = widget.userID.trim().isNotEmpty ? widget.userID.trim() : userID.trim();
           http.post(
             Uri.parse("${Constant.BASE_URL}liveUser/deleteSkin"),
             headers: _authHeaders(json: true),
-            body: jsonEncode({"skinUrl": skinPath}),
+            body: jsonEncode({
+              "skinUrl": skinPath,
+              if (effectiveUserId.isNotEmpty) "userId": effectiveUserId,
+            }),
           );
         } catch (_) {}
       }

@@ -81,10 +81,15 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
     if (_isSubmitting || widget.receiverId.isEmpty) return;
     setState(() => _isSubmitting = true);
     try {
+      final uri = Uri.parse("${Constant.BASE_URL}${Constant.followRequestUrl}").replace(
+        queryParameters: {
+          "userFromId": userID,
+          "userToId": widget.receiverId,
+        },
+      );
       final res = await http.post(
-        Uri.parse("${Constant.BASE_URL}${Constant.followRequestUrl}"),
+        uri,
         headers: _authHeaders(json: true),
-        body: jsonEncode({"fromUserId": userID, "toUserId": widget.receiverId}),
       );
       final data = jsonDecode(res.body);
       Fluttertoast.showToast(msg: data["message"]?.toString() ?? (data["status"] == true ? "Updated follow status" : "Failed to follow"));
@@ -99,13 +104,19 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
     if (_isSubmitting || widget.receiverId.isEmpty) return;
     setState(() => _isSubmitting = true);
     try {
+      final uri = Uri.parse("${Constant.BASE_URL}${Constant.postReport}").replace(
+        queryParameters: {
+          "reportType": "1",
+          "userId": userID,
+          "profileId": widget.receiverId,
+        },
+      );
       final res = await http.post(
-        Uri.parse("${Constant.BASE_URL}${Constant.postReport}"),
+        uri,
         headers: _authHeaders(json: true),
         body: jsonEncode({
-          "fromUserId": userID,
-          "toUserId": widget.receiverId,
-          "reason": "Reported from chat settings",
+          "report": "Reported from chat settings",
+          "image": widget.image.isNotEmpty ? widget.image : "report",
         }),
       );
       final data = jsonDecode(res.body);
