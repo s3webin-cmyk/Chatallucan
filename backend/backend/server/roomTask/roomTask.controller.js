@@ -59,8 +59,8 @@ exports.updateTaskProgress = async (req, res) => {
       return res.status(400).json({ status: false, message: "Invalid taskType" });
     }
     const inc = Number(increment);
-    if (!Number.isFinite(inc) || inc <= 0) {
-      return res.status(400).json({ status: false, message: "increment must be a positive number" });
+    if (!Number.isInteger(inc) || inc < 1 || inc > 50) {
+      return res.status(400).json({ status: false, message: "increment must be an integer between 1 and 50" });
     }
 
     const today = dayjs().format("YYYY-MM-DD");

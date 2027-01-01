@@ -1656,11 +1656,18 @@ global.io.on("connect", (socket) => {
 
   socket.on("pkChallengeRequest", (data) => {
     console.log("========= pkChallengeRequest In LiveRoom =========", liveRoom, data);
+    if (!data) return;
+    const actorId = getSocketActorId(socket);
+    const claimedCallerId = (data.challengerId || data.hostAId || data.callerId || "").toString().trim();
+    if (actorId && (!claimedCallerId || actorId !== claimedCallerId) && socket.data?.isAdmin !== true) {
+      socket.emit("actionDenied", { action: "pkChallengeRequest", message: "Forbidden: challenger does not match authenticated user." });
+      return;
+    }
     // Broadcast to target user's direct socket room and target room
-    if (data && data.targetId) {
+    if (data.targetId) {
       global.io.to(data.targetId.toString()).emit("pkChallengeRequest", data);
     }
-    if (data && data.targetRoomId) {
+    if (data.targetRoomId) {
       global.io.in(data.targetRoomId.toString()).emit("pkChallengeRequest", data);
     }
     io.in(liveRoom).emit("pkChallengeRequest", data);
@@ -2566,27 +2573,20 @@ global.io.on("connect", (socket) => {
         console.error("[USERGIFT] ERROR SAVING HISTORY:", historyErr);
       }
 
-      // Update LiveUser diamond counter if exists
+      // Update LiveUser diamond counter atomically if exists
       if (liveUserDoc) {
-        liveUserDoc.diamond = (liveUserDoc.diamond || 0) + coin;
-        await liveUserDoc.save();
+        await LiveUser.updateOne({ _id: liveUserDoc._id }, { $inc: { diamond: coin } });
       } else if (!isAllStage) {
-        const liveUser = await LiveUser.findOne({ userId: receiverUser._id });
-        if (liveUser) {
-          liveUser.diamond = (liveUser.diamond || 0) + coin;
-          await liveUser.save();
-        }
+        await LiveUser.updateOne({ userId: receiverUser._id }, { $inc: { diamond: coin } });
       }
 
-      // Update LiveStreaming History
+      // Update LiveStreaming History atomically
       const liveStreamingId = data?.liveStreamingId || data?.liveStreamingHistoryId;
       if (liveStreamingId && mongoose.Types.ObjectId.isValid(liveStreamingId)) {
-        const liveStreamingHistory = await LiveStreamingHistory.findById(liveStreamingId);
-        if (liveStreamingHistory) {
-          liveStreamingHistory.diamond = (liveStreamingHistory.diamond || 0) + coin; // stored as coin in this model
-          liveStreamingHistory.gift += 1;
-          await liveStreamingHistory.save();
-        }
+        await LiveStreamingHistory.updateOne(
+          { _id: liveStreamingId },
+          { $inc: { diamond: coin, gift: 1 } }
+        );
       }
     } catch (error) {
       console.error("CRITICAL ERROR IN USERGIFT SOCKET:", error);
@@ -2923,110 +2923,161 @@ global.io.on("connect", (socket) => {
 
   // ===================== callRequest Socket (After API) =====================
   socket.on("callRequest", (data) => {
-    console.log("========= callRequest In Data =========", data);
-    io.in(data.receiverId).emit("callRequest", data);
+    try {
+      console.log("========= callRequest In Data =========", data);
+      if (!data || !data.receiverId) return;
+      const actorId = getSocketActorId(socket);
+      if (actorId && data.callerId && String(data.callerId) !== actorId && socket.data?.isAdmin !== true) {
+        socket.emit("actionDenied", { action: "callRequest", message: "Forbidden: callerId does not match authenticated user." });
+        return;
+      }
+      io.in(data.receiverId.toString()).emit("callRequest", data);
+    } catch (err) {
+      console.error("callRequest error:", err);
+    }
   });
 
   // ===================== callConfirmed Socket (Receiver In Ringing) =====================
   socket.on("callConfirmed", async (data) => {
-    console.log("========= callConfirmed In Data =========", data);
+    try {
+      console.log("========= callConfirmed In Data =========", data);
+      if (!data || !data.callerId || !data.receiverId) return;
+      if (!mongoose.Types.ObjectId.isValid(data.callerId) || !mongoose.Types.ObjectId.isValid(data.receiverId)) return;
 
-    const sender = await User.findById(data.callerId);
-    const receiver = await User.findById(data.receiverId);
+      const actorId = getSocketActorId(socket);
+      if (actorId && actorId !== String(data.callerId) && actorId !== String(data.receiverId) && socket.data?.isAdmin !== true) {
+        socket.emit("actionDenied", { action: "callConfirmed", message: "Forbidden: actor is not a call participant." });
+        return;
+      }
 
-    const chatTopic = await ChatTopic.findOne({
-      $or: [
-        {
-          $and: [{ senderId: sender._id }, { receiverId: receiver._id }],
-        },
-        {
-          $and: [{ senderId: receiver._id }, { receiverId: sender._id }],
-        },
-      ],
-    });
+      const [sender, receiver] = await Promise.all([
+        User.findById(data.callerId),
+        User.findById(data.receiverId),
+      ]);
+      if (!sender || !receiver) return;
 
-    const chat = new Chat();
+      const chatTopic = await ChatTopic.findOne({
+        $or: [
+          {
+            $and: [{ senderId: sender._id }, { receiverId: receiver._id }],
+          },
+          {
+            $and: [{ senderId: receiver._id }, { receiverId: sender._id }],
+          },
+        ],
+      });
 
-    if (chatTopic) {
-      chatTopic.chat = chat._id;
-      chatTopic.senderId = sender._id;
-      chatTopic.receiverId = receiver._id;
+      const chat = new Chat();
 
-      await chatTopic.save();
-      chat.topicId = chatTopic._id;
-    } else {
-      const newChatTopic = new ChatTopic();
+      if (chatTopic) {
+        chatTopic.chat = chat._id;
+        chatTopic.senderId = sender._id;
+        chatTopic.receiverId = receiver._id;
 
-      newChatTopic.chat = chat._id;
-      newChatTopic.senderId = sender._id;
-      newChatTopic.receiverId = receiver._id;
+        await chatTopic.save();
+        chat.topicId = chatTopic._id;
+      } else {
+        const newChatTopic = new ChatTopic();
 
-      await newChatTopic.save();
-      chat.topicId = newChatTopic._id;
-    }
-    chat.senderId = data.callerId;
-    chat.callType = 1;
-    chat.messageType = 5;
-    chat.message = "📽 Video Call";
-    chat.callId = callRoom; //historyId to be stored in callId of chat collection
-    chat.audio = null;
-    chat.video = null;
-    chat.date = new Date().toLocaleString("en-US", {
-      timeZone: "Asia/Kolkata",
-    });
+        newChatTopic.chat = chat._id;
+        newChatTopic.senderId = sender._id;
+        newChatTopic.receiverId = receiver._id;
 
-    await chat.save();
+        await newChatTopic.save();
+        chat.topicId = newChatTopic._id;
+      }
+      chat.senderId = data.callerId;
+      chat.callType = 1;
+      chat.messageType = 5;
+      chat.message = "📽 Video Call";
+      chat.callId = callRoom; //historyId to be stored in callId of chat collection
+      chat.audio = null;
+      chat.video = null;
+      chat.date = new Date().toLocaleString("en-US", {
+        timeZone: "Asia/Kolkata",
+      });
 
-    if (sender) {
+      await chat.save();
+
       sender.isBusy = true;
       await sender.save();
       console.log("=======sender busy in call Confirm=======", sender.isBusy);
-    }
-    if (receiver) {
+
       receiver.isBusy = true;
       await receiver.save();
       console.log("=======receiver busy in call Confirm =======", receiver.isBusy);
+
+      console.log("=======callRoom in call Confirm=======", callRoom);
+
+      if (callRoom) {
+        io.in(callRoom).emit("callConfirmed", data);
+      }
+    } catch (err) {
+      console.error("callConfirmed error:", err);
     }
-
-    console.log("=======callRoom in call Confirm=======", callRoom);
-
-    io.in(callRoom).emit("callConfirmed", data);
   });
 
   // ===================== callAnswer Socket (Accept Call) =====================
   socket.on("callAnswer", async (data) => {
-    console.log("========= callAnswer In Data =========", data);
-    console.log("========= callAnswer In callRoom =========", callRoom);
-    console.log("========= callAnswer In videoCallRoom =========", videoCallRoom);
+    try {
+      console.log("========= callAnswer In Data =========", data);
+      console.log("========= callAnswer In callRoom =========", callRoom);
+      console.log("========= callAnswer In videoCallRoom =========", videoCallRoom);
+      if (!data) return;
 
-    const callDetail = await History.findById(callRoom);
-    const chat = await Chat.findOne({ callId: callRoom }); //historyId
+      const actorId = getSocketActorId(socket);
+      const callDetail = callRoom && mongoose.Types.ObjectId.isValid(callRoom)
+        ? await History.findById(callRoom)
+        : null;
 
-    if (!data.accept) {
-      const receiver = await User.findById(callDetail.receiverId);
-      if (receiver) {
-        receiver.isBusy = false;
-        receiver.isConnect = false;
-        await receiver.save();
+      if (callDetail && actorId) {
+        const callerStr = callDetail.userId ? String(callDetail.userId) : "";
+        const receiverStr = callDetail.receiverId ? String(callDetail.receiverId) : "";
+        if (actorId !== callerStr && actorId !== receiverStr && socket.data?.isAdmin !== true) {
+          socket.emit("actionDenied", { action: "callAnswer", message: "Forbidden: actor is not a call participant." });
+          return;
+        }
+      } else if (actorId && (data.callerId || data.receiverId) && socket.data?.isAdmin !== true) {
+        if (actorId !== String(data.callerId || "") && actorId !== String(data.receiverId || "")) {
+          socket.emit("actionDenied", { action: "callAnswer", message: "Forbidden: actor is not a call participant." });
+          return;
+        }
       }
 
-      const user = await User.findById(callDetail.userId);
+      const chat = callRoom ? await Chat.findOne({ callId: callRoom }) : null; //historyId
 
-      if (user) {
-        user.isBusy = false;
-        await user.save();
+      if (!data.accept && callDetail) {
+        if (callDetail.receiverId) {
+          const receiver = await User.findById(callDetail.receiverId);
+          if (receiver) {
+            receiver.isBusy = false;
+            receiver.isConnect = false;
+            await receiver.save();
+          }
+        }
 
-        console.log("############### user busy in call Answer -----", user.isBusy);
+        if (callDetail.userId) {
+          const user = await User.findById(callDetail.userId);
+          if (user) {
+            user.isBusy = false;
+            await user.save();
+            console.log("############### user busy in call Answer -----", user.isBusy);
+          }
+        }
+        if (chat) {
+          chat.callType = 2; // 2. decline
+          chat.isRead = true;
+          chat.messageType = 5;
+          await chat.save();
+        }
       }
-      if (chat) {
-        chat.callType = 2; // 2. decline
-        chat.isRead = true;
-        chat.messageType = 5;
-        await chat.save();
+
+      if (callRoom) {
+        io.in(callRoom).emit("callAnswer", data);
       }
+    } catch (err) {
+      console.error("callAnswer error:", err);
     }
-
-    io.in(callRoom).emit("callAnswer", data);
   });
 
   // ===================== callReceive Socket (Connect Call) =====================
@@ -3141,16 +3192,36 @@ global.io.on("connect", (socket) => {
 
   // ===================== callCancel Socket (Sender Cut Call) =====================
   socket.on("callCancel", async (data) => {
-    console.log("========= callCancel In Data =========", data);
-    console.log("========= callCancel In callRoom =========", callRoom);
+    try {
+      console.log("========= callCancel In Data =========", data);
+      console.log("========= callCancel In callRoom =========", callRoom);
 
-    if (callRoom) {
+      if (!callRoom) return;
+
+      const actorId = getSocketActorId(socket);
+      const history = mongoose.Types.ObjectId.isValid(callRoom)
+        ? await History.findById(callRoom)
+        : null;
+
+      if (history && actorId) {
+        const callerStr = history.userId ? String(history.userId) : "";
+        const receiverStr = history.receiverId ? String(history.receiverId) : "";
+        if (actorId !== callerStr && actorId !== receiverStr && socket.data?.isAdmin !== true) {
+          socket.emit("actionDenied", { action: "callCancel", message: "Forbidden: actor is not a call participant." });
+          return;
+        }
+      } else if (actorId && (data?.callerId || data?.receiverId) && socket.data?.isAdmin !== true) {
+        if (actorId !== String(data?.callerId || "") && actorId !== String(data?.receiverId || "")) {
+          socket.emit("actionDenied", { action: "callCancel", message: "Forbidden: actor is not a call participant." });
+          return;
+        }
+      }
+
       console.log(" ================= callCancel emit =================");
       io.in(callRoom).emit("callCancel", data);
 
-      const history = await History.findById(callRoom);
-      const receiver = await User.findById(history.receiverId);
-      const sender = await User.findById(history.userId);
+      const receiver = history?.receiverId ? await User.findById(history.receiverId) : null;
+      const sender = history?.userId ? await User.findById(history.userId) : null;
       if (history) {
         if (receiver) {
           receiver.isBusy = false;
@@ -3164,40 +3235,46 @@ global.io.on("connect", (socket) => {
           console.log("sender busy false in call Cancel", sender.isBusy);
         }
       }
-      const chatTopic = await ChatTopic.findOne({
-        $or: [
-          {
-            $and: [{ senderId: sender._id }, { receiverId: receiver._id }],
-          },
-          {
-            $and: [{ senderId: receiver._id }, { receiverId: sender._id }],
-          },
-        ],
-      });
+      const chatTopic = (sender && receiver)
+        ? await ChatTopic.findOne({
+            $or: [
+              {
+                $and: [{ senderId: sender._id }, { receiverId: receiver._id }],
+              },
+              {
+                $and: [{ senderId: receiver._id }, { receiverId: sender._id }],
+              },
+            ],
+          })
+        : null;
       var newChatTopic;
-      if (!chatTopic) {
+      if (!chatTopic && sender && receiver) {
         newChatTopic = new ChatTopic();
       }
       const chat = await Chat.findOne({ callId: callRoom });
 
-      if (chat) {
+      if (chat && history) {
         console.log("SENDER &&&&&&&&&&&&&&&&&&&&", history.userId);
         chat.senderId = history.userId;
         chat.callType = 3; //3.missCall
         chat.isRead = true;
         await chat.save();
 
-        const sender = await User.findById(data.callerId);
-        const receiver = await User.findById(data.receiverId);
+        const fcmSender = data?.callerId && mongoose.Types.ObjectId.isValid(data.callerId)
+          ? await User.findById(data.callerId)
+          : sender;
+        const fcmReceiver = data?.receiverId && mongoose.Types.ObjectId.isValid(data.receiverId)
+          ? await User.findById(data.receiverId)
+          : receiver;
 
-        if (receiver.fcm_token) {
+        if (fcmReceiver && fcmReceiver.fcm_token && fcmSender) {
           const adminPromise = await admin;
 
           const payload = {
-            token: receiver.fcm_token,
+            token: fcmReceiver.fcm_token,
             notification: {
               body: "Miscall you",
-              title: sender.name,
+              title: fcmSender.name,
             },
           };
 
@@ -3212,6 +3289,8 @@ global.io.on("connect", (socket) => {
             });
         }
       }
+    } catch (err) {
+      console.error("callCancel error:", err);
     }
   });
 

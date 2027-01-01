@@ -138,6 +138,10 @@ exports.userIsLive = async (req, res) => {
     if (!req.body.userId || !mongoose.Types.ObjectId.isValid(req.body.userId)) {
       return res.status(400).json({ status: false, message: "Invalid Detail...!" });
     }
+    const isPrivilegeAdmin = Boolean(req.admin || (req.user && (req.user.isAppAdmin || req.user.isAdmin)));
+    if (req.user && !isPrivilegeAdmin && String(req.user._id) !== String(req.body.userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot start a live session for another user." });
+    }
 
     const user = await User.findById(req.body.userId);
     if (!user) {
@@ -906,11 +910,11 @@ exports.assignRoomAdmin = async (req, res) => {
     }
 
     const targetStr = targetUserId.toString();
-    const hostStr = (hostId || "").toString();
+    const hostStr = req.user ? String(req.user._id) : (hostId || "").toString();
 
     // Room Owner, Primary Owner, Co-Admin, OR any Global App Admin can assign or remove Room Admins
     const { isOwnerUser, isCoAdminUser } = require("../appAdmin/roleAccess.helper");
-    let isAuthorized = liveUser.userId && hostStr === liveUser.userId.toString();
+    let isAuthorized = Boolean(req.admin || (liveUser.userId && hostStr === liveUser.userId.toString()));
     if (!isAuthorized && mongoose.Types.ObjectId.isValid(hostStr)) {
       const actor = await User.findById(hostStr).select("email uniqueId isAppAdmin isAdmin").lean();
       if (actor && (actor.isAppAdmin || actor.isAdmin || isOwnerUser(actor) || isCoAdminUser(actor))) {
@@ -918,7 +922,7 @@ exports.assignRoomAdmin = async (req, res) => {
       }
     }
     if (!isAuthorized) {
-      return res.status(200).json({ status: false, message: "Only the Room Owner or Admin can assign or remove room admins." });
+      return res.status(403).json({ status: false, message: "Only the Room Owner or Admin can assign or remove room admins." });
     }
 
     const hostOwnerUser = await User.findById(liveUser.userId).select("vipLevel isVip");
@@ -1348,15 +1352,19 @@ exports.updateRoomSettings = async (req, res) => {
           // Grant automatic 1-week free lock perk for VIP 6-9
           userUpdate.roomFreeLockExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
         } else if (!hasFreeLockPass && hostUser) {
-          if ((hostUser.diamond || 0) < feeToLock) {
+          const updatedHost = await User.findOneAndUpdate(
+            { _id: hostUser._id, diamond: { $gte: feeToLock } },
+            { $inc: { diamond: -feeToLock } },
+            { new: true }
+          );
+          if (!updatedHost) {
             return res.status(200).json({
               status: false,
               needsDiamonds: true,
               message: `Locking the room requires ${feeToLock} Diamonds (or reach VIP 6 for free 1-week lock)!`,
             });
           }
-          hostUser.diamond -= feeToLock;
-          await hostUser.save();
+          hostUser.diamond = updatedHost.diamond;
           liveUser.lockDiamondFee = feeToLock;
         }
       }
@@ -2151,7 +2159,16 @@ exports.payRoomEntry = async (req, res) => {
       });
     }
 
-    const dbFee = Math.floor(Number(liveUser.entryDiamondFee || 0));
+    let dbFee = Math.floor(Number(liveUser.entryDiamondFee || 0));
+    if (dbFee <= 0) {
+      const hostDoc = (liveUser.userId && mongoose.Types.ObjectId.isValid(liveUser.userId))
+        ? await User.findById(liveUser.userId).select("gender").lean()
+        : null;
+      const isFemaleAudio = liveUser.isAudioLive === true && ((hostDoc?.gender || "").toString().trim().toLowerCase() === "female");
+      if (liveUser.isVideoRoom === true || liveUser.mode === "videoRoom" || isFemaleAudio) {
+        dbFee = 1;
+      }
+    }
     if (dbFee <= 0 && fee !== undefined && fee !== null && fee !== "") {
       return res.status(400).json({
         status: false,
@@ -2217,9 +2234,10 @@ exports.payRoomEntry = async (req, res) => {
 // ONLY Room Owner can remove a kicked / blocked user from the room
 exports.removeKickedUser = async (req, res) => {
   try {
-    const { liveStreamingId, actorId, targetUserId } = req.body;
-    if (!liveStreamingId || !actorId || !targetUserId) {
-      return res.status(200).json({ status: false, message: "liveStreamingId, actorId, and targetUserId are required" });
+    const { liveStreamingId, actorId, targetUserId } = req.body || {};
+    const effectiveActorId = req.user ? String(req.user._id) : (actorId || "").toString().trim();
+    if (!liveStreamingId || (!effectiveActorId && !req.admin) || !targetUserId) {
+      return res.status(400).json({ status: false, message: "liveStreamingId and targetUserId are required" });
     }
 
     const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
@@ -2230,8 +2248,9 @@ exports.removeKickedUser = async (req, res) => {
       return res.status(200).json({ status: false, message: "Live room not found" });
     }
 
-    if (!liveUser.userId || liveUser.userId.toString() !== actorId.toString()) {
-      return res.status(200).json({
+    const isPrivilegeAdmin = Boolean(req.admin || (req.user && (req.user.isAppAdmin || req.user.isAdmin)));
+    if (!isPrivilegeAdmin && (!liveUser.userId || liveUser.userId.toString() !== effectiveActorId)) {
+      return res.status(403).json({
         status: false,
         message: "Only the Room Owner can restore a kicked user!",
       });
@@ -2358,9 +2377,12 @@ exports.findUserRoom = async (req, res) => {
 // Start Gift PK Battle in room
 exports.startGiftPK = async (req, res) => {
   try {
-    const { liveStreamingId, user1, user2, duration } = req.body;
+    if (!req.user && !req.admin) {
+      return res.status(401).json({ status: false, message: "Authentication required" });
+    }
+    const { liveStreamingId, user1, user2, duration } = req.body || {};
     if (!liveStreamingId) {
-      return res.status(200).json({ status: false, message: "liveStreamingId is required" });
+      return res.status(400).json({ status: false, message: "liveStreamingId is required" });
     }
     const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
       ? { $or: [{ liveStreamingId: liveStreamingId }, { _id: liveStreamingId }] }
@@ -2368,6 +2390,14 @@ exports.startGiftPK = async (req, res) => {
 
     const liveUser = await LiveUser.findOne(query);
     if (!liveUser) return res.status(200).json({ status: false, message: "Room not found" });
+
+    const actorId = req.user ? String(req.user._id) : "";
+    const isAdmin = Boolean(req.admin || (req.user && (req.user.isAppAdmin || req.user.isAdmin)));
+    const isHost = Boolean(actorId && liveUser.userId && String(liveUser.userId) === actorId);
+    const isRoomAdmin = Boolean(actorId && Array.isArray(liveUser.admins) && liveUser.admins.map((a) => String(a)).includes(actorId));
+    if (!isAdmin && !isHost && !isRoomAdmin) {
+      return res.status(403).json({ status: false, message: "Forbidden: only the room host or room admin can start Gift PK." });
+    }
 
     const battleDuration = duration || 60;
     liveUser.pkState = {
@@ -2479,7 +2509,13 @@ exports.supportGiftPK = async (req, res) => {
 // End Gift PK Battle
 exports.endGiftPK = async (req, res) => {
   try {
-    const { liveStreamingId } = req.body;
+    if (!req.user && !req.admin) {
+      return res.status(401).json({ status: false, message: "Authentication required" });
+    }
+    const { liveStreamingId } = req.body || {};
+    if (!liveStreamingId) {
+      return res.status(400).json({ status: false, message: "liveStreamingId is required" });
+    }
     const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
       ? { $or: [{ liveStreamingId: liveStreamingId }, { _id: liveStreamingId }] }
       : { liveStreamingId: liveStreamingId };
@@ -2487,6 +2523,14 @@ exports.endGiftPK = async (req, res) => {
     const liveUser = await LiveUser.findOne(query);
     if (!liveUser || !liveUser.pkState) {
       return res.status(200).json({ status: false, message: "Room not found" });
+    }
+
+    const actorId = req.user ? String(req.user._id) : "";
+    const isAdmin = Boolean(req.admin || (req.user && (req.user.isAppAdmin || req.user.isAdmin)));
+    const isHost = Boolean(actorId && liveUser.userId && String(liveUser.userId) === actorId);
+    const isRoomAdmin = Boolean(actorId && Array.isArray(liveUser.admins) && liveUser.admins.map((a) => String(a)).includes(actorId));
+    if (!isAdmin && !isHost && !isRoomAdmin) {
+      return res.status(403).json({ status: false, message: "Forbidden: only the room host or room admin can end Gift PK." });
     }
 
     let winner = "tie";
@@ -2515,18 +2559,27 @@ exports.endGiftPK = async (req, res) => {
 // Add Room Fan EXP & Check Dynamic Level Up
 exports.addRoomExp = async (req, res) => {
   try {
-    const { liveStreamingId, userId, userName, expAmount } = req.body;
+    if (!req.user && !req.admin) {
+      return res.status(401).json({ status: false, message: "Authentication required" });
+    }
+    const isPrivilegeAdmin = Boolean(req.admin || (req.user && (req.user.isAppAdmin || req.user.isAdmin)));
+    if (!isPrivilegeAdmin) {
+      return res.status(403).json({ status: false, message: "Forbidden: admin privileges required to add room EXP." });
+    }
+    const { liveStreamingId, userId, userName, expAmount } = req.body || {};
+    if (!liveStreamingId) {
+      return res.status(400).json({ status: false, message: "liveStreamingId is required" });
+    }
+    const addExp = Number(expAmount);
+    if (!Number.isFinite(addExp) || addExp < 1 || addExp > 5000) {
+      return res.status(400).json({ status: false, message: "expAmount must be between 1 and 5000" });
+    }
     const query = mongoose.Types.ObjectId.isValid(liveStreamingId)
       ? { $or: [{ liveStreamingId: liveStreamingId }, { _id: liveStreamingId }] }
       : { liveStreamingId: liveStreamingId };
 
     const liveUser = await LiveUser.findOne(query);
     if (!liveUser) return res.status(200).json({ status: false, message: "Room not found" });
-
-    const addExp = Number(expAmount);
-    if (!Number.isFinite(addExp) || addExp <= 0) {
-      return res.status(400).json({ status: false, message: "expAmount must be positive" });
-    }
     liveUser.roomExp = (liveUser.roomExp || 0) + addExp;
     let didLevelUp = false;
 
@@ -2605,7 +2658,12 @@ exports.uploadSkin = async (req, res) => {
     if (!req.file) {
       return res.status(200).json({ status: false, message: "Skin image file is required!" });
     }
-    const userId = (req.body.userId || req.query.userId || "").toString().trim();
+    const isAdmin = Boolean(req.admin || (req.user && (req.user.isAppAdmin || req.user.isAdmin)));
+    const reqBodyUserId = req.body && req.body.userId ? String(req.body.userId).trim() : "";
+    if (req.user && !isAdmin && reqBodyUserId && reqBodyUserId !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot upload skin for another user." });
+    }
+    const userId = (req.user?._id || reqBodyUserId || req.query?.userId || "").toString().trim();
     if (userId && mongoose.Types.ObjectId.isValid(userId)) {
       const user = await User.findById(userId);
       if (user) {
