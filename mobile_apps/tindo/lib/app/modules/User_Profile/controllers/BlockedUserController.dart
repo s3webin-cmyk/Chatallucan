@@ -19,12 +19,17 @@ class BlockedUserController extends GetxController {
 
   Future blockuserData() async {
     isLoading.value = true;
-    blockUserListModel = await BlockUserListServices().blockUserlistServices();
-    if (blockUserListModel!.status == true) {
+    try {
+      blockUserListModel = await BlockUserListServices().blockUserlistServices();
+      if (blockUserListModel?.status == true) {
+        log("blockUserListModel:::${blockUserListModel?.block}");
+      }
+    } catch (e) {
+      log("blockuserData error: $e");
+    } finally {
       isLoading.value = false;
-      log("blockUserListModel:::${blockUserListModel?.block}");
+      update();
     }
-    update();
   }
 
   Future blockRequest({required String blockUser}) async {

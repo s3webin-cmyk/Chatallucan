@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:http/http.dart' as http;
@@ -11,7 +12,7 @@ class FamilyServices {
     try {
       var request = http.MultipartRequest('POST', Uri.parse("${Constant.BASE_URL}${Constant.familyCreate}"));
       
-      request.headers.addAll({"key": Constant.SECRET_KEY});
+      request.headers.addAll(AuthHeaders.headers());
       
       request.fields['userId'] = userId;
       request.fields['name'] = name;
@@ -41,7 +42,7 @@ class FamilyServices {
     try {
       var response = await client.get(
         Uri.parse("${Constant.BASE_URL}${Constant.familyMy}?userId=$userId"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
 
       if (response.statusCode == 200) {
@@ -58,7 +59,7 @@ class FamilyServices {
     try {
       var response = await client.get(
         Uri.parse(Constant.BASE_URL + Constant.familyAll),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
 
       if (response.statusCode == 200) {
@@ -75,7 +76,7 @@ class FamilyServices {
     try {
       var response = await client.post(
         Uri.parse(Constant.BASE_URL + Constant.familyJoin),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "userId": userId,
           "familyId": familyId,

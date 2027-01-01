@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:http/http.dart' as http;
@@ -19,10 +20,7 @@ class DeletePostService {
         Uri.https(url, Constant.deletePost, queryParameters);
     http.Response res = await http.delete(
       uri,
-      headers: {
-        'Content-Type': 'application/json; charset=UTF-8',
-        "key": Constant.SECRET_KEY,
-      },
+      headers: AuthHeaders.headers(json: true),
     );
     if (res.statusCode == 200) {
       var data = jsonDecode(res.body);

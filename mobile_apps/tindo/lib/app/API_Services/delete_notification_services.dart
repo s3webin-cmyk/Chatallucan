@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:get/get.dart';
@@ -19,10 +20,7 @@ class DeleteNotificationServices extends GetxService {
         url, Constant.deleteNotification, queryParameters);
     http.Response res = await http.delete(
       uri,
-      headers: {
-        'Content-Type': 'application/json; charset=UTF-8',
-        "key": Constant.SECRET_KEY,
-      },
+      headers: AuthHeaders.headers(json: true),
     );
     if (res.statusCode == 200) {
       var data = jsonDecode(res.body);

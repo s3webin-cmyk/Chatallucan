@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:get/get.dart';
@@ -15,7 +16,7 @@ class BlockRequestServices extends GetxService {
     final queryParameters = {"from": userID, "to": blockUser};
     final response = await http.post(
       Uri.https(url, Constant.blockRequest, queryParameters),
-      headers: {"key": Constant.SECRET_KEY},
+      headers: AuthHeaders.headers(),
     );
     if (response.statusCode == 200) {
       log("========>>>>${response.body}");

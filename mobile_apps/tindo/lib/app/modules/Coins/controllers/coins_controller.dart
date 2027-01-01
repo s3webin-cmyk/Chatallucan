@@ -5,6 +5,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import '../../../API_Services/app_url.dart';
+import '../../../API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/API_Models/wallet_stats_model.dart';
 import 'package:chat_all_u_can/app/API_Models/agent_model.dart';
@@ -22,6 +23,22 @@ import '../../../API_Models/coinsplan_model.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 class CoinsController extends GetxController with GetSingleTickerProviderStateMixin {
+  static String resolvePlanCurrency(dynamic plan) {
+    final sym = (plan?.currencySymbol ?? "").toString().trim();
+    switch (sym) {
+      case '₹':
+        return 'INR';
+      case '€':
+        return 'EUR';
+      case '£':
+        return 'GBP';
+      case '\$':
+        return 'USD';
+      default:
+        return 'USD';
+    }
+  }
+
   late TabController tabController;
   bool _tabControllerInitialized = false;
   
@@ -156,7 +173,7 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
     try {
       isLoading.value = true;
       final url = Uri.parse("${Constant.BASE_URL}${Constant.walletStats}?userId=$userID");
-      final response = await http.get(url, headers: {"key": Constant.SECRET_KEY});
+      final response = await http.get(url, headers: AuthHeaders.headers());
 
       if (response.statusCode == 200) {
         try {
@@ -176,7 +193,7 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
   Future<void> fetchVerifiedAgents() async {
     try {
       final url = Uri.parse("${Constant.BASE_URL}${Constant.getVerifiedAgents}");
-      final response = await http.get(url, headers: {"key": Constant.SECRET_KEY});
+      final response = await http.get(url, headers: AuthHeaders.headers());
 
       if (response.statusCode == 200) {
         try {
@@ -198,7 +215,7 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
       isLoading.value = true;
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}wallet/convert"),
-        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({"userId": userID, "direction": direction, "amount": amount}),
       );
       final res = jsonDecode(response.body);
@@ -220,7 +237,7 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
       isLoading.value = true;
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}wallet/playStarGame"),
-        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({"userId": userID, "starBet": starBet}),
       );
       final res = jsonDecode(response.body);
@@ -243,7 +260,7 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
       
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}${Constant.exchangeDiamonds}"),
-        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({"userId": userID, "diamond": amount}),
       );
 
@@ -268,7 +285,7 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
       
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}${Constant.withdrawDiamonds}"),
-        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "userId": userID, 
           "diamond": amount,
@@ -366,7 +383,7 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
                     isCoinPlan: true,
                     coin: plan.coin.toString(),
                     amount: plan.dollar.toString(),
-                    currency: "USD",
+                    currency: resolvePlanCurrency(plan),
                     coinPlanId: plan.sId ?? "",
                     isTest: true,
                   );

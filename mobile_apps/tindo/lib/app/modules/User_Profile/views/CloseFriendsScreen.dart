@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'CloseFriendModals.dart';
 import 'HonorLevelScreen.dart';
@@ -42,15 +43,15 @@ class _CloseFriendsScreenState extends State<CloseFriendsScreen> {
     try {
       final res = await http.get(
         Uri.parse("${Constant.BASE_URL}user/closeFriendsDashboard?userId=$targetId"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         if (data["status"] == true) {
           _unlockedSeats = data["unlockedSeats"] ?? 3;
           _honorLevel = data["honorLevel"] ?? 1;
-          _honorPoints = data["honorPoints"] ?? 0;
-          _closeFriends = data["closeFriends"] ?? [];
+          _honorPoints = data["honorMonthValue"] ?? data["honorPoints"] ?? 0;
+          _closeFriends = data["occupiedFriends"] ?? data["closeFriends"] ?? [];
         }
       }
     } catch (e) {
@@ -286,8 +287,8 @@ class _CloseFriendsScreenState extends State<CloseFriendsScreen> {
   // Occupied Slot (Avatar + Name + Intimacy / Relation)
   Widget _buildOccupiedSlot(dynamic friend) {
     final name = friend["name"] ?? friend["username"] ?? "Friend";
-    final image = friend["image"] ?? "";
-    final relationshipType = friend["relationshipType"] ?? "Bestie";
+    final image = (friend["profileImage"] ?? friend["image"] ?? "").toString();
+    final relationshipType = (friend["relationType"] ?? friend["relationshipType"] ?? "Bestie").toString();
     final intimacy = friend["intimacyPoints"] ?? 0;
 
     return Container(
@@ -454,7 +455,7 @@ class _RelationshipRankingBottomSheetState extends State<_RelationshipRankingBot
     try {
       final res = await http.get(
         Uri.parse("${Constant.BASE_URL}user/relationshipRanking"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -536,7 +537,9 @@ class _RelationshipRankingBottomSheetState extends State<_RelationshipRankingBot
                           final u1 = item["user1"] ?? {};
                           final u2 = item["user2"] ?? {};
                           final score = item["intimacyScore"] ?? 0;
-                          final type = item["relationshipType"] ?? "Besties";
+                          final type = item["relationType"] ?? item["relationshipType"] ?? "Besties";
+                          final u1Img = (u1["profileImage"] ?? u1["image"] ?? "").toString();
+                          final u2Img = (u2["profileImage"] ?? u2["image"] ?? "").toString();
 
                           return Container(
                             margin: const EdgeInsets.symmetric(vertical: 6),
@@ -584,10 +587,10 @@ class _RelationshipRankingBottomSheetState extends State<_RelationshipRankingBot
                                     CircleAvatar(
                                       radius: 18,
                                       backgroundColor: Colors.purple.shade100,
-                                      backgroundImage: (u1["image"] != null && u1["image"] != "")
-                                          ? NetworkImage(u1["image"])
+                                      backgroundImage: u1Img.isNotEmpty
+                                          ? NetworkImage(u1Img)
                                           : null,
-                                      child: (u1["image"] == null || u1["image"] == "")
+                                      child: u1Img.isEmpty
                                           ? const Icon(Icons.person, size: 18, color: Colors.purple)
                                           : null,
                                     ),
@@ -596,10 +599,10 @@ class _RelationshipRankingBottomSheetState extends State<_RelationshipRankingBot
                                       child: CircleAvatar(
                                         radius: 18,
                                         backgroundColor: Colors.pink.shade100,
-                                        backgroundImage: (u2["image"] != null && u2["image"] != "")
-                                          ? NetworkImage(u2["image"])
+                                        backgroundImage: u2Img.isNotEmpty
+                                          ? NetworkImage(u2Img)
                                           : null,
-                                        child: (u2["image"] == null || u2["image"] == "")
+                                        child: u2Img.isEmpty
                                             ? const Icon(Icons.person, size: 18, color: Colors.pink)
                                             : null,
                                       ),

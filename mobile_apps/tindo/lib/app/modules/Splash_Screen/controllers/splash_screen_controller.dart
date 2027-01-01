@@ -246,17 +246,14 @@ class SplashScreenController extends GetxController {
       //// ==== StripPay ===== \\\\\
       stripActive = setting.stripeSwitch ?? false;
       stripPublishableKey = (setting.stripePublishableKey ?? "").toString();
-      stripSecrateKey = (setting.stripeSecretKey ?? "").toString();
       Stripe.publishableKey = stripPublishableKey;
-      log("Stripe keys :: $stripPublishableKey \n $stripSecrateKey");
+      log("Stripe publishable key loaded");
       //// ==== GooglePay ===== \\\\
       googlepayActive.value = setting.googlePlaySwitch ?? true;
       ///// ====== RazorPay ==== \\\\
       razorPayActive = setting.razorPay ?? false;
-      appCertificate = setting.agoraCertificate ?? "";
       appId = setting.agoraKey ?? "";
       getstorage.write("agoraKey", appId);
-      getstorage.write("agoraCertificate", appCertificate);
       privacyPolicyLink = setting.privacyPolicyLink ?? "";
       termAndCondition = setting.termAndCondition ?? "";
       contactSupport = setting.contactSupport ?? "";

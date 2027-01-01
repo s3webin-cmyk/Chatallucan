@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:get/get.dart';
@@ -12,7 +13,7 @@ class UserProfileServices extends GetxService {
       final queryParameters = {"loginUserId": userId, "profileUserId": secoundUser};
 
       final response = await http.get(Uri.https(url, Constant.userProfileUrl, queryParameters),
-          headers: {"key": Constant.SECRET_KEY}).timeout(const Duration(seconds: 15));
+          headers: AuthHeaders.headers()).timeout(const Duration(seconds: 15));
       
       if (response.statusCode == 200) {
         log("${response.statusCode}");

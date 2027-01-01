@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:get/get.dart';
@@ -17,7 +18,7 @@ class LiveEndHistoryServices extends GetxService {
     };
     final response = await http.get(
       Uri.https(url, Constant.liveEndHistoryUri, queryParameters),
-      headers: {"key": Constant.SECRET_KEY},
+      headers: AuthHeaders.headers(),
     );
 
     if (response.statusCode == 200) {

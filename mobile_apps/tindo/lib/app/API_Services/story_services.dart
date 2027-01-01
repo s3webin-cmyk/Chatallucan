@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
@@ -9,7 +10,7 @@ class StoryServices {
     try {
       final response = await http.get(
         Uri.parse("${Constant.BASE_URL}story?userId=$userId"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
 
       if (response.statusCode == 200) {
@@ -28,7 +29,7 @@ class StoryServices {
     try {
        final response = await http.post(
         Uri.parse(Constant.BASE_URL + "story/view"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({"userId": userId, "storyId": storyId}),
       );
       if (response.statusCode == 200) {
@@ -51,7 +52,7 @@ class StoryServices {
   }) async {
     try {
       var request = http.MultipartRequest('POST', Uri.parse(Constant.BASE_URL + "story"));
-      request.headers.addAll({"key": Constant.SECRET_KEY});
+      request.headers.addAll(AuthHeaders.headers());
       request.fields['userId'] = userId;
       if (musicTitle != null && musicTitle.isNotEmpty) {
         request.fields['musicTitle'] = musicTitle;

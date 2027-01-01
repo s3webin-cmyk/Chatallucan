@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:get/get.dart';
@@ -69,10 +70,7 @@ class SuccessPurchasService extends GetxService {
   }) async {
     final url = Uri.parse(Constant.BASE_URL + Constant.successPurchaseUri);
 
-    final headers = {
-      'key': Constant.SECRET_KEY,
-      "Content-Type": "application/json; charset=UTF-8",
-    };
+    final headers = AuthHeaders.headers(json: true);
 
     final bodyMap = buildPurchaseBody(
       coinPlanId: coinPlanId,

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/Branch_IO/delete_account_controller.dart';
 import 'package:chat_all_u_can/app/data/AppImages.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
@@ -250,11 +251,12 @@ class _MyAccountState extends State<MyAccount> {
                 getstorage.write('UserName', "");
                 getstorage.write('Gender', "");
                 getstorage.write("Country", "");
-                getstorage.write("UserCoins", "");
+                getstorage.write("UserCoins", 0);
                 getstorage.write("UserBio", "");
                 getstorage.write("UserDOB", "");
-                getstorage.write("userDiamond", "");
+                getstorage.write("userDiamond", 0);
                 getstorage.write('login', false);
+                AuthHeaders.clearToken();
                 Get.offAllNamed(Routes.LOGIN);
               },
               child: Container(
@@ -351,11 +353,12 @@ class _MyAccountState extends State<MyAccount> {
                 getstorage.write('UserName', "");
                 getstorage.write('Gender', "");
                 getstorage.write("Country", "");
-                getstorage.write("UserCoins", "");
+                getstorage.write("UserCoins", 0);
                 getstorage.write("UserBio", "");
                 getstorage.write("UserDOB", "");
-                getstorage.write("userDiamond", "");
+                getstorage.write("userDiamond", 0);
                 getstorage.write('login', false);
+                AuthHeaders.clearToken();
                 Get.offAllNamed(Routes.LOGIN);
               },
               child: Container(

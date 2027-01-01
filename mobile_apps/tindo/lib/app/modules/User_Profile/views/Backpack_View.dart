@@ -4,6 +4,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
 import 'package:chat_all_u_can/app/custom/ChatBubbleStyle.dart';
 import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
@@ -34,7 +35,7 @@ class _BackpackViewState extends State<BackpackView> {
   String _resolvedImage = '';
   bool _isLoading = false;
   bool _showOwnedOnly = false;
-  List<String> _unlockedFrames = ['frame_silver'];
+  List<String> _unlockedFrames = [];
   List<String> _unlockedBubbles = ['bubble_cyber'];
   List<Map<String, dynamic>> _storeBubbles = [
     {"id": "bubble_cyber", "name": "Cyber Neon Bubble", "price": 0, "isFree": true, "currency": "coin", "vipRequirement": 0},
@@ -84,7 +85,7 @@ class _BackpackViewState extends State<BackpackView> {
   Future<void> _fetchUserFrames() async {
     await RemoteAssetService.instance.syncManifest();
     try {
-      final bRes = await http.get(Uri.parse("${Constant.BASE_URL}user/storeBubbles"), headers: {"key": Constant.SECRET_KEY});
+      final bRes = await http.get(Uri.parse("${Constant.BASE_URL}user/storeBubbles"), headers: AuthHeaders.headers());
       if (bRes.statusCode == 200) {
         final bJson = jsonDecode(bRes.body);
         if (bJson["status"] == true && bJson["bubbles"] is List && (bJson["bubbles"] as List).isNotEmpty) {
@@ -101,7 +102,7 @@ class _BackpackViewState extends State<BackpackView> {
       );
       final res = await http.get(
         profileUri,
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -110,9 +111,6 @@ class _BackpackViewState extends State<BackpackView> {
           if (!mounted) return;
           setState(() {
             _unlockedFrames = List<String>.from(u["purchasedFrames"] ?? []);
-            if (!_unlockedFrames.contains('frame_silver')) {
-              _unlockedFrames.add('frame_silver');
-            }
             _unlockedBubbles = List<String>.from(u["purchasedChatBubbles"] ?? []);
             if (!_unlockedBubbles.contains('bubble_cyber')) {
               _unlockedBubbles.add('bubble_cyber');
@@ -209,10 +207,7 @@ class _BackpackViewState extends State<BackpackView> {
     try {
       final res = await http.post(
         Uri.parse("${Constant.BASE_URL}user/buyFrame"),
-        headers: {
-          "Content-Type": "application/json",
-          "key": Constant.SECRET_KEY,
-        },
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({"userId": userID, "frameId": item.id}),
       );
       final data = jsonDecode(res.body);
@@ -244,10 +239,7 @@ class _BackpackViewState extends State<BackpackView> {
     try {
       final res = await http.post(
         Uri.parse("${Constant.BASE_URL}user/setFrame"),
-        headers: {
-          "Content-Type": "application/json",
-          "key": Constant.SECRET_KEY,
-        },
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({"userId": userID, "frameId": frameId}),
       );
       final data = jsonDecode(res.body);

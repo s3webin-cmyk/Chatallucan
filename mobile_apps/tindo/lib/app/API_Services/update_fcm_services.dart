@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:get/get.dart';
@@ -13,7 +14,7 @@ class UpdateFCMServices extends GetxService {
     final queryParameters = {"userId": userID, "fcm_token": fcmToken};
     final response = await http.patch(
       Uri.https(url, Constant.updateFCMUri, queryParameters),
-      headers: {"key": Constant.SECRET_KEY},
+      headers: AuthHeaders.headers(),
     );
 
     if (response.statusCode == 200) {

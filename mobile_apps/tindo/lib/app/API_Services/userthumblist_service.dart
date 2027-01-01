@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:get/get.dart';
@@ -20,7 +21,7 @@ class UserThumbListService extends GetxService {
     final queryParameters = {"loginUserId": userID};
 
     final response = await http.get(Uri.https(url, Constant.userThumbListUrl, queryParameters),
-        headers: {"key": Constant.SECRET_KEY});
+        headers: AuthHeaders.headers());
 
     if (response.statusCode == 200) {
       log("User thumb list Data :: ${response.body}");

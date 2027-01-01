@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:get/get.dart';
@@ -40,10 +41,7 @@ class ReportServices extends GetxService {
     log("=======URL= ${Uri.https(url, Constant.postReport, queryParameters)}");
 
     final response = await http.post(Uri.https(url, Constant.postReport, queryParameters),
-        headers: {
-          'Content-Type': 'application/json; charset=UTF-8',
-          "key": Constant.SECRET_KEY,
-        },
+        headers: AuthHeaders.headers(json: true),
         body: payload);
 
     log("===========${response.statusCode}========${response.body}");

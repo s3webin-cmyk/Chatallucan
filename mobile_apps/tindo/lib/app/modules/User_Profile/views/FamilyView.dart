@@ -1,6 +1,10 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/controllers/family_controller.dart';
@@ -262,7 +266,56 @@ class FamilyView extends StatelessWidget {
                 title: Text(member.name ?? "User", style: const TextStyle(color: Colors.white, fontFamily: 'abold')),
                 subtitle: Text(member.role?.toUpperCase() ?? "MEMBER", style: TextStyle(color: member.role == "owner" ? ThemeColor.pink : Colors.white54, fontSize: 11, letterSpacing: 1)),
                 trailing: isOwner && member.userId != userID 
-                    ? IconButton(icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent), onPressed: () {})
+                    ? IconButton(
+                        icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent),
+                        onPressed: () {
+                          showDialog(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              backgroundColor: const Color(0xFF1E293B),
+                              title: const Text("Kick Member", style: TextStyle(color: Colors.white)),
+                              content: Text(
+                                "Remove ${member.name ?? 'this member'} from the family?",
+                                style: const TextStyle(color: Colors.white70),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: const Text("Cancel", style: TextStyle(color: Colors.white54)),
+                                ),
+                                TextButton(
+                                  onPressed: () async {
+                                    Navigator.pop(ctx);
+                                    try {
+                                      final res = await http.post(
+                                        Uri.parse("${Constant.BASE_URL}family/kick"),
+                                        headers: AuthHeaders.headers(json: true),
+                                        body: jsonEncode({
+                                          'familyId': family.id,
+                                          'memberId': member.userId,
+                                          'userId': userID,
+                                        }),
+                                      );
+                                      final data = jsonDecode(res.body);
+                                      if (res.statusCode == 200 && data["status"] == true) {
+                                        Fluttertoast.showToast(msg: data["message"] ?? "Member removed");
+                                        if (Get.isRegistered<FamilyController>()) {
+                                          Get.find<FamilyController>().fetchMyFamily();
+                                        }
+                                      } else {
+                                        Fluttertoast.showToast(msg: data["message"] ?? "Failed to remove member");
+                                      }
+                                    } catch (_) {
+                                      Fluttertoast.showToast(msg: "Failed to remove member");
+                                    }
+                                  },
+                                  child: const Text("Kick", style: TextStyle(color: Colors.redAccent)),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      )
                     : null,
               );
             },

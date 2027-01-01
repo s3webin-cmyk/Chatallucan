@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:get/get.dart';
@@ -18,10 +19,7 @@ class BlockUserListServices extends GetxService {
 
     final response = await http.get(
       Uri.https(url, Constant.blockUserList, queryParameters),
-      headers: {
-        'Content-Type': 'application/json; charset=UTF-8',
-        "key": Constant.SECRET_KEY,
-      },
+      headers: AuthHeaders.headers(json: true),
     );
     if (response.statusCode == 200) {
       log("Report response:- ${response.body}");

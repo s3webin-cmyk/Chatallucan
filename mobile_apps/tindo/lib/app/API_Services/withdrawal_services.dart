@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 
 import 'package:get/get.dart';
@@ -19,7 +20,7 @@ class WithdrawalServices extends GetxService {
     });
     final response = await http.post(
       Uri.parse(Constant.BASE_URL + Constant.withdrawRequest),
-      headers: {'Content-Type': 'application/json; charset=UTF-8', "key": Constant.SECRET_KEY},
+      headers: AuthHeaders.headers(json: true),
       body: body,
     );
     log("Response body withdraw service :: ${response.body}");

@@ -4,6 +4,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'own_balance_transfer_dialog.dart';
 
@@ -54,7 +55,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen>
     try {
       final response = await http.get(
         Uri.parse("${Constant.BASE_URL}appAgent/checkAgent?userId=$userID"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       ).timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
@@ -81,19 +82,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen>
       }
       _denyAccess("Unauthorized. Agency privileges required.");
     } catch (e) {
-      if (isAppAgent.value) {
-        if (mounted) {
-          setState(() {
-            isAuthorized = true;
-            isVerifying = false;
-            agentBalance["diamond"] = userDiamond.value;
-            agentBalance["coin"] = userCoins.value;
-          });
-          _fetchAllData();
-        }
-      } else {
-        _denyAccess("Network error during agency verification.");
-      }
+      _denyAccess("Network error during agency verification.");
     }
   }
 
@@ -102,7 +91,13 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen>
     getstorage.write("isAppAgent", false);
     Fluttertoast.showToast(msg: msg, backgroundColor: Colors.red, textColor: Colors.white);
     if (mounted) {
-      Get.back();
+      setState(() {
+        isVerifying = false;
+        isAuthorized = false;
+      });
+      if (Navigator.of(context).canPop()) {
+        Get.back();
+      }
     }
   }
 

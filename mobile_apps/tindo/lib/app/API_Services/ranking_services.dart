@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
@@ -10,7 +11,7 @@ class RankingServices {
     try {
       var response = await client.get(
         Uri.parse("${Constant.BASE_URL}${Constant.getRanking}?type=$type"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
 
       if (response.statusCode == 200) {

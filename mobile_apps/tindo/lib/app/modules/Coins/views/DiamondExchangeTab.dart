@@ -5,8 +5,24 @@ import '../controllers/coins_controller.dart';
 
 import 'WithdrawalRequestView.dart';
 
-class DiamondExchangeTab extends GetView<CoinsController> {
+class DiamondExchangeTab extends StatefulWidget {
+  const DiamondExchangeTab({super.key});
+
+  @override
+  State<DiamondExchangeTab> createState() => _DiamondExchangeTabState();
+}
+
+class _DiamondExchangeTabState extends State<DiamondExchangeTab> {
+  CoinsController get controller =>
+      Get.isRegistered<CoinsController>() ? Get.find<CoinsController>() : Get.put(CoinsController());
+
   final TextEditingController amountController = TextEditingController();
+
+  @override
+  void dispose() {
+    amountController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

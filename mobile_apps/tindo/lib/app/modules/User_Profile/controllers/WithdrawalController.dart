@@ -70,13 +70,23 @@ class WithdrawalController extends GetxController {
   }
 
   String getHintText() {
-    // Find the selected withdrawal based on the selected value
-    final selectedWithdraw = getWithdrawModel?.withdraw?.firstWhere(
-      (withdraw) => withdraw.name == selectedValue.value,
-    );
+    final items = getWithdrawModel?.withdraw;
+    if (items == null || items.isEmpty) {
+      return "Select an option from the dropdown";
+    }
+    for (final withdraw in items) {
+      if (withdraw.name == selectedValue.value) {
+        return withdraw.details ?? "Select an option from the dropdown";
+      }
+    }
+    return "Select an option from the dropdown";
+  }
 
-    // Return the details if found, otherwise return a default hint text
-    return selectedWithdraw?.details ?? "Select an option from the dropdown";
+  @override
+  void onClose() {
+    enterBankDetails.dispose();
+    enterAmount.dispose();
+    super.onClose();
   }
 
   Future withdrawal() async {

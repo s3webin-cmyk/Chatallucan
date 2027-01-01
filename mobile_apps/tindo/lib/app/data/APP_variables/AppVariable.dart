@@ -126,7 +126,7 @@ set liveStreamingSocket(io.Socket value) => _liveStreamingSocket = value;
 ///// ====== AGORA ======= \\\\\\
 final infoString = <String>[];
 String appId = "1157aaab348246c98c316680d6e8ebac";
-String appCertificate = "20cd864973c248a5b81a23d7da51cd88";
+String appCertificate = "";
 RxInt plusCoins = 0.obs;
 RxInt plusdiamond = 0.obs;
 int videoCallCharge = 0;

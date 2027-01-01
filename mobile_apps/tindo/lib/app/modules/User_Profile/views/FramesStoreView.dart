@@ -345,7 +345,7 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
     // Check Achievement conditions
     if (frame.category == ItemCategory.vip) {
       int vipLvl = (profile["vipLevel"] ?? userVipLevel.value).toInt();
-      return vipLvl >= 5 || (profile["isVip"] == true && vipLvl >= 1);
+      return vipLvl >= 5;
     }
     if (frame.category == ItemCategory.pkBattle) {
       int wins = (profile["pkWins"] ?? 0).toInt();
