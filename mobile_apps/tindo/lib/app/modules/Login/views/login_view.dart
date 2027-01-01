@@ -119,12 +119,20 @@ class LoginView extends StatelessWidget {
                     ),
                     child: Column(
                       children: [
-                        // Login Button (Vibrant Gradient)
+                        // Google Sign-In Button
+                        _buildLoginButton(
+                          iconData: Icons.g_mobiledata_rounded,
+                          label: "CONTINUE WITH GOOGLE",
+                          onTap: () => myAppController.googleLogin(),
+                          isGradient: true,
+                        ),
+                        const SizedBox(height: 14),
+                        // Login Button (Email)
                         _buildLoginButton(
                           iconPath: "Images/rocket.png",
                           label: "CONTINUE WITH EMAIL",
                           onTap: () => quickLoginController.goToLogin(),
-                          isGradient: true,
+                          isGradient: false,
                         ),
                         const SizedBox(height: 14),
                         // Sign Up / Register Button
@@ -181,7 +189,8 @@ class LoginView extends StatelessWidget {
   }
 
   Widget _buildLoginButton({
-    required String iconPath,
+    String? iconPath,
+    IconData? iconData,
     required String label,
     required VoidCallback onTap,
     required bool isGradient,
@@ -215,12 +224,19 @@ class LoginView extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Image.asset(
-              iconPath,
-              height: 22,
-              width: 22,
-              color: isGradient ? Colors.white : const Color(0xFFFFD700),
-            ),
+            if (iconData != null)
+              Icon(
+                iconData,
+                size: 28,
+                color: isGradient ? Colors.white : const Color(0xFFFFD700),
+              )
+            else if (iconPath != null)
+              Image.asset(
+                iconPath,
+                height: 22,
+                width: 22,
+                color: isGradient ? Colors.white : const Color(0xFFFFD700),
+              ),
             const SizedBox(width: 15),
             Text(
               label,
