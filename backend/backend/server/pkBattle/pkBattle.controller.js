@@ -29,6 +29,9 @@ exports.getPunishmentsList = async (req, res) => {
 exports.getActiveHosts = async (req, res) => {
   try {
     const currentUserId = req.query.userId || (req.user ? req.user._id : null);
+    if (currentUserId && !mongoose.Types.ObjectId.isValid(currentUserId)) {
+      return res.status(400).json({ status: false, message: "Invalid userId" });
+    }
     
     // Find active live users
     const liveUsers = await LiveUser.find({
@@ -90,8 +93,8 @@ exports.getActiveHosts = async (req, res) => {
 exports.getRandomMatch = async (req, res) => {
   try {
     const currentUserId = req.query.userId;
-    if (!currentUserId) {
-      return res.status(400).json({ status: false, message: "userId is required" });
+    if (!currentUserId || !mongoose.Types.ObjectId.isValid(currentUserId)) {
+      return res.status(400).json({ status: false, message: "Valid userId is required" });
     }
 
     // Find active live users who are not the requester
@@ -161,14 +164,21 @@ exports.sendChallenge = async (req, res) => {
       hostBId, hostBName, hostBImage, hostBLiveRoomId,
       durationSeconds = 180,
       requesterId,
-    } = req.body;
+    } = req.body || {};
 
-    if (!hostAId || !hostBId) {
-      return res.status(400).json({ status: false, message: "Host IDs required" });
+    if (!hostAId || !hostBId || !mongoose.Types.ObjectId.isValid(hostAId) || !mongoose.Types.ObjectId.isValid(hostBId)) {
+      return res.status(400).json({ status: false, message: "Valid Host IDs required" });
+    }
+    if (String(hostAId) === String(hostBId)) {
+      return res.status(400).json({ status: false, message: "Cannot challenge yourself to a PK battle" });
+    }
+    const isAdmin = Boolean(req.admin || (req.user && (req.user.isAppAdmin || req.user.isAdmin)));
+    if (req.user && !isAdmin && String(req.user._id) !== String(hostAId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot send PK challenge as another host" });
     }
 
     // Only Room Host or assigned Room Admin can initiate a PK Battle in the room
-    const actor = (requesterId || hostAId || "").toString();
+    const actor = req.user ? String(req.user._id) : (requesterId || hostAId || "").toString();
     if (hostALiveRoomId && mongoose.Types.ObjectId.isValid(hostALiveRoomId)) {
       const roomDoc = await LiveUser.findOne({ $or: [{ liveStreamingId: hostALiveRoomId }, { _id: hostALiveRoomId }] }).select("userId admins");
       if (roomDoc) {
@@ -312,7 +322,7 @@ exports.addScore = async (req, res) => {
     if (!req.user && !req.admin) {
       return res.status(401).json({ status: false, message: "Authentication required" });
     }
-    const { battleId, hostSide, points, giftName, senderName } = req.body || {}; // hostSide: "A" or "B"
+    const { battleId, hostSide, points, giftName, senderName, giftId, count } = req.body || {}; // hostSide: "A" or "B"
     if (!battleId || !mongoose.Types.ObjectId.isValid(battleId)) {
       return res.status(400).json({ status: false, message: "Valid battleId is required" });
     }
@@ -320,8 +330,8 @@ exports.addScore = async (req, res) => {
       return res.status(400).json({ status: false, message: "hostSide must be 'A' or 'B'" });
     }
     const pts = Number(points);
-    if (!Number.isFinite(pts) || pts <= 0) {
-      return res.status(400).json({ status: false, message: "Points must be a positive number" });
+    if (!Number.isInteger(pts) || pts <= 0) {
+      return res.status(400).json({ status: false, message: "Points must be a positive integer" });
     }
 
     const existingBattle = await PKBattle.findById(battleId);
@@ -337,6 +347,24 @@ exports.addScore = async (req, res) => {
         (existingBattle.hostB && existingBattle.hostB.userId && String(existingBattle.hostB.userId) === actorStr));
     if (!isAdmin && !isParticipant) {
       return res.status(403).json({ status: false, message: "Forbidden: only battle hosts or admins can update battle scores." });
+    }
+
+    // Prevent arbitrary points inflation by non-admins
+    if (!isAdmin) {
+      const MAX_PK_SCORE_PER_CALL = 1000;
+      if (giftId) {
+        if (!mongoose.Types.ObjectId.isValid(giftId)) {
+          return res.status(400).json({ status: false, message: "Invalid giftId" });
+        }
+        const Gift = require("../gift/gift.model");
+        const giftDoc = await Gift.findById(giftId).select("coin").lean();
+        const giftCount = Math.max(1, Math.min(100, Math.floor(Number(count) || 1)));
+        if (!giftDoc || pts > giftDoc.coin * giftCount) {
+          return res.status(400).json({ status: false, message: "Points exceed verified gift value" });
+        }
+      } else if (pts > MAX_PK_SCORE_PER_CALL) {
+        return res.status(400).json({ status: false, message: `Points cannot exceed ${MAX_PK_SCORE_PER_CALL} per call` });
+      }
     }
 
     const scoreField = hostSide === "A" ? "hostA.score" : "hostB.score";
@@ -601,8 +629,8 @@ exports.completeBattle = async (req, res) => {
 exports.getUserStats = async (req, res) => {
   try {
     const userId = req.params.userId || req.query.userId;
-    if (!userId) {
-      return res.status(400).json({ status: false, message: "userId required" });
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ status: false, message: "Valid userId required" });
     }
 
     const user = await User.findById(userId);
@@ -791,6 +819,9 @@ exports.claimChallengeReward = async (req, res) => {
 exports.getBattle = async (req, res) => {
   try {
     const { battleId } = req.params;
+    if (!battleId || !mongoose.Types.ObjectId.isValid(battleId)) {
+      return res.status(400).json({ status: false, message: "Valid battleId is required" });
+    }
     const battle = await PKBattle.findById(battleId)
       .populate("hostA.userId", "name profileImage pkLevel uniqueId")
       .populate("hostB.userId", "name profileImage pkLevel uniqueId")
