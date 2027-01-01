@@ -12,7 +12,20 @@
           "package_name": "com.chatallucan.app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "791441216958-ss8trrvjv2el0jaj65bv2mf6ceghp1g2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.chatallucan.app",
+            "certificate_hash": "bd127508ecefdf1e1607c25f2aa12d769d2ae092"
+          }
+        },
+        {
+          "client_id": "791441216958-4ja171t0no3a1rkadqjfrb1jb3drj9a1.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyB-UjmI5X5XDCFWi4d8MZKZBDyDv60kox0"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "791441216958-4ja171t0no3a1rkadqjfrb1jb3drj9a1.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
