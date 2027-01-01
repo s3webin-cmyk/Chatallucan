@@ -366,6 +366,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   int _staySeconds = 0;
   Timer? _stayTimer;
   Timer? _fanLevelUpDismissTimer;
+  Timer? _roomSyncTimer;
   int _chatMessagesCount = 0;
   int _giftCount = 0;
   int _shareCount = 0;
@@ -1884,11 +1885,69 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           "liveStreamingId": widget.liveRoomId,
           "mongoId": widget.mongoID,
           "userId": userID,
+          "uniqueId": userUniqueId,
           "name": userName.isNotEmpty ? userName : "User",
           "profileImage": userProfile.value,
         });
       } catch (_) {}
     }
+
+    _roomSyncTimer?.cancel();
+    _roomSyncTimer = Timer.periodic(const Duration(seconds: 18), (_) {
+      if (!mounted || _isExitingRoom || _leaveSent) return;
+      try {
+        final s = _mySocket ?? liveSocket;
+        if (s.connected) {
+          s.emit("syncRoomState", {
+            "liveStreamingId": widget.liveRoomId,
+            "mongoId": widget.mongoID,
+            "userId": userID,
+          });
+        }
+      } catch (_) {}
+    });
+
+    liveSocket.off("roomStateSynced");
+    liveSocket.on("roomStateSynced", (data) {
+      if (!mounted || data is! Map) return;
+      final syncMongo = (data["mongoId"] ?? "").toString();
+      final syncStream = (data["liveStreamingId"] ?? "").toString();
+      if (syncMongo.isNotEmpty && widget.mongoID.isNotEmpty && syncMongo != widget.mongoID && syncStream != widget.liveRoomId) {
+        return;
+      }
+      setState(() {
+        if (data["seats"] is List && (data["seats"] as List).isNotEmpty) {
+          seats = List.from(data["seats"]);
+        }
+        if (data["view"] is List) {
+          final active = filterActiveViewers(data["view"]);
+          viewData = active;
+          liveStreamingController.viewerList.assignAll(active);
+          view = active.length;
+        }
+        if (data["admins"] is List) {
+          _roomAdmins = List.from(data["admins"]);
+        }
+        if (data["micCount"] != null) {
+          final parsedMic = int.tryParse(data["micCount"].toString()) ?? activeMicCount;
+          activeMicCount = parsedMic.clamp(1, RoomLevelRules.maxSeatsCap);
+        }
+        if (data["roomLevel"] != null) {
+          _roomLevel = int.tryParse(data["roomLevel"].toString()) ?? _roomLevel;
+        }
+      });
+    });
+
+    liveSocket.off("roomAdminRoleUpdated");
+    liveSocket.on("roomAdminRoleUpdated", (data) {
+      if (!mounted || data is! Map) return;
+      final promoted = data["isAdmin"] == true;
+      Fluttertoast.showToast(
+        msg: promoted ? "You were assigned as Room Admin!" : "Your Room Admin role was removed.",
+        backgroundColor: promoted ? Colors.green : Colors.orangeAccent,
+      );
+      _fetchHostDetailsIfNeeded();
+    });
 
     liveSocket.on("view", (data) {
       final active = filterActiveViewers(data);
@@ -3139,7 +3198,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
 
       if (appId.isNotEmpty) {
         DiagLog.send("AUDIO_LIVE", "before RtcEngine.create");
-        final RtcEngine createdEngine = await createAndInitAgoraEngine(appId);
+        final RtcEngine createdEngine = await createAndInitAgoraEngine(appId, channelId: targetChannel);
         if (!mounted) {
           await releaseAgoraEngineSafely(createdEngine);
           return;
@@ -3148,6 +3207,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         _hasCreatedEngine = true;
         globalRoomManager.activeEngine = _engine;
         globalRoomManager.activeChannelName = targetChannel;
+        registerActiveAgoraChannel(_engine, targetChannel);
         DiagLog.send("AUDIO_LIVE", "after RtcEngine.create");
         await _engine.enableAudio();
         await _engine.enableLocalAudio(true);
@@ -3244,6 +3304,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     _intimacyTimer?.cancel();
     _pkTimer?.cancel();
     _fanLevelUpDismissTimer?.cancel();
+    _roomSyncTimer?.cancel();
     for (var t in _seatEmojiTimers.values) {
       t.cancel();
     }
@@ -3255,7 +3316,18 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       try {
         if (!_leaveSent) {
           _leaveSent = true;
-          (_mySocket ?? liveSocket).emit("lessView", {
+          final s = _mySocket ?? liveSocket;
+          final mySeatIdx = seats.indexWhere((st) => st != null && st['userId'] != null && st['userId'].toString() == userID);
+          if (mySeatIdx != -1) {
+            s.emit("leaveSeat", {
+              "liveRoom": widget.liveRoomId,
+              "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+              "seatIndex": mySeatIdx,
+            });
+          }
+          s.emit("lessView", {
             "liveStreamingId": widget.liveRoomId,
             "mongoId": widget.mongoID,
             "userId": userID,

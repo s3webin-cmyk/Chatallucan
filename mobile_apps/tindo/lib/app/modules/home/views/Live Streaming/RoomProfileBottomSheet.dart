@@ -13,6 +13,7 @@ import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/API_Services/edite_profile_service.dart';
 import 'package:chat_all_u_can/app/API_Services/follow_request_services.dart';
 import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
+import 'package:chat_all_u_can/app/modules/home/controllers/PartyController.dart';
 import 'RoomAnnouncementScreen.dart';
 
 class RoomProfileBottomSheet extends StatefulWidget {
@@ -83,6 +84,7 @@ class _RoomProfileBottomSheetState extends State<RoomProfileBottomSheet> with Si
   List<dynamic> _followersList = [];
   List<dynamic> _filteredFollowersList = [];
   bool _isLoadingFollowers = false;
+  String _memberFilterMode = "inRoom"; // inRoom | followers
   final TextEditingController _followerSearchController = TextEditingController();
 
   String _tag = "Chat";
@@ -1101,18 +1103,68 @@ Widget _buildProfileTab() {
   }
 
   Widget _buildFollowersTab() {
+    final List<dynamic> roomViewers = (widget.viewers ?? [])
+        .where((v) => v is Map && (v["userId"] ?? v["_id"] ?? "").toString().trim().isNotEmpty)
+        .toList();
+    final String q = _followerSearchController.text.toLowerCase().trim();
+    final List<dynamic> activeMemberSource = _memberFilterMode == "inRoom" ? roomViewers : _filteredFollowersList;
+    final List<dynamic> displayList = q.isEmpty
+        ? activeMemberSource
+        : activeMemberSource.where((u) {
+            final userObj = u is Map && u["from"] is Map ? u["from"] : (u is Map && u["to"] is Map ? u["to"] : u);
+            final name = (u["name"] ?? userObj["name"] ?? "").toString().toLowerCase();
+            final uId = (u["uniqueId"] ?? userObj["uniqueId"] ?? u["userId"] ?? userObj["_id"] ?? u["_id"] ?? "").toString().toLowerCase();
+            return name.contains(q) || uId.contains(q);
+          }).toList();
+
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(15, 12, 15, 8),
+          padding: const EdgeInsets.fromLTRB(15, 10, 15, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: ChoiceChip(
+                  label: Text("In Room (${roomViewers.length})"),
+                  selected: _memberFilterMode == "inRoom",
+                  selectedColor: const Color(0xFF7B3AF5),
+                  labelStyle: TextStyle(
+                    color: _memberFilterMode == "inRoom" ? Colors.white : Colors.black87,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  onSelected: (_) => setState(() => _memberFilterMode = "inRoom"),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ChoiceChip(
+                  label: Text("Followers (${_followersList.length})"),
+                  selected: _memberFilterMode == "followers",
+                  selectedColor: const Color(0xFF7B3AF5),
+                  labelStyle: TextStyle(
+                    color: _memberFilterMode == "followers" ? Colors.white : Colors.black87,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  onSelected: (_) => setState(() => _memberFilterMode = "followers"),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(15, 2, 15, 6),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
                 children: [
                   Text(
-                    "Followers (${_followersList.length})",
-                    style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w600, fontSize: 14),
+                    _memberFilterMode == "inRoom"
+                        ? "Room Members (${roomViewers.length})"
+                        : "Followers (${_followersList.length})",
+                    style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w600, fontSize: 13.5),
                   ),
                   const SizedBox(width: 6),
                   GestureDetector(
@@ -1120,7 +1172,7 @@ Widget _buildProfileTab() {
                       Fluttertoast.showToast(
                         msg: _hostVipLevel > 0
                             ? "VIP $_hostVipLevel Host: up to $_maxAdmins Room Admins"
-                            : "Normal Host: $_maxAdmins Admins max. Upgrade VIP for up to 15!",
+                            : "Normal Host: $_maxAdmins Admins max. Upgrade VIP for up to 25!",
                       );
                     },
                     child: const Icon(Icons.help_outline, color: Colors.black38, size: 16),
@@ -1152,7 +1204,10 @@ Widget _buildProfileTab() {
               controller: _followerSearchController,
               style: const TextStyle(color: Colors.black87, fontSize: 14),
               cursorColor: const Color(0xFF7B3AF5),
-              onChanged: _filterFollowers,
+              onChanged: (v) {
+                _filterFollowers(v);
+                setState(() {});
+              },
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search, color: Colors.black38, size: 20),
                 suffixIcon: _followerSearchController.text.isNotEmpty
@@ -1161,6 +1216,7 @@ Widget _buildProfileTab() {
                         onPressed: () {
                           _followerSearchController.clear();
                           _filterFollowers("");
+                          setState(() {});
                         },
                       )
                     : null,
@@ -1174,9 +1230,9 @@ Widget _buildProfileTab() {
         ),
         const SizedBox(height: 8),
         Expanded(
-          child: _isLoadingFollowers
+          child: (_memberFilterMode == "followers" && _isLoadingFollowers)
               ? const Center(child: CircularProgressIndicator(color: Color(0xFF7B3AF5)))
-              : _filteredFollowersList.isEmpty
+              : displayList.isEmpty
                   ? Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -1184,7 +1240,9 @@ Widget _buildProfileTab() {
                           Icon(Icons.people_outline, size: 48, color: Colors.grey.shade300),
                           const SizedBox(height: 8),
                           Text(
-                            _followerSearchController.text.isNotEmpty ? "No matching followers" : "No followers yet",
+                            _followerSearchController.text.isNotEmpty
+                                ? "No matching users"
+                                : (_memberFilterMode == "inRoom" ? "No viewers in room yet" : "No followers yet"),
                             style: const TextStyle(color: Colors.black45, fontSize: 14),
                           ),
                         ],
@@ -1192,10 +1250,10 @@ Widget _buildProfileTab() {
                     )
                   : ListView.separated(
                       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
-                      itemCount: _filteredFollowersList.length,
+                      itemCount: displayList.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 12),
                       itemBuilder: (context, index) {
-                        final follower = _filteredFollowersList[index];
+                        final follower = displayList[index];
                         final userObj = follower["from"] is Map
                             ? follower["from"]
                             : (follower["to"] is Map ? follower["to"] : follower);
@@ -1271,6 +1329,11 @@ Widget _buildProfileTab() {
           _roomAdminIds = (data["admins"] as List).map((e) => e.toString()).toList();
           _nonHostAdminCount = _roomAdminIds.where((a) => a != widget.hostId.toString()).length;
         });
+        try {
+          if (Get.isRegistered<PartyController>()) {
+            Get.find<PartyController>().fetchManagedAdmins();
+          }
+        } catch (_) {}
         Fluttertoast.showToast(msg: data["message"] ?? "Updated Room Admin!", backgroundColor: Colors.green);
       } else {
         Fluttertoast.showToast(msg: data["message"] ?? "Could not update admin", backgroundColor: Colors.deepOrange);
@@ -1353,7 +1416,7 @@ Widget _buildProfileTab() {
             ],
           ),
         ),
-        if (isOwnerOnly && targetId.isNotEmpty && targetId != widget.hostId.toString())
+        if ((isOwnerOnly || isGlobalAppAdmin) && targetId.isNotEmpty && targetId != widget.hostId.toString())
           ElevatedButton(
             onPressed: () => _toggleFollowerAdmin(targetId, isAlreadyAdmin),
             style: ElevatedButton.styleFrom(

@@ -14,6 +14,9 @@ import 'package:chat_all_u_can/app/modules/User_Profile/views/VipCenterView.dart
 import 'package:chat_all_u_can/app/modules/Messages/views/CoustomeWidget/room_invite_card.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live%20Streaming/LuxuryGiftSheet.dart';
 import 'package:chat_all_u_can/app/services/deep_link_room_service.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
+import 'package:chat_all_u_can/app/modules/home/controllers/PartyController.dart';
+import 'package:chat_all_u_can/app/modules/home/views/VideoChatPanelView.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -219,5 +222,47 @@ void main() {
     expect(gift.costInCurrency('vipStar', 1), 2);
     expect(gift.diamondEquivalentFor('vipCoin', 1), 200);
     expect(gift.diamondEquivalentFor('vipStar', 1), 200);
+  });
+
+  test('isAnimatedMediaUrl recognizes GIF and WebP with query params', () {
+    expect(isAnimatedMediaUrl('https://api.chatallucan.com/storage/123_avatar.gif?t=999'), isTrue);
+    expect(isAnimatedMediaUrl('https://api.chatallucan.com/storage/frame.WEBP'), isTrue);
+    expect(isAnimatedMediaUrl('https://api.chatallucan.com/storage/photo.jpg?t=123'), isFalse);
+    expect(isAnimatedMediaUrl(''), isFalse);
+  });
+
+  testWidgets('VideoChatPanelView renders video chat rooms cleanly without overflow', (tester) async {
+    final errors = <FlutterErrorDetails>[];
+    final prev = FlutterError.onError;
+    FlutterError.onError = (d) => errors.add(d);
+    try {
+      Get.delete<PartyController>(force: true);
+      final pCtrl = Get.put(PartyController(), permanent: true);
+      // Let onInit's async fetchPartyData fail cleanly in offline test env before seeding test data
+      await tester.pump(const Duration(milliseconds: 300));
+      pCtrl.isLoading.value = false;
+      pCtrl.liveUsers.assignAll([
+        {
+          '_id': 'vid_room_1',
+          'userId': 'host_1',
+          'name': 'Alex',
+          'roomName': 'Night Cinema Hangout',
+          'isVideoRoom': true,
+          'mode': 'videoRoom',
+          'view': [
+            {'userId': 'host_1', 'isAdd': true}
+          ],
+        }
+      ]);
+      await tester.pumpWidget(const GetMaterialApp(home: VideoChatPanelView()));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('Video Chat'), findsOneWidget);
+      expect(find.text('Start Video Chat Room'), findsOneWidget);
+      expect(find.text('Night Cinema Hangout'), findsOneWidget);
+      expect(errors, isEmpty);
+    } finally {
+      FlutterError.onError = prev;
+    }
   });
 }

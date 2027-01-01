@@ -21,6 +21,13 @@ class GlobalRoomManager extends GetxController {
   bool _isClosingRoom = false;
 
   void openRoom(Widget roomWidget, {String image = "", String name = "", String? roomId, VoidCallback? onLeave}) {
+    final bool isSwitchingRoom = activeRoom.value != null &&
+        !identical(activeRoom.value, roomWidget) &&
+        (roomId == null || activeRoomId == null || roomId != activeRoomId);
+    if (isSwitchingRoom) {
+      // Tear down any previously minimized/active room & its Agora engine before opening another room
+      closeRoom();
+    }
     activeRoom.value = roomWidget;
     isMinimized.value = false;
     hostImage.value = image;

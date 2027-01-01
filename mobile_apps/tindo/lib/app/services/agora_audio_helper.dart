@@ -7,8 +7,19 @@ import 'package:permission_handler/permission_handler.dart';
 
 final Map<RtcEngine, Future<void>> _releasingEngineFutures = Map<RtcEngine, Future<void>>.identity();
 final Set<RtcEngine> _releasedAgoraEngines = HashSet<RtcEngine>.identity();
+RtcEngine? _currentGlobalEngine;
+String? _currentGlobalChannel;
 Future<void>? _pendingEngineRelease;
 Future<void>? _pendingPermissionRequest;
+
+String? get activeGlobalAgoraChannel => _currentGlobalChannel;
+
+void registerActiveAgoraChannel(RtcEngine? engine, String? channelId) {
+  if (engine != null && isAgoraEngineUsable(engine)) {
+    _currentGlobalEngine = engine;
+    _currentGlobalChannel = channelId?.trim();
+  }
+}
 
 /// Serializes runtime permission requests so Android PermissionManager never throws
 /// `A request for permissions is already running` when multiple widgets initialize concurrently.
@@ -41,10 +52,18 @@ bool isAgoraEngineUsable(RtcEngine? engine) {
 }
 
 /// Creates and initializes an Agora 4.x RtcEngine instance after awaiting any pending native engine teardown.
+/// Enforces a strict single-engine invariant so two audio/video channels can never play concurrently.
 Future<RtcEngine> createAndInitAgoraEngine(
   String appId, {
   ChannelProfileType channelProfile = ChannelProfileType.channelProfileLiveBroadcasting,
+  String? channelId,
 }) async {
+  if (_currentGlobalEngine != null) {
+    final prev = _currentGlobalEngine;
+    _currentGlobalEngine = null;
+    _currentGlobalChannel = null;
+    await releaseAgoraEngineSafely(prev);
+  }
   if (_pendingEngineRelease != null) {
     try {
       await _pendingEngineRelease;
@@ -55,6 +74,8 @@ Future<RtcEngine> createAndInitAgoraEngine(
     appId: appId,
     channelProfile: channelProfile,
   ));
+  _currentGlobalEngine = engine;
+  _currentGlobalChannel = channelId?.trim();
   return engine;
 }
 
@@ -63,6 +84,10 @@ Future<RtcEngine> createAndInitAgoraEngine(
 /// complete before any subsequent joinChannel() creates a new engine.
 Future<void> releaseAgoraEngineSafely(RtcEngine? engine) async {
   if (engine == null) return;
+  if (identical(_currentGlobalEngine, engine)) {
+    _currentGlobalEngine = null;
+    _currentGlobalChannel = null;
+  }
   final existing = _releasingEngineFutures[engine];
   if (existing != null) {
     await existing;
@@ -72,6 +97,12 @@ Future<void> releaseAgoraEngineSafely(RtcEngine? engine) async {
 
   final Future<void> teardown = () async {
     _releasedAgoraEngines.add(engine);
+    try {
+      await engine.stopAudioMixing();
+    } catch (_) {}
+    try {
+      await engine.muteAllRemoteAudioStreams(true);
+    } catch (_) {}
     try {
       await engine.muteLocalAudioStream(true);
     } catch (_) {}

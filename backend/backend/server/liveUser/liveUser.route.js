@@ -95,9 +95,10 @@ router.post("/removeKickedUser", checkAccessWithSecretKey(), LiveUserController.
 // Find active live room where a user is host, on stage, or visiting
 router.get("/findUserRoom", checkAccessWithSecretKey(), LiveUserController.findUserRoom);
 
-// Assign or Remove Room Admin
+// Assign or Remove Room Admin & List Admin Rooms
 router.post("/assignRoomAdmin", checkAccessWithSecretKey(), LiveUserController.assignRoomAdmin);
 router.get("/getRoomAdmins", checkAccessWithSecretKey(), LiveUserController.getRoomAdmins);
+router.get("/myAdminRooms", checkAccessWithSecretKey(), LiveUserController.getMyAdminRooms);
 
 // Gift PK Battle Routes
 router.post("/startGiftPK", checkAccessWithSecretKey(), LiveUserController.startGiftPK);

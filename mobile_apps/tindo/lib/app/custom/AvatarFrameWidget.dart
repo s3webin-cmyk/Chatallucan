@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:get_storage/get_storage.dart';
@@ -490,24 +491,38 @@ class _AvatarFrameWidgetState extends State<AvatarFrameWidget>
     final outerSize = hasFrame ? widget.size * frameMultiplier : widget.size;
     final int cachePx = math.max(64, (outerSize * 2.5).round());
 
+    final resolvedAvatarUrl = (widget.imageUrl != null && widget.imageUrl!.isNotEmpty)
+        ? (widget.imageUrl!.startsWith('http')
+            ? widget.imageUrl!
+            : '${Constant.BASE_URL}${widget.imageUrl!.startsWith('/') ? widget.imageUrl!.substring(1) : widget.imageUrl!}')
+        : "";
+    final bool isAnimatedAvatar = isAnimatedMediaUrl(resolvedAvatarUrl);
+
     Widget avatarContent = ClipOval(
       child: Container(
         width: widget.size,
         height: widget.size,
         color: const Color(0xFF2A263D),
-        child: (widget.imageUrl != null && widget.imageUrl!.isNotEmpty)
-            ? CachedNetworkImage(
-                imageUrl: widget.imageUrl!.startsWith('http')
-                    ? widget.imageUrl!
-                    : '${Constant.BASE_URL}${widget.imageUrl!.startsWith('/') ? widget.imageUrl!.substring(1) : widget.imageUrl!}',
-                width: widget.size,
-                height: widget.size,
-                memCacheWidth: math.max(48, (widget.size * 2.5).round()),
-                memCacheHeight: math.max(48, (widget.size * 2.5).round()),
-                fit: BoxFit.cover,
-                errorWidget: (_, __, ___) => widget.placeholder ?? _buildDefaultAvatar(),
-                placeholder: (_, __) => widget.placeholder ?? _buildDefaultAvatar(),
-              )
+        child: resolvedAvatarUrl.isNotEmpty
+            ? (isAnimatedAvatar
+                ? Image.network(
+                    resolvedAvatarUrl,
+                    width: widget.size,
+                    height: widget.size,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => widget.placeholder ?? _buildDefaultAvatar(),
+                  )
+                : CachedNetworkImage(
+                    imageUrl: resolvedAvatarUrl,
+                    width: widget.size,
+                    height: widget.size,
+                    memCacheWidth: math.max(48, (widget.size * 2.5).round()),
+                    memCacheHeight: math.max(48, (widget.size * 2.5).round()),
+                    fit: BoxFit.cover,
+                    errorWidget: (_, __, ___) => widget.placeholder ?? _buildDefaultAvatar(),
+                    placeholder: (_, __) => widget.placeholder ?? _buildDefaultAvatar(),
+                  ))
             : widget.placeholder ?? _buildDefaultAvatar(),
       ),
     );

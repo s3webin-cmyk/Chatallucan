@@ -300,7 +300,8 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
         children: partyController.followingRooms.map((room) => _buildRoomItem(room as Map)).toList(),
       );
     } else {
-      // 2. Managed - Shows IDs of users selected as Admin in room hosted by current user (Image 4 & 5)
+      // 2. Managed - Shows BOTH rooms where the user is assigned as Admin/Owner (with Manage action)
+      //    AND users assigned as admins in rooms owned by the current user
       if (partyController.isManagedLoading.value) {
         return const Center(
           child: Padding(
@@ -310,20 +311,168 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
         );
       }
 
-      if (partyController.managedAdmins.isEmpty) {
+      if (partyController.managedRooms.isEmpty && partyController.managedAdmins.isEmpty) {
         return _buildEmptyState(
           Icons.shield_outlined,
-          "No Managed Room Admins",
-          "Users you designate as room admins during your live streams will be listed here with their IDs.",
+          "No Managed Rooms or Admins Yet",
+          "Any room where you are assigned as Room Admin (or rooms you own) and their admins will appear here for quick management.",
         );
       }
 
       return Column(
-        children: partyController.managedAdmins.map((admin) {
-          return _buildManagedAdminItem(admin as Map);
-        }).toList(),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (partyController.managedRooms.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.admin_panel_settings_rounded, color: Color(0xFF6B48FF), size: 18),
+                  const SizedBox(width: 6),
+                  Text(
+                    "Rooms You Manage (${partyController.managedRooms.length})",
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1E1B2E)),
+                  ),
+                ],
+              ),
+            ),
+            ...partyController.managedRooms.map((room) => _buildManagedRoomCard(room as Map)),
+            const SizedBox(height: 16),
+          ],
+          if (partyController.managedAdmins.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.shield_rounded, color: Color(0xFF7C4DFF), size: 18),
+                  const SizedBox(width: 6),
+                  Text(
+                    "Your Room Admins (${partyController.managedAdmins.length})",
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1E1B2E)),
+                  ),
+                ],
+              ),
+            ),
+            ...partyController.managedAdmins.map((admin) => _buildManagedAdminItem(admin as Map)),
+          ],
+        ],
       );
     }
+  }
+
+  Widget _buildManagedRoomCard(Map room) {
+    final String title = (room['roomName'] ?? room['roomTitle'] ?? room['name'] ?? "Party Room").toString();
+    final String roomNum = (room['roomNumber'] ?? "").toString();
+    final String myRole = (room['myRole'] ?? "Room Admin").toString();
+    final bool isOfficial = room['isOfficialRoom'] == true || room['isPermanentAdminRoom'] == true;
+    final int viewerCount = int.tryParse((room['activeViewersCount'] ?? 0).toString()) ?? 0;
+    final int seatCount = int.tryParse((room['occupiedSeatsCount'] ?? 0).toString()) ?? 0;
+    final String imgUrl = _resolveImageStatic((room['roomImage'] ?? room['profileImage'] ?? "").toString());
+
+    return GestureDetector(
+      onTap: () => _joinRoom(room),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFF6B48FF).withOpacity(0.22), width: 1.2),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.03),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 56,
+                height: 56,
+                child: imgUrl.isNotEmpty
+                    ? AppAnimatedAwareNetworkImage(
+                        imageUrl: imgUrl,
+                        fit: BoxFit.cover,
+                        errorWidget: AppMediaImage("Images/icon_members_3d.jpg", fit: BoxFit.cover),
+                      )
+                    : AppMediaImage("Images/icon_members_3d.jpg", fit: BoxFit.cover),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1E1B2E)),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: myRole == "Owner" ? const Color(0xFF512DA8) : const Color(0xFF00897B),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          myRole,
+                          style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      if (isOfficial)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.amber.shade700,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            "OFFICIAL 24/7",
+                            style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      if (roomNum.isNotEmpty)
+                        Text(
+                          "ID:$roomNum",
+                          style: const TextStyle(color: Colors.black54, fontSize: 11, fontWeight: FontWeight.w600),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    "$viewerCount watching • $seatCount on mic",
+                    style: const TextStyle(color: Colors.black54, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            ElevatedButton(
+              onPressed: () => _joinRoom(room),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF6B48FF),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                minimumSize: const Size(0, 34),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              ),
+              child: const Text("Manage", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   // Managed Admin Item matching Image 4 & 5
@@ -356,10 +505,10 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
               width: 58,
               height: 58,
               child: imageUrl.isNotEmpty
-                  ? CachedNetworkImage(
+                  ? AppAnimatedAwareNetworkImage(
                       imageUrl: imageUrl,
                       fit: BoxFit.cover,
-                      errorWidget: (_, __, ___) => Image.asset("Images/Post_Screen/female_user.png", fit: BoxFit.cover),
+                      errorWidget: Image.asset("Images/Post_Screen/female_user.png", fit: BoxFit.cover),
                     )
                   : Image.asset("Images/Post_Screen/female_user.png", fit: BoxFit.cover),
             ),
@@ -450,6 +599,13 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
           String m = (r['mode'] ?? "").toString().toLowerCase();
           return m == "music" || t.contains("music") || t.contains("song") || t.contains("dj");
         }).toList();
+      } else if (selectedCat == "Official Room") {
+        filteredRooms = filteredRooms.where((r) => r['isPermanentAdminRoom'] == true).toList();
+        filteredRooms.sort((a, b) {
+          final int ai = int.tryParse((a['permanentRoomIndex'] ?? 999).toString()) ?? 999;
+          final int bi = int.tryParse((b['permanentRoomIndex'] ?? 999).toString()) ?? 999;
+          return ai.compareTo(bi);
+        });
       }
 
       return RefreshIndicator(
@@ -665,7 +821,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                 ),
                 const SizedBox(height: 20),
 
-                // 3. Category Filter Chips (Recommend, New, Game, Music)
+                // 3. Category Filter Chips (Recommend, New, Game, Music, Official Room)
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -677,9 +833,36 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                       _buildChip("Game"),
                       const SizedBox(width: 10),
                       _buildChip("Music"),
+                      const SizedBox(width: 10),
+                      _buildChip("Official Room"),
                     ],
                   ),
                 ),
+                if (selectedCat == "Official Room") ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFFF8F00), Color(0xFFFF6F00)],
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.verified_rounded, color: Colors.white, size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            "Official 24/7 Live Rooms (${filteredRooms.length}) • Open to all users",
+                            style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 18),
 
                 // 4. Active Room List
@@ -1122,10 +1305,10 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                 width: 62,
                 height: 62,
                 child: imageUrl.isNotEmpty
-                    ? CachedNetworkImage(
+                    ? AppAnimatedAwareNetworkImage(
                         imageUrl: imageUrl,
                         fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => isGame
+                        errorWidget: isGame
                             ? AppMediaImage("Images/icon_gift_emerald_box.jpg", fit: BoxFit.cover)
                             : AppMediaImage("Images/icon_members_3d.jpg", fit: BoxFit.cover),
                       )

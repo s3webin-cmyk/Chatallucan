@@ -72,13 +72,11 @@ class _HomeViewState extends State<HomeView> {
                                     ? AssetImage(AppImages.maleUser)
                                     : AssetImage(AppImages.femaleUser),
                               )
-                            : CachedNetworkImage(
-                                placeholder: (context, url) =>
-                                    AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                            : AppAnimatedAwareNetworkImage(
+                                placeholder: AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                                 fit: BoxFit.cover,
                                 imageUrl: _resolveImageStatic(userProfile.value),
-                                errorWidget: (context, url, error) =>
-                                    AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                                errorWidget: AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                               ),
                       ),
                     ),

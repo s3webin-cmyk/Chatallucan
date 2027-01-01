@@ -415,7 +415,12 @@ exports.getLiveUserList = async (req, res) => {
       const followingIds = await Follow.find({ from: loginUserId }).distinct("to");
       matchQuery.userId = { $in: followingIds, $nin: blockUser };
     } else if (filter === "managed") {
-      matchQuery.userId = { $eq: loginUserId };
+      matchQuery.$or = [
+        { userId: loginUserId },
+        { adminId: loginUserId },
+        { admins: loginUserId },
+        { admins: loginUserId.toString() },
+      ];
     }
 
     const user = await LiveUser.aggregate([
@@ -854,37 +859,29 @@ exports.assignRoomAdmin = async (req, res) => {
     const targetStr = targetUserId.toString();
     const hostStr = (hostId || "").toString();
 
-    // Only the Room Owner (or Application Primary Owner) can assign or remove Room Admins
-    const { isOwnerUser } = require("../appAdmin/roleAccess.helper");
-    let isAuthorized = hostStr === liveUser.userId.toString();
+    // Room Owner, Primary Owner, Co-Admin, OR any Global App Admin can assign or remove Room Admins
+    const { isOwnerUser, isCoAdminUser } = require("../appAdmin/roleAccess.helper");
+    let isAuthorized = liveUser.userId && hostStr === liveUser.userId.toString();
     if (!isAuthorized && mongoose.Types.ObjectId.isValid(hostStr)) {
-      const actor = await User.findById(hostStr).select("email").lean();
-      if (actor && isOwnerUser(actor)) {
+      const actor = await User.findById(hostStr).select("email uniqueId isAppAdmin isAdmin").lean();
+      if (actor && (actor.isAppAdmin || actor.isAdmin || isOwnerUser(actor) || isCoAdminUser(actor))) {
         isAuthorized = true;
       }
     }
     if (!isAuthorized) {
-      return res.status(200).json({ status: false, message: "Only the Room Owner can assign or remove room admins." });
+      return res.status(200).json({ status: false, message: "Only the Room Owner or Admin can assign or remove room admins." });
     }
 
     const hostOwnerUser = await User.findById(liveUser.userId).select("vipLevel isVip");
     const hostVipLevel = effectiveVipLevel(hostOwnerUser);
-    const maxAdmins = getMaxRoomAdminsForVip(hostVipLevel);
+    const maxAdmins = liveUser.isPermanentAdminRoom ? 50 : getMaxRoomAdminsForVip(hostVipLevel);
 
     if (action === "add" || action === "assign") {
-      if (targetStr !== liveUser.userId.toString() && !liveUser.admins.map((a) => a.toString()).includes(targetStr)) {
-        // Requirement: Only Room Followers can be made Room Admin
-        const isFollowingHost = mongoose.Types.ObjectId.isValid(targetStr) && mongoose.Types.ObjectId.isValid(liveUser.userId)
-          ? await Follow.exists({ from: targetStr, to: liveUser.userId })
-          : false;
-        if (!isFollowingHost) {
-          return res.status(200).json({
-            status: false,
-            requiresFollow: true,
-            message: "User must follow this room first before becoming a Room Admin!",
-          });
-        }
-        const currentNonHostCount = liveUser.admins.filter((a) => a.toString() !== liveUser.userId.toString()).length;
+      if (
+        (!liveUser.userId || targetStr !== liveUser.userId.toString()) &&
+        !liveUser.admins.map((a) => a.toString()).includes(targetStr)
+      ) {
+        const currentNonHostCount = liveUser.admins.filter((a) => !liveUser.userId || a.toString() !== liveUser.userId.toString()).length;
         if (currentNonHostCount >= maxAdmins) {
           return res.status(200).json({
             status: false,
@@ -896,7 +893,7 @@ exports.assignRoomAdmin = async (req, res) => {
       }
     } else if (action === "remove" || action === "revoke") {
       // Cannot remove the host from admin
-      if (targetStr !== liveUser.userId.toString()) {
+      if (!liveUser.userId || targetStr !== liveUser.userId.toString()) {
         liveUser.admins = liveUser.admins.filter((a) => a.toString() !== targetStr);
       }
     }
@@ -904,28 +901,101 @@ exports.assignRoomAdmin = async (req, res) => {
     liveUser.markModified("admins");
     await liveUser.save();
 
-    // Broadcast update to room across all room keys via socket
+    // Broadcast update to room across all room keys via socket AND notify target user directly
     const targetRoom = liveStreamingId.toString();
     if (global.io) {
       const roomKeys = getRoomKeys(liveUser, targetRoom);
       for (const rk of roomKeys) {
         global.io.in(rk).emit("roomAdminsUpdated", {
           liveStreamingId: targetRoom,
+          mongoId: liveUser._id.toString(),
           admins: liveUser.admins,
           targetUserId: targetStr,
           action: action,
         });
       }
+      global.io.to(targetStr).emit("roomAdminRoleUpdated", {
+        liveStreamingId: liveUser.liveStreamingId ? liveUser.liveStreamingId.toString() : targetRoom,
+        mongoId: liveUser._id.toString(),
+        roomName: liveUser.roomName || liveUser.roomTitle || "Party Room",
+        action,
+        isAdmin: action === "add" || action === "assign",
+      });
     }
 
     return res.status(200).json({
       status: true,
-      message: action === "add" ? "User assigned as room admin successfully" : "User removed from room admins",
+      message: action === "add" || action === "assign" ? "User assigned as room admin successfully" : "User removed from room admins",
       admins: liveUser.admins,
     });
   } catch (error) {
     console.error("Error in assignRoomAdmin:", error);
     return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+// Get all live rooms where the user is assigned as Room Admin or is Owner
+exports.getMyAdminRooms = async (req, res) => {
+  try {
+    const rawUserId = (req.query.userId || req.query.hostId || "").toString().trim();
+    if (!rawUserId || !mongoose.Types.ObjectId.isValid(rawUserId)) {
+      return res.status(200).json({ status: false, message: "Valid userId is required", rooms: [] });
+    }
+    const uidOid = new mongoose.Types.ObjectId(rawUserId);
+    const uidStr = uidOid.toString();
+
+    const rooms = await LiveUser.find({
+      $or: [
+        { userId: uidOid },
+        { adminId: uidOid },
+        { admins: uidStr },
+        { admins: uidOid },
+      ],
+    })
+      .populate("userId", "name uniqueId profileImage roomName roomImage vipLevel")
+      .sort({ isPermanentAdminRoom: 1, createdAt: -1 })
+      .lean();
+
+    const formatted = (rooms || []).map((r) => {
+      const hostObj = r.userId && typeof r.userId === "object" ? r.userId : {};
+      const hostIdStr = hostObj._id ? hostObj._id.toString() : (r.userId ? r.userId.toString() : "");
+      const isOwner = hostIdStr === uidStr;
+      const hostNameLower = (hostObj.name || r.name || "").toString().trim().toLowerCase();
+      const rawRn = (r.roomName || "").toString().trim();
+      const rawRt = (r.roomTitle || "").toString().trim();
+      const resolvedRoomName =
+        (rawRn && rawRn.toLowerCase() !== hostNameLower ? rawRn : "") ||
+        (rawRt && rawRt.toLowerCase() !== hostNameLower ? rawRt : "") ||
+        rawRn ||
+        "Party Room";
+      const occupiedSeatsCount = Array.isArray(r.seats) ? r.seats.filter((s) => s && s.userId).length : 0;
+      const activeViewersCount = getActiveViews(r).length;
+
+      return {
+        ...r,
+        userId: hostIdStr,
+        name: hostObj.name || r.name || "Host",
+        profileImage: hostObj.profileImage || r.profileImage || "",
+        roomName: resolvedRoomName,
+        roomTitle: resolvedRoomName,
+        roomNumber: r.roomNumber || deriveNumericRoomNumber(r.liveStreamingId || r._id),
+        roomImage: (r.roomImage || hostObj.roomImage || r.coverImage || "").toString(),
+        myRole: isOwner ? "Owner" : "Room Admin",
+        isOfficialRoom: r.isPermanentAdminRoom === true,
+        occupiedSeatsCount,
+        activeViewersCount,
+      };
+    });
+
+    return res.status(200).json({
+      status: true,
+      message: "Success",
+      total: formatted.length,
+      rooms: formatted,
+    });
+  } catch (error) {
+    console.error("Error in getMyAdminRooms:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal server error", rooms: [] });
   }
 };
 

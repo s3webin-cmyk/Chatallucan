@@ -1194,7 +1194,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
       
       if (appId.isNotEmpty) {
         DiagLog.send("LIVE_USER", "before RtcEngine.create");
-        _engine = await createAndInitAgoraEngine(appId);
+        _engine = await createAndInitAgoraEngine(appId, channelId: widget.channelName);
         _hasCreatedEngine = true;
         DiagLog.send("LIVE_USER", "after RtcEngine.create");
 
@@ -1259,6 +1259,7 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
         await enableAgoraSpeakerphone(_engine);
         globalRoomManager.activeEngine = _engine;
         globalRoomManager.activeChannelName = widget.channelName;
+        registerActiveAgoraChannel(_engine, widget.channelName);
       }
     } catch (e) {
       log("Agora Join Channel Error: $e");

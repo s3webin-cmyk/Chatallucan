@@ -22,6 +22,7 @@ import 'package:chat_all_u_can/app/modules/home/controllers/home_controller.dart
 import 'package:chat_all_u_can/app/modules/home/views/home_view.dart';
 import 'package:chat_all_u_can/app/API_Services/userprofile_services.dart';
 import 'package:chat_all_u_can/app/modules/home/views/PartyView.dart';
+import 'package:chat_all_u_can/app/modules/home/views/VideoChatPanelView.dart';
 import 'package:chat_all_u_can/app/modules/Show_Post/views/AddPostScreen.dart';
 import 'package:chat_all_u_can/app/custom/AgeVerificationDialog.dart';
 import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
@@ -79,12 +80,13 @@ class _MyAppState extends State<MyApp> {
       builder: (controller2) => Scaffold(
         backgroundColor: Colors.white,
         body: IndexedStack(
-          index: controller.tabIndex,
+          index: controller.tabIndex.clamp(0, 4),
           children: [
             HomeView(initialTabIndex: 1), // Index 0: Home (Feed only)
             const PartyView(),            // Index 1: Party
-            MessagesView(),               // Index 2: Chat
-            UserProfileView(),            // Index 3: Mine (Profile)
+            const VideoChatPanelView(),   // Index 2: Video Chat (directly after Party)
+            MessagesView(),               // Index 3: Chat
+            UserProfileView(),            // Index 4: Mine (Profile)
           ],
         ),
         bottomNavigationBar: SafeArea(
@@ -100,14 +102,14 @@ class _MyAppState extends State<MyApp> {
               ],
             ),
             child: SizedBox(
-              height: 70, // Consistent base height, SafeArea handles insets
+              height: 68, // Consistent base height, SafeArea handles insets
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _navItem(0, AppImages.homefill, AppImages.homeunfill, "Home"),
-                  _navItem(1, null, null, "Party"),
-                  _navItem(2, AppImages.massagefill, AppImages.massageunfill, "Chat", hasNotification: true),
-                  _navItem(3, null, null, "Mine", isProfile: true),
+                  Expanded(child: _navItem(0, AppImages.homefill, AppImages.homeunfill, "Home")),
+                  Expanded(child: _navItem(1, null, null, "Party")),
+                  Expanded(child: _navItem(2, null, null, "Video Chat", isVideoChat: true)),
+                  Expanded(child: _navItem(3, AppImages.massagefill, AppImages.massageunfill, "Chat", hasNotification: true)),
+                  Expanded(child: _navItem(4, null, null, "Mine", isProfile: true)),
                 ],
               ),
             ),
@@ -117,12 +119,21 @@ class _MyAppState extends State<MyApp> {
     );
   }
 
-  Widget _navItem(int index, String? activeImg, String? inactiveImg, String label, {bool hasNotification = false, bool isProfile = false}) {
-    bool isSelected = controller.tabIndex == index;
+  Widget _navItem(
+    int index,
+    String? activeImg,
+    String? inactiveImg,
+    String label, {
+    bool hasNotification = false,
+    bool isProfile = false,
+    bool isVideoChat = false,
+  }) {
+    bool isSelected = controller.tabIndex.clamp(0, 4) == index;
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: () {
         controller.changeTabIndex(index);
-        if (index == 2) messagesController.chatThumbList();
+        if (index == 3) messagesController.chatThumbList();
       },
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -130,13 +141,19 @@ class _MyAppState extends State<MyApp> {
           Stack(
             children: [
               isProfile
-                  ? Icon(isSelected ? Icons.person : Icons.person_outline, 
-                         size: 26, color: isSelected ? ThemeColor.pink : Colors.grey)
-                  : activeImg != null ? Image.asset(
-                      isSelected ? activeImg : inactiveImg!,
-                      height: 24,
-                      color: isSelected ? ThemeColor.pink : Colors.grey,
-                    ) : Icon(isSelected ? Icons.party_mode : Icons.party_mode_outlined, size: 26, color: isSelected ? ThemeColor.pink : Colors.grey),
+                  ? Icon(isSelected ? Icons.person : Icons.person_outline,
+                      size: 25, color: isSelected ? ThemeColor.pink : Colors.grey)
+                  : isVideoChat
+                      ? Icon(isSelected ? Icons.videocam_rounded : Icons.videocam_outlined,
+                          size: 25, color: isSelected ? ThemeColor.pink : Colors.grey)
+                      : activeImg != null
+                          ? Image.asset(
+                              isSelected ? activeImg : inactiveImg!,
+                              height: 23,
+                              color: isSelected ? ThemeColor.pink : Colors.grey,
+                            )
+                          : Icon(isSelected ? Icons.party_mode : Icons.party_mode_outlined,
+                              size: 25, color: isSelected ? ThemeColor.pink : Colors.grey),
               if (hasNotification)
                 Positioned(
                   top: 0,

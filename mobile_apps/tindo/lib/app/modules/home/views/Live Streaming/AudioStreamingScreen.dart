@@ -334,7 +334,7 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
 
     try {
       if (appId.isNotEmpty) {
-        _engine = await createAndInitAgoraEngine(appId);
+        _engine = await createAndInitAgoraEngine(appId, channelId: widget.channelName);
         _hasCreatedEngine = true;
 
         // NATIVE FORCING: Ensures the Agora C++ renderer defaults to black instead of "ash-gray"
@@ -421,6 +421,15 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
   void dispose() {
     if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
       liveStreamingController.closeLive(widget.liveStreamingId);
+    }
+    final mySeatIdx = seats.indexWhere((s) => s is Map && s['userId']?.toString() == userID);
+    if (mySeatIdx != -1) {
+      liveStreamingSocket.emit("leaveSeat", {
+        "mongoId": widget.mongoId,
+        "liveStreamingId": widget.liveStreamingId,
+        "userId": userID,
+        "seatIndex": mySeatIdx,
+      });
     }
     liveStreamingSocket.emit("lessView", {
       "userId": userID,

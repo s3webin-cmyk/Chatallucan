@@ -873,11 +873,29 @@ exports.userProfileUpdate = async (req, res) => {
           { userId: user._id },
           { $set: { profileImage: user.profileImage } }
         );
-        await LiveUser.updateMany(
-          { "seatList.userId": user._id },
-          { $set: { "seatList.$[elem].profileImage": user.profileImage } },
-          { arrayFilters: [{ "elem.userId": user._id }] }
-        );
+        const uidStr = user._id.toString();
+        const roomsWithUser = await LiveUser.find({
+          $or: [{ "seats.userId": user._id }, { "seats.userId": uidStr }],
+        });
+        for (const r of roomsWithUser) {
+          let dirty = false;
+          if (Array.isArray(r.seats)) {
+            for (let i = 0; i < r.seats.length; i++) {
+              if (r.seats[i] && r.seats[i].userId && r.seats[i].userId.toString() === uidStr) {
+                r.seats[i].profileImage = user.profileImage;
+                dirty = true;
+              }
+            }
+          }
+          if (dirty) {
+            r.markModified("seats");
+            await r.save();
+            if (global.io) {
+              const keys = [r._id.toString(), r.liveStreamingId ? r.liveStreamingId.toString() : ""].filter(Boolean);
+              for (const k of keys) global.io.in(k).emit("seatUpdate", r.seats);
+            }
+          }
+        }
       } catch (err) {
         console.log("LiveUser sync profileImage ignored:", err.message);
       }

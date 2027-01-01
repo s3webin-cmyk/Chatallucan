@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
@@ -192,11 +193,9 @@ class _EditeProfileState extends State<EditeProfile> {
 
   Future pickImage() async {
     try {
+      // Omit imageQuality/maxWidth/maxHeight so Android gallery does NOT flatten animated GIFs to static JPEG
       final imagepike = await ImagePicker().pickImage(
         source: ImageSource.gallery,
-        imageQuality: 85,
-        maxWidth: 1080,
-        maxHeight: 1080,
       );
       if (imagepike == null) return;
 
@@ -209,6 +208,30 @@ class _EditeProfileState extends State<EditeProfile> {
       }
     } on PlatformException catch (e) {
       log("pickImage error: $e");
+    }
+  }
+
+  Future pickAnimatedGifProfile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['gif', 'webp', 'png', 'jpg', 'jpeg'],
+      );
+      if (result == null || result.files.isEmpty || result.files.first.path == null) return;
+      final imageTeam = File(result.files.first.path!);
+      if (mounted) {
+        setState(() {
+          proImage = imageTeam;
+          userUpdateImage = proImage;
+        });
+        Fluttertoast.showToast(
+          msg: "Profile DP selected! Tap ✓ to save.",
+          backgroundColor: Colors.green,
+          textColor: Colors.white,
+        );
+      }
+    } catch (e) {
+      log("pickAnimatedGifProfile error: $e");
     }
   }
 
@@ -337,6 +360,7 @@ class _EditeProfileState extends State<EditeProfile> {
                   child: Stack(
                     children: [
                       Obx(() {
+                        final liveProfileVal = userProfile.value;
                         final imageFile = userUpdateImage ?? proImage;
                         if (imageFile != null) {
                           return Container(
@@ -347,11 +371,11 @@ class _EditeProfileState extends State<EditeProfile> {
                               shape: BoxShape.circle,
                               border: Border.all(color: Colors.grey.shade200, width: 2),
                             ),
-                            child: Image.file(imageFile, fit: BoxFit.cover),
+                            child: Image.file(imageFile, fit: BoxFit.cover, gaplessPlayback: true),
                           );
                         }
 
-                        final currentUrl = _resolveImageStatic(userProfile.value);
+                        final currentUrl = _resolveImageStatic(liveProfileVal);
                         return Container(
                           height: 100,
                           width: 100,
@@ -361,11 +385,11 @@ class _EditeProfileState extends State<EditeProfile> {
                             border: Border.all(color: Colors.grey.shade200, width: 2),
                           ),
                           child: currentUrl.isNotEmpty
-                              ? CachedNetworkImage(
+                              ? AppAnimatedAwareNetworkImage(
                                   imageUrl: currentUrl,
                                   fit: BoxFit.cover,
-                                  placeholder: (c, u) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
-                                  errorWidget: (c, u, e) => AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                                  placeholder: AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
+                                  errorWidget: AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                                 )
                               : AppMediaImage(AppImages.profileImagePlaceHolder, fit: BoxFit.cover),
                         );
@@ -697,6 +721,19 @@ class _EditeProfileState extends State<EditeProfile> {
             onTap: () {
               Get.back();
               pickImage();
+            },
+          ),
+          ListTile(
+            leading: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(color: Colors.pink.shade50, shape: BoxShape.circle),
+              child: const Icon(Icons.gif_box_rounded, color: Colors.pinkAccent),
+            ),
+            title: const Text("Choose Animated GIF / Photo", style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black87)),
+            subtitle: const Text("Preserves animated GIF DP loops", style: TextStyle(fontSize: 11, color: Colors.black54)),
+            onTap: () {
+              Get.back();
+              pickAnimatedGifProfile();
             },
           ),
           const SizedBox(height: 10),

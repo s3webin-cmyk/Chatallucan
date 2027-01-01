@@ -3,6 +3,55 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:lottie/lottie.dart';
 import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 
+bool isAnimatedMediaUrl(String? url) {
+  if (url == null || url.isEmpty) return false;
+  final pathOnly = url.split('?').first.trim().toLowerCase();
+  return pathOnly.endsWith('.gif') || pathOnly.endsWith('.webp');
+}
+
+/// Renders an avatar or profile image while keeping animated GIF/WebP frames intact
+/// (skips memCacheWidth/ResizeImage whenever URL is .gif or .webp).
+class AppAnimatedAwareNetworkImage extends StatelessWidget {
+  final String imageUrl;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final Widget? placeholder;
+  final Widget? errorWidget;
+
+  const AppAnimatedAwareNetworkImage({
+    Key? key,
+    required this.imageUrl,
+    this.width,
+    this.height,
+    this.fit = BoxFit.cover,
+    this.placeholder,
+    this.errorWidget,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    if (isAnimatedMediaUrl(imageUrl)) {
+      return Image.network(
+        imageUrl,
+        width: width,
+        height: height,
+        fit: fit,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => errorWidget ?? const SizedBox.shrink(),
+      );
+    }
+    return CachedNetworkImage(
+      imageUrl: imageUrl,
+      width: width,
+      height: height,
+      fit: fit,
+      placeholder: placeholder != null ? (_, __) => placeholder! : null,
+      errorWidget: errorWidget != null ? (_, __, ___) => errorWidget! : null,
+    );
+  }
+}
+
 /// Unified image widget that serves backend-hosted cached images when available,
 /// and falls back cleanly to local core shell assets or a safe placeholder.
 class AppMediaImage extends StatelessWidget {

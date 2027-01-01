@@ -570,7 +570,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       await requestPermissionsSafely([Permission.microphone], timeout: const Duration(seconds: 4));
       DiagLog.send("VIDEO_ROOM", "before RtcEngine.create appIdLen=${appId.length}");
       if (appId.isNotEmpty) {
-        _engine = await createAndInitAgoraEngine(appId);
+        _engine = await createAndInitAgoraEngine(appId, channelId: widget.channelName);
         DiagLog.send("VIDEO_ROOM", "after RtcEngine.create");
         await _engine?.enableAudio();
         try {
@@ -609,6 +609,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         DiagLog.send("VIDEO_ROOM", "after joinChannel");
         globalRoomManager.activeEngine = _engine;
         globalRoomManager.activeChannelName = widget.channelName;
+        registerActiveAgoraChannel(_engine, widget.channelName);
       }
       if (mounted) setState(() => _isEngineInitialized = true);
     } catch (e) {
@@ -1543,7 +1544,18 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       try {
         if (!_leaveSent) {
           _leaveSent = true;
-          (_mySocket ?? liveSocket).emit("lessView", {
+          final s = _mySocket ?? liveSocket;
+          final mySeatIdx = seats.indexWhere((st) => st != null && st['userId'] != null && st['userId'].toString() == userID);
+          if (mySeatIdx != -1) {
+            s.emit("leaveSeat", {
+              "liveRoom": widget.liveRoomId,
+              "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+              "seatIndex": mySeatIdx,
+            });
+          }
+          s.emit("lessView", {
             "liveStreamingId": widget.liveRoomId,
             "mongoId": widget.mongoID,
             "userId": userID,

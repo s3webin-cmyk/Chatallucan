@@ -37,6 +37,151 @@ const {
 
 const approvedSeatJoins = new Set();
 
+function makeEmptySeat(idx, prevSeat = null) {
+  return {
+    userId: null,
+    uniqueId: null,
+    agoraUID: null,
+    name: null,
+    profileImage: null,
+    isMuted: false,
+    isVideoMuted: false,
+    isLocked: Boolean(prevSeat && prevSeat.isLocked === true),
+    level: 1,
+    currentFrame: "",
+    vipLevel: 0,
+    seatIndex: idx,
+  };
+}
+
+function getConnectedUserIdsForRoom(io, liveUser, extraRoomId = null) {
+  const connected = new Set();
+  if (!io || !io.sockets || !io.sockets.adapter || !io.sockets.adapter.rooms) return connected;
+  const keys = getRoomKeys(liveUser, extraRoomId);
+  for (const key of keys) {
+    const sids = io.sockets.adapter.rooms.get(key);
+    if (!sids) continue;
+    for (const sid of sids) {
+      const s = io.sockets.sockets.get(sid);
+      if (!s || !s.connected) continue;
+      try {
+        const o = s.handshake?.query?.obj ? JSON.parse(s.handshake.query.obj) : null;
+        const uid = (o?.showUserRoom || o?.liveUserRoom || s.handshake?.query?.globalRoom || "").toString();
+        if (uid) connected.add(uid);
+      } catch (_) {}
+    }
+  }
+  return connected;
+}
+
+async function clearUserFromOtherRooms(io, userId, keepRoomIds = []) {
+  if (!userId) return;
+  const uidStr = userId.toString();
+  const keepSet = new Set((keepRoomIds || []).filter(Boolean).map((id) => id.toString()));
+  try {
+    const queryOr = [{ "seats.userId": uidStr }, { "view": { $elemMatch: { userId: uidStr, isAdd: true } } }];
+    if (mongoose.Types.ObjectId.isValid(uidStr)) {
+      const oid = new mongoose.Types.ObjectId(uidStr);
+      queryOr.push({ "seats.userId": oid }, { "view": { $elemMatch: { userId: oid, isAdd: true } } });
+    }
+    const candidates = await LiveUser.find({ $or: queryOr });
+    for (const lu of candidates) {
+      const luId = lu._id.toString();
+      const luStreamId = lu.liveStreamingId ? lu.liveStreamingId.toString() : "";
+      if (keepSet.has(luId) || (luStreamId && keepSet.has(luStreamId))) {
+        continue;
+      }
+      const isRoomHost = lu.userId && lu.userId.toString() === uidStr;
+      let viewChanged = false;
+      let seatsChanged = false;
+
+      if (Array.isArray(lu.view)) {
+        for (const v of lu.view) {
+          if (v && v.userId && v.userId.toString() === uidStr && v.isAdd !== false) {
+            v.isAdd = false;
+            viewChanged = true;
+          }
+        }
+      }
+      if (Array.isArray(lu.seats)) {
+        for (let i = 0; i < lu.seats.length; i++) {
+          const s = lu.seats[i];
+          if (s && s.userId && s.userId.toString() === uidStr) {
+            // Keep host seat 0 only if user truly hosts that room and doesn't leave it; otherwise vacate
+            if (isRoomHost && i === 0 && !lu.isPermanentAdminRoom && !lu.isFamilyRoom) {
+              continue;
+            }
+            lu.seats[i] = makeEmptySeat(i, s);
+            seatsChanged = true;
+          }
+        }
+      }
+      if (viewChanged || seatsChanged) {
+        if (viewChanged) lu.markModified("view");
+        if (seatsChanged) lu.markModified("seats");
+        await lu.save();
+        if (luStreamId) {
+          await LiveView.deleteMany({ userId: uidStr, liveStreamingId: luStreamId }).catch(() => {});
+        }
+        const keys = getRoomKeys(lu);
+        const activeViews = getActiveViews(lu);
+        for (const k of keys) {
+          if (viewChanged) io.in(k).emit("view", activeViews);
+          if (seatsChanged) io.in(k).emit("seatUpdate", lu.seats);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("clearUserFromOtherRooms warn:", err.message);
+  }
+}
+
+async function vacateUserInRoom(io, liveUser, userId, { targetRoom = null, allowHostSeatClear = false } = {}) {
+  if (!liveUser || !userId) return { viewChanged: false, seatsChanged: false };
+  const uidStr = userId.toString();
+  const isRoomHost = liveUser.userId && liveUser.userId.toString() === uidStr;
+  let viewChanged = false;
+  let seatsChanged = false;
+
+  if (Array.isArray(liveUser.view)) {
+    for (const v of liveUser.view) {
+      if (v && v.userId && v.userId.toString() === uidStr && v.isAdd !== false) {
+        v.isAdd = false;
+        viewChanged = true;
+      }
+    }
+  }
+
+  if (Array.isArray(liveUser.seats) && (!isRoomHost || allowHostSeatClear || liveUser.isPermanentAdminRoom || liveUser.isFamilyRoom)) {
+    for (let i = 0; i < liveUser.seats.length; i++) {
+      const s = liveUser.seats[i];
+      if (s && s.userId && s.userId.toString() === uidStr) {
+        liveUser.seats[i] = makeEmptySeat(i, s);
+        seatsChanged = true;
+      }
+    }
+  }
+
+  if (viewChanged || seatsChanged) {
+    if (viewChanged) liveUser.markModified("view");
+    if (seatsChanged) liveUser.markModified("seats");
+    await liveUser.save();
+  }
+
+  const streamKey = liveUser.liveStreamingId ? liveUser.liveStreamingId.toString() : targetRoom;
+  if (streamKey) {
+    await LiveView.deleteMany({ userId: uidStr, liveStreamingId: streamKey }).catch(() => {});
+  }
+
+  const roomKeys = getRoomKeys(liveUser, targetRoom);
+  const activeViews = getActiveViews(liveUser);
+  for (const k of roomKeys) {
+    if (viewChanged) io.in(k).emit("view", activeViews);
+    if (seatsChanged) io.in(k).emit("seatUpdate", liveUser.seats);
+  }
+  return { viewChanged, seatsChanged };
+}
+
 //private key
 const admin = require("./util/privateKey");
 
@@ -103,6 +248,11 @@ global.io.on("connect", async (socket) => {
       }
 
       if (liveUser && data?.userId) {
+        socket.data = socket.data || {};
+        socket.data.activeUserId = data.userId.toString();
+        if (!socket.data.activeRoomIds) socket.data.activeRoomIds = new Set();
+        socket.data.activeRoomIds.add(liveUser._id.toString());
+        if (liveUser.liveStreamingId) socket.data.activeRoomIds.add(liveUser.liveStreamingId.toString());
         let userDocForView = null;
         if (mongoose.Types.ObjectId.isValid(data.userId)) {
           try {
@@ -132,6 +282,13 @@ global.io.on("connect", async (socket) => {
         const resolvedName = (data.name && data.name !== "User" ? data.name : (userDocForView?.name || data.name || "User")).toString();
         const resolvedImage = (data.profileImage || userDocForView?.profileImage || "").toString();
         const resolvedUniqueId = userDocForView?.uniqueId ? userDocForView.uniqueId.toString() : (data.uniqueId ? data.uniqueId.toString() : "");
+
+        // Remove any stale viewer/seat presence for this user in OTHER rooms before joining this room
+        await clearUserFromOtherRooms(io, data.userId, [
+          liveUser._id.toString(),
+          liveUser.liveStreamingId ? liveUser.liveStreamingId.toString() : "",
+          targetRoom,
+        ]);
 
         const existingIdx = (liveUser.view || []).findIndex(
           (v) => v && v.userId && v.userId.toString() === data.userId.toString()
@@ -238,17 +395,21 @@ global.io.on("connect", async (socket) => {
 
       let filter = (data?.mongoId && mongoose.Types.ObjectId.isValid(data.mongoId))
         ? { _id: data.mongoId }
-        : (targetRoom && mongoose.Types.ObjectId.isValid(targetRoom) ? { liveStreamingId: targetRoom } : null);
+        : (targetRoom && mongoose.Types.ObjectId.isValid(targetRoom)
+            ? { $or: [{ liveStreamingId: targetRoom }, { _id: targetRoom }] }
+            : null);
 
-      if (filter && data?.userId) {
-        await LiveUser.updateOne(
-          { ...filter, "view.userId": data.userId },
-          { $set: { "view.$.isAdd": false } }
-        );
+      let liveUser = filter ? await LiveUser.findOne(filter) : null;
+
+      if (liveUser && data?.userId) {
+        await vacateUserInRoom(io, liveUser, data.userId, {
+          targetRoom,
+          allowHostSeatClear: data?.keepSeat !== true,
+        });
+      } else if (data?.userId && data?.liveStreamingId) {
         await LiveView.deleteMany({ userId: data.userId, liveStreamingId: data.liveStreamingId });
       }
 
-      const liveUser = filter ? await LiveUser.findOne(filter) : null;
       const activeViews = getActiveViews(liveUser);
 
       if (liveStreamingHistory) {
@@ -264,12 +425,6 @@ global.io.on("connect", async (socket) => {
           liveUser.adminId = remainingAdmins[0];
           await liveUser.save();
         }
-      }
-
-      const roomKeys = getRoomKeys(liveUser, targetRoom);
-      if (liveRoom && !roomKeys.includes(liveRoom.toString())) roomKeys.push(liveRoom.toString());
-      for (const k of roomKeys) {
-        io.in(k).emit("view", activeViews);
       }
     } catch (e) {
       console.error("lessView error:", e);
@@ -462,10 +617,9 @@ global.io.on("connect", async (socket) => {
     try {
       console.log("========= assignRoomAdmin =========", data);
       const { liveStreamingId, hostId, targetUserId, action } = data;
-      const targetRoom = liveStreamingId || liveRoom;
+      const targetRoom = (liveStreamingId || liveRoom || "").toString();
       if (!targetRoom || !targetUserId) return;
 
-      const LiveUser = require("./server/liveUser/liveUser.model");
       let liveUser = await LiveUser.findOne({
         $or: [
           { liveStreamingId: mongoose.Types.ObjectId.isValid(targetRoom) ? new mongoose.Types.ObjectId(targetRoom) : null },
@@ -474,27 +628,46 @@ global.io.on("connect", async (socket) => {
       });
 
       if (liveUser) {
+        const hostStr = (hostId || showUserRoom || "").toString();
+        let isAuthorized = hostStr && liveUser.userId && hostStr === liveUser.userId.toString();
+        if (!isAuthorized && mongoose.Types.ObjectId.isValid(hostStr)) {
+          const actor = await User.findById(hostStr).select("isAppAdmin isAdmin email").lean();
+          if (actor && (actor.isAppAdmin || actor.isAdmin)) isAuthorized = true;
+        }
+        if (!isAuthorized) return;
+
         if (!Array.isArray(liveUser.admins)) {
-          liveUser.admins = [liveUser.userId.toString()];
+          liveUser.admins = liveUser.userId ? [liveUser.userId.toString()] : [];
         }
         const targetStr = targetUserId.toString();
         if (action === "add" || action === "assign") {
-          if (!liveUser.admins.includes(targetStr)) {
+          if (!liveUser.admins.map((a) => a.toString()).includes(targetStr)) {
             liveUser.admins.push(targetStr);
           }
         } else if (action === "remove" || action === "revoke") {
-          if (targetStr !== liveUser.userId.toString()) {
+          if (!liveUser.userId || targetStr !== liveUser.userId.toString()) {
             liveUser.admins = liveUser.admins.filter((a) => a.toString() !== targetStr);
           }
         }
         liveUser.markModified("admins");
         await liveUser.save();
 
-        io.in(targetRoom.toString()).emit("roomAdminsUpdated", {
-          liveStreamingId: targetRoom.toString(),
-          admins: liveUser.admins,
-          targetUserId: targetStr,
-          action: action,
+        const roomKeys = getRoomKeys(liveUser, targetRoom);
+        for (const rk of roomKeys) {
+          io.in(rk).emit("roomAdminsUpdated", {
+            liveStreamingId: targetRoom,
+            mongoId: liveUser._id.toString(),
+            admins: liveUser.admins,
+            targetUserId: targetStr,
+            action: action,
+          });
+        }
+        io.to(targetStr).emit("roomAdminRoleUpdated", {
+          liveStreamingId: liveUser.liveStreamingId ? liveUser.liveStreamingId.toString() : targetRoom,
+          mongoId: liveUser._id.toString(),
+          roomName: liveUser.roomName || liveUser.roomTitle || "Party Room",
+          action,
+          isAdmin: action === "add" || action === "assign",
         });
       }
     } catch (e) {
@@ -2213,47 +2386,100 @@ global.io.on("connect", async (socket) => {
         }
       }
 
-      // Ensure one user can join one seat only: clear any previous seat for this userId
+      if (userId) {
+        socket.data = socket.data || {};
+        socket.data.activeUserId = userId.toString();
+        if (!socket.data.activeRoomIds) socket.data.activeRoomIds = new Set();
+        socket.data.activeRoomIds.add(liveUser._id.toString());
+        if (liveUser.liveStreamingId) socket.data.activeRoomIds.add(liveUser.liveStreamingId.toString());
+        await clearUserFromOtherRooms(io, userId, [
+          liveUser._id.toString(),
+          liveUser.liveStreamingId ? liveUser.liveStreamingId.toString() : "",
+          ...roomKeys,
+        ]);
+      }
+
+      // Ensure one user can join one seat only: clear any previous seat for this userId in this room
       liveUser.seats.forEach((seat, i) => {
         if (seat && seat.userId && seat.userId.toString() === (userId || "").toString() && i !== idx) {
-          liveUser.seats[i] = { userId: null, uniqueId: null, agoraUID: null, name: null, profileImage: null, isMuted: false, isVideoMuted: false, level: 1 };
+          liveUser.seats[i] = makeEmptySeat(i, seat);
         }
       });
       let userFrame = data.currentFrame || data.frame || "";
       let userVip = data.vipLevel || 0;
-      let userUniqueId = data.uniqueId ? data.uniqueId.toString() : "";
-      if (userId) {
+      let userUniqueId = data.uniqueId ? data.uniqueId.toString().trim() : "";
+      let resolvedSeatName = (name || "").toString().trim();
+      let resolvedSeatImage = (profileImage || "").toString().trim();
+      let resolvedLevel = Number(level) || 1;
+      if (userId && mongoose.Types.ObjectId.isValid(userId)) {
         try {
-          const u = await User.findById(userId).select("currentFrame vipLevel isVip uniqueId");
+          const u = await User.findById(userId).select("name idName profileImage currentFrame vipLevel isVip uniqueId level");
           if (u) {
             userFrame = userFrame || u.currentFrame || (u.vipLevel > 0 ? `vip_badge_${u.vipLevel}` : "");
             userVip = userVip || u.vipLevel || (u.isVip ? 1 : 0);
             if (u.uniqueId) {
               userUniqueId = u.uniqueId.toString();
             }
+            if (!resolvedSeatName || resolvedSeatName === "User") {
+              resolvedSeatName = (u.name || u.idName || "User").toString().trim();
+            }
+            if (!resolvedSeatImage) {
+              resolvedSeatImage = (u.profileImage || "").toString();
+            }
+            if (u.level && resolvedLevel <= 1) {
+              resolvedLevel = Number(u.level) || 1;
+            }
           }
         } catch (_) {}
       }
+      if (!resolvedSeatName) resolvedSeatName = "User";
       if (!userUniqueId && userId) {
         userUniqueId = userId.toString().substring(0, 8);
       }
+
+      // Ensure occupant is also marked active in liveUser.view so audience count & IDs never drift
+      if (userId) {
+        if (!Array.isArray(liveUser.view)) liveUser.view = [];
+        const vIdx = liveUser.view.findIndex((v) => v && v.userId && v.userId.toString() === userId.toString());
+        const streamKeyStr = liveUser.liveStreamingId ? liveUser.liveStreamingId.toString() : (data.liveStreamingId || "");
+        if (vIdx >= 0) {
+          liveUser.view[vIdx].isAdd = true;
+          liveUser.view[vIdx].name = resolvedSeatName;
+          liveUser.view[vIdx].uniqueId = userUniqueId;
+          if (resolvedSeatImage) liveUser.view[vIdx].profileImage = resolvedSeatImage;
+        } else {
+          liveUser.view.push({
+            userId,
+            uniqueId: userUniqueId,
+            name: resolvedSeatName,
+            profileImage: resolvedSeatImage,
+            liveStreamingId: streamKeyStr,
+            isAdd: true,
+          });
+        }
+        liveUser.markModified("view");
+      }
+
       liveUser.seats[idx] = { 
         userId, 
         uniqueId: userUniqueId,
         agoraUID, 
-        name, 
-        profileImage, 
+        name: resolvedSeatName, 
+        profileImage: resolvedSeatImage, 
         isMuted: false, 
         isVideoMuted: false, 
-        level: level || 1,
+        isLocked: Boolean(liveUser.seats[idx] && liveUser.seats[idx].isLocked === true),
+        level: resolvedLevel,
         currentFrame: userFrame,
         vipLevel: userVip,
+        seatIndex: idx,
       };
       liveUser.markModified('seats');
       await liveUser.save();
       
-      // Notify everyone in the room about the new seat occupant across all room keys
+      // Notify everyone in the room about the new seat occupant and active views across all room keys
       emitToUniqueRooms("seatUpdate", liveUser.seats, roomKeys);
+      emitToUniqueRooms("view", getActiveViews(liveUser), roomKeys);
     }
   });
 
@@ -2277,16 +2503,15 @@ global.io.on("connect", async (socket) => {
 
     if (liveUser && liveUser.seats && Array.isArray(liveUser.seats)) {
       const roomKeys = getRoomKeys(liveUser, data.liveRoom || data.liveStreamingId || liveRoom);
-      let leavingUserName = "";
 
       if (seatIndex !== undefined && seatIndex >= 0 && seatIndex < liveUser.seats.length && liveUser.seats[seatIndex]) {
-        leavingUserName = liveUser.seats[seatIndex].name || "";
-        liveUser.seats[seatIndex] = { userId: null, agoraUID: null, name: null, profileImage: null, isMuted: false, isVideoMuted: false, level: 1 };
-      } else if (userId) {
+        const prev = liveUser.seats[seatIndex];
+        liveUser.seats[seatIndex] = makeEmptySeat(seatIndex, prev);
+      }
+      if (userId) {
         liveUser.seats.forEach((seat, idx) => {
           if (seat && seat.userId && seat.userId.toString() === userId.toString()) {
-            leavingUserName = seat.name || "";
-            liveUser.seats[idx] = { userId: null, agoraUID: null, name: null, profileImage: null, isMuted: false, isVideoMuted: false, level: 1 };
+            liveUser.seats[idx] = makeEmptySeat(idx, seat);
           }
         });
       }
@@ -2725,17 +2950,22 @@ global.io.on("connect", async (socket) => {
     const hasOtherSocketForUser = (uid, roomCheck = null) => {
       if (!uid) return false;
       const uidStr = uid.toString();
+      const rcStr = roomCheck ? roomCheck.toString() : null;
       for (const [sid, s] of io.sockets.sockets) {
         if (sid === socket.id || !s.connected) continue;
         try {
           const qGlobal = s.handshake?.query?.globalRoom?.toString();
-          if (!roomCheck && qGlobal === uidStr) return true;
+          if (!rcStr && qGlobal === uidStr) return true;
+          if (s.data && s.data.activeUserId === uidStr) {
+            if (!rcStr) return true;
+            if (s.data.activeRoomIds && s.data.activeRoomIds.has(rcStr)) return true;
+          }
           if (s.handshake?.query?.obj) {
             const o = JSON.parse(s.handshake.query.obj);
             const sShow = (o?.showUserRoom || "").toString();
             const sHost = (o?.liveUserRoom || "").toString();
             const sLive = (o?.liveRoom || o?.mongoId || "").toString();
-            if ((sShow === uidStr || sHost === uidStr) && (!roomCheck || sLive === roomCheck.toString())) {
+            if ((sShow === uidStr || sHost === uidStr) && (!rcStr || sLive === rcStr)) {
               return true;
             }
           }
@@ -2765,37 +2995,55 @@ global.io.on("connect", async (socket) => {
         }
       }
 
-      const disconnectingUid = (showUserRoom || liveUserRoom || "").toString();
+      const trackedViewerUid = (socket.data?.activeUserId || showUserRoom || "").toString();
+      const disconnectingUid = (trackedViewerUid || liveUserRoom || "").toString();
       const targetRoomId = liveRoom || mongoRoomId;
-
-      // Viewer disconnect cleanup: only remove disconnecting viewer from view list (NEVER delete host's room)
-      if (showUserRoom && targetRoomId && liveUserRoom && showUserRoom.toString() !== liveUserRoom.toString()) {
-        try {
-          const roomFilter = mongoose.Types.ObjectId.isValid(targetRoomId)
-            ? { $or: [{ liveStreamingId: targetRoomId }, { _id: targetRoomId }] }
-            : null;
-          if (roomFilter && !hasOtherSocketForUser(showUserRoom, targetRoomId)) {
-            await LiveUser.updateOne(
-              { ...roomFilter, "view.userId": showUserRoom },
-              { $set: { "view.$.isAdd": false } }
-            );
-            await LiveView.deleteMany({ userId: showUserRoom, liveStreamingId: targetRoomId });
-            const updatedRoom = await LiveUser.findOne(roomFilter);
-            if (updatedRoom) {
-              for (const k of getRoomKeys(updatedRoom, targetRoomId)) {
-                io.in(k).emit("view", getActiveViews(updatedRoom));
-              }
-            }
-          }
-        } catch (viewerDiscErr) {
-          console.log("viewer disconnect cleanup error:", viewerDiscErr.message);
-        }
-      }
+      const trackedRoomIds = new Set(socket.data?.activeRoomIds ? Array.from(socket.data.activeRoomIds) : []);
+      if (targetRoomId) trackedRoomIds.add(targetRoomId.toString());
 
       // Host socket disconnect protection: do NOT immediately auto-close room on transient network drops
       const isHostSocket =
         (showUserRoom && liveUserRoom && showUserRoom.toString() === liveUserRoom.toString()) ||
-        (!showUserRoom && liveUserRoom);
+        (!showUserRoom && liveUserRoom && (!trackedViewerUid || trackedViewerUid === liveUserRoom.toString()));
+
+      // Viewer / participant disconnect cleanup: vacate view + any seat occupied by disconnecting user across tracked/occupied rooms (grace 6s)
+      if (trackedViewerUid && mongoose.Types.ObjectId.isValid(trackedViewerUid)) {
+        try {
+          const discUserStr = trackedViewerUid.toString();
+          setTimeout(async () => {
+            try {
+              if (hasOtherSocketForUser(discUserStr)) return;
+              const roomDocs = await LiveUser.find({
+                $or: [
+                  { "seats.userId": discUserStr },
+                  { "seats.userId": new mongoose.Types.ObjectId(discUserStr) },
+                  { view: { $elemMatch: { userId: discUserStr, isAdd: true } } },
+                  ...(Array.from(trackedRoomIds)
+                    .filter((id) => mongoose.Types.ObjectId.isValid(id))
+                    .flatMap((id) => [{ _id: id }, { liveStreamingId: id }])),
+                ],
+              });
+              for (const roomDoc of roomDocs) {
+                if (!roomDoc) continue;
+                const docId = roomDoc._id.toString();
+                const streamId = roomDoc.liveStreamingId ? roomDoc.liveStreamingId.toString() : docId;
+                if (hasOtherSocketForUser(discUserStr, docId) || hasOtherSocketForUser(discUserStr, streamId)) continue;
+                // User-created room hosts have dedicated host disconnect protection below
+                const isRegularHost = !roomDoc.isPermanentAdminRoom && !roomDoc.isFamilyRoom && roomDoc.userId && roomDoc.userId.toString() === discUserStr;
+                if (isRegularHost) continue;
+                await vacateUserInRoom(io, roomDoc, discUserStr, {
+                  targetRoom: streamId,
+                  allowHostSeatClear: true,
+                });
+              }
+            } catch (timerErr) {
+              console.log("viewer disconnect grace timer error:", timerErr.message);
+            }
+          }, 6000);
+        } catch (viewerDiscErr) {
+          console.log("viewer disconnect cleanup error:", viewerDiscErr.message);
+        }
+      }
 
       if (isHostSocket && disconnectingUid) {
         let hostRoomDoc = null;
@@ -3051,6 +3299,57 @@ global.io.on("connect", async (socket) => {
         title,
         thumbnail,
       });
+    }
+  });
+
+  // Sync fresh room state (seats, active views, admins) without overwriting active occupants
+  socket.on("syncRoomState", async (data) => {
+    try {
+      const targetId = (data?.mongoId || data?.liveStreamingId || liveRoom || mongoRoomId || "").toString().trim();
+      if (!targetId || !mongoose.Types.ObjectId.isValid(targetId)) return;
+      const lu = await LiveUser.findOne({ $or: [{ _id: targetId }, { liveStreamingId: targetId }] });
+      if (!lu) return;
+
+      for (const rk of getRoomKeys(lu, targetId)) socket.join(rk);
+
+      // Hydrate any seat missing name/uniqueId cleanly from User DB
+      let seatsDirty = false;
+      if (Array.isArray(lu.seats)) {
+        for (let i = 0; i < lu.seats.length; i++) {
+          const s = lu.seats[i];
+          if (s && s.userId && (!s.name || s.name.toString().trim() === "" || !s.uniqueId || s.uniqueId.toString().trim() === "")) {
+            try {
+              if (mongoose.Types.ObjectId.isValid(s.userId)) {
+                const u = await User.findById(s.userId).select("name idName uniqueId profileImage currentFrame vipLevel level").lean();
+                if (u) {
+                  if (!s.name || s.name.toString().trim() === "") s.name = u.name || u.idName || "User";
+                  if (!s.uniqueId || s.uniqueId.toString().trim() === "") s.uniqueId = u.uniqueId ? u.uniqueId.toString() : u._id.toString().substring(0, 8);
+                  if (!s.profileImage && u.profileImage) s.profileImage = u.profileImage;
+                  if (!s.currentFrame && u.currentFrame) s.currentFrame = u.currentFrame;
+                  seatsDirty = true;
+                }
+              }
+            } catch (_) {}
+          }
+        }
+      }
+      if (seatsDirty) {
+        lu.markModified("seats");
+        await lu.save();
+      }
+
+      socket.emit("roomStateSynced", {
+        liveStreamingId: lu.liveStreamingId ? lu.liveStreamingId.toString() : lu._id.toString(),
+        mongoId: lu._id.toString(),
+        seats: lu.seats || [],
+        view: getActiveViews(lu),
+        admins: lu.admins || [],
+        micCount: lu.micCount || (lu.seats ? lu.seats.length : 10),
+        roomLevel: lu.roomLevel || 1,
+        mode: lu.mode || "chat",
+      });
+    } catch (err) {
+      console.warn("syncRoomState warn:", err.message);
     }
   });
 });

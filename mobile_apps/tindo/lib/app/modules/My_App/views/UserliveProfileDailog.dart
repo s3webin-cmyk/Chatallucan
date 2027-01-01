@@ -17,6 +17,7 @@ import '../../User_Profile/controllers/SecondUserProfileController.dart';
 import '../../home/controllers/LiveStreaming_controller.dart';
 import '../../home/views/VerificationTick.dart';
 import '../../Coins/views/CurrencyTransferDialog.dart';
+import '../../home/controllers/PartyController.dart';
 import '../controllers/my_app_controller.dart';
 import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 
@@ -121,6 +122,11 @@ class _ProfileDailogState extends State<ProfileDailog> {
           setState(() {
             _isTargetRoomAdmin = !_isTargetRoomAdmin;
           });
+          try {
+            if (Get.isRegistered<PartyController>()) {
+              Get.find<PartyController>().fetchManagedAdmins();
+            }
+          } catch (_) {}
           Fluttertoast.showToast(
             msg: _isTargetRoomAdmin ? "$targetName is now a Room Admin" : "$targetName is no longer a Room Admin",
             backgroundColor: Colors.purple,

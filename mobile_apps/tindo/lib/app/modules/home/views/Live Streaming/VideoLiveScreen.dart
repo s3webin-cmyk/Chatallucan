@@ -528,7 +528,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       ]);
       
       if (appId.isNotEmpty) {
-        _engine = await createAndInitAgoraEngine(appId);
+        _engine = await createAndInitAgoraEngine(appId, channelId: widget.channelName);
         _hasCreatedEngine = true;
         await _engine.enableAudio();
         await _engine.enableLocalAudio(true);
@@ -544,6 +544,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
           options: const ChannelMediaOptions(),
         );
         await enableAgoraSpeakerphone(_engine);
+        registerActiveAgoraChannel(_engine, widget.channelName);
       }
       if (mounted) {
         setState(() {

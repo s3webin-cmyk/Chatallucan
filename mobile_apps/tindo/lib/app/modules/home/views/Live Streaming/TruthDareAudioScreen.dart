@@ -131,7 +131,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   }
 
   Future<void> _initAgora() async {
-    _engine = await createAndInitAgoraEngine(appId);
+    _engine = await createAndInitAgoraEngine(appId, channelId: widget.channelName);
     _hasCreatedEngine = true;
     await _engine.enableAudio();
     await _engine.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
@@ -157,6 +157,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       options: const ChannelMediaOptions(),
     );
     await enableAgoraSpeakerphone(_engine);
+    registerActiveAgoraChannel(_engine, widget.channelName);
     setState(() => _isEngineInitialized = true);
   }
 
@@ -811,6 +812,21 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   void dispose() {
     _spinController.dispose();
     _auraController.dispose();
+    try {
+      final mySeatIdx = seats.indexWhere((s) => s["userId"] != null && s["userId"].toString() == userID);
+      if (mySeatIdx != -1) {
+        liveSocket.emit("truthDareLeaveSeat", {
+          "liveRoom": widget.liveRoomId,
+          "seatIndex": mySeatIdx,
+          "userId": userID,
+        });
+      }
+      liveSocket.emit("lessView", {
+        "liveStreamingId": widget.liveRoomId,
+        "mongoId": widget.mongoID,
+        "userId": userID,
+      });
+    } catch (_) {}
     if (_hasCreatedEngine) {
       releaseAgoraEngineSafely(_engine);
     }

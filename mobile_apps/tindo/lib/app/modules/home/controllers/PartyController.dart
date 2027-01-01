@@ -17,6 +17,7 @@ class PartyController extends GetxController {
   var recentRooms = <dynamic>[].obs;
   var followingRooms = <dynamic>[].obs;
   var managedAdmins = <dynamic>[].obs;
+  var managedRooms = <dynamic>[].obs;
   var isManagedLoading = false.obs;
 
   @override
@@ -29,6 +30,7 @@ class PartyController extends GetxController {
       socket.off("roomEnded");
       socket.off("roomClosedGlobally");
       socket.off("roomAdminsUpdated");
+      socket.off("roomAdminRoleUpdated");
       socket.on("roomEnded", (data) {
         log("[PartyController] roomEnded received, refreshing party data");
         fetchPartyData();
@@ -39,6 +41,10 @@ class PartyController extends GetxController {
       });
       socket.on("roomAdminsUpdated", (data) {
         log("[PartyController] roomAdminsUpdated received, refreshing managed admins");
+        fetchManagedAdmins();
+      });
+      socket.on("roomAdminRoleUpdated", (data) {
+        log("[PartyController] roomAdminRoleUpdated received, refreshing managed rooms");
         fetchManagedAdmins();
       });
     } catch (e) {
@@ -93,19 +99,31 @@ class PartyController extends GetxController {
           ? Constant.BASE_URL.substring(0, Constant.BASE_URL.length - 1)
           : Constant.BASE_URL;
 
-      final response = await http.get(
-        Uri.parse("$baseUrlClean/liveUser/getRoomAdmins?hostId=$userID"),
-        headers: {"key": Constant.SECRET_KEY},
-      );
+      final responses = await Future.wait([
+        http.get(
+          Uri.parse("$baseUrlClean/liveUser/getRoomAdmins?hostId=$userID"),
+          headers: {"key": Constant.SECRET_KEY},
+        ),
+        http.get(
+          Uri.parse("$baseUrlClean/liveUser/myAdminRooms?userId=$userID"),
+          headers: {"key": Constant.SECRET_KEY},
+        ),
+      ]);
 
-      if (response.statusCode == 200) {
-        var data = jsonDecode(response.body);
+      if (responses[0].statusCode == 200) {
+        var data = jsonDecode(responses[0].body);
         if (data['status'] == true && data['admins'] != null) {
           managedAdmins.value = data['admins'];
         }
       }
+      if (responses[1].statusCode == 200) {
+        var data2 = jsonDecode(responses[1].body);
+        if (data2['status'] == true && data2['rooms'] != null) {
+          managedRooms.value = data2['rooms'];
+        }
+      }
     } catch (e) {
-      log("Error fetching managed admins: $e");
+      log("Error fetching managed admins & rooms: $e");
     } finally {
       isManagedLoading.value = false;
     }

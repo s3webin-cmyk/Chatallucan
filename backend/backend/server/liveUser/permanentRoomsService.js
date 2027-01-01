@@ -482,7 +482,55 @@ async function ensurePermanentAdminRooms() {
   }
 }
 
+async function cleanupOrphanedSeatsOnBoot() {
+  try {
+    const rooms = await LiveUser.find({});
+    let cleanedSeats = 0;
+    for (const r of rooms) {
+      if (!Array.isArray(r.seats)) continue;
+      const hostIdStr = r.userId ? r.userId.toString() : "";
+      const activeViewerIds = new Set(
+        (r.view || [])
+          .filter((v) => v && v.isAdd !== false && v.userId)
+          .map((v) => v.userId.toString())
+      );
+      let dirty = false;
+      for (let i = 0; i < r.seats.length; i++) {
+        const s = r.seats[i];
+        if (!s || !s.userId) continue;
+        const sid = s.userId.toString();
+        const isPersistentHostSeat = i === 0 && sid === hostIdStr && !r.isPermanentAdminRoom && !r.isFamilyRoom;
+        if (!isPersistentHostSeat && !activeViewerIds.has(sid)) {
+          r.seats[i] = {
+            userId: null,
+            uniqueId: null,
+            agoraUID: null,
+            name: null,
+            profileImage: null,
+            isMuted: false,
+            isVideoMuted: false,
+            isLocked: Boolean(s.isLocked === true),
+            seatIndex: i,
+          };
+          dirty = true;
+          cleanedSeats++;
+        }
+      }
+      if (dirty) {
+        r.markModified("seats");
+        await r.save();
+      }
+    }
+    if (cleanedSeats > 0) {
+      console.log(`[PermanentRooms] Pruned ${cleanedSeats} orphaned seats on startup.`);
+    }
+  } catch (err) {
+    console.warn("[PermanentRooms] cleanupOrphanedSeatsOnBoot warn:", err.message);
+  }
+}
+
 function startPermanentRoomsMonitor() {
+  cleanupOrphanedSeatsOnBoot().catch(() => {});
   if (_monitorInterval) return;
   _monitorInterval = setInterval(() => {
     ensurePermanentAdminRooms().catch((e) => console.error("[PermanentRooms] interval error:", e));
