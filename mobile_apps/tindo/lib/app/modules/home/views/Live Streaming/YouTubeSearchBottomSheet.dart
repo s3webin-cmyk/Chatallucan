@@ -65,7 +65,7 @@ class _YouTubeSearchBottomSheetState extends State<YouTubeSearchBottomSheet> {
   }
 
   Future<void> _fetchYouTubeResults(String query) async {
-    if (query.trim().isEmpty) return;
+    if (query.trim().isEmpty || !mounted) return;
     setState(() {
       _isLoading = true;
     });
@@ -76,6 +76,7 @@ class _YouTubeSearchBottomSheetState extends State<YouTubeSearchBottomSheet> {
         "Content-Type": "application/json",
       }).timeout(const Duration(seconds: 12));
 
+      if (!mounted) return;
       if (res.statusCode == 200) {
         final data = json.decode(res.body);
         if (data["status"] == true && data["results"] != null) {
@@ -91,6 +92,7 @@ class _YouTubeSearchBottomSheetState extends State<YouTubeSearchBottomSheet> {
       try {
         final fallbackUrl = Uri.parse("https://invidious.jing.rocks/api/v1/search?q=${Uri.encodeComponent(query)}&type=video");
         final fbRes = await http.get(fallbackUrl).timeout(const Duration(seconds: 8));
+        if (!mounted) return;
         if (fbRes.statusCode == 200) {
           final List fbData = json.decode(fbRes.body);
           final parsed = fbData.map((item) {
@@ -114,6 +116,7 @@ class _YouTubeSearchBottomSheetState extends State<YouTubeSearchBottomSheet> {
       } catch (_) {}
     }
 
+    if (!mounted) return;
     setState(() {
       _isLoading = false;
     });
@@ -123,7 +126,7 @@ class _YouTubeSearchBottomSheetState extends State<YouTubeSearchBottomSheet> {
     final s = url.trim();
     if (s.isEmpty) return null;
     final regExp = RegExp(
-      r'(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})',
+      r'(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})',
       caseSensitive: false,
     );
     final match = regExp.firstMatch(s);

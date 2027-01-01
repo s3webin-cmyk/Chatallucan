@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:chat_all_u_can/app/WebPages/safe_webview_page.dart';
 
 class BannerWeb extends StatefulWidget {
   final String uri;
@@ -12,14 +12,9 @@ class BannerWeb extends StatefulWidget {
 class _BannerWebState extends State<BannerWeb> {
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: InAppWebView(
-          initialUrlRequest: URLRequest(
-            url: WebUri(widget.uri),
-          ),
-        ),
-      ),
+    return SafeWebViewPage(
+      title: "Details",
+      url: widget.uri,
     );
   }
 }

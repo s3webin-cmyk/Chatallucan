@@ -114,6 +114,27 @@ class AudioLiveScreen extends StatefulWidget {
     this.familyRoomAccess,
   });
 
+  static bool isInviteForCurrentUser(dynamic data, String currentUserId) {
+    if (data is! Map) return false;
+    final targetId = (data['userId'] ?? '').toString().trim();
+    return targetId.isNotEmpty && targetId == currentUserId;
+  }
+
+  static Map<String, int?> parsePkScoreUpdate(dynamic data) {
+    if (data is! Map) return const {'score1': null, 'score2': null};
+    final raw1 = data['hostAScore'] ?? data['score1'];
+    final raw2 = data['hostBScore'] ?? data['score2'];
+    return {
+      'score1': raw1 != null ? num.tryParse(raw1.toString())?.toInt() : null,
+      'score2': raw2 != null ? num.tryParse(raw2.toString())?.toInt() : null,
+    };
+  }
+
+  static String parsePkPunishment(dynamic data) {
+    if (data is! Map) return '';
+    return (data['punishment'] ?? data['dareText'] ?? '').toString();
+  }
+
   @override
   State<AudioLiveScreen> createState() => _AudioLiveScreenState();
 }
@@ -355,6 +376,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   // In-Room Gift PK & Fan Level States
   bool _showGiftPkOverlay = false;
   Map<String, dynamic>? _currentGiftPkState;
+  String _lastChatClearedAt = "";
   int _roomExp = 150;
   int _roomTargetExp = 5250;
   int _roomLevel = 1;
@@ -367,6 +389,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   Timer? _stayTimer;
   Timer? _fanLevelUpDismissTimer;
   Timer? _roomSyncTimer;
+  Timer? _uiSafetyTimer;
   int _chatMessagesCount = 0;
   int _giftCount = 0;
   int _shareCount = 0;
@@ -1845,32 +1868,61 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     }.map((key, value) => MapEntry(key, value.toString())));
 
     try {
+      _mySocket?.clearListeners();
       _mySocket?.disconnect();
       _mySocket?.dispose();
     } catch (_) {}
 
-    liveSocket = io.io(
+    final s = io.io(
         Constant.BASE_URL,
         io.OptionBuilder()
             .setTransports(['websocket'])
             .enableForceNew()
             .setQuery({"obj": obj})
             .build());
-    _mySocket = liveSocket;
-    liveSocket.off("view");
-    liveSocket.off("comment");
-    liveSocket.off("chatCleared");
-    liveSocket.off("hostOfflineStatus");
-    liveSocket.off("roomEnded");
-    liveSocket.off("seatUpdate");
-    liveSocket.off("roomAdminsUpdated");
-    liveSocket.off("roomSettingsUpdate");
-    liveSocket.off("roomModeChanged");
-    liveSocket.off("roomProfileUpdate");
-    liveSocket.off("seatDenied");
-    liveSocket.off("roomEmoji");
-    liveSocket.off("reaction");
-    liveSocket.off("gift");
+    _mySocket = s;
+    liveSocket = s;
+    for (final ev in [
+      "view",
+      "comment",
+      "chatCleared",
+      "hostOfflineStatus",
+      "roomEnded",
+      "seatUpdate",
+      "roomAdminsUpdated",
+      "roomSettingsUpdate",
+      "familyRoomAccessUpdated",
+      "roomAccessDenied",
+      "roomModeChanged",
+      "roomMusicState",
+      "roomProfileUpdate",
+      "roomDetailsUpdated",
+      "userKickedByAdmin",
+      "seatDenied",
+      "videoUrlChanged",
+      "pkStarted",
+      "pkScoreUpdated",
+      "pkEnded",
+      "roomExpUpdated",
+      "fanLevelUp",
+      "pkChallengeRequest",
+      "pkBattleStarted",
+      "pkScoreUpdate",
+      "pkPunishmentAssigned",
+      "pkBattleEnded",
+      "pkChallengeDeclined",
+      "intimacyEventStarted",
+      "kickDenied",
+      "kickUser",
+      "kickedFromRoom",
+      "blockUserFromRoom",
+      "blockedFromRoom",
+      "roomEmoji",
+      "reaction",
+      "gift",
+    ]) {
+      liveSocket.off(ev);
+    }
 
     _stayTimer?.cancel();
     _stayTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -1896,8 +1948,8 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     _roomSyncTimer = Timer.periodic(const Duration(seconds: 18), (_) {
       if (!mounted || _isExitingRoom || _leaveSent) return;
       try {
-        final s = _mySocket ?? liveSocket;
-        if (s.connected) {
+        final s = _mySocket;
+        if (s != null && s.connected) {
           s.emit("syncRoomState", {
             "liveStreamingId": widget.liveRoomId,
             "mongoId": widget.mongoID,
@@ -1915,6 +1967,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       if (syncMongo.isNotEmpty && widget.mongoID.isNotEmpty && syncMongo != widget.mongoID && syncStream != widget.liveRoomId) {
         return;
       }
+      final vUrl = data["videoUrl"]?.toString() ?? "";
+      final ytId = data["youtubeVideoId"]?.toString();
+      final syncedMode = data["mode"]?.toString() ?? "";
       setState(() {
         if (data["seats"] is List && (data["seats"] as List).isNotEmpty) {
           seats = List.from(data["seats"]);
@@ -1935,7 +1990,46 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         if (data["roomLevel"] != null) {
           _roomLevel = int.tryParse(data["roomLevel"].toString()) ?? _roomLevel;
         }
+        if (syncedMode.isNotEmpty) {
+          _roomMode = syncedMode;
+          _isVideoRoomMode = syncedMode == "video" || syncedMode == "videoRoom";
+        }
+        if (data["trackName"] != null && data["trackName"].toString().isNotEmpty) {
+          _musicTrackName = data["trackName"].toString();
+        }
+        if (data["isPlaying"] != null) {
+          _isMusicPlaying = data["isPlaying"] == true;
+        }
+        final syncedClearedAt = data["chatClearedAt"]?.toString().trim() ?? "";
+        if (syncedClearedAt.isNotEmpty && syncedClearedAt != "null" && syncedClearedAt != _lastChatClearedAt) {
+          _lastChatClearedAt = syncedClearedAt;
+          _roomComments.clear();
+          dummyCommentList.clear();
+          _announcement = "";
+          _hideWelcomeNotice = true;
+        }
+        if (data["pkState"] is Map) {
+          final pkMap = Map<String, dynamic>.from(data["pkState"] as Map);
+          final parsedRemaining = num.tryParse((pkMap["remainingTime"] ?? "").toString())?.toInt();
+          if (parsedRemaining != null) {
+            pkMap["remainingTime"] = parsedRemaining;
+          }
+          _currentGiftPkState = pkMap;
+          if (pkMap["isActive"] == true && (parsedRemaining == null || parsedRemaining > 0)) {
+            _showGiftPkOverlay = true;
+          } else if (pkMap["isActive"] == false) {
+            _showGiftPkOverlay = false;
+          }
+        }
       });
+      if (_isVideoRoomMode &&
+          ((vUrl.isNotEmpty && vUrl != _currentVideoUrl) ||
+              (ytId != null && ytId.isNotEmpty && ytId != _currentYoutubeVideoId))) {
+        _initVideoPlayer(
+          vUrl.isNotEmpty ? vUrl : "https://www.youtube.com/watch?v=$ytId",
+          ytId: ytId,
+        );
+      }
     });
 
     liveSocket.off("roomAdminRoleUpdated");
@@ -1962,262 +2056,256 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
 
     liveSocket.onConnect((data1) {
       emitJoinView();
+    });
 
-      liveSocket.off("roomSettingsUpdate");
-      liveSocket.on("roomSettingsUpdate", (data) {
-        if (mounted) {
-          setState(() {
-            if (data['roomSkin'] != null || data['backgroundSkin'] != null) {
-              activeSkin = data['roomSkin'] ?? data['backgroundSkin'];
-            }
-            if (data['micCount'] != null) {
-              final parsedMic = int.tryParse(data['micCount'].toString()) ?? activeMicCount;
-              activeMicCount = parsedMic.clamp(1, RoomLevelRules.maxSeatsCap);
-            }
-            if (data['micPermission'] != null) {
-              _micPermission = data['micPermission'].toString();
-            }
-            if (data['roomEnterPermission'] != null) {
-              _roomEnterPermission = data['roomEnterPermission'].toString();
-            }
-            if (data['familyRoomAccess'] != null) {
-              _familyRoomAccess = data['familyRoomAccess'].toString();
-            } else if (_isFamilyRoom && data['roomEnterPermission'] != null) {
-              _familyRoomAccess = data['roomEnterPermission'].toString();
-            }
-            if (data['roomLevel'] != null) {
-              _roomLevel = int.tryParse(data['roomLevel'].toString()) ?? _roomLevel;
-            }
-            if (data['mode'] != null && data['mode'].toString().isNotEmpty) {
-              _roomMode = data['mode'].toString();
-            }
-            if (data['announcement'] != null) {
-              _announcement = data['announcement'].toString();
-            }
-            if (data['roomPresentation'] != null) {
-              _roomPresentation = data['roomPresentation'].toString();
-            }
-            if (data['roomFrame'] != null) {
-              _roomFrame = data['roomFrame'].toString();
-            }
-            final rawRoomName = data['roomName']?.toString().trim() ?? "";
-            final rawRoomTitle = data['roomTitle']?.toString().trim() ?? "";
-            final nextTitle = rawRoomName.isNotEmpty ? rawRoomName : rawRoomTitle;
-            if (nextTitle.isNotEmpty) {
-              _currentRoomTitle = nextTitle;
-              if (widget.liveHostId == userID && nextTitle.toLowerCase() != "hey!come and lets chat") {
-                getstorage.write("RoomName", nextTitle);
-              }
-            }
-          });
-        }
-      });
-
-      liveSocket.off("familyRoomAccessUpdated");
-      liveSocket.on("familyRoomAccessUpdated", (data) {
-        if (mounted && data != null) {
-          final nextAccess = (data["familyRoomAccess"] ?? data["roomEnterPermission"] ?? "").toString();
-          if (nextAccess.isNotEmpty) {
-            setState(() {
-              _familyRoomAccess = nextAccess;
-              _roomEnterPermission = nextAccess;
-            });
-            Fluttertoast.showToast(
-              msg: nextAccess.toLowerCase() == "family only"
-                  ? "Room switched to Family Members Only 🔒"
-                  : "Room opened to Any Users 🌐",
-            );
+    liveSocket.on("roomSettingsUpdate", (data) {
+      if (mounted && data is Map) {
+        setState(() {
+          if (data['roomSkin'] != null || data['backgroundSkin'] != null) {
+            activeSkin = data['roomSkin'] ?? data['backgroundSkin'];
           }
-        }
-      });
-
-      liveSocket.off("roomAccessDenied");
-      liveSocket.on("roomAccessDenied", (data) {
-        if (mounted && data != null) {
-          _safeExitRoom(toastMsg: (data["message"] ?? "Entry restricted").toString());
-        }
-      });
-
-      liveSocket.off("roomModeChanged");
-      liveSocket.on("roomModeChanged", (data) {
-        if (mounted && data != null) {
-          final mode = data['mode']?.toString() ?? "";
-          final vUrl = data['videoUrl']?.toString();
-          if (mode == "video" || mode == "videoRoom") {
-            setState(() {
-              _roomMode = "videoRoom";
-              _isVideoRoomMode = true;
-              if (vUrl != null && vUrl.isNotEmpty) {
-                _currentVideoUrl = vUrl;
-              }
-            });
-            _initVideoPlayer(_currentVideoUrl);
-          } else if (mode == "music") {
-            setState(() {
-              _roomMode = "music";
-              _isVideoRoomMode = false;
-              if (data['trackName'] != null && data['trackName'].toString().isNotEmpty) {
-                _musicTrackName = data['trackName'].toString();
-              }
-              _isMusicPlaying = data['isPlaying'] == true;
-            });
-            _videoPlayerController?.pause();
-          } else if (mode == "audio" || mode == "chat") {
-            setState(() {
-              _roomMode = "chat";
-              _isVideoRoomMode = false;
-              _isMusicPlaying = false;
-            });
-            _videoPlayerController?.pause();
-          } else if (mode.isNotEmpty) {
-            setState(() {
-              _roomMode = mode;
-              _isVideoRoomMode = false;
-            });
+          if (data['micCount'] != null) {
+            final parsedMic = int.tryParse(data['micCount'].toString()) ?? activeMicCount;
+            activeMicCount = parsedMic.clamp(1, RoomLevelRules.maxSeatsCap);
           }
-        }
-      });
+          if (data['micPermission'] != null) {
+            _micPermission = data['micPermission'].toString();
+          }
+          if (data['roomEnterPermission'] != null) {
+            _roomEnterPermission = data['roomEnterPermission'].toString();
+          }
+          if (data['familyRoomAccess'] != null) {
+            _familyRoomAccess = data['familyRoomAccess'].toString();
+          } else if (_isFamilyRoom && data['roomEnterPermission'] != null) {
+            _familyRoomAccess = data['roomEnterPermission'].toString();
+          }
+          if (data['roomLevel'] != null) {
+            _roomLevel = int.tryParse(data['roomLevel'].toString()) ?? _roomLevel;
+          }
+          if (data['mode'] != null && data['mode'].toString().isNotEmpty) {
+            _roomMode = data['mode'].toString();
+          }
+          if (data['announcement'] != null) {
+            _announcement = data['announcement'].toString();
+          }
+          if (data['roomPresentation'] != null) {
+            _roomPresentation = data['roomPresentation'].toString();
+          }
+          if (data['roomFrame'] != null) {
+            _roomFrame = data['roomFrame'].toString();
+          }
+          final rawRoomName = data['roomName']?.toString().trim() ?? "";
+          final rawRoomTitle = data['roomTitle']?.toString().trim() ?? "";
+          final nextTitle = rawRoomName.isNotEmpty ? rawRoomName : rawRoomTitle;
+          if (nextTitle.isNotEmpty) {
+            _currentRoomTitle = nextTitle;
+            if (widget.liveHostId == userID && nextTitle.toLowerCase() != "hey!come and lets chat") {
+              getstorage.write("RoomName", nextTitle);
+            }
+          }
+        });
+      }
+    });
 
-      liveSocket.on("roomMusicState", (data) {
-        if (mounted && data != null) {
+    liveSocket.on("familyRoomAccessUpdated", (data) {
+      if (mounted && data is Map) {
+        final nextAccess = (data["familyRoomAccess"] ?? data["roomEnterPermission"] ?? "").toString();
+        if (nextAccess.isNotEmpty) {
           setState(() {
-            _roomMode = "music";
-            _musicTrackName = (data['trackName'] ?? _musicTrackName).toString();
-            _isMusicPlaying = data['isPlaying'] == true;
+            _familyRoomAccess = nextAccess;
+            _roomEnterPermission = nextAccess;
           });
-        }
-      });
-
-      liveSocket.on("seatDenied", (data) {
-        if (mounted && data != null) {
           Fluttertoast.showToast(
-            msg: (data['message'] ?? "Mic permission restricted").toString(),
-            backgroundColor: Colors.redAccent,
-            textColor: Colors.white,
+            msg: nextAccess.toLowerCase() == "family only"
+                ? "Room switched to Family Members Only 🔒"
+                : "Room opened to Any Users 🌐",
           );
         }
-      });
+      }
+    });
 
-      liveSocket.on("videoUrlChanged", (data) {
-        if (mounted && data != null) {
-          final vUrl = data['videoUrl']?.toString() ?? "";
-          final ytId = data['youtubeVideoId']?.toString();
-          if (vUrl.isNotEmpty &&
-              (vUrl != _currentVideoUrl ||
-                  (ytId != null && ytId.isNotEmpty && ytId != _currentYoutubeVideoId))) {
-            _initVideoPlayer(vUrl, ytId: ytId);
-          } else if (ytId != null && ytId.isNotEmpty && ytId != _currentYoutubeVideoId) {
-            _initVideoPlayer("https://www.youtube.com/watch?v=$ytId", ytId: ytId);
+    liveSocket.on("roomAccessDenied", (data) {
+      if (mounted && data is Map) {
+        _safeExitRoom(toastMsg: (data["message"] ?? "Entry restricted").toString());
+      }
+    });
+
+    liveSocket.on("roomModeChanged", (data) {
+      if (mounted && data is Map) {
+        final mode = data['mode']?.toString() ?? "";
+        final vUrl = data['videoUrl']?.toString();
+        if (mode == "video" || mode == "videoRoom") {
+          setState(() {
+            _roomMode = "videoRoom";
+            _isVideoRoomMode = true;
+            if (vUrl != null && vUrl.isNotEmpty) {
+              _currentVideoUrl = vUrl;
+            }
+          });
+          _initVideoPlayer(_currentVideoUrl);
+        } else if (mode == "music") {
+          setState(() {
+            _roomMode = "music";
+            _isVideoRoomMode = false;
+            if (data['trackName'] != null && data['trackName'].toString().isNotEmpty) {
+              _musicTrackName = data['trackName'].toString();
+            }
+            _isMusicPlaying = data['isPlaying'] == true;
+          });
+          _videoPlayerController?.pause();
+        } else if (mode == "audio" || mode == "chat") {
+          setState(() {
+            _roomMode = "chat";
+            _isVideoRoomMode = false;
+            _isMusicPlaying = false;
+          });
+          _videoPlayerController?.pause();
+        } else if (mode.isNotEmpty) {
+          setState(() {
+            _roomMode = mode;
+            _isVideoRoomMode = false;
+          });
+        }
+      }
+    });
+
+    liveSocket.on("roomMusicState", (data) {
+      if (mounted && data is Map) {
+        setState(() {
+          _roomMode = "music";
+          _musicTrackName = (data['trackName'] ?? _musicTrackName).toString();
+          _isMusicPlaying = data['isPlaying'] == true;
+        });
+      }
+    });
+
+    liveSocket.on("seatDenied", (data) {
+      if (mounted && data is Map) {
+        Fluttertoast.showToast(
+          msg: (data['message'] ?? "Mic permission restricted").toString(),
+          backgroundColor: Colors.redAccent,
+          textColor: Colors.white,
+        );
+      }
+    });
+
+    liveSocket.on("videoUrlChanged", (data) {
+      if (mounted && data is Map) {
+        final vUrl = data['videoUrl']?.toString() ?? "";
+        final ytId = data['youtubeVideoId']?.toString();
+        if (vUrl.isNotEmpty &&
+            (vUrl != _currentVideoUrl ||
+                (ytId != null && ytId.isNotEmpty && ytId != _currentYoutubeVideoId))) {
+          _initVideoPlayer(vUrl, ytId: ytId);
+        } else if (ytId != null && ytId.isNotEmpty && ytId != _currentYoutubeVideoId) {
+          _initVideoPlayer("https://www.youtube.com/watch?v=$ytId", ytId: ytId);
+        }
+      }
+    });
+
+    liveSocket.on("pkStarted", (data) {
+      if (mounted && data is Map) {
+        setState(() {
+          _currentGiftPkState = Map<String, dynamic>.from(data);
+          _showGiftPkOverlay = true;
+        });
+      }
+    });
+
+    liveSocket.on("pkScoreUpdated", (data) {
+      if (mounted && data is Map) {
+        setState(() {
+          _currentGiftPkState = Map<String, dynamic>.from(data);
+        });
+      }
+    });
+
+    liveSocket.on("pkEnded", (data) {
+      if (mounted) {
+        setState(() {
+          if (data is Map && data["pkState"] is Map) {
+            _currentGiftPkState = Map<String, dynamic>.from(data["pkState"] as Map);
           }
-        }
-      });
+        });
+      }
+    });
 
-      liveSocket.on("pkStarted", (data) {
-        if (mounted && data != null) {
-          setState(() {
-            _currentGiftPkState = Map<String, dynamic>.from(data);
-            _showGiftPkOverlay = true;
-          });
-        }
-      });
+    liveSocket.on("roomExpUpdated", (data) {
+      if (mounted && data is Map) {
+        setState(() {
+          _roomExp = data["roomExp"] ?? _roomExp;
+          _roomTargetExp = data["roomTargetExp"] ?? _roomTargetExp;
+          _roomLevel = data["roomLevel"] ?? _roomLevel;
+        });
+      }
+    });
 
-      liveSocket.on("pkScoreUpdated", (data) {
-        if (mounted && data != null) {
-          setState(() {
-            _currentGiftPkState = Map<String, dynamic>.from(data);
-          });
-        }
-      });
+    liveSocket.on("fanLevelUp", (data) {
+      if (mounted && data is Map) {
+        _fanLevelUpDismissTimer?.cancel();
+        setState(() {
+          _activeFanLevelUp = Map<String, dynamic>.from(data);
+        });
+        _fanLevelUpDismissTimer = Timer(const Duration(seconds: 4), () {
+          if (mounted) setState(() => _activeFanLevelUp = null);
+        });
+      }
+    });
 
-      liveSocket.on("pkEnded", (data) {
-        if (mounted) {
-          setState(() {
-            if (data != null && data["pkState"] != null) {
-              _currentGiftPkState = Map<String, dynamic>.from(data["pkState"]);
+    liveSocket.on("hostOfflineStatus", (data) {
+      if (mounted && widget.liveHostId != userID) {
+        setState(() {
+          _isHostOffline = data is Map && data["isHostOffline"] == true;
+        });
+        Fluttertoast.showToast(msg: "The host is offline. The room remains active under Admin supervision.");
+      }
+    });
+
+    liveSocket.on("roomDetailsUpdated", (data) {
+      if (mounted && data is Map) {
+        setState(() {
+          final rt = data["roomTitle"]?.toString().trim() ?? "";
+          if (rt.isNotEmpty) {
+            _currentRoomTitle = rt;
+            if (widget.liveHostId == userID && rt.toLowerCase() != "hey!come and lets chat") {
+              getstorage.write("RoomName", rt);
             }
-          });
-        }
-      });
+          }
+          if (data["roomSkin"] != null) activeSkin = data["roomSkin"].toString();
+        });
+      }
+    });
 
-      liveSocket.on("roomExpUpdated", (data) {
-        if (mounted && data != null) {
-          setState(() {
-            _roomExp = data["roomExp"] ?? _roomExp;
-            _roomTargetExp = data["roomTargetExp"] ?? _roomTargetExp;
-            _roomLevel = data["roomLevel"] ?? _roomLevel;
-          });
-        }
-      });
-
-      liveSocket.on("fanLevelUp", (data) {
-        if (mounted && data != null) {
-          _fanLevelUpDismissTimer?.cancel();
-          setState(() {
-            _activeFanLevelUp = Map<String, dynamic>.from(data);
-          });
-          _fanLevelUpDismissTimer = Timer(const Duration(seconds: 4), () {
-            if (mounted) setState(() => _activeFanLevelUp = null);
-          });
-        }
-      });
-
-      liveSocket.on("hostOfflineStatus", (data) {
-        if (mounted && widget.liveHostId != userID) {
-          setState(() {
-            _isHostOffline = data != null && data["isHostOffline"] == true;
-          });
-          Fluttertoast.showToast(msg: "The host is offline. The room remains active under Admin supervision.");
-        }
-      });
-
-      liveSocket.on("roomDetailsUpdated", (data) {
-        if (mounted && data != null) {
-          setState(() {
-            final rt = data["roomTitle"]?.toString().trim() ?? "";
-            if (rt.isNotEmpty) {
-              _currentRoomTitle = rt;
-              if (widget.liveHostId == userID && rt.toLowerCase() != "hey!come and lets chat") {
-                getstorage.write("RoomName", rt);
-              }
+    liveSocket.on("roomProfileUpdate", (data) {
+      if (mounted && data is Map) {
+        setState(() {
+          final rn = data["roomName"]?.toString().trim() ?? "";
+          final rt = data["roomTitle"]?.toString().trim() ?? "";
+          final resolved = rn.isNotEmpty ? rn : rt;
+          if (resolved.isNotEmpty) {
+            _currentRoomTitle = resolved;
+            if (widget.liveHostId == userID && resolved.toLowerCase() != "hey!come and lets chat") {
+              getstorage.write("RoomName", resolved);
             }
-            if (data["roomSkin"] != null) activeSkin = data["roomSkin"].toString();
-          });
-        }
-      });
+          }
+          if (data["roomImage"] != null) _currentRoomImage = data["roomImage"].toString();
+          if (data["announcement"] != null) _announcement = data["announcement"].toString();
+        });
+      }
+    });
 
-      liveSocket.on("roomProfileUpdate", (data) {
-        if (mounted && data != null) {
-          setState(() {
-            final rn = data["roomName"]?.toString().trim() ?? "";
-            final rt = data["roomTitle"]?.toString().trim() ?? "";
-            final resolved = rn.isNotEmpty ? rn : rt;
-            if (resolved.isNotEmpty) {
-              _currentRoomTitle = resolved;
-              if (widget.liveHostId == userID && resolved.toLowerCase() != "hey!come and lets chat") {
-                getstorage.write("RoomName", resolved);
-              }
-            }
-            if (data["roomImage"] != null) _currentRoomImage = data["roomImage"].toString();
-            if (data["announcement"] != null) _announcement = data["announcement"].toString();
-          });
-        }
-      });
+    liveSocket.on("userKickedByAdmin", (data) {
+      if (mounted) {
+        _safeExitRoom(toastMsg: (data is Map ? (data["message"] ?? "You were removed from this room by the Admin.") : "You were removed from this room by the Admin.").toString());
+      }
+    });
 
-      liveSocket.off("userKickedByAdmin");
-      liveSocket.on("userKickedByAdmin", (data) {
-        if (mounted) {
-          _safeExitRoom(toastMsg: (data?["message"] ?? "You were removed from this room by the Admin.").toString());
-        }
-      });
-
-      liveSocket.off("roomAdminsUpdated");
-      liveSocket.on("roomAdminsUpdated", (data) {
-        if (mounted && data != null && data['admins'] is List) {
-          setState(() {
-            _roomAdmins = List.from(data['admins']);
-          });
-        }
-      });
+    liveSocket.on("roomAdminsUpdated", (data) {
+      if (mounted && data is Map && data['admins'] is List) {
+        setState(() {
+          _roomAdmins = List.from(data['admins']);
+        });
+      }
     });
     liveSocket.on("comment", (data) {
       if (mounted && data is Map) {
@@ -2251,7 +2339,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         if (msgRoom.isNotEmpty && msgRoom != widget.liveRoomId && msgRoom != widget.mongoID) {
           return;
         }
+        final clearedAt = data is Map ? (data["chatClearedAt"] ?? "").toString().trim() : "";
         setState(() {
+          if (clearedAt.isNotEmpty && clearedAt != "null") {
+            _lastChatClearedAt = clearedAt;
+          }
           _roomComments.clear();
           dummyCommentList.clear();
           _announcement = "";
@@ -2278,7 +2370,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           try {
             if (!_leaveSent) {
               _leaveSent = true;
-              (_mySocket ?? liveSocket).emit("lessView", {
+              _mySocket?.emit("lessView", {
                 "liveStreamingId": widget.liveRoomId,
                 "mongoId": widget.mongoID,
                 "userId": userID,
@@ -2318,7 +2410,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         try {
           if (!_leaveSent) {
             _leaveSent = true;
-            (_mySocket ?? liveSocket).emit("lessView", {
+            _mySocket?.emit("lessView", {
               "liveStreamingId": widget.liveRoomId,
               "mongoId": widget.mongoID,
               "userId": userID,
@@ -2339,7 +2431,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           try {
             if (!_leaveSent) {
               _leaveSent = true;
-              (_mySocket ?? liveSocket).emit("lessView", {
+              _mySocket?.emit("lessView", {
                 "liveStreamingId": widget.liveRoomId,
                 "mongoId": widget.mongoID,
                 "userId": userID,
@@ -2379,7 +2471,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         try {
           if (!_leaveSent) {
             _leaveSent = true;
-            (_mySocket ?? liveSocket).emit("lessView", {
+            _mySocket?.emit("lessView", {
               "liveStreamingId": widget.liveRoomId,
               "mongoId": widget.mongoID,
               "userId": userID,
@@ -2557,18 +2649,19 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     });
 
     liveSocket.on("pkScoreUpdate", (data) {
-      if (mounted && _pkActive) {
+      if (mounted && _pkActive && data is Map) {
+        final scores = AudioLiveScreen.parsePkScoreUpdate(data);
         setState(() {
-          if (data['hostAScore'] != null) _pkScore1 = int.tryParse(data['hostAScore'].toString()) ?? _pkScore1;
-          if (data['hostBScore'] != null) _pkScore2 = int.tryParse(data['hostBScore'].toString()) ?? _pkScore2;
+          if (scores['score1'] != null) _pkScore1 = scores['score1']!;
+          if (scores['score2'] != null) _pkScore2 = scores['score2']!;
         });
       }
     });
 
     liveSocket.on("pkPunishmentAssigned", (data) {
-      if (mounted) {
+      if (mounted && data is Map) {
         setState(() {
-          _pkPunishmentDare = data['punishment']?.toString() ?? '';
+          _pkPunishmentDare = AudioLiveScreen.parsePkPunishment(data);
         });
         Fluttertoast.showToast(msg: "Dare assigned: $_pkPunishmentDare 🎭", toastLength: Toast.LENGTH_LONG);
       }
@@ -2733,7 +2826,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
 
     liveSocket.off("inviteSeat");
     liveSocket.on("inviteSeat", (data) {
-      if (!mounted) return;
+      if (!mounted || !AudioLiveScreen.isInviteForCurrentUser(data, userID)) return;
       showSeatRequestDialog(
         context: context,
         pendingUsers: _pendingSeatRequestUsers,
@@ -3084,7 +3177,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           _leaveSent = true;
           RoomMusicController.to.stopMusic();
           if (widget.liveHostId == userID && !_isPermanentAdminRoom && !_isFamilyRoom) {
-            (_mySocket ?? liveSocket).emit("endRoom", {
+            _mySocket?.emit("endRoom", {
               "liveRoom": widget.liveRoomId,
               "liveStreamingId": widget.liveRoomId,
               "mongoId": widget.mongoID,
@@ -3100,7 +3193,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
               isAdminClose: false,
             );
           } else {
-            (_mySocket ?? liveSocket).emit("lessView", {
+            _mySocket?.emit("lessView", {
               "liveStreamingId": widget.liveRoomId,
               "mongoId": widget.mongoID,
               "userId": userID,
@@ -3152,7 +3245,8 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
 
   Future<void> initialize() async {
     // Safety fallback so UI never gets stuck on Initializing Stream indefinitely
-    Future.delayed(const Duration(seconds: 4), () {
+    _uiSafetyTimer?.cancel();
+    _uiSafetyTimer = Timer(const Duration(seconds: 4), () {
       if (mounted && !_isEngineInitialized && !_isUiReady) {
         log("[AudioLiveScreen] Agora init safety timer triggered");
         setState(() => _isUiReady = true);
@@ -3305,6 +3399,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     _pkTimer?.cancel();
     _fanLevelUpDismissTimer?.cancel();
     _roomSyncTimer?.cancel();
+    _uiSafetyTimer?.cancel();
     for (var t in _seatEmojiTimers.values) {
       t.cancel();
     }
@@ -3316,22 +3411,24 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       try {
         if (!_leaveSent) {
           _leaveSent = true;
-          final s = _mySocket ?? liveSocket;
-          final mySeatIdx = seats.indexWhere((st) => st != null && st['userId'] != null && st['userId'].toString() == userID);
-          if (mySeatIdx != -1) {
-            s.emit("leaveSeat", {
-              "liveRoom": widget.liveRoomId,
+          final s = _mySocket;
+          if (s != null) {
+            final mySeatIdx = seats.indexWhere((st) => st != null && st['userId'] != null && st['userId'].toString() == userID);
+            if (mySeatIdx != -1) {
+              s.emit("leaveSeat", {
+                "liveRoom": widget.liveRoomId,
+                "liveStreamingId": widget.liveRoomId,
+                "mongoId": widget.mongoID,
+                "userId": userID,
+                "seatIndex": mySeatIdx,
+              });
+            }
+            s.emit("lessView", {
               "liveStreamingId": widget.liveRoomId,
               "mongoId": widget.mongoID,
               "userId": userID,
-              "seatIndex": mySeatIdx,
             });
           }
-          s.emit("lessView", {
-            "liveStreamingId": widget.liveRoomId,
-            "mongoId": widget.mongoID,
-            "userId": userID,
-          });
         }
       } catch (_) {}
       if (_hasCreatedEngine) {
@@ -3342,6 +3439,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         releaseAgoraEngineSafely(_engine);
       }
       try {
+        _mySocket?.clearListeners();
         _mySocket?.disconnect();
         _mySocket?.dispose();
         _mySocket = null;
@@ -6091,7 +6189,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                         final bool isHostUser = widget.liveHostId == userID;
                         final bool isAppAdminNotHost = isCurrentUserAdmin && !isHostUser;
                         if (!_isPermanentAdminRoom && !_isFamilyRoom && (isHostUser || isAppAdminNotHost)) {
-                          (_mySocket ?? liveSocket).emit("endRoom", {
+                          _mySocket?.emit("endRoom", {
                             "liveRoom": widget.liveRoomId,
                             "liveStreamingId": widget.liveRoomId,
                             "mongoId": widget.mongoID,
@@ -6109,7 +6207,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                         } else {
                           final mySeatIdx = seats.indexWhere((s) => s != null && s['userId'] != null && s['userId'].toString() == userID);
                           if (mySeatIdx != -1) {
-                            (_mySocket ?? liveSocket).emit("leaveSeat", {
+                            _mySocket?.emit("leaveSeat", {
                               "liveRoom": widget.liveRoomId,
                               "liveStreamingId": widget.liveRoomId,
                               "mongoId": widget.mongoID,
@@ -6117,7 +6215,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                               "seatIndex": mySeatIdx,
                             });
                           }
-                          (_mySocket ?? liveSocket).emit("lessView", {
+                          _mySocket?.emit("lessView", {
                             "liveStreamingId": widget.liveRoomId,
                             "mongoId": widget.mongoID,
                             "userId": userID,

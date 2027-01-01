@@ -98,9 +98,30 @@ RxString currentPendant = "".obs;
 File? userUpdateImage;
 
 ///// ====== SOCKETS ======= \\\\\\
-late io.Socket socket;
-late io.Socket liveSocket;
-late io.Socket liveStreamingSocket;
+io.Socket? _socket;
+io.Socket? _liveSocket;
+io.Socket? _liveStreamingSocket;
+
+io.Socket _createIdleSocketPlaceholder() {
+  return io.io(
+    'http://127.0.0.1:0',
+    io.OptionBuilder().disableAutoConnect().build(),
+  );
+}
+
+io.Socket? get socketOrNull => _socket;
+io.Socket? get liveSocketOrNull => _liveSocket;
+io.Socket? get liveStreamingSocketOrNull => _liveStreamingSocket;
+
+io.Socket get socket => _socket ??= _createIdleSocketPlaceholder();
+set socket(io.Socket value) => _socket = value;
+
+io.Socket get liveSocket => _liveSocket ??= _createIdleSocketPlaceholder();
+set liveSocket(io.Socket value) => _liveSocket = value;
+
+io.Socket get liveStreamingSocket =>
+    _liveStreamingSocket ??= _createIdleSocketPlaceholder();
+set liveStreamingSocket(io.Socket value) => _liveStreamingSocket = value;
 
 ///// ====== AGORA ======= \\\\\\
 final infoString = <String>[];

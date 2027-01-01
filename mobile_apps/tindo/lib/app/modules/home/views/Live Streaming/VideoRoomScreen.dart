@@ -1,5 +1,5 @@
-import 'LuxuryGiftSheet.dart';
 import 'AudioLiveScreen.dart';
+import 'LuxuryGiftSheet.dart';
 import 'GiftAnimationOverlay.dart';
 import 'PkRewardDialog.dart';
 import 'LuxuryEmojiSheet.dart';
@@ -239,7 +239,6 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
   Widget? _activeGiftAnimation;
 
   RtcEngine? _engine;
-  late io.Socket liveSocket;
   io.Socket? _mySocket;
   final _users = <int>[];
   bool _isEngineInitialized = false;
@@ -277,10 +276,10 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     return RemoteAssetService.instance.resolveSkinImage(skinName);
   }
 
-  List seats = List.generate(20, (index) => {
-    "userId": null, 
-    "name": null, 
-    "isMuted": false, 
+  List seats = List.generate(20, (index) => <String, dynamic>{
+    "userId": null,
+    "name": null,
+    "isMuted": false,
     "isLocked": false, // All seats default to open mics
     "profileImage": null
   });
@@ -336,7 +335,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         try {
           RoomMusicController.to.stopMusic();
           if (widget.liveHostId == userID) {
-            (_mySocket ?? liveSocket).emit("endRoom", {
+            _mySocket?.emit("endRoom", {
               "liveRoom": widget.liveRoomId,
               "liveStreamingId": widget.liveRoomId,
               "mongoId": widget.mongoID,
@@ -352,14 +351,17 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               isAdminClose: false,
             );
           } else {
-            (_mySocket ?? liveSocket).emit("lessView", {
+            _mySocket?.emit("lessView", {
               "liveStreamingId": widget.liveRoomId,
               "mongoId": widget.mongoID,
               "userId": userID,
             });
           }
           releaseAgoraEngineSafely(_engine);
-          (_mySocket ?? liveSocket).disconnect();
+          _mySocket?.clearListeners();
+          _mySocket?.disconnect();
+          _mySocket?.dispose();
+          _mySocket = null;
         } catch (_) {}
       },
     );
@@ -625,13 +627,45 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       "mongoId": widget.mongoID,
       "showUserRoom": userID,
     });
-    liveSocket = io.io(Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build());
-    _mySocket = liveSocket;
-    liveSocket.off("view");
-    liveSocket.off("comment");
-    liveSocket.off("chatCleared");
-    liveSocket.off("hostOfflineStatus");
-    liveSocket.off("roomEnded");
+    try {
+      _mySocket?.clearListeners();
+      _mySocket?.disconnect();
+      _mySocket?.dispose();
+    } catch (_) {}
+    final s = io.io(Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build());
+    _mySocket = s;
+    liveSocket = s;
+    for (final ev in [
+      "view",
+      "comment",
+      "chatCleared",
+      "hostOfflineStatus",
+      "roomEnded",
+      "seatUpdate",
+      "gift",
+      "pkChallengeRequest",
+      "pkBattleStarted",
+      "pkScoreUpdate",
+      "pkPunishmentAssigned",
+      "pkBattleEnded",
+      "pkChallengeDeclined",
+      "roomSettingsUpdate",
+      "roomExpUpdated",
+      "roomModeChanged",
+      "roomMusicState",
+      "seatDenied",
+      "videoUrlChanged",
+      "roomDetailsUpdated",
+      "userKickedByAdmin",
+      "kickDenied",
+      "kickUser",
+      "kickedFromRoom",
+      "blockUserFromRoom",
+      "blockedFromRoom",
+      "roomProfileUpdate",
+    ]) {
+      liveSocket.off(ev);
+    }
 
     void emitJoinView() {
       try {
@@ -927,18 +961,19 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     });
 
     liveSocket.on("pkScoreUpdate", (data) {
-      if (mounted && _pkActive) {
+      if (mounted && _pkActive && data is Map) {
+        final scores = AudioLiveScreen.parsePkScoreUpdate(data);
         setState(() {
-          if (data['hostAScore'] != null) _pkScore1 = int.tryParse(data['hostAScore'].toString()) ?? _pkScore1;
-          if (data['hostBScore'] != null) _pkScore2 = int.tryParse(data['hostBScore'].toString()) ?? _pkScore2;
+          if (scores['score1'] != null) _pkScore1 = scores['score1']!;
+          if (scores['score2'] != null) _pkScore2 = scores['score2']!;
         });
       }
     });
 
     liveSocket.on("pkPunishmentAssigned", (data) {
-      if (mounted) {
+      if (mounted && data is Map) {
         setState(() {
-          _pkPunishmentDare = data['punishment']?.toString() ?? '';
+          _pkPunishmentDare = AudioLiveScreen.parsePkPunishment(data);
         });
         Fluttertoast.showToast(msg: "Dare assigned: $_pkPunishmentDare 🎭", toastLength: Toast.LENGTH_LONG);
       }
@@ -1537,6 +1572,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     try {
       _videoPlayerController?.dispose();
     } catch (_) {}
+    commentController.dispose();
     if (!globalRoomManager.isMinimized.value && !_switchingToOtherRoom) {
       try {
         RoomMusicController.to.stopMusic();
@@ -1544,35 +1580,40 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       try {
         if (!_leaveSent) {
           _leaveSent = true;
-          final s = _mySocket ?? liveSocket;
-          final mySeatIdx = seats.indexWhere((st) => st != null && st['userId'] != null && st['userId'].toString() == userID);
-          if (mySeatIdx != -1) {
-            s.emit("leaveSeat", {
-              "liveRoom": widget.liveRoomId,
+          final s = _mySocket;
+          if (s != null) {
+            final mySeatIdx = seats.indexWhere((st) => st != null && st['userId'] != null && st['userId'].toString() == userID);
+            if (mySeatIdx != -1) {
+              s.emit("leaveSeat", {
+                "liveRoom": widget.liveRoomId,
+                "liveStreamingId": widget.liveRoomId,
+                "mongoId": widget.mongoID,
+                "userId": userID,
+                "seatIndex": mySeatIdx,
+              });
+            }
+            s.emit("lessView", {
               "liveStreamingId": widget.liveRoomId,
               "mongoId": widget.mongoID,
               "userId": userID,
-              "seatIndex": mySeatIdx,
             });
           }
-          s.emit("lessView", {
-            "liveStreamingId": widget.liveRoomId,
-            "mongoId": widget.mongoID,
-            "userId": userID,
-          });
         }
+        _mySocket?.clearListeners();
         _mySocket?.disconnect();
         _mySocket?.dispose();
         _mySocket = null;
       } catch (_) {}
-      if (globalRoomManager.activeEngine == null ||
-          identical(globalRoomManager.activeEngine, _engine) ||
-          identical(globalRoomManager.activeRoom.value, widget)) {
+      if (_engine != null &&
+          (globalRoomManager.activeEngine == null ||
+              identical(globalRoomManager.activeEngine, _engine) ||
+              identical(globalRoomManager.activeRoom.value, widget))) {
         releaseAgoraEngineSafely(_engine);
       }
       globalRoomManager.closeRoom(callerWidget: widget);
     } else if (_switchingToOtherRoom) {
       try {
+        _mySocket?.clearListeners();
         _mySocket?.disconnect();
         _mySocket?.dispose();
         _mySocket = null;
@@ -4171,7 +4212,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                 final bool isHostUser = widget.liveHostId == userID;
                 final bool isAppAdminNotHost = isCurrentUserAdmin && !isHostUser;
                 if (widget.clientRole == ClientRoleType.clientRoleBroadcaster || isHostUser || isAppAdminNotHost) {
-                  (_mySocket ?? liveSocket).emit("endRoom", {
+                  _mySocket?.emit("endRoom", {
                     "liveRoom": widget.liveRoomId,
                     "liveStreamingId": widget.liveRoomId,
                     "mongoId": widget.mongoID,
@@ -4187,7 +4228,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                     isAdminClose: isAppAdminNotHost,
                   );
                 } else {
-                  (_mySocket ?? liveSocket).emit("lessView", {
+                  _mySocket?.emit("lessView", {
                     "liveStreamingId": widget.liveRoomId,
                     "mongoId": widget.mongoID,
                     "userId": userID,

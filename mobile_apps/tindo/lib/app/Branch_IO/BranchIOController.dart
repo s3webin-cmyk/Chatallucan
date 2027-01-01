@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:developer';
 
-import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_branch_sdk/flutter_branch_sdk.dart';
 import 'package:get/get.dart';
@@ -9,7 +8,7 @@ import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/modules/Show_Post/views/BranchIOProstScreen.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/second_user_profile.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/user_profile_view.dart';
-import 'package:chat_all_u_can/app/modules/home/views/Live%20Streaming/LiveStreamingScreen.dart';
+import 'package:chat_all_u_can/app/services/deep_link_room_service.dart';
 import 'package:share_plus/share_plus.dart';
 
 class BranchIOController extends GetxController {
@@ -28,49 +27,71 @@ class BranchIOController extends GetxController {
 //To Setup Data For Generation Of Deep Link
 
   void listenDynamicLinks() async {
+    await streamSubscription?.cancel();
     streamSubscription = FlutterBranchSdk.initSession().listen((data) {
       log('listenDynamicLinks - DeepLink Data: $data');
-      controllerData.sink.add((data.toString()));
-      if (data.containsKey('+clicked_branch_link') &&
-          data['+clicked_branch_link'] == true) {
-        log('------------------------------------Link clicked----${data['shareType']}------------------------------------------');
-        branchIOVisit.value = true;
-        if (data['shareType'] == "1") {
-          if (data['UserID'] == userID) {
-            Get.to(()=>() => const UserProfileView());
-          } else {
-            Get.to(()=>()=>() => SecondUserProfileView(userID: data['UserID']));
-          }
-          log('Custom string: ${data['shareType']}');
-          log('Custom number: ${data['UserID']}');
-        } else if (data['shareType'] == "2") {
-          branchIOVisit.value = true;
-          log('Custom string: ${data['shareType']}');
-          log('Custom number: ${data['userId']}');
-          log('Custom number: ${data['postId']}');
-          log('------------------------------------------------------------------------------------------------');
-          Get.offAll(GetSinglePostScreen(
-              secounduserID: "${data['userId']}", postID: "${data['postId']}"));
-        } else if (data['shareType'] == "3") {
-          branchIOVisit.value = true;
-          Get.off(LiveStreamingScreen(
-            token: data['token'],
-            channelName: data['channelName'],
-            liveUserId: data['liveuserid'],
-            clientRole: ClientRoleType.clientRoleAudience,
-            liveStreamingId: data['liveStrimingid'],
-            liveUserName: data['liveusername'],
-            liveUserImage: data['liveuserimage'],
-            mongoId: data['mongoId'],
-            userCoin: '',
-            followStatus: '',
-            isMultiLive: data['isMultiLive'] == true || data['isMultiLive'] == "true",
-          ));
-        }
+      if (!controllerData.isClosed) {
+        controllerData.sink.add(data.toString());
       }
+      handleBranchLinkData(data);
     }, onError: (error) {
       log('InitSesseion error: ${error.toString()}');
     });
+  }
+
+  /// Handles parsed Branch deep-link payload cleanly without nested Get.to lambdas
+  /// and routes live-room links through DeepLinkRoomService (age + entry verification).
+  Future<void> handleBranchLinkData(
+    Map<dynamic, dynamic> data, {
+    Future<void> Function(String roomId)? roomJoiner,
+  }) async {
+    if (data['+clicked_branch_link'] != true) return;
+
+    final shareType = (data['shareType'] ?? '').toString().trim();
+    log('------------------------------------Link clicked----$shareType------------------------------------------');
+    branchIOVisit.value = true;
+
+    if (shareType == "1") {
+      final targetUserId = (data['UserID'] ?? data['userId'] ?? '').toString().trim();
+      if (targetUserId.isEmpty) return;
+      if (targetUserId == userID) {
+        Get.to(() => const UserProfileView());
+      } else {
+        Get.to(() => SecondUserProfileView(userID: targetUserId));
+      }
+      log('Custom string: $shareType');
+      log('Custom number: $targetUserId');
+    } else if (shareType == "2") {
+      final targetUserId = (data['userId'] ?? '').toString().trim();
+      final postId = (data['postId'] ?? '').toString().trim();
+      if (targetUserId.isEmpty || postId.isEmpty) return;
+      log('Custom string: $shareType');
+      log('Custom number: $targetUserId');
+      log('Custom number: $postId');
+      log('------------------------------------------------------------------------------------------------');
+      Get.offAll(() => GetSinglePostScreen(
+            secounduserID: targetUserId,
+            postID: postId,
+          ));
+    } else if (shareType == "3") {
+      final roomId = (data['liveStrimingid'] ??
+              data['liveStreamingId'] ??
+              data['mongoId'] ??
+              '')
+          .toString()
+          .trim();
+      if (roomId.isEmpty) return;
+      final joiner = roomJoiner ?? DeepLinkRoomService.joinLiveRoomById;
+      await joiner(roomId);
+    }
+  }
+
+  @override
+  void onClose() {
+    streamSubscription?.cancel();
+    if (!controllerData.isClosed) controllerData.close();
+    if (!controllerInitSession.isClosed) controllerInitSession.close();
+    super.onClose();
   }
 
   //// ====== ShareType ====== \\\\
@@ -280,8 +301,10 @@ class BranchIOController extends GetxController {
   }
 
   void showSnackBar({required String message, int duration = 1}) {
-    scaffoldMessengerKey.currentState!.removeCurrentSnackBar();
-    scaffoldMessengerKey.currentState!.showSnackBar(
+    final state = scaffoldMessengerKey.currentState;
+    if (state == null) return;
+    state.removeCurrentSnackBar();
+    state.showSnackBar(
       SnackBar(
         content: Text(message),
         duration: Duration(seconds: duration),

@@ -151,6 +151,7 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
   final infoString = <String>[];
   late RtcEngine _engine;
   bool _hasCreatedEngine = false;
+  io.Socket? _mySocket;
 
   RtcEngine? get _usableEngine =>
       (_hasCreatedEngine && isAgoraEngineUsable(_engine)) ? _engine : null;
@@ -198,13 +199,43 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
       "liveRoom": widget.liveStreamingId,
       "showUserRoom": userID,
     }.map((key, value) => MapEntry(key, value.toString())));
-    liveStreamingSocket = io.io(
+
+    try {
+      _mySocket?.clearListeners();
+      _mySocket?.disconnect();
+      _mySocket?.dispose();
+    } catch (_) {}
+
+    final s = io.io(
         Constant.BASE_URL,
         io.OptionBuilder()
-            .setTransports(['websocket']).setQuery({"obj": obj}).build());
-    liveStreamingSocket.connect();
-    liveStreamingSocket.onConnect((data1) {
-      liveStreamingSocket.emit("addView", {
+            .setTransports(['websocket'])
+            .enableForceNew()
+            .setQuery({"obj": obj})
+            .build());
+    _mySocket = s;
+    liveStreamingSocket = s;
+
+    for (final ev in [
+      "receivePKChallenge",
+      "pkChallengeAccepted",
+      "pkChallengeDeclined",
+      "view",
+      "comment",
+      "reaction",
+      "gift",
+      "seatUpdate",
+      "acceptSeat",
+      "inviteSeat",
+      "requestSeat",
+      "declineSeat",
+      "updateSeatVideo",
+    ]) {
+      s.off(ev);
+    }
+
+    s.onConnect((data1) {
+      s.emit("addView", {
         "userId": userID,
         "name": userName,
         "profileImage": userProfile.value,
@@ -212,324 +243,326 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
         "mongoId": widget.mongoId,
         "level": userLevel.value,
       });
-      //
-      liveStreamingSocket.emit("comment", {
+      s.emit("comment", {
         "liveStreamingId": widget.liveStreamingId,
         "message": "$userName joined",
         "user": userName,
         "image": userProfile.value,
       });
-      liveStreamingSocket.on("receivePKChallenge", (data) {
-        if (data['hostBId'] == widget.mongoId) {
-          Get.defaultDialog(
-            title: "PK Challenge",
-            middleText: "You have a PK challenge request!",
-            confirm: ElevatedButton(
-              onPressed: () {
-                liveStreamingSocket.emit("acceptPKChallenge", data);
-                Get.back();
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: ThemeColor.pink),
-              child: const Text("Accept"),
-            ),
-            cancel: TextButton(
-              onPressed: () {
-                liveStreamingSocket.emit("declinePKChallenge", data);
-                Get.back();
-              },
-              child:
-                  const Text("Decline", style: TextStyle(color: Colors.white)),
-            ),
-            backgroundColor: const Color(0xFF13132B),
-            titleStyle: const TextStyle(color: Colors.white),
-            middleTextStyle: const TextStyle(color: Colors.white70),
-          );
-        }
-      });
+    });
 
-      liveStreamingSocket.on("pkChallengeAccepted", (data) {
-        Get.snackbar("PK Battle", "Challenge Accepted! Battle is starting.",
-            backgroundColor: ThemeColor.pink, colorText: Colors.white);
-      });
-
-      liveStreamingSocket.on("pkChallengeDeclined", (data) {
-        if (data['hostAId'] == widget.mongoId) {
-          Get.snackbar("PK Battle", "Challenge was declined.",
-              backgroundColor: Colors.red, colorText: Colors.white);
-        }
-      });
-      liveStreamingSocket.on("view", (data) {
-        if (mounted) {
-          // SORT BY LEVEL/SVIP (Highest first)
-          (data as List).sort((a, b) {
-            int lvlA = int.parse((a["level"] ?? 0).toString());
-            int lvlB = int.parse((b["level"] ?? 0).toString());
-            return lvlB.compareTo(lvlA);
-          });
-
-          setState(() {
-            log("Total view count user :: ${data.length}");
-            view = data.length;
-          });
-          liveStreamingController.viewerList.assignAll(data);
-
-          // ENTRANCE EFFECT for SVIP3+ (Level 71+)
-          if (data.isNotEmpty) {
-            final lastJoined = data.last;
-            int level = int.parse((lastJoined["level"] ?? 0).toString());
-            if (level >= 71 && lastJoined["userId"] != userID) {
-              _showEntranceEffect(lastJoined["name"] ?? "User", level);
-            }
-          }
-        }
-      });
-
-      liveStreamingSocket.on("comment", (data) {
-        if (mounted) {
-          setState(() {
-            dummyCommentList.add(HostComment(
-              message: data["message"],
-              user: data["user"],
-              image: data["image"],
-              userID: data["userID"],
-              totalViews: data["totalViews"] ?? 0,
-              level: data["level"] ?? 0,
-            ));
-          });
-        }
-      });
-
-      liveStreamingSocket.on("reaction", (data) {
-        if (mounted) {
-          _showReaction(data["emoji"]);
-        }
-      });
-
-      liveStreamingSocket.on("gift", (data) async {
-        if (mounted) {
-          setState(() {
-            liveUserCoin.value = data[2]["coin"];
-            gift = "${Constant.BASE_URL}${data[0]["gift"]["image"]}";
-            senderUserName = "${data[0]["senderUserName"]}";
-            showGift = data[0]["showgift"];
-            giftCount = data[0]["count"];
-
-            // New: Add to chat list
-            int totalDiamonds =
-                int.parse(giftCount) * int.parse(data[0]["coin"].toString());
-            dummyCommentList.add(HostComment(
-              message:
-                  "Sent $giftCount gift - $totalDiamonds coins received 💎",
-              user: senderUserName,
-              image: data[0]["gift"]["image"],
-              userID: data[0]["senderUserId"],
-              totalViews: 0,
-            ));
-          });
-
-          await Future.delayed(const Duration(seconds: 5)).then((value) {
-            if (mounted) {
-              setState(() {
-                gift = "";
-                showGift = false;
-              });
-            }
-          });
-        }
-      });
-
-      liveStreamingSocket.on("seatUpdate", (data) {
-        if (mounted) {
-          setState(() {
-            seats = data;
-          });
-        }
-      });
-
-      liveStreamingSocket.on("reaction", (data) {
-        if (mounted) {
-          _showReaction(data["emoji"]);
-        }
-      });
-
-      liveStreamingSocket.on("acceptSeat", (data) async {
-        if (data['userId'] == userID) {
-          log("[Socket] Access granted / call accepted!");
-          Fluttertoast.showToast(msg: "Call accepted! Connecting to stage...", backgroundColor: ThemeColor.pink);
-          if (mounted) {
-            setState(() {
-              _isAccessGranted = true;
-            });
-          }
-          if (!_isEngineInitialized || _usableEngine == null) {
-            await initialize();
-          }
-          final eng = _usableEngine;
-          if (eng != null) {
-            await eng.enableAudio();
-            await eng.enableVideo();
-            await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-            await enableAgoraSpeakerphone(eng);
-            await eng.startPreview();
-            await eng.muteLocalAudioStream(false);
-            await eng.muteLocalVideoStream(false);
-            await eng.joinChannel(
-                token: widget.token == "null" ? "" : widget.token,
-                channelId: widget.channelName,
-                uid: 0,
-                options: const ChannelMediaOptions());
-          }
-
-          int seatIdx = data['seatIndex'] ?? 1;
-          liveStreamingSocket.emit("joinSeat", {
-            "mongoId": widget.mongoId,
-            "liveRoom": widget.liveStreamingId,
-            "liveStreamingId": widget.liveStreamingId,
-            "userId": userID,
-            "agoraUID": 0,
-            "name": userName,
-            "profileImage": userProfile.value,
-            "seatIndex": seatIdx,
-          });
-        }
-      });
-
-      liveStreamingSocket.on("inviteSeat", (data) {
-        if (data['userId'] == userID) {
-          Get.defaultDialog(
-            title: "Stage Invitation",
-            content:
-                Text("Host ${data['name']} has invited you to join the stage!"),
-            backgroundColor: const Color(0xFF16162A),
-            titleStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-            middleTextStyle: const TextStyle(color: Colors.white70),
-            textConfirm: "Accept",
-            textCancel: "Decline",
-            confirmTextColor: Colors.white,
-            cancelTextColor: Colors.white70,
-            buttonColor: ThemeColor.pink,
-            onConfirm: () async {
-              int emptyIndex =
-                  seats.indexWhere((element) => element['userId'] == null);
-              if (emptyIndex != -1) {
-                log("[Socket] Accepted invitation to stage!");
-                if (mounted) {
-                  setState(() {
-                    _isAccessGranted = true;
-                  });
-                }
-                if (!_isEngineInitialized || _usableEngine == null) {
-                  await initialize();
-                }
-                final eng = _usableEngine;
-                if (eng != null) {
-                  await eng.enableAudio();
-                  await eng.enableVideo();
-                  await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-                  await enableAgoraSpeakerphone(eng);
-                  await eng.startPreview();
-                  await eng.muteLocalAudioStream(false);
-                  await eng.muteLocalVideoStream(false);
-                  await eng.joinChannel(
-                      token: widget.token == "null" ? "" : widget.token,
-                      channelId: widget.channelName,
-                      uid: 0,
-                      options: const ChannelMediaOptions());
-                }
-
-                liveStreamingSocket.emit("joinSeat", {
-                  "mongoId": widget.mongoId,
-                  "liveRoom": widget.liveStreamingId,
-                  "liveStreamingId": widget.liveStreamingId,
-                  "userId": userID,
-                  "agoraUID": 0,
-                  "name": userName,
-                  "profileImage": userProfile.value,
-                  "seatIndex": emptyIndex,
-                });
-              } else {
-                Fluttertoast.showToast(msg: "No empty seats available");
-              }
+    s.on("receivePKChallenge", (data) {
+      if (data is Map && data['hostBId'] == widget.mongoId) {
+        Get.defaultDialog(
+          title: "PK Challenge",
+          middleText: "You have a PK challenge request!",
+          confirm: ElevatedButton(
+            onPressed: () {
+              s.emit("acceptPKChallenge", data);
               Get.back();
             },
-            onCancel: () {
-              liveStreamingSocket.emit("declineSeat", {
-                "userId": userID,
-                "liveRoom": widget.liveStreamingId,
-                "liveStreamingId": widget.liveStreamingId,
-              });
+            style: ElevatedButton.styleFrom(backgroundColor: ThemeColor.pink),
+            child: const Text("Accept"),
+          ),
+          cancel: TextButton(
+            onPressed: () {
+              s.emit("declinePKChallenge", data);
               Get.back();
             },
-          );
-        }
-      });
+            child:
+                const Text("Decline", style: TextStyle(color: Colors.white)),
+          ),
+          backgroundColor: const Color(0xFF13132B),
+          titleStyle: const TextStyle(color: Colors.white),
+          middleTextStyle: const TextStyle(color: Colors.white70),
+        );
+      }
+    });
 
-      liveStreamingSocket.on("requestSeat", (data) {
-        if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
-          Get.defaultDialog(
-            title: "Call Request",
-            content: Text("${data['name'] ?? 'A viewer'} wants to join the video chat"),
-            backgroundColor: const Color(0xFF16162A),
-            titleStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-            middleTextStyle: const TextStyle(color: Colors.white70),
-            textConfirm: "Approve",
-            textCancel: "Decline",
-            confirmTextColor: Colors.white,
-            cancelTextColor: Colors.white70,
-            buttonColor: ThemeColor.pink,
-            onConfirm: () {
-              int emptyIndex =
-                  seats.indexWhere((element) => element['userId'] == null);
-              if (emptyIndex != -1) {
-                liveStreamingSocket.emit("acceptSeat", {
-                  "userId": data['userId'],
-                  "seatIndex": emptyIndex,
-                  "liveRoom": widget.liveStreamingId,
-                  "liveStreamingId": widget.liveStreamingId,
-                });
-                Fluttertoast.showToast(msg: "Approved call request for ${data['name']}");
-              } else {
-                Fluttertoast.showToast(msg: "All seats are full");
-              }
-              Get.back();
-            },
-            onCancel: () {
-              liveStreamingSocket.emit("declineSeat", {
-                "userId": data['userId'],
-                "liveRoom": widget.liveStreamingId,
-                "liveStreamingId": widget.liveStreamingId,
-              });
-              Get.back();
-            },
-          );
-        }
-      });
+    s.on("pkChallengeAccepted", (data) {
+      Get.snackbar("PK Battle", "Challenge Accepted! Battle is starting.",
+          backgroundColor: ThemeColor.pink, colorText: Colors.white);
+    });
 
-      liveStreamingSocket.on("declineSeat", (data) {
-        if (data['userId'] == userID) {
-          log("[Socket] Join request declined by host.");
-          if (mounted) {
-            setState(() {
-              _isJoinRequestSent = false;
-            });
+    s.on("pkChallengeDeclined", (data) {
+      if (data is Map && data['hostAId'] == widget.mongoId) {
+        Get.snackbar("PK Battle", "Challenge was declined.",
+            backgroundColor: Colors.red, colorText: Colors.white);
+      }
+    });
+
+    s.on("view", (data) {
+      if (mounted && data is List) {
+        // SORT BY LEVEL/SVIP (Highest first)
+        data.sort((a, b) {
+          int lvlA = int.tryParse((a is Map ? (a["level"] ?? 0) : 0).toString()) ?? 0;
+          int lvlB = int.tryParse((b is Map ? (b["level"] ?? 0) : 0).toString()) ?? 0;
+          return lvlB.compareTo(lvlA);
+        });
+
+        setState(() {
+          log("Total view count user :: ${data.length}");
+          view = data.length;
+        });
+        liveStreamingController.viewerList.assignAll(data);
+
+        // ENTRANCE EFFECT for SVIP3+ (Level 71+)
+        if (data.isNotEmpty && data.last is Map) {
+          final lastJoined = data.last as Map;
+          int level = int.tryParse((lastJoined["level"] ?? 0).toString()) ?? 0;
+          if (level >= 71 && lastJoined["userId"]?.toString() != userID) {
+            _showEntranceEffect((lastJoined["name"] ?? "User").toString(), level);
           }
-          Fluttertoast.showToast(
-              msg: "Join request was declined by the host.",
-              backgroundColor: Colors.redAccent);
         }
+      }
+    });
+
+    s.on("comment", (data) {
+      if (mounted && data is Map) {
+        setState(() {
+          dummyCommentList.add(HostComment(
+            message: (data["message"] ?? "").toString(),
+            user: (data["user"] ?? "User").toString(),
+            image: (data["image"] ?? "").toString(),
+            userID: (data["userID"] ?? "").toString(),
+            totalViews: int.tryParse((data["totalViews"] ?? 0).toString()) ?? 0,
+            level: data["level"] ?? 0,
+          ));
+        });
+      }
+    });
+
+    s.on("reaction", (data) {
+      if (mounted && data is Map) {
+        _showReaction((data["emoji"] ?? "❤️").toString());
+      }
+    });
+
+    s.on("gift", (data) async {
+      if (!mounted || data is! List || data.length < 3) return;
+      final giftPayload = data[0] is Map ? data[0] as Map : const {};
+      final receiverPayload = data[2] is Map ? data[2] as Map : const {};
+      final giftObj = giftPayload["gift"] is Map ? giftPayload["gift"] as Map : const {};
+      final int parsedCount = int.tryParse((giftPayload["count"] ?? 1).toString()) ?? 1;
+      final int parsedCoin = int.tryParse((giftPayload["coin"] ?? 0).toString()) ?? 0;
+      final String img = (giftObj["image"] ?? "").toString();
+
+      setState(() {
+        liveUserCoin.value = (receiverPayload["coin"] ?? liveUserCoin.value).toString();
+        gift = img.isNotEmpty ? "${Constant.BASE_URL}$img" : "";
+        senderUserName = (giftPayload["senderUserName"] ?? "User").toString();
+        showGift = giftPayload["showgift"] == true;
+        giftCount = parsedCount.toString();
+
+        // New: Add to chat list
+        final int totalDiamonds = parsedCount * parsedCoin;
+        dummyCommentList.add(HostComment(
+          message:
+              "Sent $giftCount gift - $totalDiamonds coins received 💎",
+          user: senderUserName,
+          image: img,
+          userID: (giftPayload["senderUserId"] ?? "").toString(),
+          totalViews: 0,
+        ));
       });
 
-      liveStreamingSocket.on("updateSeatVideo", (data) {
+      await Future.delayed(const Duration(seconds: 5)).then((value) {
         if (mounted) {
           setState(() {
-            int index = data['seatIndex'];
-            if (index < seats.length) {
-              seats[index]['isVideoMuted'] = data['isVideoMuted'];
-            }
+            gift = "";
+            showGift = false;
           });
         }
       });
     });
+
+    s.on("seatUpdate", (data) {
+      if (mounted && data is List) {
+        setState(() {
+          seats = data;
+        });
+      }
+    });
+
+    s.on("acceptSeat", (data) async {
+      if (data is Map && data['userId']?.toString() == userID) {
+        log("[Socket] Access granted / call accepted!");
+        Fluttertoast.showToast(msg: "Call accepted! Connecting to stage...", backgroundColor: ThemeColor.pink);
+        if (mounted) {
+          setState(() {
+            _isAccessGranted = true;
+          });
+        }
+        if (!_isEngineInitialized || _usableEngine == null) {
+          await initialize();
+        }
+        final eng = _usableEngine;
+        if (eng != null) {
+          await eng.enableAudio();
+          await eng.enableVideo();
+          await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+          await enableAgoraSpeakerphone(eng);
+          await eng.startPreview();
+          await eng.muteLocalAudioStream(false);
+          await eng.muteLocalVideoStream(false);
+          await eng.joinChannel(
+              token: widget.token == "null" ? "" : widget.token,
+              channelId: widget.channelName,
+              uid: 0,
+              options: const ChannelMediaOptions());
+        }
+
+        int seatIdx = int.tryParse((data['seatIndex'] ?? 1).toString()) ?? 1;
+        s.emit("joinSeat", {
+          "mongoId": widget.mongoId,
+          "liveRoom": widget.liveStreamingId,
+          "liveStreamingId": widget.liveStreamingId,
+          "userId": userID,
+          "agoraUID": 0,
+          "name": userName,
+          "profileImage": userProfile.value,
+          "seatIndex": seatIdx,
+        });
+      }
+    });
+
+    s.on("inviteSeat", (data) {
+      if (data is Map && data['userId']?.toString() == userID) {
+        Get.defaultDialog(
+          title: "Stage Invitation",
+          content:
+              Text("Host ${data['name']} has invited you to join the stage!"),
+          backgroundColor: const Color(0xFF16162A),
+          titleStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          middleTextStyle: const TextStyle(color: Colors.white70),
+          textConfirm: "Accept",
+          textCancel: "Decline",
+          confirmTextColor: Colors.white,
+          cancelTextColor: Colors.white70,
+          buttonColor: ThemeColor.pink,
+          onConfirm: () async {
+            int emptyIndex =
+                seats.indexWhere((element) => element['userId'] == null);
+            if (emptyIndex != -1) {
+              log("[Socket] Accepted invitation to stage!");
+              if (mounted) {
+                setState(() {
+                  _isAccessGranted = true;
+                });
+              }
+              if (!_isEngineInitialized || _usableEngine == null) {
+                await initialize();
+              }
+              final eng = _usableEngine;
+              if (eng != null) {
+                await eng.enableAudio();
+                await eng.enableVideo();
+                await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+                await enableAgoraSpeakerphone(eng);
+                await eng.startPreview();
+                await eng.muteLocalAudioStream(false);
+                await eng.muteLocalVideoStream(false);
+                await eng.joinChannel(
+                    token: widget.token == "null" ? "" : widget.token,
+                    channelId: widget.channelName,
+                    uid: 0,
+                    options: const ChannelMediaOptions());
+              }
+
+              s.emit("joinSeat", {
+                "mongoId": widget.mongoId,
+                "liveRoom": widget.liveStreamingId,
+                "liveStreamingId": widget.liveStreamingId,
+                "userId": userID,
+                "agoraUID": 0,
+                "name": userName,
+                "profileImage": userProfile.value,
+                "seatIndex": emptyIndex,
+              });
+            } else {
+              Fluttertoast.showToast(msg: "No empty seats available");
+            }
+            Get.back();
+          },
+          onCancel: () {
+            s.emit("declineSeat", {
+              "userId": userID,
+              "liveRoom": widget.liveStreamingId,
+              "liveStreamingId": widget.liveStreamingId,
+            });
+            Get.back();
+          },
+        );
+      }
+    });
+
+    s.on("requestSeat", (data) {
+      if (widget.clientRole == ClientRoleType.clientRoleBroadcaster && data is Map) {
+        Get.defaultDialog(
+          title: "Call Request",
+          content: Text("${data['name'] ?? 'A viewer'} wants to join the video chat"),
+          backgroundColor: const Color(0xFF16162A),
+          titleStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          middleTextStyle: const TextStyle(color: Colors.white70),
+          textConfirm: "Approve",
+          textCancel: "Decline",
+          confirmTextColor: Colors.white,
+          cancelTextColor: Colors.white70,
+          buttonColor: ThemeColor.pink,
+          onConfirm: () {
+            int emptyIndex =
+                seats.indexWhere((element) => element['userId'] == null);
+            if (emptyIndex != -1) {
+              s.emit("acceptSeat", {
+                "userId": data['userId'],
+                "seatIndex": emptyIndex,
+                "liveRoom": widget.liveStreamingId,
+                "liveStreamingId": widget.liveStreamingId,
+              });
+              Fluttertoast.showToast(msg: "Approved call request for ${data['name']}");
+            } else {
+              Fluttertoast.showToast(msg: "All seats are full");
+            }
+            Get.back();
+          },
+          onCancel: () {
+            s.emit("declineSeat", {
+              "userId": data['userId'],
+              "liveRoom": widget.liveStreamingId,
+              "liveStreamingId": widget.liveStreamingId,
+            });
+            Get.back();
+          },
+        );
+      }
+    });
+
+    s.on("declineSeat", (data) {
+      if (data is Map && data['userId']?.toString() == userID) {
+        log("[Socket] Join request declined by host.");
+        if (mounted) {
+          setState(() {
+            _isJoinRequestSent = false;
+          });
+        }
+        Fluttertoast.showToast(
+            msg: "Join request was declined by the host.",
+            backgroundColor: Colors.redAccent);
+      }
+    });
+
+    s.on("updateSeatVideo", (data) {
+      if (mounted && data is Map) {
+        setState(() {
+          int index = int.tryParse((data['seatIndex'] ?? -1).toString()) ?? -1;
+          if (index >= 0 && index < seats.length) {
+            seats[index]['isVideoMuted'] = data['isVideoMuted'];
+          }
+        });
+      }
+    });
+
+    s.connect();
   }
 
   void _showEntranceEffect(String name, int level) {
@@ -747,8 +780,37 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
     _connectionTimeoutTimer?.cancel();
     _fallbackTimer?.cancel();
     _rewardTimer?.cancel();
+    scrollController1.dispose();
+    textEditingController.dispose();
     if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
       liveStreamingController.closeLive(widget.liveStreamingId);
+    }
+    final s = _mySocket;
+    if (s != null) {
+      try {
+        final mySeatIdx = seats.indexWhere((st) => st is Map && st['userId']?.toString() == userID);
+        if (mySeatIdx != -1) {
+          s.emit("leaveSeat", {
+            "mongoId": widget.mongoId,
+            "liveStreamingId": widget.liveStreamingId,
+            "userId": userID,
+            "seatIndex": mySeatIdx,
+          });
+        }
+        s.emit("lessView", {
+          "userId": userID,
+          "name": userName,
+          "profileImage": userProfile.value,
+          "liveStreamingId": widget.liveStreamingId,
+          "mongoId": widget.mongoId,
+        });
+      } catch (_) {}
+      try {
+        s.clearListeners();
+        s.disconnect();
+        s.dispose();
+      } catch (_) {}
+      _mySocket = null;
     }
     if (_hasCreatedEngine) {
       releaseAgoraEngineSafely(_engine);

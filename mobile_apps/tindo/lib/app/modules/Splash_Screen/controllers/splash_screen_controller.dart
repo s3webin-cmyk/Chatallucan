@@ -79,132 +79,154 @@ class SplashScreenController extends GetxController {
   void _connectGlobalSocket() {
     _connectedSocketUserId = userID;
     try {
-      socket.disconnect();
-      socket.dispose();
+      socketOrNull?.disconnect();
+      socketOrNull?.dispose();
     } catch (_) {}
-    socket = io.io(
+    final s = io.io(
         Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"globalRoom": userID}).build());
-    socket.connect();
-    socket.onConnect((data) {
-      socket.on("vipUpdated", (data) {
-        log("Real-time VIP Updated: $data");
-        if (data != null) {
-          isVip.value = data["isVip"] == true;
-          userVipLevel.value = (data["vipLevel"] ?? 0).toInt();
-          if (data["currentPendant"] != null && data["currentPendant"].toString().isNotEmpty) {
-            currentPendant.value = data["currentPendant"].toString();
-            getstorage.write("currentPendant", currentPendant.value);
-          }
-          if (data["diamond"] != null) {
-            userDiamond.value = (data["diamond"]).toInt();
-            getstorage.write("userDiamond", userDiamond.value);
-          }
-          if (data["coin"] != null) {
-            userCoins.value = (data["coin"]).toInt();
-            getstorage.write("UserCoins", userCoins.value);
-          }
-          getstorage.write("isVip", isVip.value);
-          getstorage.write("userVipLevel", userVipLevel.value);
-          Fluttertoast.showToast(
-            msg: "🎉 Real-Time Update: VIP Level ${userVipLevel.value} Privileges Granted!",
-            backgroundColor: Colors.amber,
-            textColor: Colors.black,
-            toastLength: Toast.LENGTH_LONG,
-          );
+    socket = s;
+
+    void applyBalancePayload(dynamic data) {
+      if (data is! Map) return;
+      final parsedCoin = num.tryParse("${data["coin"]}")?.toInt();
+      if (parsedCoin != null) {
+        userCoins.value = parsedCoin;
+        getstorage.write("UserCoins", userCoins.value);
+      }
+      final parsedDiamond = num.tryParse("${data["diamond"]}")?.toInt();
+      if (parsedDiamond != null) {
+        userDiamond.value = parsedDiamond;
+        getstorage.write("userDiamond", userDiamond.value);
+      }
+      final parsedVipCoins = num.tryParse("${data["vipCoinBalance"]}")?.toInt();
+      if (parsedVipCoins != null) {
+        userVipCoins.value = parsedVipCoins;
+      }
+      final parsedStars = num.tryParse("${data["starBalance"]}")?.toInt();
+      if (parsedStars != null) {
+        userVipStars.value = parsedStars;
+      }
+    }
+
+    s.off("vipUpdated");
+    s.on("vipUpdated", (data) {
+      log("Real-time VIP Updated: $data");
+      if (data is Map) {
+        isVip.value = parseSafeBool(data["isVip"]);
+        userVipLevel.value = num.tryParse("${data["vipLevel"] ?? 0}")?.toInt() ?? 0;
+        if (data["currentPendant"] != null && data["currentPendant"].toString().isNotEmpty) {
+          currentPendant.value = data["currentPendant"].toString();
+          getstorage.write("currentPendant", currentPendant.value);
         }
-      });
-      void applyBalancePayload(dynamic data) {
-        if (data is! Map) return;
-        if (data["coin"] != null) {
-          userCoins.value = (data["coin"] as num).toInt();
-          getstorage.write("UserCoins", userCoins.value);
-        }
-        if (data["diamond"] != null) {
-          userDiamond.value = (data["diamond"] as num).toInt();
+        final parsedDiamond = num.tryParse("${data["diamond"]}")?.toInt();
+        if (parsedDiamond != null) {
+          userDiamond.value = parsedDiamond;
           getstorage.write("userDiamond", userDiamond.value);
         }
-        if (data["vipCoinBalance"] != null) {
-          userVipCoins.value = (data["vipCoinBalance"] as num).toInt();
+        final parsedCoin = num.tryParse("${data["coin"]}")?.toInt();
+        if (parsedCoin != null) {
+          userCoins.value = parsedCoin;
+          getstorage.write("UserCoins", userCoins.value);
         }
-        if (data["starBalance"] != null) {
-          userVipStars.value = (data["starBalance"] as num).toInt();
-        }
+        getstorage.write("isVip", isVip.value);
+        getstorage.write("userVipLevel", userVipLevel.value);
+        Fluttertoast.showToast(
+          msg: "🎉 Real-Time Update: VIP Level ${userVipLevel.value} Privileges Granted!",
+          backgroundColor: Colors.amber,
+          textColor: Colors.black,
+          toastLength: Toast.LENGTH_LONG,
+        );
       }
-      socket.on("balanceUpdated", applyBalancePayload);
-      socket.on("balanceUpdate", applyBalancePayload);
-      socket.on("walletUpdate", applyBalancePayload);
-      socket.on("currencyReceived", (data) {
-        log("Real-time Currency Received: $data");
-        if (data != null) {
-          final sender = data["senderName"] ?? "A user";
-          final type = data["type"] ?? "coins";
-          final amount = data["amount"] ?? 0;
-          final customMsg = (data["message"] ?? "").toString().trim();
-          final body = customMsg.isNotEmpty ? customMsg : "💰 $sender sent you $amount $type!";
-          Get.snackbar(
-            "💰 Transfer Received",
-            body,
-            snackPosition: SnackPosition.TOP,
-            backgroundColor: Colors.green.shade700,
-            colorText: Colors.white,
-            duration: const Duration(seconds: 4),
-          );
-          Fluttertoast.showToast(
-            msg: body,
-            backgroundColor: Colors.green,
-            textColor: Colors.white,
-            toastLength: Toast.LENGTH_LONG,
-          );
-        }
-      });
-      socket.on("giftNotification", (data) {
-        log("Real-time Gift Notification: $data");
-        if (data is Map) {
-          final sender = data["senderName"] ?? "A user";
-          final giftName = data["giftName"] ?? "Gift";
-          final gCount = data["count"] ?? 1;
-          final msg = (data["message"] ?? "🎁 $sender sent you $giftName x$gCount!").toString();
-          Get.snackbar(
-            "🎁 Gift Received!",
-            msg,
-            snackPosition: SnackPosition.TOP,
-            backgroundColor: const Color(0xFF6B48FF),
-            colorText: Colors.white,
-            duration: const Duration(seconds: 4),
-          );
-          Fluttertoast.showToast(
-            msg: msg,
-            backgroundColor: const Color(0xFF6B48FF),
-            textColor: Colors.white,
-            toastLength: Toast.LENGTH_LONG,
-          );
-        }
-      });
-      socket.on("roomInvitation", (data) {
-        log("Real-time Room Invitation: $data");
-        if (data != null) {
-          final host = data["hostName"] ?? "Host";
-          Fluttertoast.showToast(
-            msg: "🎉 $host invited you to join their live room!",
-            backgroundColor: const Color(0xFF7B3AF5),
-            textColor: Colors.white,
-            toastLength: Toast.LENGTH_LONG,
-          );
-        }
-      });
-      socket.on("callRequest", (data) {
-        if (bgCall.value) {
-          log("==============================");
-        } else {
-          Get.to(() => VideoCallreceive(
-                callerName: '${data["callerName"]}',
-                callerImage: '${data["callerImage"]}',
-                callID: '${data["callId"]}',
-                receiveCallData: data,
-              ));
-        }
-      });
     });
+
+    s.off("balanceUpdated");
+    s.on("balanceUpdated", applyBalancePayload);
+    s.off("balanceUpdate");
+    s.on("balanceUpdate", applyBalancePayload);
+    s.off("walletUpdate");
+    s.on("walletUpdate", applyBalancePayload);
+
+    s.off("currencyReceived");
+    s.on("currencyReceived", (data) {
+      log("Real-time Currency Received: $data");
+      if (data is Map) {
+        final sender = data["senderName"] ?? "A user";
+        final type = data["type"] ?? "coins";
+        final amount = data["amount"] ?? 0;
+        final customMsg = (data["message"] ?? "").toString().trim();
+        final body = customMsg.isNotEmpty ? customMsg : "💰 $sender sent you $amount $type!";
+        Get.snackbar(
+          "💰 Transfer Received",
+          body,
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: Colors.green.shade700,
+          colorText: Colors.white,
+          duration: const Duration(seconds: 4),
+        );
+        Fluttertoast.showToast(
+          msg: body,
+          backgroundColor: Colors.green,
+          textColor: Colors.white,
+          toastLength: Toast.LENGTH_LONG,
+        );
+      }
+    });
+
+    s.off("giftNotification");
+    s.on("giftNotification", (data) {
+      log("Real-time Gift Notification: $data");
+      if (data is Map) {
+        final sender = data["senderName"] ?? "A user";
+        final giftName = data["giftName"] ?? "Gift";
+        final gCount = data["count"] ?? 1;
+        final msg = (data["message"] ?? "🎁 $sender sent you $giftName x$gCount!").toString();
+        Get.snackbar(
+          "🎁 Gift Received!",
+          msg,
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: const Color(0xFF6B48FF),
+          colorText: Colors.white,
+          duration: const Duration(seconds: 4),
+        );
+        Fluttertoast.showToast(
+          msg: msg,
+          backgroundColor: const Color(0xFF6B48FF),
+          textColor: Colors.white,
+          toastLength: Toast.LENGTH_LONG,
+        );
+      }
+    });
+
+    s.off("roomInvitation");
+    s.on("roomInvitation", (data) {
+      log("Real-time Room Invitation: $data");
+      if (data is Map) {
+        final host = data["hostName"] ?? "Host";
+        Fluttertoast.showToast(
+          msg: "🎉 $host invited you to join their live room!",
+          backgroundColor: const Color(0xFF7B3AF5),
+          textColor: Colors.white,
+          toastLength: Toast.LENGTH_LONG,
+        );
+      }
+    });
+
+    s.off("callRequest");
+    s.on("callRequest", (data) {
+      if (data is! Map) return;
+      if (bgCall.value) {
+        log("==============================");
+      } else {
+        Get.to(() => VideoCallreceive(
+              callerName: '${data["callerName"] ?? ""}',
+              callerImage: '${data["callerImage"] ?? ""}',
+              callID: '${data["callId"] ?? ""}',
+              receiveCallData: data,
+            ));
+      }
+    });
+
+    s.connect();
   }
 
   Future settingCall() async {
@@ -216,27 +238,29 @@ class SplashScreenController extends GetxController {
       log("Success value :: ${success.value}");
       log("Setting is active or not :: ${settingmodel!.setting!.isAppActive}");
       
-      plusCoins.value = settingmodel!.setting!.coin!.toInt();
-      plusdiamond.value = settingmodel!.setting!.diamond!.toInt();
-      withdrawLimit.value = settingmodel!.setting!.withdrawLimit!.toInt();
-      videoCallCharge = settingmodel!.setting!.videoCallCharge!.toInt();
+      final setting = settingmodel!.setting!;
+      plusCoins.value = setting.coin?.toInt() ?? 0;
+      plusdiamond.value = setting.diamond?.toInt() ?? 0;
+      withdrawLimit.value = setting.withdrawLimit?.toInt() ?? 0;
+      videoCallCharge = setting.videoCallCharge?.toInt() ?? 0;
       //// ==== StripPay ===== \\\\\
-      stripActive = settingmodel!.setting!.stripeSwitch!;
-      stripPublishableKey = settingmodel!.setting!.stripePublishableKey.toString();
-      stripSecrateKey = settingmodel!.setting!.stripeSecretKey.toString();
+      stripActive = setting.stripeSwitch ?? false;
+      stripPublishableKey = (setting.stripePublishableKey ?? "").toString();
+      stripSecrateKey = (setting.stripeSecretKey ?? "").toString();
       Stripe.publishableKey = stripPublishableKey;
       log("Stripe keys :: $stripPublishableKey \n $stripSecrateKey");
       //// ==== GooglePay ===== \\\\
-      googlepayActive.value = settingmodel!.setting!.googlePlaySwitch!;
+      googlepayActive.value = setting.googlePlaySwitch ?? true;
       ///// ====== RazorPay ==== \\\\
-      razorPayActive = settingmodel!.setting!.razorPay!;
-      appCertificate = settingmodel!.setting!.agoraCertificate ?? "";
-      appId = settingmodel!.setting!.agoraKey ?? "";
+      razorPayActive = setting.razorPay ?? false;
+      appCertificate = setting.agoraCertificate ?? "";
+      appId = setting.agoraKey ?? "";
       getstorage.write("agoraKey", appId);
       getstorage.write("agoraCertificate", appCertificate);
-      termAndCondition = "${settingmodel!.setting!.termAndCondition}";
-      contactSupport = "${settingmodel!.setting!.contactSupport}";
-      howToWithdraw = "${settingmodel!.setting!.howToWithdraw}";
+      privacyPolicyLink = setting.privacyPolicyLink ?? "";
+      termAndCondition = setting.termAndCondition ?? "";
+      contactSupport = setting.contactSupport ?? "";
+      howToWithdraw = setting.howToWithdraw ?? "";
       // Feature flags from admin panel
       isStoryActive = settingmodel!.setting!.isStory ?? true;
       isQRCodeActive = settingmodel!.setting!.isQRCode ?? true;
@@ -290,18 +314,24 @@ class SplashScreenController extends GetxController {
   //// ====== FireBase Notification ======= \\\\\
   Future profileGet() async {
     profileData = await UserProfileServices().userProfileServices(userID, userID);
-    if (profileData["status"] == true &&
-        getstorage.read('login') == true &&
-        profileData["userProfile"]["isBlock"] == false) {
+    final userProfileMap = (profileData is Map && profileData["userProfile"] is Map)
+        ? profileData["userProfile"] as Map
+        : null;
+    final isBlocked = parseSafeBool(userProfileMap?["isBlock"]);
+    final isLoggedIn = getstorage.read('login') == true;
 
-      userCoins.value = num.tryParse("${profileData["userProfile"]["coin"] ?? 0}")?.toInt() ?? 0;
-      
+    if (profileData is Map &&
+        profileData["status"] == true &&
+        userProfileMap != null &&
+        isLoggedIn &&
+        !isBlocked) {
+      userCoins.value = num.tryParse("${userProfileMap["coin"] ?? 0}")?.toInt() ?? 0;
+
       // Update global verification status
-      isVerified.value = parseSafeBool(profileData["userProfile"]["isVerified"]);
+      isVerified.value = parseSafeBool(userProfileMap["isVerified"]);
       log("Global isVerified status set to: ${isVerified.value}");
-      
-      
-      userDiamond.value = num.tryParse("${profileData["userProfile"]["diamond"] ?? 0}")?.toInt() ?? 0;
+
+      userDiamond.value = num.tryParse("${userProfileMap["diamond"] ?? 0}")?.toInt() ?? 0;
       getstorage.write("UserCoins", userCoins.value);
       getstorage.write("userDiamond", userDiamond.value);
       if (notificationVisit.value == false && branchIOVisit.value == false) {
@@ -310,13 +340,13 @@ class SplashScreenController extends GetxController {
           Get.offAll(const MyApp());
         }
       }
-    } else if (getstorage.read('login') == false && (profileData["userProfile"] == null || profileData["userProfile"]["isBlock"] == false)) {
+    } else if (!isLoggedIn && (userProfileMap == null || !isBlocked)) {
       Get.offAllNamed(Routes.LOGIN);
     } else {
-      if (profileData["userProfile"]["isBlock"] == true) {
+      if (isBlocked) {
         userBlock.value = true;
       }
-      log("============>>> Status =${profileData["status"]}");
+      log("============>>> Status =${profileData is Map ? profileData["status"] : null}");
     }
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'AudioLiveScreen.dart';
 import 'GraphicalGameIcon.dart';
 import 'TruthDareAudioScreen.dart';
 import 'VideoRoomScreen.dart';
@@ -141,17 +142,47 @@ class RoomModeBottomSheet extends StatelessWidget {
 
         Navigator.of(context).pop();
         if (title == "Chat") {
-          onSwitchMode?.call("chat");
+          if (onSwitchMode != null) {
+            onSwitchMode!("chat");
+          } else {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              Get.off(() => AudioLiveScreen(
+                token: token,
+                liveRoomId: liveRoomId,
+                clientRole: clientRole,
+                channelName: channelName,
+                liveHostId: liveHostId,
+                mongoID: mongoID,
+                liveHostName: liveHostName,
+                liveHostImage: liveHostImage,
+                adminId: adminId,
+                adminName: adminName,
+                adminImage: adminImage,
+                roomTitle: roomTitle,
+                backgroundSkin: backgroundSkin,
+              ));
+            });
+          }
         } else if (title == "Truth & Dare") {
+          if (currentMode.toLowerCase() == "truthdare") {
+            Fluttertoast.showToast(msg: "You are already in Truth & Dare");
+            return;
+          }
           onSwitchMode?.call("truthDare");
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            Get.to(() => TruthDareAudioScreen(
+            Get.off(() => TruthDareAudioScreen(
               token: token,
               channelName: channelName,
               mongoID: mongoID,
               clientRole: clientRole,
               liveRoomId: liveRoomId,
               liveHostId: liveHostId,
+              liveHostName: liveHostName,
+              liveHostImage: liveHostImage,
+              adminId: adminId,
+              adminName: adminName,
+              adminImage: adminImage,
+              roomTitle: roomTitle,
             ));
           });
         } else if (title == "Video Room" || title == "Video" || title == "Video Chat") {
@@ -159,7 +190,7 @@ class RoomModeBottomSheet extends StatelessWidget {
             onSwitchMode!("videoRoom");
           } else {
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              Get.to(() => VideoRoomScreen(
+              Get.off(() => VideoRoomScreen(
                 token: token,
                 liveRoomId: liveRoomId,
                 clientRole: clientRole,
