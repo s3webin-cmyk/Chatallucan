@@ -63,6 +63,7 @@ class MyAppController extends GetxController {
       final credential = GoogleAuthProvider.credential(accessToken: googleAuth.accessToken, idToken: googleAuth.idToken);
       await FirebaseAuth.instance.signInWithCredential(credential);
       if (FirebaseAuth.instance.currentUser != null) {
+        final String? firebaseIdToken = await FirebaseAuth.instance.currentUser?.getIdToken();
 
         ///=====call API====== ///
 
@@ -84,7 +85,9 @@ class MyAppController extends GetxController {
           country: userCountry ?? "India",
           profileImage: file,
           gender: '',
-          idToken: googleAuth.idToken,
+          idToken: (firebaseIdToken != null && firebaseIdToken.isNotEmpty)
+              ? firebaseIdToken
+              : googleAuth.idToken,
         );
 
         if (data != null) {
@@ -93,6 +96,9 @@ class MyAppController extends GetxController {
               QuickLoginController quickLoginController = Get.put(QuickLoginController());
               quickLoginController.isRegistrationRequired.value = true;
               quickLoginController.nameController.text = safeGoogleName;
+              quickLoginController.pendingIdToken = (firebaseIdToken != null && firebaseIdToken.isNotEmpty)
+                  ? firebaseIdToken
+                  : googleAuth.idToken;
               Get.to(() => const QuickLoginScreen());
             } else {
               Fluttertoast.showToast(

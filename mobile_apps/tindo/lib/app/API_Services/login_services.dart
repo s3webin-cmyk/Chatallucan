@@ -124,9 +124,15 @@ class LoginServices extends GetxService {
           persistSessionFromResponse(userdata);
           updateFCM();
         }
-        return LoginModel.fromJson(jsonDecode(response.body));
+        return LoginModel.fromJson(userdata);
       } else {
-        log("login response: ${response.statusCode.toString()}");
+        log("login response: ${response.statusCode.toString()} ${response.body}");
+        try {
+          var errData = jsonDecode(response.body);
+          if (errData is Map<String, dynamic>) {
+            return LoginModel.fromJson(errData);
+          }
+        } catch (_) {}
       }
     } catch (e) {
       throw Exception(e);
@@ -185,9 +191,15 @@ class LoginServices extends GetxService {
           persistSessionFromResponse(userdata);
           updateFCM();
         }
-        return LoginModel.fromJson(jsonDecode(response.body));
+        return LoginModel.fromJson(userdata);
       } else {
-        log("signup response: ${response.statusCode.toString()}");
+        log("signup response: ${response.statusCode.toString()} ${response.body}");
+        try {
+          var errData = jsonDecode(response.body);
+          if (errData is Map<String, dynamic>) {
+            return LoginModel.fromJson(errData);
+          }
+        } catch (_) {}
       }
     } catch (e) {
       throw Exception(e);

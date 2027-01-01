@@ -28,6 +28,7 @@ class QuickLoginController extends GetxController {
   TextEditingController locationController = TextEditingController();
   TextEditingController referralController = TextEditingController();
   var isRegistrationRequired = true.obs;
+  String? pendingIdToken;
   var isLoginMode = false.obs;
   List<String> nicName = [
     "Edward Bailey",
@@ -122,6 +123,7 @@ class QuickLoginController extends GetxController {
             gender: gender,
             agentCode: referralController.text,
             profileImage: file,
+            idToken: pendingIdToken,
           );
         } else {
           data = await LoginServices().loginServices(
@@ -134,6 +136,7 @@ class QuickLoginController extends GetxController {
             country: locationController.text,
             gender: gender,
             profileImage: file,
+            idToken: pendingIdToken,
           );
         }
 
