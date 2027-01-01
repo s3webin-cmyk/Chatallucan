@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../API_Services/app_url.dart';
+import '../API_Services/auth_headers.dart';
 import '../data/APP_variables/AppVariable.dart';
 
 /// Result of a PayU payment attempt.
@@ -26,10 +27,7 @@ class PayuResult {
 /// 3. Server verifies the payment with PayU and credits the coins.
 /// 4. App asks the server for the final state and the new balance.
 class PayuService {
-  static Map<String, String> get _headers => {
-        'key': Constant.SECRET_KEY,
-        'Content-Type': 'application/json; charset=UTF-8',
-      };
+  static Map<String, String> get _headers => AuthHeaders.headers(json: true);
 
   static Future<PayuResult> pay({String? coinPlanId, double? amount}) async {
     try {

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
-import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 
 class MessageRequestService {
   static Future<Map<String, dynamic>> sendRequest(
@@ -9,10 +9,7 @@ class MessageRequestService {
     try {
       final response = await http.post(
         Uri.parse('${Constant.BASE_URL}messageRequest/send'),
-        headers: {
-          'Content-Type': 'application/json',
-          'token': getstorage.read('token') ?? '',
-        },
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({'receiverId': receiverId, 'message': message}),
       );
       return jsonDecode(response.body);
@@ -25,7 +22,7 @@ class MessageRequestService {
     try {
       final response = await http.get(
         Uri.parse('${Constant.BASE_URL}messageRequest/incoming'),
-        headers: {'token': getstorage.read('token') ?? ''},
+        headers: AuthHeaders.headers(),
       );
       return jsonDecode(response.body);
     } catch (e) {
@@ -38,10 +35,7 @@ class MessageRequestService {
     try {
       final response = await http.put(
         Uri.parse('${Constant.BASE_URL}messageRequest/respond/$requestId'),
-        headers: {
-          'Content-Type': 'application/json',
-          'token': getstorage.read('token') ?? '',
-        },
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({'action': action}),
       );
       return jsonDecode(response.body);
@@ -54,7 +48,7 @@ class MessageRequestService {
     try {
       final response = await http.get(
         Uri.parse('${Constant.BASE_URL}messageRequest/status/$receiverId'),
-        headers: {'token': getstorage.read('token') ?? ''},
+        headers: AuthHeaders.headers(),
       );
       return jsonDecode(response.body);
     } catch (e) {

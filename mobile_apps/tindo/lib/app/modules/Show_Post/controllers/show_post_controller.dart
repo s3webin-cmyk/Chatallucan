@@ -19,6 +19,7 @@ import '../../../API_Services/getall_post_services.dart';
 import '../../../API_Services/userthumblist_service.dart';
 import '../../../API_Services/postgiftsend_service.dart';
 import '../../../API_Services/app_url.dart';
+import '../../../API_Services/auth_headers.dart';
 import '../../../API_Services/report_services.dart';
 import '../../../API_Services/follow_request_services.dart';
 import '../../../data/APP_variables/AppVariable.dart';
@@ -246,8 +247,11 @@ class ShowPostController extends GetxController {
 
   /// ==== send gift === \\\\
   Future sendGift({required String giftId, required String postId, required int index, required coin}) async {
-    getAllPostModel!.userPost![index].userGift?.add(UserGift(
-        gift: "", id: giftId, userId: userID, profileImage: userProfile.value, name: userName, postId: postId));
+    final userPosts = getAllPostModel?.userPost;
+    if (userPosts != null && index >= 0 && index < userPosts.length) {
+      userPosts[index].userGift?.add(UserGift(
+          gift: "", id: giftId, userId: userID, profileImage: userProfile.value, name: userName, postId: postId));
+    }
     postGiftSendServiceModel = await PostGiftSendService.postGiftSend(
       giftId: giftId,
       userId: userID,
@@ -289,7 +293,7 @@ class ShowPostController extends GetxController {
       
       http.post(
         Uri.parse(fullUrl),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       ).then((response) {
         dev.log("Increment Views Response: ${response.statusCode} - ${response.body}");
         if (response.statusCode == 200) {

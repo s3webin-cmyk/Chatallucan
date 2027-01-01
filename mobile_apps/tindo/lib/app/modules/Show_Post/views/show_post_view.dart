@@ -25,6 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LuxuryGiftSheet.dart';
 
 import '../../../API_Services/app_url.dart';
+import '../../../API_Services/auth_headers.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:chat_all_u_can/app/custom/AgeVerificationDialog.dart';
 import '../../home/views/Live Streaming/AudioLiveScreen.dart';
@@ -1753,7 +1754,7 @@ class _PostVideoPlayerState extends State<PostVideoPlayer> {
           : Constant.BASE_URL;
       final response = await http.post(
         Uri.parse("$baseUrlClean/post/incrementViews?postId=${widget.postId}"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (response.statusCode == 200) {
         log("View incremented for ${widget.postId}");

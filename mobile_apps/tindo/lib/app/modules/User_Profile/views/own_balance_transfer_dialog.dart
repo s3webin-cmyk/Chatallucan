@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 
 /// Shows a shared transfer dialog allowing an Agency ID or Limited Admin
@@ -196,7 +197,7 @@ Future<void> showOwnBalanceTransferDialog({
                       try {
                         final res = await http.post(
                           Uri.parse(endpointUrl),
-                          headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+                          headers: AuthHeaders.headers(json: true),
                           body: jsonEncode({
                             senderIdFieldName: senderIdValue,
                             "targetUserId": targetUser["_id"],

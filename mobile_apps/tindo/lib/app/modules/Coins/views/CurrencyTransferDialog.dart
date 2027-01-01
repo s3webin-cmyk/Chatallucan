@@ -5,6 +5,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 
 class CurrencyTransferDialog extends StatefulWidget {
@@ -93,10 +94,7 @@ class _CurrencyTransferDialogState extends State<CurrencyTransferDialog> {
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}user/transferCurrency"),
-        headers: {
-          "key": Constant.SECRET_KEY,
-          "Content-Type": "application/json",
-        },
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "senderId": userID,
           "receiverId": widget.targetUserId,

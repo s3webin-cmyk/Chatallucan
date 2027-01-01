@@ -5,6 +5,7 @@ import 'package:chat_all_u_can/app/modules/User_Profile/controllers/UserPostCont
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 
 class EditPostScreen extends StatefulWidget {
@@ -36,10 +37,7 @@ class _EditPostScreenState extends State<EditPostScreen> {
           : Constant.BASE_URL;
       final response = await http.patch(
         Uri.parse("$baseUrlClean/post"), 
-        headers: {
-          "key": Constant.SECRET_KEY,
-          "Content-Type": "application/json"
-        },
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "postId": widget.postId,
           "description": _controller.text,
