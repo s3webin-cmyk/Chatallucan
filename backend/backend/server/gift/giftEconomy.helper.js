@@ -62,11 +62,57 @@ function computeGiftCost(unitDiamondPrice, count = 1, currencyType = "diamond", 
   };
 }
 
+function splitGiftPoolExact(totalAmount, recipientCount) {
+  const n = Math.max(1, Math.floor(Number(recipientCount) || 1));
+  const total = Math.max(0, Math.floor(Number(totalAmount) || 0));
+  const base = Math.floor(total / n);
+  const rem = total % n;
+  const shares = new Array(n);
+  for (let i = 0; i < n; i++) {
+    shares[i] = base + (i < rem ? 1 : 0);
+  }
+  return shares;
+}
+
 /**
  * Validates VIP access & deducts exact currency from senderUser in-memory (caller saves).
  */
-function debitSenderForGift(senderUser, unitDiamondPrice, count = 1, currencyType = "diamond", isFree = false) {
-  const cost = computeGiftCost(unitDiamondPrice, count, currencyType, isFree);
+function debitSenderForGift(
+  senderUser,
+  unitDiamondPrice,
+  count = 1,
+  currencyType = "diamond",
+  isFree = false,
+  options = {}
+) {
+  const rawCount = Number(count);
+  if (!Number.isFinite(rawCount) || rawCount <= 0) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: "Gift count must be positive.",
+      currencyType: normalizeGiftCurrency(currencyType, true),
+      unitsNeeded: 0,
+      diamondEquivalent: 0,
+      intimacyPoints: 0,
+    };
+  }
+  if (
+    options?.isSelfGift === true ||
+    (options?.receiverId && senderUser?._id && options.receiverId.toString() === senderUser._id.toString())
+  ) {
+    return {
+      ok: false,
+      statusCode: 400,
+      message: "Self-gifting is not allowed.",
+      currencyType: normalizeGiftCurrency(currencyType, true),
+      unitsNeeded: 0,
+      diamondEquivalent: 0,
+      intimacyPoints: 0,
+    };
+  }
+
+  const cost = computeGiftCost(unitDiamondPrice, rawCount, currencyType, isFree);
   if (cost.unitsNeeded <= 0) {
     return { ok: true, ...cost };
   }
@@ -107,7 +153,9 @@ function debitSenderForGift(senderUser, unitDiamondPrice, count = 1, currencyTyp
     senderUser.diamond = have - cost.unitsNeeded;
   }
 
-  senderUser.spentCoin = (senderUser.spentCoin || 0) + cost.diamondEquivalent;
+  if (!options?.skipSpentCoin) {
+    senderUser.spentCoin = (senderUser.spentCoin || 0) + cost.diamondEquivalent;
+  }
   return { ok: true, ...cost };
 }
 
@@ -128,9 +176,12 @@ async function awardGiftIntimacy(senderId, receiverIds, totalDiamondEquivalent) 
   );
   if (uniqueReceivers.length === 0) return 0;
 
-  const perReceiverGain = Math.max(1, Math.floor(gain / uniqueReceivers.length));
+  const shares = splitGiftPoolExact(gain, uniqueReceivers.length);
 
-  for (const rId of uniqueReceivers) {
+  for (let i = 0; i < uniqueReceivers.length; i++) {
+    const rId = uniqueReceivers[i];
+    const rGain = shares[i];
+    if (rGain <= 0) continue;
     try {
       await Promise.all([
         ChatTopic.updateMany(
@@ -140,7 +191,7 @@ async function awardGiftIntimacy(senderId, receiverIds, totalDiamondEquivalent) 
               { senderId: rId, receiverId: sId },
             ],
           },
-          { $inc: { intimacyLevel: perReceiverGain } }
+          { $inc: { intimacyLevel: rGain } }
         ),
         Relationship.updateMany(
           {
@@ -149,13 +200,13 @@ async function awardGiftIntimacy(senderId, receiverIds, totalDiamondEquivalent) 
               { user1: rId, user2: sId },
             ],
           },
-          { $inc: { intimacyLevel: perReceiverGain } }
+          { $inc: { intimacyLevel: rGain } }
         ),
-        User.findByIdAndUpdate(rId, { $inc: { intimacyScore: perReceiverGain } }),
+        User.findByIdAndUpdate(rId, { $inc: { intimacyScore: rGain } }),
       ]);
 
       if (global.io) {
-        const payload = { senderId: sId, receiverId: rId, gain: perReceiverGain };
+        const payload = { senderId: sId, receiverId: rId, gain: rGain };
         global.io.to(sId).emit("intimacyUpdated", payload);
         global.io.to(rId).emit("intimacyUpdated", payload);
       }
@@ -163,7 +214,7 @@ async function awardGiftIntimacy(senderId, receiverIds, totalDiamondEquivalent) 
       console.log("awardGiftIntimacy error:", err.message);
     }
   }
-  return perReceiverGain;
+  return shares[0] || 0;
 }
 
 module.exports = {
@@ -172,6 +223,7 @@ module.exports = {
   normalizeGiftCurrency,
   clampGiftDiamondPrice,
   computeGiftCost,
+  splitGiftPoolExact,
   debitSenderForGift,
   awardGiftIntimacy,
 };
