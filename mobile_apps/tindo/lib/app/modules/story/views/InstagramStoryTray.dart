@@ -103,7 +103,7 @@ class InstagramStoryTray extends StatelessWidget {
                 Container(
                   width: 62,
                   height: 62,
-                  padding: const EdgeInsets.all(2.5),
+                  padding: EdgeInsets.all(hasMyStory ? 2.2 : 0),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: hasMyStory
@@ -122,30 +122,45 @@ class InstagramStoryTray extends StatelessWidget {
                         : Border.all(color: Colors.grey.shade300, width: 1.5),
                   ),
                   child: Container(
-                    padding: const EdgeInsets.all(2),
+                    padding: EdgeInsets.all(hasMyStory ? 1.5 : 0),
                     decoration: const BoxDecoration(
                       color: Colors.white,
                       shape: BoxShape.circle,
                     ),
                     child: ClipOval(
-                      child: Obx(
-                        () => (userProfile.value.isEmpty ||
-                                userProfile.value == "null")
-                            ? CircleAvatar(
-                                backgroundColor: Colors.grey.withOpacity(0.1),
-                                backgroundImage:
-                                    (getstorage.read('Gender') == "male")
-                                        ? AssetImage(AppImages.maleUser)
-                                        : AssetImage(AppImages.femaleUser),
-                              )
-                            : CachedNetworkImage(
-                                imageUrl: _resolveImage(userProfile.value),
-                                fit: BoxFit.cover,
-                                placeholder: (c, u) => AppMediaImage(AppImages.profileImagePlaceHolder,
-                                    fit: BoxFit.cover),
-                                errorWidget: (c, u, e) => AppMediaImage(AppImages.profileImagePlaceHolder,
-                                    fit: BoxFit.cover),
-                              ),
+                      child: SizedBox(
+                        width: 58,
+                        height: 58,
+                        child: Obx(
+                          () => (userProfile.value.isEmpty ||
+                                  userProfile.value == "null")
+                              ? Image.asset(
+                                  (getstorage.read('Gender') == "male")
+                                      ? AppImages.maleUser
+                                      : AppImages.femaleUser,
+                                  width: 58,
+                                  height: 58,
+                                  fit: BoxFit.cover,
+                                )
+                              : AppAnimatedAwareNetworkImage(
+                                  imageUrl: _resolveImage(userProfile.value),
+                                  width: 58,
+                                  height: 58,
+                                  fit: BoxFit.cover,
+                                  placeholder: AppMediaImage(
+                                    AppImages.maleUser,
+                                    width: 58,
+                                    height: 58,
+                                    fit: BoxFit.cover,
+                                  ),
+                                  errorWidget: Image.asset(
+                                    AppImages.maleUser,
+                                    width: 58,
+                                    height: 58,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                        ),
                       ),
                     ),
                   ),
@@ -220,7 +235,7 @@ class InstagramStoryTray extends StatelessWidget {
             Container(
               width: 62,
               height: 62,
-              padding: const EdgeInsets.all(2.5),
+              padding: const EdgeInsets.all(2.2),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: isViewed
@@ -242,27 +257,43 @@ class InstagramStoryTray extends StatelessWidget {
                       ),
               ),
               child: Container(
-                padding: const EdgeInsets.all(2),
+                padding: const EdgeInsets.all(1.5),
                 decoration: const BoxDecoration(
                   color: Colors.white,
                   shape: BoxShape.circle,
                 ),
                 child: ClipOval(
-                  child: (uStory.profileImage == null ||
-                          uStory.profileImage!.isEmpty ||
-                          uStory.profileImage == "null")
-                      ? CircleAvatar(
-                          backgroundColor: Colors.grey.shade200,
-                          backgroundImage: AssetImage(AppImages.maleUser),
-                        )
-                      : CachedNetworkImage(
-                          imageUrl: _resolveImage(uStory.profileImage),
-                          fit: BoxFit.cover,
-                          placeholder: (c, u) => AppMediaImage(AppImages.profileImagePlaceHolder,
-                              fit: BoxFit.cover),
-                          errorWidget: (c, u, e) => AppMediaImage(AppImages.profileImagePlaceHolder,
-                              fit: BoxFit.cover),
-                        ),
+                  child: SizedBox(
+                    width: 55,
+                    height: 55,
+                    child: (uStory.profileImage == null ||
+                            uStory.profileImage!.isEmpty ||
+                            uStory.profileImage == "null")
+                        ? Image.asset(
+                            AppImages.maleUser,
+                            width: 55,
+                            height: 55,
+                            fit: BoxFit.cover,
+                          )
+                        : AppAnimatedAwareNetworkImage(
+                            imageUrl: _resolveImage(uStory.profileImage),
+                            width: 55,
+                            height: 55,
+                            fit: BoxFit.cover,
+                            placeholder: AppMediaImage(
+                              AppImages.maleUser,
+                              width: 55,
+                              height: 55,
+                              fit: BoxFit.cover,
+                            ),
+                            errorWidget: Image.asset(
+                              AppImages.maleUser,
+                              width: 55,
+                              height: 55,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                  ),
                 ),
               ),
             ),

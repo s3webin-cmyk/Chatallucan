@@ -458,9 +458,9 @@ class _UserProfileViewState extends State<UserProfileView> with SingleTickerProv
                                 AvatarFrameWidget(
                                   imageUrl: _resolveImageStatic(userProfile.value.isNotEmpty ? userProfile.value : (profile != null ? (profile["profileImage"] ?? "") : "")),
                                   size: 68,
-                                  frameId: (profile != null && profile["currentFrame"] != null && profile["currentFrame"].toString().isNotEmpty)
+                                  frameId: (profile != null && profile["currentFrame"] != null)
                                       ? profile["currentFrame"].toString()
-                                      : (getstorage.read("currentFrame")?.toString() ?? (userVipLevel.value > 0 ? "vip_badge_${userVipLevel.value}" : null)),
+                                      : getstorage.read("currentFrame")?.toString(),
                                   showLiveBadge: false,
                                 ),
                                 if (OfficialBadgeWidget.isOfficialUser(profile) || isAppAdmin.value || parseSafeBool(getstorage.read("isAppAdmin")))

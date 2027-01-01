@@ -17,6 +17,10 @@ import 'package:chat_all_u_can/app/services/deep_link_room_service.dart';
 import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 import 'package:chat_all_u_can/app/modules/home/controllers/PartyController.dart';
 import 'package:chat_all_u_can/app/modules/home/views/VideoChatPanelView.dart';
+import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
+import 'package:chat_all_u_can/app/modules/story/controllers/story_controller.dart';
+import 'package:chat_all_u_can/app/modules/story/views/InstagramStoryTray.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live%20Streaming/LiveRoomSwipeViewer.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -264,5 +268,78 @@ void main() {
     } finally {
       FlutterError.onError = prev;
     }
+  });
+
+  testWidgets('AvatarFrameWidget never auto-applies frame from vipLevel or shared userProfile URL', (tester) async {
+    userProfile.value = 'https://api.chatallucan.com/storage/male.png';
+    await getstorage.write('currentFrame', 'frame_frost_stag');
+    userVipLevel.value = 16;
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: AvatarFrameWidget(
+            imageUrl: 'https://api.chatallucan.com/storage/male.png',
+            size: 50,
+            frameId: '',
+            vipLevel: 16,
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+
+    // Container outer box must stay at avatar size 50 (no frameScale multiplier)
+    final sized = tester.widget<SizedBox>(find.byType(SizedBox).first);
+    expect(sized.width, 50.0);
+    expect(sized.height, 50.0);
+  });
+
+  testWidgets('InstagramStoryTray lays out story circles cleanly without errors', (tester) async {
+    final errors = <FlutterErrorDetails>[];
+    final prev = FlutterError.onError;
+    FlutterError.onError = (d) => errors.add(d);
+    try {
+      Get.delete<StoryController>(force: true);
+      Get.put(StoryController(), permanent: true);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpWidget(const GetMaterialApp(home: Scaffold(body: InstagramStoryTray())));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Your story'), findsOneWidget);
+      expect(errors, isEmpty);
+    } finally {
+      FlutterError.onError = prev;
+    }
+  });
+
+  testWidgets('LiveRoomSwipeViewer disables PageView swiping for audio rooms', (tester) async {
+    await tester.pumpWidget(
+      GetMaterialApp(
+        home: LiveRoomSwipeViewer(
+          rooms: [
+            {
+              '_id': 'audio_1',
+              'liveStreamingId': 'audio_1',
+              'name': 'Audio Host 1',
+              'isAudioLive': true,
+              'type': 2,
+            },
+            {
+              '_id': 'audio_2',
+              'liveStreamingId': 'audio_2',
+              'name': 'Audio Host 2',
+              'isAudioLive': true,
+              'type': 2,
+            },
+          ],
+          initialIndex: 0,
+          activeRoomBuilder: (room) => Center(child: Text(room['name']?.toString() ?? '')),
+        ),
+      ),
+    );
+    final pv = tester.widget<PageView>(find.byType(PageView));
+    expect(pv.physics, isA<NeverScrollableScrollPhysics>());
+    expect(LiveRoomSwipeViewer.isAudioRoom({'isAudioLive': true, 'type': 2}), isTrue);
+    expect(LiveRoomSwipeViewer.isAudioRoom({'isVideoRoom': true, 'type': 1}), isFalse);
   });
 }

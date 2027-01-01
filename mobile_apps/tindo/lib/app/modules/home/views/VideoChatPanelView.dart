@@ -59,6 +59,11 @@ class _VideoChatPanelViewState extends State<VideoChatPanelView> {
         (room['liveHostId'] != null && room['liveHostId'].toString() == userID) ||
         (room['liveUserId'] != null && room['liveUserId'].toString() == userID);
 
+    final bool isAudioCinema = room['isAudioLive'] == true || room['type'] == 2;
+    final bool isVideoRoom = room['isVideoRoom'] == true ||
+        room['liveType'] == 'videoRoom' ||
+        (room['mode'] ?? "").toString().toLowerCase() == "videoroom";
+
     if (!isMeHost) {
       final entryRoomId = (room['_id'] ?? room['liveStreamingId'] ?? "").toString();
       final allowed = await RoomPermissionHelper.verifyRoomEntry(
@@ -68,25 +73,25 @@ class _VideoChatPanelViewState extends State<VideoChatPanelView> {
       );
       if (!allowed) return;
 
-      final videoRooms = partyController.liveUsers.where(_isVideoCandidate).toList();
-      if (videoRooms.isNotEmpty) {
-        int idx = videoRooms.indexWhere((r) =>
-            (r['_id'] != null && r['_id'].toString() == room['_id']?.toString()) ||
-            (r['liveStreamingId'] != null && r['liveStreamingId'].toString() == room['liveStreamingId']?.toString()));
-        if (idx < 0) idx = 0;
-        await Get.to(() => LiveRoomSwipeViewer(rooms: videoRooms, initialIndex: idx));
-        partyController.fetchPartyData();
-        return;
+      if (!isAudioCinema || isVideoRoom) {
+        final videoRooms = partyController.liveUsers
+            .where((r) => _isVideoCandidate(r) && !(r is Map && (r['isAudioLive'] == true || r['type'] == 2) && r['isVideoRoom'] != true))
+            .toList();
+        if (videoRooms.isNotEmpty) {
+          int idx = videoRooms.indexWhere((r) =>
+              (r['_id'] != null && r['_id'].toString() == room['_id']?.toString()) ||
+              (r['liveStreamingId'] != null && r['liveStreamingId'].toString() == room['liveStreamingId']?.toString()));
+          if (idx < 0) idx = 0;
+          await Get.to(() => LiveRoomSwipeViewer(rooms: videoRooms, initialIndex: idx));
+          partyController.fetchPartyData();
+          return;
+        }
       }
     }
 
     final String effectiveTitle =
         ((room['roomName'] ?? room['roomTitle'] ?? room['name']) ?? "Video Chat Room").toString();
     final String? effectiveRoomNumber = room['roomNumber']?.toString();
-    final bool isAudioCinema = room['isAudioLive'] == true || room['type'] == 2;
-    final bool isVideoRoom = room['isVideoRoom'] == true ||
-        room['liveType'] == 'videoRoom' ||
-        (room['mode'] ?? "").toString().toLowerCase() == "videoroom";
 
     if (isAudioCinema && !isVideoRoom) {
       await Get.to(() => AudioLiveScreen(

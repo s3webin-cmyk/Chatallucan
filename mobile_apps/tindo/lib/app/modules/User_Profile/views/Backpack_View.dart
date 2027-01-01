@@ -52,7 +52,7 @@ class _BackpackViewState extends State<BackpackView> {
     super.initState();
     _selectedFrameId = (widget.initialFrame != null && widget.initialFrame!.isNotEmpty)
         ? widget.initialFrame!
-        : (getstorage.read("currentFrame")?.toString() ?? 'frame_royal_gold');
+        : (getstorage.read("currentFrame")?.toString() ?? '');
     _selectedBubbleId = (getstorage.read("chatBubble") ?? "").toString();
     _resolvedImage = widget.userImage ?? userProfile.value;
     _seedLocalVipFrames();

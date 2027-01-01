@@ -11,12 +11,24 @@ import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/Live_UserSc
 class LiveRoomSwipeViewer extends StatefulWidget {
   final List<dynamic> rooms;
   final int initialIndex;
+  final Widget Function(Map room)? activeRoomBuilder;
 
   const LiveRoomSwipeViewer({
     Key? key,
     required this.rooms,
     this.initialIndex = 0,
+    this.activeRoomBuilder,
   }) : super(key: key);
+
+  static bool isAudioRoom(dynamic room) {
+    if (room is! Map) return false;
+    final bool isAudioFlag = room['isAudioLive'] == true ||
+        room['liveType'] == 'audio' ||
+        room['type'] == 2 ||
+        room['isPermanentAdminRoom'] == true;
+    final bool isVid = room['isVideoRoom'] == true || room['liveType'] == 'videoRoom';
+    return isAudioFlag && !isVid;
+  }
 
   @override
   State<LiveRoomSwipeViewer> createState() => _LiveRoomSwipeViewerState();
@@ -40,6 +52,9 @@ class _LiveRoomSwipeViewerState extends State<LiveRoomSwipeViewer> {
   }
 
   Widget _buildActiveRoom(Map user) {
+    if (widget.activeRoomBuilder != null) {
+      return widget.activeRoomBuilder!(user);
+    }
     bool isAudio = user['isAudioLive'] == true || user['liveType'] == 'audio' || user['type'] == 2;
     bool isVideoRoom = user['isVideoRoom'] == true || user['liveType'] == 'videoRoom';
     final String liveHostId = (user['userId'] is Map
@@ -136,12 +151,17 @@ class _LiveRoomSwipeViewerState extends State<LiveRoomSwipeViewer> {
       );
     }
 
+    final currentRoom = widget.rooms[_currentIndex.clamp(0, widget.rooms.length - 1)];
+    final bool isCurrentAudio = LiveRoomSwipeViewer.isAudioRoom(currentRoom);
+
     return Scaffold(
       backgroundColor: Colors.black,
       body: PageView.builder(
         controller: _pageController,
         scrollDirection: Axis.vertical,
-        physics: const BouncingScrollPhysics(),
+        physics: isCurrentAudio
+            ? const NeverScrollableScrollPhysics()
+            : const BouncingScrollPhysics(),
         itemCount: widget.rooms.length,
         onPageChanged: (index) {
           setState(() {

@@ -2415,7 +2415,8 @@ global.io.on("connect", async (socket) => {
         try {
           const u = await User.findById(userId).select("name idName profileImage currentFrame vipLevel isVip uniqueId level");
           if (u) {
-            userFrame = userFrame || u.currentFrame || (u.vipLevel > 0 ? `vip_badge_${u.vipLevel}` : "");
+            // Only display a frame if the user has explicitly equipped one; never auto-force vip_badge frames
+            userFrame = (u.currentFrame || "").toString();
             userVip = userVip || u.vipLevel || (u.isVip ? 1 : 0);
             if (u.uniqueId) {
               userUniqueId = u.uniqueId.toString();

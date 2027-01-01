@@ -3401,7 +3401,7 @@ Widget _sideIcon(IconData icon, String label, Color color, VoidCallback onTap) {
                               name: (s['name'] ?? 'User').toString(),
                               image: (s['image'] ?? s['profileImage'])?.toString(),
                               isVip: s['isVIP'] == true,
-                              frameId: s['currentFrame']?.toString() ?? "frame_royal_gold",
+                              frameId: (s['currentFrame'] ?? s['frame'])?.toString(),
                             ));
                           }
                         }

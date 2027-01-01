@@ -311,13 +311,13 @@ class _StoryViewState extends State<StoryView> with SingleTickerProviderStateMix
                             ),
                           )
                         : const Center(child: CircularProgressIndicator(color: Colors.white)))
-                    : CachedNetworkImage(
+                    : AppAnimatedAwareNetworkImage(
                         imageUrl: _resolveImage(currentStory.image),
                         fit: BoxFit.contain,
-                        placeholder: (c, u) => const Center(
+                        placeholder: const Center(
                           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         ),
-                        errorWidget: (c, u, e) => const Center(
+                        errorWidget: const Center(
                           child: Icon(Icons.broken_image_rounded, color: Colors.white38, size: 60),
                         ),
                       ),

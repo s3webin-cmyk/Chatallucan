@@ -2421,13 +2421,11 @@ exports.claimChestReward = async (req, res) => {
     // Grant diamonds
     user.diamond = (user.diamond || 0) + tier.diamonds;
 
-    // Grant Frame
+    // Grant Frame in Backpack without forcing auto-equip onto user's avatar
     if (!user.purchasedFrames) user.purchasedFrames = [];
     if (!user.purchasedFrames.includes(tier.frameId)) {
       user.purchasedFrames.push(tier.frameId);
     }
-    user.currentFrame = tier.frameId;
-    user.currentPendant = tier.frameId;
 
     // Grant Animation
     if (!user.purchasedAnimations) user.purchasedAnimations = [];

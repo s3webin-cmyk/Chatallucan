@@ -286,7 +286,7 @@ exports.userIsLive = async (req, res) => {
       agoraUID: req.body.agoraUID || 0,
       name: user.name,
       profileImage: user.profileImage,
-      currentFrame: user.currentFrame || (hostVipLevel > 0 ? `vip_badge_${hostVipLevel}` : ""),
+      currentFrame: user.currentFrame || "",
       vipLevel: hostVipLevel,
       isMuted: false,
       isVideoMuted: false,

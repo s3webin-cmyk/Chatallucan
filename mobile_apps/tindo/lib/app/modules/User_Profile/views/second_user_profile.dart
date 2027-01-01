@@ -491,9 +491,7 @@ class _SecondUserProfileViewState extends State<SecondUserProfileView> with Sing
                                       size: 72,
                                       frameId: (profile["currentFrame"] != null && profile["currentFrame"].toString().isNotEmpty)
                                           ? profile["currentFrame"].toString()
-                                          : ((profile["vipLevel"] != null && int.tryParse(profile["vipLevel"].toString()) != null && int.parse(profile["vipLevel"].toString()) > 0)
-                                              ? "vip_badge_${profile["vipLevel"]}"
-                                              : "vip_badge_1"),
+                                          : null,
                                       showLiveBadge: true,
                                     ),
                                     if (OfficialBadgeWidget.isOfficialUser(profile))

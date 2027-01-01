@@ -453,34 +453,15 @@ class _AvatarFrameWidgetState extends State<AvatarFrameWidget>
 
   @override
   Widget build(BuildContext context) {
-    // Resolve frame ID strictly: only show frame if user has equipped one or has valid frame ID
+    // Strictly show a frame ONLY when an explicit equipped frameId is provided.
+    // Never infer from VIP level or shared default avatar URLs.
     dynamic targetId = widget.frameId;
-    if (targetId == null || targetId.toString().isEmpty || targetId.toString() == "null" || targetId.toString() == "none" || targetId.toString() == "0") {
+    if (targetId == null ||
+        targetId.toString().trim().isEmpty ||
+        targetId.toString().trim() == "null" ||
+        targetId.toString().trim() == "none" ||
+        targetId.toString().trim() == "0") {
       targetId = null;
-    }
-
-    if (targetId == null && widget.vipLevel != null && widget.vipLevel! > 0) {
-      targetId = "vip_badge_${widget.vipLevel}";
-    }
-
-    // If targetId is still null, check if current user is rendering and has equipped frame or VIP
-    if (targetId == null) {
-      bool isCurrentUserImage = false;
-      if (widget.imageUrl != null && userProfile.value.isNotEmpty) {
-        String cleanImg = widget.imageUrl!.split('?')[0].trim();
-        String cleanUserImg = userProfile.value.split('?')[0].trim();
-        if (cleanImg.isNotEmpty && cleanUserImg.isNotEmpty && (cleanImg == cleanUserImg || cleanImg.endsWith(cleanUserImg) || cleanUserImg.endsWith(cleanImg))) {
-          isCurrentUserImage = true;
-        }
-      }
-      if (isCurrentUserImage) {
-        final stored = getstorage.read("currentFrame");
-        if (stored != null && stored.toString().isNotEmpty && stored.toString() != "null" && stored.toString() != "none" && stored.toString() != "0") {
-          targetId = stored.toString();
-        } else if (userVipLevel.value > 0) {
-          targetId = "vip_badge_${userVipLevel.value}";
-        }
-      }
     }
 
     final frame = targetId != null ? AvatarFrameRegistry.getFrame(targetId) : null;

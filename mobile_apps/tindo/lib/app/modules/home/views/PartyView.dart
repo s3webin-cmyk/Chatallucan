@@ -899,7 +899,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                             u['name'] ?? "User",
                             u['image'] ?? "",
                             u['isLive'] == true,
-                            frameId: u['currentFrame'] ?? u['frame'] ?? (u['userId'] == userID ? getstorage.read("currentFrame") : null),
+                            frameId: u['currentFrame'] ?? u['frame'] ?? (u['userId'] != null && u['userId'].toString() == userID ? getstorage.read("currentFrame") : null),
                             onTap: () {
                               var activeRoom = partyController.liveUsers.firstWhereOrNull((r) =>
                                   r['userId'] == u['userId'] ||
@@ -1088,16 +1088,29 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
       return false;
     }
 
-    if (!isMeHost && partyController.liveUsers.isNotEmpty) {
-      int initialIdx = partyController.liveUsers.indexWhere((r) => matchesRoom(r, user));
-      if (initialIdx < 0) {
-        initialIdx = 0;
+    final bool isAudio = user['isAudioLive'] == true ||
+        user['liveType'] == 'audio' ||
+        user['type'] == 2 ||
+        user['isPermanentAdminRoom'] == true;
+    final bool isVideoRoom = user['isVideoRoom'] == true || user['liveType'] == 'videoRoom';
+
+    // Only allow swipe navigation across VIDEO live streams; audio streaming rooms open directly with NO swiping
+    if (!isMeHost && !isAudio && partyController.liveUsers.isNotEmpty) {
+      bool isVideoCandidate(dynamic r) {
+        if (r is! Map) return false;
+        if (r['isPermanentAdminRoom'] == true) return false;
+        if (r['isAudioLive'] == true || r['liveType'] == 'audio' || r['type'] == 2) {
+          return false;
+        }
+        return true;
       }
-      List<dynamic> allRooms = List.from(partyController.liveUsers);
+
+      List<dynamic> allRooms = partyController.liveUsers.where(isVideoCandidate).toList();
       if (!allRooms.any((r) => matchesRoom(r, user))) {
         allRooms.insert(0, user);
-        initialIdx = 0;
       }
+      int initialIdx = allRooms.indexWhere((r) => matchesRoom(r, user));
+      if (initialIdx < 0) initialIdx = 0;
 
       await Get.to(() => LiveRoomSwipeViewer(
         rooms: allRooms,
@@ -1107,8 +1120,6 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
       return;
     }
 
-    bool isAudio = user['isAudioLive'] == true || user['liveType'] == 'audio' || user['type'] == 2;
-    bool isVideoRoom = user['isVideoRoom'] == true || user['liveType'] == 'videoRoom';
     final hostNameLower = (user['name'] ?? user['hostName'] ?? "").toString().trim().toLowerCase();
     final rawRn = (user['roomName'] ?? "").toString().trim();
     final rawRt = (user['roomTitle'] ?? "").toString().trim();

@@ -6195,7 +6195,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                 name: (s['name'] ?? 'User').toString(),
                                 image: (s['image'] ?? s['profileImage'])?.toString(),
                                 isVip: s['isVIP'] == true,
-                                frameId: s['currentFrame']?.toString() ?? "frame_royal_gold",
+                                frameId: (s['currentFrame'] ?? s['frame'])?.toString(),
                               ));
                             }
                           }
@@ -6278,7 +6278,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                 AvatarFrameWidget(
                   imageUrl: image != null ? Constant.resolveImage(image) : null,
                   size: 38,
-                  frameId: frameId ?? 'frame_royal_gold',
+                  frameId: frameId,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -6861,7 +6861,9 @@ class SeatWidget extends StatelessWidget {
                         : null,
                     size: size * 0.78,
                     frameScale: 1.38,
-                    frameId: seat['currentFrame'] ?? seat['frame'] ?? (isMe ? getstorage.read("currentFrame") : null),
+                    frameId: (seat['currentFrame'] != null)
+                        ? seat['currentFrame']
+                        : (seat['frame'] ?? (isMe ? getstorage.read("currentFrame") : null)),
                     vipLevel: seat['vipLevel'] is int ? seat['vipLevel'] : (isMe ? userVipLevel.value : null),
                     placeholder: Container(
                       width: size * 0.78,

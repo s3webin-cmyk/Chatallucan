@@ -634,7 +634,6 @@ exports.claimChallengeReward = async (req, res) => {
       rewardName = "Cyber Neon VIP Frame";
       exp = 50;
       if (!user.purchasedFrames.includes("frame_cyber_neon")) user.purchasedFrames.push("frame_cyber_neon");
-      if (!user.currentFrame) user.currentFrame = "frame_cyber_neon";
     } else if (challengeId === "pk_battles_3") {
       rewardName = "Golden Phoenix Entrance Effect";
       exp = 100;
@@ -643,12 +642,10 @@ exports.claimChallengeReward = async (req, res) => {
       rewardName = "Royal Golden Wings Frame";
       exp = 300;
       if (!user.purchasedFrames.includes("frame_royal_gold")) user.purchasedFrames.push("frame_royal_gold");
-      user.currentFrame = "frame_royal_gold";
     } else if (challengeId === "pk_level_5") {
       rewardName = "Dragon Blaze Mythic Frame";
       exp = 500;
       if (!user.purchasedFrames.includes("frame_dragon_fire")) user.purchasedFrames.push("frame_dragon_fire");
-      user.currentFrame = "frame_dragon_fire";
       user.equippedEntryAnimation = "anim_dragon_storm";
     }
 
