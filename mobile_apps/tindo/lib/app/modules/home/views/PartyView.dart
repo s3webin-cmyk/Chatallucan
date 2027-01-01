@@ -38,7 +38,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
   void initState() {
     super.initState();
     // Default to Explore (index 0)
-    _tabController = TabController(length: 4, vsync: this, initialIndex: 0);
+    _tabController = TabController(length: 5, vsync: this, initialIndex: 0);
   }
 
   @override
@@ -84,6 +84,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                     unselectedLabelStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
                     tabs: const [
                       Tab(text: "Explore"),
+                      Tab(text: "Official"),
                       Tab(text: "Related"),
                       Tab(text: "Event"),
                       Tab(text: "Discover"),
@@ -126,12 +127,78 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
         controller: _tabController,
         children: [
           _buildExploreTabView(),
+          _buildOfficialTabView(),
           _buildRelatedTabView(),
           _buildEventTabView(),
           _buildDiscoverTabView(),
         ],
       ),
     );
+  }
+
+  Widget _buildOfficialTabView() {
+    return Obx(() {
+      if (partyController.isLoading.value) {
+        return const Center(child: CircularProgressIndicator(color: Color(0xFF6B48FF)));
+      }
+
+      final List<dynamic> officialRooms = partyController.liveUsers
+          .where((r) => r['isPermanentAdminRoom'] == true || r['isOfficialRoom'] == true)
+          .toList()
+        ..sort((a, b) {
+          final int ai = int.tryParse((a['permanentRoomIndex'] ?? 999).toString()) ?? 999;
+          final int bi = int.tryParse((b['permanentRoomIndex'] ?? 999).toString()) ?? 999;
+          return ai.compareTo(bi);
+        });
+
+      return RefreshIndicator(
+        color: const Color(0xFF6B48FF),
+        onRefresh: () => partyController.fetchPartyData(),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Padding(
+            padding: const EdgeInsets.all(15.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFFF8F00), Color(0xFFFF6F00)],
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.verified_rounded, color: Colors.white, size: 22),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          "Official 24/7 Live Rooms (${officialRooms.length}) • Open to all users",
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                if (officialRooms.isEmpty)
+                  _buildEmptyState(
+                    Icons.verified_rounded,
+                    "No Official Rooms Available",
+                    "Pull down to refresh official 24/7 audio rooms.",
+                  )
+                else
+                  ...officialRooms.map((user) => _buildRoomItem(user as Map)).toList(),
+                const SizedBox(height: 50),
+              ],
+            ),
+          ),
+        ),
+      );
+    });
   }
 
   // ==========================================
@@ -577,9 +644,14 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
         return const Center(child: CircularProgressIndicator(color: Color(0xFF6B48FF)));
       }
 
-      // Filter rooms based on selectedCategory
+      // Filter rooms based on selectedCategory (exclude 24/7 official rooms, which live in the Official tab)
       String selectedCat = partyController.selectedCategory.value;
-      List<dynamic> filteredRooms = List.from(partyController.liveUsers);
+      if (selectedCat == "Official Room") {
+        selectedCat = "Recommend";
+      }
+      List<dynamic> filteredRooms = partyController.liveUsers
+          .where((r) => r['isPermanentAdminRoom'] != true && r['isOfficialRoom'] != true)
+          .toList();
 
       if (selectedCat == "New") {
         filteredRooms.sort((a, b) {
@@ -599,13 +671,6 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
           String m = (r['mode'] ?? "").toString().toLowerCase();
           return m == "music" || t.contains("music") || t.contains("song") || t.contains("dj");
         }).toList();
-      } else if (selectedCat == "Official Room") {
-        filteredRooms = filteredRooms.where((r) => r['isPermanentAdminRoom'] == true).toList();
-        filteredRooms.sort((a, b) {
-          final int ai = int.tryParse((a['permanentRoomIndex'] ?? 999).toString()) ?? 999;
-          final int bi = int.tryParse((b['permanentRoomIndex'] ?? 999).toString()) ?? 999;
-          return ai.compareTo(bi);
-        });
       }
 
       return RefreshIndicator(
@@ -821,7 +886,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                 ),
                 const SizedBox(height: 20),
 
-                // 3. Category Filter Chips (Recommend, New, Game, Music, Official Room)
+                // 3. Category Filter Chips (Recommend, New, Game, Music)
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -833,36 +898,9 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
                       _buildChip("Game"),
                       const SizedBox(width: 10),
                       _buildChip("Music"),
-                      const SizedBox(width: 10),
-                      _buildChip("Official Room"),
                     ],
                   ),
                 ),
-                if (selectedCat == "Official Room") ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFFF8F00), Color(0xFFFF6F00)],
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.verified_rounded, color: Colors.white, size: 20),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            "Official 24/7 Live Rooms (${filteredRooms.length}) • Open to all users",
-                            style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 18),
 
                 // 4. Active Room List
