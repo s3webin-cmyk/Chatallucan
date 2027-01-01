@@ -77,18 +77,23 @@ class LiveUsercontroller extends GetxController {
   }
 
   Future profileget(String userID2) async {
-    postData = await UserProfileServices().userProfileServices(userID, userID2);
-    if (postData["status"] == true) {
-      if (postData["userProfile"]["friends"].toString() == "Following" ||
-          postData["userProfile"]["friends"].toString() == "Friends") {
-        isfollow.value = true;
-        isLoding.value = false;
+    try {
+      postData = await UserProfileServices().userProfileServices(userID, userID2);
+      if (postData is Map &&
+          postData["status"] == true &&
+          postData["userProfile"] is Map) {
+        final friends = postData["userProfile"]["friends"]?.toString() ?? "";
+        isfollow.value = friends == "Following" || friends == "Friends";
       } else {
         isfollow.value = false;
-        isLoding.value = false;
       }
+    } catch (e) {
+      log("LiveUsercontroller profileget error: $e");
+      isfollow.value = false;
+    } finally {
+      isLoding.value = false;
+      update();
     }
-    update();
   }
 
   Future<void> closeLive(String liveStreamingId, {String? liveUserMongoId, String? userId}) async {
@@ -119,10 +124,10 @@ class LiveUsercontroller extends GetxController {
   }
 
   @override
-  void dispose() {
-    // TODO: implement dispose
-    super.dispose();
+  void onClose() {
     _timer?.cancel();
-    super.dispose();
+    _timer = null;
+    commentController.dispose();
+    super.onClose();
   }
 }

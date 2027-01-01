@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:chat_all_u_can/app/WebPages/safe_webview_page.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 
 class HowToWithdrawWeb extends StatefulWidget {
@@ -12,14 +12,12 @@ class HowToWithdrawWeb extends StatefulWidget {
 class _HowToWithdrawWebState extends State<HowToWithdrawWeb> {
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: InAppWebView(
-          initialUrlRequest: URLRequest(
-            url: WebUri(privacyPolicyLink),
-          ),
-        ),
-      ),
+    final target = SafeWebViewPage.isValidWebUrl(howToWithdraw)
+        ? howToWithdraw
+        : privacyPolicyLink;
+    return SafeWebViewPage(
+      title: "How To Withdraw",
+      url: target,
     );
   }
 }

@@ -57,8 +57,9 @@ class AudioStreamingScreen extends StatefulWidget {
 }
 
 class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
-  late RtcEngine _engine;
+  RtcEngine? _engine;
   bool _hasCreatedEngine = false;
+  io.Socket? _mySocket;
   List seats = [];
   int view = 0;
   bool isGiftShowing = false;
@@ -91,12 +92,35 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
       "liveRoom": widget.liveStreamingId,
       "showUserRoom": userID,
     }.map((key, value) => MapEntry(key, value.toString())));
-    
-    liveStreamingSocket = io.io(Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).setQuery({"obj": obj}).build());
-    liveStreamingSocket.connect();
-    
-    liveStreamingSocket.onConnect((data1) {
-      liveStreamingSocket.emit("addView", {
+
+    try {
+      _mySocket?.clearListeners();
+      _mySocket?.disconnect();
+      _mySocket?.dispose();
+    } catch (_) {}
+
+    final s = io.io(
+      Constant.BASE_URL,
+      io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build(),
+    );
+    _mySocket = s;
+    liveStreamingSocket = s;
+
+    for (final ev in [
+      "view",
+      "comment",
+      "gift",
+      "reaction",
+      "seatUpdate",
+      "acceptSeat",
+      "inviteSeat",
+      "requestSeat",
+    ]) {
+      s.off(ev);
+    }
+
+    s.onConnect((data1) {
+      s.emit("addView", {
         "userId": userID,
         "name": userName,
         "profileImage": userProfile.value,
@@ -104,163 +128,176 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
         "mongoId": widget.mongoId,
         "level": userLevel.value,
       });
-      
-      liveStreamingSocket.on("view", (data) {
-        liveStreamingController.viewerList.assignAll(data);
-        if (mounted) setState(() { view = data.length; });
-        
-        // Handle Entrance Effect for new joins
-        final newUser = (data as List).last;
-        int lvl = int.parse((newUser["level"] ?? 0).toString());
-        if (lvl >= 71 && newUser["userId"] != userID) {
-          _showEntranceEffect(newUser["name"], lvl);
-        }
-      });
-
-      liveStreamingSocket.on("comment", (data) {
-        if (mounted) {
-          setState(() {
-            dummyCommentList.add(HostComment(
-              message: data["message"],
-              user: data["user"],
-              image: data["image"],
-              userID: data["userID"],
-              totalViews: data["totalViews"] ?? 0,
-            ));
-          });
-        }
-      });
-
-      liveStreamingSocket.on("gift", (data) async {
-        if (mounted) {
-          setState(() {
-            // data[0] = gift info, data[1] = senderUser info, data[2] = receiverUser info
-            int coinValue = int.parse(data[0]["coin"].toString());
-            
-            // Update viewer's local balance if they are the receiver (host)
-            if (data[2]["_id"] == userID) {
-              liveUserCoin.value = data[2]["coin"].toString();
-              userCoins.value = int.parse(data[2]["coin"].toString());
-              userDiamond.value = int.parse(data[2]["diamond"].toString());
-              plusdiamond.value = plusdiamond.value + coinValue;
-            }
-
-            gift = "${Constant.BASE_URL}${data[0]["gift"]["image"]}";
-            senderUserName = "${data[1]["name"]}";
-            isGiftShowing = true;
-            giftCount = data[0]["count"].toString();
-            
-            // Add to chat list
-            int totalDiamonds = int.parse(giftCount) * coinValue;
-            dummyCommentList.add(HostComment(
-              message: "Sent $giftCount gift - $totalDiamonds coins received 💎",
-              user: senderUserName,
-              image: data[0]["gift"]["image"],
-              userID: data[1]["_id"],
-              totalViews: 0,
-            ));
-          });
-          await Future.delayed(const Duration(seconds: 5));
-          if (mounted) setState(() { isGiftShowing = false; });
-        }
-      });
-
-      liveStreamingSocket.on("reaction", (data) {
-        if (mounted) {
-          _showReaction(data["emoji"]);
-        }
-      });
-      liveStreamingSocket.on("seatUpdate", (data) {
-        if (mounted) setState(() { seats = data; });
-      });
-
-      liveStreamingSocket.off("acceptSeat");
-      liveStreamingSocket.on("acceptSeat", (data) async {
-        if (data['userId'] == userID) {
-           await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-           await enableAgoraSpeakerphone(_engine);
-           await _engine.enableLocalAudio(true); 
-           await _engine.muteAllRemoteAudioStreams(false); // Can hear host now
-           liveStreamingSocket.emit("joinSeat", {
-             "mongoId": widget.mongoId,
-             "userId": userID,
-             "agoraUID": 0,
-             "name": userName,
-             "profileImage": userProfile.value,
-             "seatIndex": data['seatIndex'],
-             "level": userLevel.value,
-           });
-        }
-      });
-
-      liveStreamingSocket.off("inviteSeat");
-      liveStreamingSocket.on("inviteSeat", (data) {
-        log("Invitation Received: $data");
-        if (data['userId'] == userID && mounted) {
-          showSeatRequestDialog(
-            context: context,
-            pendingUsers: _pendingSeatRequestUsers,
-            requesterId: "invite_${data['userId'] ?? ''}",
-            requesterName: "Host ${data['name'] ?? ''}",
-            seatLabel: "the stage",
-            onAccept: () async {
-              int emptyIndex = seats.indexWhere((element) => element['userId'] == null);
-              if (emptyIndex != -1) {
-                await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-                await enableAgoraSpeakerphone(_engine);
-                await _engine.muteAllRemoteAudioStreams(false); // Can hear host now
-                liveStreamingSocket.emit("joinSeat", {
-                  "mongoId": widget.mongoId,
-                  "userId": userID,
-                  "agoraUID": 0,
-                  "name": userName,
-                  "profileImage": userProfile.value,
-                  "seatIndex": emptyIndex,
-                  "level": userLevel.value,
-                });
-              }
-            },
-            onDecline: () {},
-          );
-        }
-      });
-
-      liveStreamingSocket.off("requestSeat");
-      liveStreamingSocket.on("requestSeat", (data) {
-        log("Seat Request Received (AudioStreamingScreen): $data");
-        if (widget.clientRole == ClientRoleType.clientRoleBroadcaster && mounted) {
-          final requesterId = data['userId']?.toString() ?? "";
-          final requesterName = data['name']?.toString() ?? "A viewer";
-          showSeatRequestDialog(
-            context: context,
-            pendingUsers: _pendingSeatRequestUsers,
-            requesterId: requesterId,
-            requesterName: requesterName,
-            seatLabel: "the stage",
-            onAccept: () {
-              int emptyIndex = seats.indexWhere((element) => element['userId'] == null);
-              if (emptyIndex != -1) {
-                liveStreamingSocket.emit("acceptSeat", {
-                  "userId": data['userId'],
-                  "seatIndex": emptyIndex,
-                });
-              } else {
-                Fluttertoast.showToast(msg: "All seats are full");
-              }
-            },
-            onDecline: () {
-              liveStreamingSocket.emit("declineSeat", {
-                "userId": data['userId'],
-              });
-            },
-          );
-        }
-      });
     });
+
+    s.on("view", (data) {
+      if (data is! List) return;
+      liveStreamingController.viewerList.assignAll(data);
+      if (mounted) setState(() { view = data.length; });
+
+      // Handle Entrance Effect for new joins
+      if (data.isNotEmpty && data.last is Map) {
+        final newUser = data.last as Map;
+        final lvl = int.tryParse((newUser["level"] ?? 0).toString()) ?? 0;
+        if (lvl >= 71 && newUser["userId"]?.toString() != userID) {
+          _showEntranceEffect((newUser["name"] ?? "User").toString(), lvl);
+        }
+      }
+    });
+
+    s.on("comment", (data) {
+      if (mounted && data is Map) {
+        setState(() {
+          dummyCommentList.add(HostComment(
+            message: (data["message"] ?? "").toString(),
+            user: (data["user"] ?? "User").toString(),
+            image: (data["image"] ?? "").toString(),
+            userID: (data["userID"] ?? "").toString(),
+            totalViews: int.tryParse((data["totalViews"] ?? 0).toString()) ?? 0,
+          ));
+        });
+      }
+    });
+
+    s.on("gift", (data) async {
+      if (!mounted || data is! List || data.length < 3) return;
+      final giftPayload = data[0] is Map ? data[0] as Map : const {};
+      final senderPayload = data[1] is Map ? data[1] as Map : const {};
+      final receiverPayload = data[2] is Map ? data[2] as Map : const {};
+      final giftObj = giftPayload["gift"] is Map ? giftPayload["gift"] as Map : const {};
+      final int coinValue = int.tryParse((giftPayload["coin"] ?? 0).toString()) ?? 0;
+      final int parsedCount = int.tryParse((giftPayload["count"] ?? 1).toString()) ?? 1;
+
+      setState(() {
+        // Update viewer's local balance if they are the receiver (host)
+        if (receiverPayload["_id"]?.toString() == userID) {
+          liveUserCoin.value = (receiverPayload["coin"] ?? userCoins.value).toString();
+          userCoins.value = num.tryParse("${receiverPayload["coin"] ?? userCoins.value}")?.toInt() ?? userCoins.value;
+          userDiamond.value = num.tryParse("${receiverPayload["diamond"] ?? userDiamond.value}")?.toInt() ?? userDiamond.value;
+          plusdiamond.value = plusdiamond.value + coinValue;
+        }
+
+        final img = (giftObj["image"] ?? "").toString();
+        gift = img.isNotEmpty ? "${Constant.BASE_URL}$img" : "";
+        senderUserName = (senderPayload["name"] ?? giftPayload["senderUserName"] ?? "User").toString();
+        isGiftShowing = true;
+        giftCount = parsedCount.toString();
+
+        // Add to chat list
+        final int totalDiamonds = parsedCount * coinValue;
+        dummyCommentList.add(HostComment(
+          message: "Sent $giftCount gift - $totalDiamonds coins received 💎",
+          user: senderUserName,
+          image: img,
+          userID: (senderPayload["_id"] ?? "").toString(),
+          totalViews: 0,
+        ));
+      });
+      await Future.delayed(const Duration(seconds: 5));
+      if (mounted) setState(() { isGiftShowing = false; });
+    });
+
+    s.on("reaction", (data) {
+      if (mounted && data is Map) {
+        _showReaction((data["emoji"] ?? "❤️").toString());
+      }
+    });
+
+    s.on("seatUpdate", (data) {
+      if (mounted && data is List) setState(() { seats = data; });
+    });
+
+    s.on("acceptSeat", (data) async {
+      if (data is Map && data['userId']?.toString() == userID) {
+        final eng = _engine;
+        if (eng != null) {
+          await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+          await enableAgoraSpeakerphone(eng);
+          await eng.enableLocalAudio(true);
+          await eng.muteAllRemoteAudioStreams(false); // Can hear host now
+        }
+        s.emit("joinSeat", {
+          "mongoId": widget.mongoId,
+          "userId": userID,
+          "agoraUID": 0,
+          "name": userName,
+          "profileImage": userProfile.value,
+          "seatIndex": data['seatIndex'],
+          "level": userLevel.value,
+        });
+      }
+    });
+
+    s.on("inviteSeat", (data) {
+      log("Invitation Received: $data");
+      if (data is Map && data['userId']?.toString() == userID && mounted) {
+        showSeatRequestDialog(
+          context: context,
+          pendingUsers: _pendingSeatRequestUsers,
+          requesterId: "invite_${data['userId'] ?? ''}",
+          requesterName: "Host ${data['name'] ?? ''}",
+          seatLabel: "the stage",
+          onAccept: () async {
+            int emptyIndex = seats.indexWhere((element) => element['userId'] == null);
+            if (emptyIndex != -1) {
+              final eng = _engine;
+              if (eng != null) {
+                await eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+                await enableAgoraSpeakerphone(eng);
+                await eng.muteAllRemoteAudioStreams(false); // Can hear host now
+              }
+              s.emit("joinSeat", {
+                "mongoId": widget.mongoId,
+                "userId": userID,
+                "agoraUID": 0,
+                "name": userName,
+                "profileImage": userProfile.value,
+                "seatIndex": emptyIndex,
+                "level": userLevel.value,
+              });
+            }
+          },
+          onDecline: () {},
+        );
+      }
+    });
+
+    s.on("requestSeat", (data) {
+      log("Seat Request Received (AudioStreamingScreen): $data");
+      if (widget.clientRole == ClientRoleType.clientRoleBroadcaster && mounted && data is Map) {
+        final requesterId = data['userId']?.toString() ?? "";
+        final requesterName = data['name']?.toString() ?? "A viewer";
+        showSeatRequestDialog(
+          context: context,
+          pendingUsers: _pendingSeatRequestUsers,
+          requesterId: requesterId,
+          requesterName: requesterName,
+          seatLabel: "the stage",
+          onAccept: () {
+            int emptyIndex = seats.indexWhere((element) => element['userId'] == null);
+            if (emptyIndex != -1) {
+              s.emit("acceptSeat", {
+                "userId": data['userId'],
+                "seatIndex": emptyIndex,
+              });
+            } else {
+              Fluttertoast.showToast(msg: "All seats are full");
+            }
+          },
+          onDecline: () {
+            s.emit("declineSeat", {
+              "userId": data['userId'],
+            });
+          },
+        );
+      }
+    });
+
+    s.connect();
   }
 
   void _joinDirectSeat(int index) {
-    liveStreamingSocket.emit("joinSeat", {
+    _mySocket?.emit("joinSeat", {
       "mongoId": widget.mongoId,
       "liveStreamingId": widget.mongoId,
       "seatIndex": index,
@@ -270,21 +307,24 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
       "agoraUID": 0,
       "isMuted": false,
     });
-    _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-    _engine.enableAudio();
-    enableAgoraSpeakerphone(_engine);
-    _engine.muteLocalAudioStream(false);
+    final eng = _engine;
+    if (eng != null) {
+      eng.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+      eng.enableAudio();
+      enableAgoraSpeakerphone(eng);
+      eng.muteLocalAudioStream(false);
+    }
     Fluttertoast.showToast(msg: "You took seat ${index + 1}");
   }
 
   void _leaveCurrentSeat(int index) {
-    liveStreamingSocket.emit("leaveSeat", {
+    _mySocket?.emit("leaveSeat", {
       "mongoId": widget.mongoId,
       "seatIndex": index,
       "userId": userID,
     });
     if (widget.clientRole != ClientRoleType.clientRoleBroadcaster) {
-      _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+      _engine?.setClientRole(role: ClientRoleType.clientRoleAudience);
     }
     Fluttertoast.showToast(msg: "You left the seat");
   }
@@ -334,35 +374,36 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
 
     try {
       if (appId.isNotEmpty) {
-        _engine = await createAndInitAgoraEngine(appId, channelId: widget.channelName);
+        final eng = await createAndInitAgoraEngine(appId, channelId: widget.channelName);
+        _engine = eng;
         _hasCreatedEngine = true;
 
         // NATIVE FORCING: Ensures the Agora C++ renderer defaults to black instead of "ash-gray"
         try {
-          await _engine.setParameters("{\"che.video.renderer.background_color\":0}");
+          await eng.setParameters("{\"che.video.renderer.background_color\":0}");
         } catch (_) {}
 
-        await _engine.enableAudio();
-        await _engine.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
-        await _engine.setClientRole(role: widget.clientRole);
-        await enableAgoraSpeakerphone(_engine);
+        await eng.enableAudio();
+        await eng.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
+        await eng.setClientRole(role: widget.clientRole);
+        await enableAgoraSpeakerphone(eng);
 
         if (widget.clientRole == ClientRoleType.clientRoleAudience) {
-          await _engine.muteLocalAudioStream(true);
-          await _engine.enableLocalAudio(false);
-          await _engine.muteAllRemoteAudioStreams(true); // Viewer only hears host AFTER joining or explicit unmute
+          await eng.muteLocalAudioStream(true);
+          await eng.enableLocalAudio(false);
+          await eng.muteAllRemoteAudioStreams(true); // Viewer only hears host AFTER joining or explicit unmute
         } else {
-          await _engine.enableLocalAudio(true);
-          await _engine.muteAllRemoteAudioStreams(false);
+          await eng.enableLocalAudio(true);
+          await eng.muteAllRemoteAudioStreams(false);
         }
         addAgoraEventHandlers();
-        await _engine.joinChannel(
+        await eng.joinChannel(
           token: widget.token == "null" ? "" : widget.token,
           channelId: widget.channelName,
           uid: 0,
           options: const ChannelMediaOptions(),
         );
-        await enableAgoraSpeakerphone(_engine);
+        await enableAgoraSpeakerphone(eng);
       }
     } catch (e) {
       log("Error initializing Agora in AudioStreamingScreen: $e");
@@ -376,7 +417,7 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
   }
 
   void addAgoraEventHandlers() {
-    _engine.registerEventHandler(RtcEngineEventHandler(
+    _engine?.registerEventHandler(RtcEngineEventHandler(
       onError: (err, msg) {
         log("Agora Error: $err $msg");
       },
@@ -419,27 +460,40 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
 
   @override
   void dispose() {
+    textEditingController.dispose();
     if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
       liveStreamingController.closeLive(widget.liveStreamingId);
     }
-    final mySeatIdx = seats.indexWhere((s) => s is Map && s['userId']?.toString() == userID);
-    if (mySeatIdx != -1) {
-      liveStreamingSocket.emit("leaveSeat", {
-        "mongoId": widget.mongoId,
-        "liveStreamingId": widget.liveStreamingId,
-        "userId": userID,
-        "seatIndex": mySeatIdx,
-      });
+    final s = _mySocket;
+    if (s != null) {
+      try {
+        final mySeatIdx = seats.indexWhere((st) => st is Map && st['userId']?.toString() == userID);
+        if (mySeatIdx != -1) {
+          s.emit("leaveSeat", {
+            "mongoId": widget.mongoId,
+            "liveStreamingId": widget.liveStreamingId,
+            "userId": userID,
+            "seatIndex": mySeatIdx,
+          });
+        }
+        s.emit("lessView", {
+          "userId": userID,
+          "name": userName,
+          "profileImage": userProfile.value,
+          "liveStreamingId": widget.liveStreamingId,
+          "mongoId": widget.mongoId,
+        });
+      } catch (_) {}
+      try {
+        s.clearListeners();
+        s.disconnect();
+        s.dispose();
+      } catch (_) {}
+      _mySocket = null;
     }
-    liveStreamingSocket.emit("lessView", {
-      "userId": userID,
-      "name": userName,
-      "profileImage": userProfile.value,
-      "liveStreamingId": widget.liveStreamingId,
-      "mongoId": widget.mongoId,
-    });
-    if (_hasCreatedEngine) {
+    if (_hasCreatedEngine && _engine != null) {
       releaseAgoraEngineSafely(_engine);
+      _engine = null;
     }
     dummyCommentList.clear();
     super.dispose();
@@ -617,7 +671,7 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
                    if (widget.clientRole == ClientRoleType.clientRoleBroadcaster || seats.any((s) => s['userId'] == userID)) ...[
                        _sideButton(muted ? Icons.mic_off : Icons.mic, () {
                          setState(() => muted = !muted);
-                         _engine.muteLocalAudioStream(muted);
+                         _engine?.muteLocalAudioStream(muted);
                          Fluttertoast.showToast(msg: muted ? "Mic Muted" : "Mic Unmuted");
                        }),
                        const SizedBox(height: 15),
@@ -1055,7 +1109,7 @@ class _AudioStreamingScreenState extends State<AudioStreamingScreen> {
       onConfirm: () async {
         int emptyIndex = seats.indexWhere((element) => element['userId'] == null);
         if (emptyIndex != -1) {
-          await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+          await _engine?.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
           liveStreamingSocket.emit("joinSeat", {
             "mongoId": widget.mongoId,
             "userId": userID,
@@ -1256,7 +1310,7 @@ class HostSeatWidgetView extends StatelessWidget {
 class SeatWidgetView extends StatelessWidget {
   final int index;
   final dynamic seat;
-  final RtcEngine engine;
+  final RtcEngine? engine;
   final String mongoId;
   final ClientRoleType clientRole;
   final Function(int?) onInvite;

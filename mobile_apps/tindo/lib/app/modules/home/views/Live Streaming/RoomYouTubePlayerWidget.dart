@@ -16,6 +16,49 @@ class RoomYouTubePlayerWidget extends StatefulWidget {
     this.onChangeVideo,
   }) : super(key: key);
 
+  static final RegExp _videoIdRegExp = RegExp(r'^[a-zA-Z0-9_-]{11}$');
+
+  static String sanitizeVideoId(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return '';
+    if (_videoIdRegExp.hasMatch(s)) return s;
+
+    final uri = Uri.tryParse(s);
+    if (uri != null) {
+      final vParam = uri.queryParameters['v']?.trim() ?? '';
+      if (_videoIdRegExp.hasMatch(vParam)) {
+        return vParam;
+      }
+      final host = uri.host.toLowerCase();
+      if (host == 'youtu.be' || host.endsWith('.youtu.be')) {
+        if (uri.pathSegments.isNotEmpty) {
+          final seg = uri.pathSegments.first.trim();
+          if (_videoIdRegExp.hasMatch(seg)) return seg;
+        }
+      }
+      if (host.contains('youtube.com') || host.contains('youtube-nocookie.com')) {
+        const markers = ['embed', 'v', 'shorts', 'live'];
+        for (int i = 0; i < uri.pathSegments.length - 1; i++) {
+          if (markers.contains(uri.pathSegments[i].toLowerCase())) {
+            final candidate = uri.pathSegments[i + 1].trim();
+            if (_videoIdRegExp.hasMatch(candidate)) {
+              return candidate;
+            }
+          }
+        }
+      }
+    }
+
+    final match = RegExp(
+      r'(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})',
+      caseSensitive: false,
+    ).firstMatch(s);
+    if (match != null && match.groupCount >= 1) {
+      return match.group(1)!;
+    }
+    return s;
+  }
+
   @override
   State<RoomYouTubePlayerWidget> createState() => _RoomYouTubePlayerWidgetState();
 }
@@ -26,11 +69,7 @@ class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
   String _activeVideoId = '';
   Timer? _loadingSafetyTimer;
 
-  String _sanitizeVideoId(String raw) {
-    final s = raw.trim();
-    final match = RegExp(r'([a-zA-Z0-9_-]{11})').firstMatch(s);
-    return match?.group(1) ?? s;
-  }
+  String _sanitizeVideoId(String raw) => RoomYouTubePlayerWidget.sanitizeVideoId(raw);
 
   WebUri _buildWatchUrl(String videoId) {
     final clean = _sanitizeVideoId(videoId);

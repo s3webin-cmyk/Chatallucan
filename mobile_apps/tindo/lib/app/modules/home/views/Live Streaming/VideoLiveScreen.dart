@@ -74,6 +74,8 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
   BranchIOController branchIOController = Get.put(BranchIOController());
   late RtcEngine _engine;
   bool _hasCreatedEngine = false;
+  io.Socket? _mySocket;
+  Timer? _uiSafetyTimer;
   int view = 0;
   List seats = [];
   List viewData = [];
@@ -208,48 +210,79 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       "showUserRoom": userID,
     }.map((key, value) => MapEntry(key, value.toString())));
 
-    liveSocket = io.io(
+    try {
+      _mySocket?.clearListeners();
+      _mySocket?.disconnect();
+      _mySocket?.dispose();
+    } catch (_) {}
+
+    final s = io.io(
         Constant.BASE_URL,
         io.OptionBuilder()
             .setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build());
-    liveSocket.off("view");
-    liveSocket.off("comment");
-    liveSocket.onConnect((data1) {
-      liveSocket.emit("addView", {
+    _mySocket = s;
+    liveSocket = s;
+
+    for (final ev in [
+      "roomSettingsUpdate",
+      "view",
+      "onChangeVideo",
+      "onPlayVideo",
+      "onPauseVideo",
+      "onSeekVideo",
+      "comment",
+      "kickUser",
+      "reaction",
+      "gift",
+      "requestSeat",
+      "seatUpdate",
+      "acceptSeat",
+      "declineSeat",
+      "removedFromSeat",
+      "muteUpdate",
+      "inviteSeat",
+    ]) {
+      s.off(ev);
+    }
+
+    s.onConnect((data1) {
+      s.emit("addView", {
         "liveStreamingId": widget.liveRoomId,
         "mongoId": widget.mongoID,
         "userId": userID,
         "name": userName.isNotEmpty ? userName : "User",
         "profileImage": userProfile.value,
       });
-      liveSocket.on("roomSettingsUpdate", (data) {
-        if (mounted) {
-          setState(() {
-            if (data['roomSkin'] != null || data['backgroundSkin'] != null) {
-              activeSkin = data['roomSkin'] ?? data['backgroundSkin'];
-            }
-            if (data['micCount'] != null) {
-              activeMicCount = int.parse(data['micCount'].toString());
-            }
-          });
-        }
-      });
-
-      liveSocket.on("view", (data) {
-        viewData = data;
-        liveStreamingController.viewerList.assignAll(data);
-        if (mounted) {
-          setState(() {
-            view = viewData.length;
-          });
-        }
-      });
     });
 
-    liveSocket.on("onChangeVideo", (data) {
+    s.on("roomSettingsUpdate", (data) {
+      if (mounted && data is Map) {
+        setState(() {
+          if (data['roomSkin'] != null || data['backgroundSkin'] != null) {
+            activeSkin = (data['roomSkin'] ?? data['backgroundSkin']).toString();
+          }
+          if (data['micCount'] != null) {
+            activeMicCount = int.tryParse(data['micCount'].toString()) ?? activeMicCount;
+          }
+        });
+      }
+    });
+
+    s.on("view", (data) {
+      if (data is! List) return;
+      viewData = data;
+      liveStreamingController.viewerList.assignAll(data);
       if (mounted) {
         setState(() {
-          currentVideoUrl = data["videoUrl"];
+          view = viewData.length;
+        });
+      }
+    });
+
+    s.on("onChangeVideo", (data) {
+      if (mounted && data is Map) {
+        setState(() {
+          currentVideoUrl = data["videoUrl"]?.toString();
         });
         if (currentVideoUrl != null && currentVideoUrl!.isNotEmpty) {
           _initializeVideo(currentVideoUrl!);
@@ -257,7 +290,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       }
     });
 
-    liveSocket.on("onPlayVideo", (data) {
+    s.on("onPlayVideo", (data) {
       if (_videoController != null && mounted) {
         _videoController!.play();
         setState(() {
@@ -266,7 +299,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       }
     });
 
-    liveSocket.on("onPauseVideo", (data) {
+    s.on("onPauseVideo", (data) {
       if (_videoController != null && mounted) {
         _videoController!.pause();
         setState(() {
@@ -275,13 +308,16 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       }
     });
 
-    liveSocket.on("onSeekVideo", (data) {
-      if (_videoController != null && data["time"] != null) {
-        _videoController!.seekTo(Duration(milliseconds: (data["time"] as double).toInt()));
+    s.on("onSeekVideo", (data) {
+      if (_videoController != null && data is Map && data["time"] != null) {
+        final ms = num.tryParse(data["time"].toString())?.toInt();
+        if (ms != null) {
+          _videoController!.seekTo(Duration(milliseconds: ms));
+        }
       }
     });
 
-    liveSocket.on("comment", (data) {
+    s.on("comment", (data) {
       if (mounted && data is Map) {
         final msgId = (data["msgId"] ?? data["clientMsgId"] ?? "").toString();
         if (msgId.isNotEmpty && dummyCommentList.any((c) => c.msgId == msgId)) return;
@@ -301,11 +337,10 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
         });
       }
     });
-    liveSocket.connect();
 
-    liveSocket.on("kickUser", (data) {
+    s.on("kickUser", (data) {
       if (!mounted) return;
-      if (data != null && data["userId"] != null) {
+      if (data is Map && data["userId"] != null) {
         if (data["userId"].toString() == userID) {
           Fluttertoast.showToast(
             msg: "You have been kicked from the room by the host.",
@@ -330,44 +365,51 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       }
     });
 
-    liveSocket.on("reaction", (data) {
-      if (mounted) {
-        _showReaction(data["emoji"]);
-      }
-    });
-    liveSocket.on("gift", (data) {
-      if (mounted) {
-        setState(() {
-          int coin = int.parse(data[0]["coin"].toString());
-          thisLiveCoin = thisLiveCoin + coin;
-          userCoins.value = int.parse(data[2]["coin"].toString());
-          count = data[0]["count"].toString();
-          senderUserName = "${data[0]["senderUserName"]}";
-          gift = "${Constant.BASE_URL}${data[0]["gift"]["image"]}";
-          isGiftShowing = true;
-
-          // New: Add to chat list
-          int totalDiamonds = int.parse(count) * coin;
-          dummyCommentList.add(HostComment(
-              image: data[0]["gift"]["image"],
-              user: senderUserName,
-              message: "Sent $count gift - $totalDiamonds coins received 💎",
-              userID: data[0]["senderUserId"],
-              totalViews: 0));
-        });
-        Future.delayed(const Duration(seconds: 5)).then((value) {
-          if (mounted)
-            setState(() {
-              isGiftShowing = false;
-            });
-        });
+    s.on("reaction", (data) {
+      if (mounted && data is Map) {
+        _showReaction((data["emoji"] ?? "❤️").toString());
       }
     });
 
-    liveSocket.off("requestSeat");
-    liveSocket.on("requestSeat", (data) {
+    s.on("gift", (data) {
+      if (!mounted || data is! List || data.length < 3) return;
+      final giftPayload = data[0] is Map ? data[0] as Map : const {};
+      final receiverPayload = data[2] is Map ? data[2] as Map : const {};
+      final giftObj = giftPayload["gift"] is Map ? giftPayload["gift"] as Map : const {};
+      final int coin = int.tryParse((giftPayload["coin"] ?? 0).toString()) ?? 0;
+      final int parsedCount = int.tryParse((giftPayload["count"] ?? 1).toString()) ?? 1;
+      final String img = (giftObj["image"] ?? "").toString();
+
+      setState(() {
+        thisLiveCoin = thisLiveCoin + coin;
+        if (receiverPayload["_id"]?.toString() == userID && receiverPayload["coin"] != null) {
+          userCoins.value = num.tryParse("${receiverPayload["coin"]}")?.toInt() ?? userCoins.value;
+        }
+        count = parsedCount.toString();
+        senderUserName = (giftPayload["senderUserName"] ?? "User").toString();
+        gift = img.isNotEmpty ? "${Constant.BASE_URL}$img" : "";
+        isGiftShowing = true;
+
+        final int totalDiamonds = parsedCount * coin;
+        dummyCommentList.add(HostComment(
+            image: img,
+            user: senderUserName,
+            message: "Sent $count gift - $totalDiamonds coins received 💎",
+            userID: (giftPayload["senderUserId"] ?? "").toString(),
+            totalViews: 0));
+      });
+      Future.delayed(const Duration(seconds: 5)).then((value) {
+        if (mounted) {
+          setState(() {
+            isGiftShowing = false;
+          });
+        }
+      });
+    });
+
+    s.on("requestSeat", (data) {
       log("Seat Request Received (VideoLiveScreen): $data");
-      if (widget.clientRole == ClientRoleType.clientRoleBroadcaster && widget.liveHostId == userID && mounted) {
+      if (widget.clientRole == ClientRoleType.clientRoleBroadcaster && widget.liveHostId == userID && mounted && data is Map) {
         final requesterId = data['userId']?.toString() ?? "";
         final requesterName = data['name']?.toString() ?? "A viewer";
         showSeatRequestDialog(
@@ -380,12 +422,12 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
             int emptyIndex =
                 seats.indexWhere((element) => element['userId'] == null);
             if (emptyIndex != -1) {
-              liveSocket.emit("acceptSeat", {
+              s.emit("acceptSeat", {
                 "userId": data['userId'],
                 "seatIndex": emptyIndex,
                 "liveRoom": widget.liveRoomId,
               });
-              liveSocket.emit("joinSeat", {
+              s.emit("joinSeat", {
                 "liveRoom": widget.liveRoomId,
                 "liveUserRoom": widget.liveHostId,
                 "mongoId": widget.mongoID,
@@ -401,7 +443,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
             }
           },
           onDecline: () {
-            liveSocket.emit("declineSeat", {
+            s.emit("declineSeat", {
               "userId": data['userId'],
               "liveRoom": widget.liveRoomId,
             });
@@ -410,30 +452,26 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       }
     });
 
-    liveSocket.on("seatUpdate", (data) {
-      if (mounted) {
+    s.on("seatUpdate", (data) {
+      if (mounted && data is List) {
         setState(() {
           seats = data;
         });
       }
     });
 
-    liveSocket.on("reaction", (data) {
-      if (mounted) {
-        _showReaction(data["emoji"]);
-      }
-    });
-
-    liveSocket.off("acceptSeat");
-    liveSocket.on("acceptSeat", (data) async {
+    s.on("acceptSeat", (data) async {
+      if (data is! Map) return;
       log("Seat Request Accepted at index: ${data['seatIndex']}");
-      if (data['userId'] == userID) {
+      if (data['userId']?.toString() == userID) {
         try {
-          await _engine.enableAudio();
-          await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-          await enableAgoraSpeakerphone(_engine);
-          await _engine.muteLocalAudioStream(false);
-          liveSocket.emit("joinSeat", {
+          if (_hasCreatedEngine) {
+            await _engine.enableAudio();
+            await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+            await enableAgoraSpeakerphone(_engine);
+            await _engine.muteLocalAudioStream(false);
+          }
+          s.emit("joinSeat", {
             "liveRoom": widget.liveRoomId,
             "liveUserRoom": widget.liveHostId,
             "mongoId": widget.mongoID,
@@ -450,37 +488,50 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       }
     });
 
-    liveSocket.on("declineSeat", (data) {
+    s.on("declineSeat", (data) {
+      if (!mounted) return;
+      if (data is Map && data['userId'] != null && data['userId'].toString() != userID) return;
       Fluttertoast.showToast(msg: "Host declined your seat request");
     });
 
-    liveSocket.on("removedFromSeat", (data) async {
-      await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+    s.on("removedFromSeat", (data) async {
+      if (!mounted) return;
+      if (data is Map && data['userId'] != null && data['userId'].toString() != userID) return;
+      if (_hasCreatedEngine) {
+        await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+      }
       Fluttertoast.showToast(msg: "You were removed from the seat");
     });
 
-    liveSocket.on("muteUpdate", (data) {
-      bool mute = data['mute'];
-      _engine.muteLocalAudioStream(mute);
+    s.on("muteUpdate", (data) {
+      if (!mounted || data is! Map) return;
+      if (data['userId'] != null && data['userId'].toString() != userID) return;
+      final bool mute = data['mute'] == true;
+      if (_hasCreatedEngine) {
+        _engine.muteLocalAudioStream(mute);
+      }
       Fluttertoast.showToast(msg: mute ? "Host muted you" : "Host unmuted you");
     });
 
-    liveSocket.off("inviteSeat");
-    liveSocket.on("inviteSeat", (data) {
-      if (!mounted) return;
+    s.on("inviteSeat", (data) {
+      if (!mounted || data is! Map) return;
+      final targetId = (data['userId'] ?? '').toString().trim();
+      if (targetId.isEmpty || targetId != userID) return;
       showSeatRequestDialog(
         context: context,
         pendingUsers: _pendingSeatRequestUsers,
-        requesterId: "invite_${data['userId'] ?? ''}",
+        requesterId: "invite_$targetId",
         requesterName: "Host ${data['name'] ?? ''}",
         seatLabel: "the stage",
         onAccept: () async {
           int emptyIndex =
               seats.indexWhere((element) => element['userId'] == null);
           if (emptyIndex != -1) {
-            await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-            await enableAgoraSpeakerphone(_engine);
-            liveSocket.emit("joinSeat", {
+            if (_hasCreatedEngine) {
+              await _engine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+              await enableAgoraSpeakerphone(_engine);
+            }
+            s.emit("joinSeat", {
               "mongoId": widget.mongoID,
               "userId": userID,
               "agoraUID": 0,
@@ -495,6 +546,8 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
         onDecline: () {},
       );
     });
+
+    s.connect();
   }
 
   @override
@@ -510,7 +563,8 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
 
   Future<void> initialize() async {
     // Safety fallback so UI never gets stuck on Initializing Stream indefinitely
-    Future.delayed(const Duration(seconds: 6), () {
+    _uiSafetyTimer?.cancel();
+    _uiSafetyTimer = Timer(const Duration(seconds: 6), () {
       if (mounted && !_isEngineInitialized) {
         log("[VideoLiveScreen] Agora init safety timer triggered");
         setState(() => _isEngineInitialized = true);
@@ -606,8 +660,27 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
 
   @override
   void dispose() {
+    _uiSafetyTimer?.cancel();
+    commentController.dispose();
+    scrollController.dispose();
     if (_videoController != null) {
       _videoController!.dispose();
+    }
+    final s = _mySocket;
+    if (s != null) {
+      try {
+        s.emit("lessView", {
+          "liveStreamingId": widget.liveRoomId,
+          "mongoId": widget.mongoID,
+          "userId": userID,
+        });
+      } catch (_) {}
+      try {
+        s.clearListeners();
+        s.disconnect();
+        s.dispose();
+      } catch (_) {}
+      _mySocket = null;
     }
     if (_hasCreatedEngine) {
       releaseAgoraEngineSafely(_engine);

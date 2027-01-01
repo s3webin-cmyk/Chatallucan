@@ -32,9 +32,15 @@ class LiveStreamingController extends GetxController {
     try {
       giftLoading(true);
       var getGiftData = await GetGiftService.getGift();
-      getGiftList.value = getGiftData.gift!;
-      log("Get Gift Data Is :- ${jsonEncode(getGiftData)}");
-      giftLoading.value = false;
+      if (getGiftData?.gift != null) {
+        getGiftList.value = getGiftData!.gift!;
+        log("Get Gift Data Is :- ${jsonEncode(getGiftData)}");
+      } else {
+        getGiftList.clear();
+      }
+    } catch (e) {
+      log("Error fetching gift list: $e");
+      getGiftList.clear();
     } finally {
       giftLoading(false);
     }
@@ -103,12 +109,17 @@ class LiveStreamingController extends GetxController {
         headers: {"key": Constant.SECRET_KEY},
       );
       var data = jsonDecode(response.body);
-      if (data["status"] == true) {
-        Fluttertoast.showToast(msg: data["message"], backgroundColor: ThemeColor.pink);
-        // Refresh coins locally if possible, or just trust the toast
+      if (data is Map && data["status"] == true) {
+        Fluttertoast.showToast(
+          msg: (data["message"] ?? "Reward claimed!").toString(),
+          backgroundColor: ThemeColor.pink,
+        );
         update();
       } else {
-        Fluttertoast.showToast(msg: data["message"], backgroundColor: ThemeColor.red);
+        Fluttertoast.showToast(
+          msg: (data is Map ? data["message"] : null)?.toString() ?? "Unable to claim reward",
+          backgroundColor: ThemeColor.red,
+        );
       }
     } catch (e) {
       log("Error claiming reward: $e");

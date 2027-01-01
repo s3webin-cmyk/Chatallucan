@@ -64,14 +64,60 @@ class TruthDareAudioScreen extends StatefulWidget {
     this.roomTitle,
   });
 
+  /// Safely parses `"gift"` socket events emitted either as a `[gift, sender, receiver]` List
+  /// or as a Map (e.g. `{ userId, userName, giftImage }`). Returns null if empty/invalid.
+  static Map<String, dynamic>? parseTruthDareGiftPayload(dynamic data) {
+    if (data == null) return null;
+    Map<String, dynamic> giftMap = {};
+    Map<String, dynamic> senderMap = {};
+    if (data is List && data.isNotEmpty) {
+      if (data[0] is Map) giftMap = Map<String, dynamic>.from(data[0] as Map);
+      if (data.length > 1 && data[1] is Map) {
+        senderMap = Map<String, dynamic>.from(data[1] as Map);
+      }
+    } else if (data is Map) {
+      giftMap = Map<String, dynamic>.from(data);
+    } else {
+      return null;
+    }
+    if (giftMap.isEmpty && senderMap.isEmpty) return null;
+
+    final int coin = int.tryParse((giftMap['coin'] ?? giftMap['diamonds'] ?? 0).toString()) ?? 0;
+    final int count = int.tryParse((giftMap['count'] ?? 1).toString()) ?? 1;
+    final String senderUserName = (giftMap['senderUserName'] ??
+            giftMap['userName'] ??
+            senderMap['name'] ??
+            'Player')
+        .toString();
+    final String senderUserId = (giftMap['senderUserId'] ??
+            giftMap['userId'] ??
+            senderMap['_id'] ??
+            '')
+        .toString();
+    final dynamic giftNested = giftMap['gift'];
+    final String giftImage = (giftNested is Map
+            ? (giftNested['image'] ?? '')
+            : (giftMap['giftImage'] ?? giftMap['image'] ?? ''))
+        .toString();
+
+    return {
+      'coin': coin,
+      'count': count,
+      'totalDiamonds': coin * count,
+      'senderUserName': senderUserName,
+      'senderUserId': senderUserId,
+      'giftImage': giftImage.isNotEmpty ? giftImage : 'Images/IconsImage/gift.png',
+    };
+  }
+
   @override
   State<TruthDareAudioScreen> createState() => _TruthDareAudioScreenState();
 }
 
 class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with TickerProviderStateMixin {
-  late RtcEngine _engine;
+  RtcEngine? _engine;
   bool _hasCreatedEngine = false;
-  late io.Socket liveSocket;
+  io.Socket? _mySocket;
   bool _isEngineInitialized = false;
   bool muted = false;
 
@@ -131,34 +177,44 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   }
 
   Future<void> _initAgora() async {
-    _engine = await createAndInitAgoraEngine(appId, channelId: widget.channelName);
-    _hasCreatedEngine = true;
-    await _engine.enableAudio();
-    await _engine.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
-    await _engine.setClientRole(role: widget.clientRole);
-    await enableAgoraSpeakerphone(_engine);
+    try {
+      final eng = await createAndInitAgoraEngine(appId, channelId: widget.channelName);
+      _engine = eng;
+      _hasCreatedEngine = true;
+      await eng.enableAudio();
+      await eng.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
+      await eng.setClientRole(role: widget.clientRole);
+      await enableAgoraSpeakerphone(eng);
 
-    _engine.registerEventHandler(RtcEngineEventHandler(
-      onJoinChannelSuccess: (connection, elapsed) {
-        enableAgoraSpeakerphone(_engine);
-      },
-      onUserJoined: (connection, uid, elapsed) {
-        // Find empty seat
-      },
-      onUserOffline: (connection, uid, reason) {
-        // Clear seat
-      },
-    ));
+      eng.registerEventHandler(RtcEngineEventHandler(
+        onJoinChannelSuccess: (connection, elapsed) {
+          enableAgoraSpeakerphone(eng);
+        },
+        onUserJoined: (connection, uid, elapsed) {
+          // Find empty seat
+        },
+        onUserOffline: (connection, uid, reason) {
+          // Clear seat
+        },
+      ));
 
-    await _engine.joinChannel(
-      token: widget.token == "null" ? "" : widget.token,
-      channelId: widget.channelName,
-      uid: 0,
-      options: const ChannelMediaOptions(),
-    );
-    await enableAgoraSpeakerphone(_engine);
-    registerActiveAgoraChannel(_engine, widget.channelName);
-    setState(() => _isEngineInitialized = true);
+      await eng.joinChannel(
+        token: widget.token == "null" ? "" : widget.token,
+        channelId: widget.channelName,
+        uid: 0,
+        options: const ChannelMediaOptions(),
+      );
+      await enableAgoraSpeakerphone(eng);
+      registerActiveAgoraChannel(eng, widget.channelName);
+      if (mounted) {
+        setState(() => _isEngineInitialized = true);
+      }
+    } catch (e) {
+      log("TruthDareAudioScreen _initAgora error: $e");
+      if (mounted) {
+        setState(() => _isEngineInitialized = true);
+      }
+    }
   }
 
   void _initSocket() {
@@ -168,15 +224,34 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       "mongoId": widget.mongoID,
       "showUserRoom": userID,
     });
-    liveSocket = io.io(Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build());
-    liveSocket.off("comment");
-    liveSocket.off("truthDareJoin");
-    liveSocket.off("truthDareLeaveSeat");
-    liveSocket.off("truthDareStartSpin");
-    liveSocket.off("truthDareResult");
-    liveSocket.off("truthDareCompleteDare");
-    liveSocket.onConnect((_) {
-      liveSocket.emit("addView", {
+    try {
+      _mySocket?.clearListeners();
+      _mySocket?.disconnect();
+      _mySocket?.dispose();
+    } catch (_) {}
+
+    final s = io.io(
+      Constant.BASE_URL,
+      io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build(),
+    );
+    _mySocket = s;
+
+    for (final ev in [
+      "comment",
+      "truthDareJoin",
+      "truthDareLeaveSeat",
+      "truthDareStartSpin",
+      "truthDareResult",
+      "truthDareCompleteDare",
+      "kickUser",
+      "reaction",
+      "gift",
+    ]) {
+      s.off(ev);
+    }
+
+    s.onConnect((_) {
+      s.emit("addView", {
         "liveStreamingId": widget.liveRoomId,
         "mongoId": widget.mongoID,
         "userId": userID,
@@ -184,11 +259,11 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
         "profileImage": userProfile.value,
       });
     });
-    liveSocket.connect();
 
-    liveSocket.on("truthDareJoin", (data) {
-      if (!mounted) return;
-      int seatIndex = data['seatIndex'];
+    s.on("truthDareJoin", (data) {
+      if (!mounted || data is! Map) return;
+      final seatIndex = int.tryParse((data['seatIndex'] ?? -1).toString()) ?? -1;
+      if (seatIndex < 0 || seatIndex >= seats.length) return;
       setState(() {
         seats[seatIndex] = {
           "userId": data['userId'],
@@ -200,9 +275,9 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       });
     });
 
-    liveSocket.on("truthDareLeaveSeat", (data) {
-      if (!mounted) return;
-      int seatIndex = data['seatIndex'];
+    s.on("truthDareLeaveSeat", (data) {
+      if (!mounted || data is! Map) return;
+      final seatIndex = int.tryParse((data['seatIndex'] ?? -1).toString()) ?? -1;
       if (seatIndex >= 0 && seatIndex < seats.length) {
         setState(() {
           seats[seatIndex] = {
@@ -212,7 +287,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       }
     });
 
-    liveSocket.on("truthDareStartSpin", (data) {
+    s.on("truthDareStartSpin", (data) {
       if (!mounted) return;
       final List<dynamic> occ = (data is Map && data['occupiedSeats'] is List) ? data['occupiedSeats'] : [];
       int? target;
@@ -224,8 +299,8 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       _startSpinning(targetSeat: target);
     });
 
-    liveSocket.on("truthDareResult", (data) {
-      if (!mounted) return;
+    s.on("truthDareResult", (data) {
+      if (!mounted || data is! Map) return;
       final s1 = int.tryParse((data['seat1'] ?? -1).toString()) ?? -1;
       final s2 = int.tryParse((data['seat2'] ?? -1).toString()) ?? -1;
       setState(() {
@@ -241,25 +316,30 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       }
     });
 
-    liveSocket.on("truthDareCompleteDare", (data) {
+    s.on("truthDareCompleteDare", (data) {
       if (!mounted) return;
       _showGiftAnimation("Images/IconsImage/gift.png");
+      final mapData = data is Map ? data : const {};
+      final diamonds = int.tryParse((mapData['diamonds'] ?? 0).toString()) ?? 0;
+      final player = (mapData['userName'] ?? 'Player').toString();
       Fluttertoast.showToast(
-        msg: "🎉 ${data['userName'] ?? 'Player'} completed the Dare and earned ${data['diamonds'] ?? 50} Diamonds!",
+        msg: diamonds > 0
+            ? "🎉 $player completed the Dare and earned $diamonds Diamonds!"
+            : "🎉 $player completed the Dare!",
         backgroundColor: Colors.purple.shade900,
         textColor: Colors.amberAccent,
       );
     });
 
-    liveSocket.on("kickUser", (data) {
-      if (!mounted) return;
-      if (data['userId'] == userID) {
+    s.on("kickUser", (data) {
+      if (!mounted || data is! Map) return;
+      if (data['userId']?.toString() == userID) {
         Fluttertoast.showToast(msg: "You have been kicked from the room.");
         Get.back();
       }
     });
 
-    liveSocket.on("comment", (data) {
+    s.on("comment", (data) {
       if (mounted && data is Map) {
         final cUser = (data["user"] ?? "").toString().trim();
         if (cUser.isEmpty || cUser.toLowerCase() == "system") return;
@@ -281,31 +361,36 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       }
     });
 
-    liveSocket.off("reaction");
-    liveSocket.on("reaction", (data) {
-      if (mounted && data["liveRoom"] == widget.liveRoomId) {
-        _showReaction(data["emoji"]);
+    s.on("reaction", (data) {
+      if (mounted && data is Map && data["liveRoom"] == widget.liveRoomId) {
+        _showReaction((data["emoji"] ?? "❤️").toString());
       }
     });
 
-    liveSocket.on("gift", (data) {
-      if (mounted) {
-        setState(() {
-          int coin = int.parse(data[0]["coin"].toString());
-          String count = data[0]["count"].toString();
-          String senderUserName = "${data[0]["senderUserName"]}";
-          
-          int totalDiamonds = int.parse(count) * coin;
-          dummyCommentList.add(HostComment(
-              image: data[0]["gift"]["image"], 
-              user: senderUserName, 
-              message: "Sent $count gift - $totalDiamonds coins received 💎", 
-              userID: data[0]["senderUserId"], 
-              totalViews: 0));
-        });
-        _showGiftAnimation(data[0]["gift"]["image"]);
-      }
+    s.on("gift", (data) {
+      if (!mounted) return;
+      final parsed = TruthDareAudioScreen.parseTruthDareGiftPayload(data);
+      if (parsed == null) return;
+      final int totalDiamonds = parsed['totalDiamonds'] as int;
+      final int count = parsed['count'] as int;
+      final String senderUserName = parsed['senderUserName'] as String;
+      final String senderUserId = parsed['senderUserId'] as String;
+      final String giftImage = parsed['giftImage'] as String;
+      setState(() {
+        dummyCommentList.add(HostComment(
+          image: giftImage,
+          user: senderUserName,
+          message: totalDiamonds > 0
+              ? "Sent $count gift - $totalDiamonds coins received 💎"
+              : "Completed Dare gift 🎉",
+          userID: senderUserId,
+          totalViews: 0,
+        ));
+      });
+      _showGiftAnimation(giftImage);
     });
+
+    s.connect();
   }
 
   final List<Widget> _reactions = [];
@@ -422,7 +507,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       final data = jsonDecode(response.body);
       if (data['status'] == true) {
         userDiamond.value = (userDiamond.value) + 50;
-        liveSocket.emit("truthDareCompleteDare", {
+        _mySocket?.emit("truthDareCompleteDare", {
           "liveRoom": widget.liveRoomId,
           "userId": userID,
           "userName": userName,
@@ -748,7 +833,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
               onTap: () {
                 Get.back();
                 setState(() => muted = !muted);
-                _engine.muteLocalAudioStream(muted);
+                _engine?.muteLocalAudioStream(muted);
                 seats[index]["isMuted"] = muted;
               },
             ),
@@ -757,7 +842,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
               title: const Text("Leave Seat", style: TextStyle(color: Colors.redAccent)),
               onTap: () {
                 Get.back();
-                liveSocket.emit("truthDareLeaveSeat", {
+                _mySocket?.emit("truthDareLeaveSeat", {
                   "liveRoom": widget.liveRoomId,
                   "seatIndex": index,
                   "userId": userID,
@@ -781,7 +866,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       Fluttertoast.showToast(msg: "You are already seated!");
       return;
     }
-    liveSocket.emit("truthDareJoin", {
+    _mySocket?.emit("truthDareJoin", {
       "liveRoom": widget.liveRoomId,
       "seatIndex": index,
       "userId": userID,
@@ -812,25 +897,34 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   void dispose() {
     _spinController.dispose();
     _auraController.dispose();
-    try {
-      final mySeatIdx = seats.indexWhere((s) => s["userId"] != null && s["userId"].toString() == userID);
-      if (mySeatIdx != -1) {
-        liveSocket.emit("truthDareLeaveSeat", {
-          "liveRoom": widget.liveRoomId,
-          "seatIndex": mySeatIdx,
+    final s = _mySocket;
+    if (s != null) {
+      try {
+        final mySeatIdx = seats.indexWhere((st) => st["userId"] != null && st["userId"].toString() == userID);
+        if (mySeatIdx != -1) {
+          s.emit("truthDareLeaveSeat", {
+            "liveRoom": widget.liveRoomId,
+            "seatIndex": mySeatIdx,
+            "userId": userID,
+          });
+        }
+        s.emit("lessView", {
+          "liveStreamingId": widget.liveRoomId,
+          "mongoId": widget.mongoID,
           "userId": userID,
         });
-      }
-      liveSocket.emit("lessView", {
-        "liveStreamingId": widget.liveRoomId,
-        "mongoId": widget.mongoID,
-        "userId": userID,
-      });
-    } catch (_) {}
-    if (_hasCreatedEngine) {
-      releaseAgoraEngineSafely(_engine);
+      } catch (_) {}
+      try {
+        s.clearListeners();
+        s.disconnect();
+        s.dispose();
+      } catch (_) {}
+      _mySocket = null;
     }
-    liveSocket.disconnect();
+    if (_hasCreatedEngine && _engine != null) {
+      releaseAgoraEngineSafely(_engine);
+      _engine = null;
+    }
     super.dispose();
   }
 
@@ -1149,7 +1243,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
     final int targetSeat = occupied.isNotEmpty
         ? occupied[math.Random().nextInt(occupied.length)]
         : math.Random().nextInt(10);
-    liveSocket.emit("truthDareStartSpin", {
+    _mySocket?.emit("truthDareStartSpin", {
       "liveRoom": widget.liveRoomId,
       "occupiedSeats": occupied,
       "targetSeat": targetSeat,
@@ -1473,7 +1567,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
         children: [
           _bottomIcon(muted ? Icons.volume_off : Icons.volume_up, () {
             setState(() => muted = !muted);
-            _engine.muteLocalAudioStream(muted);
+            _engine?.muteLocalAudioStream(muted);
           }),
           _bottomIcon(Icons.emoji_emotions_outlined, _showEmojiPicker),
           _bottomIcon(Icons.chat_bubble_outline, () {
@@ -1498,7 +1592,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                         liveUserController.commentController.clear();
                         Get.back();
                         if (msgText.isNotEmpty) {
-                          liveSocket.emit("comment", {
+                          _mySocket?.emit("comment", {
                             "liveStreamingId": widget.liveRoomId,
                             "liveRoom": widget.mongoID,
                             "mongoId": widget.mongoID,
@@ -1588,7 +1682,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
 
   void _showEmojiPicker() {
     LuxuryEmojiSheet.show(context, onSelectEmoji: (emoji) {
-      liveSocket.emit("reaction", {
+      _mySocket?.emit("reaction", {
         "liveRoom": widget.liveRoomId,
         "liveStreamingId": widget.liveRoomId,
         "emoji": emoji,
@@ -1603,7 +1697,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
   void _handleSendLuxuryGift(LuxuryGiftModel gift, String recipientId, String recipientName, String recipientImage, int multiplier) {
     final int diamondEq = gift.diamondEquivalentFor(gift.selectedCurrency, multiplier);
 
-    liveSocket.emit("UserGift", {
+    _mySocket?.emit("UserGift", {
       "liveStreamingId": widget.liveRoomId,
       "liveRoom": widget.liveRoomId,
       "senderUserId": userID,
@@ -1672,7 +1766,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                           ? const Text("In Game", style: TextStyle(color: Colors.white54))
                           : ElevatedButton(
                               onPressed: () {
-                                liveSocket.emit("inviteSeat", {
+                                _mySocket?.emit("inviteSeat", {
                                   "userId": user['userId'],
                                   "name": userName,
                                   "seatIndex": seatIndex,
@@ -1774,6 +1868,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
         adminName: widget.adminName,
         adminImage: widget.adminImage,
         roomTitle: widget.roomTitle,
+        currentMode: "truthDare",
         onStartPK: () {
           _returnToNormalRoom();
         },
@@ -1948,7 +2043,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                           return GestureDetector(
                             onTap: () {
                               if (userCoins.value >= (giftItem.coin ?? 0)) {
-                                liveSocket.emit("UserGift", {
+                                _mySocket?.emit("UserGift", {
                                   "senderUserId": userID,
                                   "receiverUserId": selectedRecipientId,
                                   "gift": giftItem.toJson(),
@@ -2040,7 +2135,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                       trailing: widget.clientRole == ClientRoleType.clientRoleBroadcaster 
                         ? ElevatedButton(
                             onPressed: () {
-                              liveSocket.emit("kickUser", { "userId": user['userId'], "liveRoom": widget.liveRoomId });
+                              _mySocket?.emit("kickUser", { "userId": user['userId'], "liveRoom": widget.liveRoomId });
                               Fluttertoast.showToast(msg: "Kicked ${user['name']}");
                             },
                             style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
