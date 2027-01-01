@@ -2062,9 +2062,10 @@ exports.payRoomEntry = async (req, res) => {
       });
     }
 
-    const amount = fee !== undefined && fee !== null && fee !== ""
-      ? Math.floor(Number(fee))
-      : Math.max(1, Number(liveUser.entryDiamondFee || 1));
+    const dbFee = Math.floor(Number(liveUser.entryDiamondFee || 0));
+    const amount = dbFee > 0
+      ? dbFee
+      : Math.max(1, fee !== undefined && fee !== null && fee !== "" ? Math.floor(Number(fee)) : 1);
     if (!Number.isFinite(amount) || amount <= 0) {
       return res.status(400).json({ status: false, message: "Invalid room entry fee" });
     }

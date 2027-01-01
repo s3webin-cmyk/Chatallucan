@@ -1,4 +1,5 @@
 const User = require("../user/user.model");
+const mongoose = require("mongoose");
 const dayjs = require("dayjs");
 
 // Daily Check-In
@@ -95,8 +96,8 @@ const truthDareRewardCooldown = new Map();
 exports.claimPKReward = async (req, res) => {
   try {
     const { userId, tierName } = req.body || {};
-    if (!userId) {
-      return res.status(400).json({ status: false, message: "UserId is required" });
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ status: false, message: "Valid UserId is required" });
     }
     if (req.user && String(req.user._id) !== String(userId)) {
       return res.status(403).json({ status: false, message: "Forbidden: cannot claim reward for another user." });

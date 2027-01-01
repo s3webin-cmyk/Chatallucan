@@ -455,20 +455,6 @@ exports.createHistory = async (req, res) => {
       }
     }
 
-    const updatedUser = await User.findByIdAndUpdate(
-      user._id,
-      {
-        $inc: {
-          coin: totalCoin,
-          diamond: totalCoin,
-          purchasedCoin: baseCoin,
-          vipExp: baseCoin,
-        },
-        $set: setFields,
-      },
-      { new: true }
-    );
-
     const history = new History();
     history.userId = user._id;
     if (coinPlan) {
@@ -482,7 +468,45 @@ exports.createHistory = async (req, res) => {
     history.transactionId = verifiedTxId;
     history.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
 
-    await history.save();
+    // Claim the unique transactionId BEFORE crediting user balance to prevent concurrent double-credits
+    try {
+      await history.save();
+    } catch (saveErr) {
+      if (saveErr && saveErr.code === 11000) {
+        return res.status(409).json({
+          status: false,
+          message: "Payment already credited.",
+        });
+      }
+      throw saveErr;
+    }
+
+    let updatedUser;
+    try {
+      updatedUser = await User.findByIdAndUpdate(
+        user._id,
+        {
+          $inc: {
+            coin: totalCoin,
+            diamond: totalCoin,
+            purchasedCoin: baseCoin,
+            vipExp: baseCoin,
+          },
+          $set: setFields,
+        },
+        { new: true }
+      );
+      if (!updatedUser) {
+        await History.deleteOne({ _id: history._id }).catch(() => {});
+        return res.status(404).json({
+          status: false,
+          message: "User does not exist!!",
+        });
+      }
+    } catch (creditErr) {
+      await History.deleteOne({ _id: history._id }).catch(() => {});
+      throw creditErr;
+    }
 
     return res.json({
       status: true,

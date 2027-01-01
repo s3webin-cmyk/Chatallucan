@@ -52,6 +52,10 @@ exports.sendGift = async (req, res) => {
       return res.status(400).json({ status: false, message: "Invalid gift price configuration" });
     }
 
+    if (String(post.userId) === String(userId)) {
+      return res.status(400).json({ status: false, message: "Cannot send a gift to your own post." });
+    }
+
     const receiverId = await User.findById(post.userId);
     if (!receiverId) {
       return res.status(200).json({ status: false, message: "recevier user does not found!!" });
@@ -79,11 +83,12 @@ exports.sendGift = async (req, res) => {
     userGift.userId = user._id;
     userGift.giftId = gift._id;
 
-    // Update VIP Level (10 gifts = 1 exp -> count / 10). Assuming 1 gift sent here.
+    // Update VIP Level atomically (10 gifts = 1 exp -> count / 10). Assuming 1 gift sent here.
     const newVipLevel = calculateVipLevel(user.vipExp);
+    const saveTasks = [receiverId.save(), userGift.save()];
     if (newVipLevel > (user.vipLevel || 0)) {
-       user.vipLevel = newVipLevel;
-       await user.save();
+      user.vipLevel = newVipLevel;
+      saveTasks.push(User.findByIdAndUpdate(user._id, { $set: { vipLevel: newVipLevel } }));
     }
 
     const userSpend = new History();
@@ -104,7 +109,8 @@ exports.sendGift = async (req, res) => {
     userEarn.giftId = gift._id;
     userEarn.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
 
-    await Promise.all([user.save(), receiverId.save(), userGift.save(), userSpend.save(), userEarn.save()]);
+    saveTasks.push(userSpend.save(), userEarn.save());
+    await Promise.all(saveTasks);
 
     const { awardGiftIntimacy } = require("../gift/giftEconomy.helper");
     await awardGiftIntimacy(user._id, receiverId._id, coin);
