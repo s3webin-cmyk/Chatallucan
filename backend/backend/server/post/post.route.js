@@ -14,6 +14,7 @@ const PostController = require("./post.controller");
 
 const checkAccessWithSecretKey = require("../../checkAccess");
 const AdminMiddleware = require("../middleware/admin.middleware");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 //Create Post API
 route.post("/", checkAccessWithSecretKey(), upload.fields([{ name: "postImage", maxCount: 1 }, { name: "video", maxCount: 1 }]), PostController.addPost);
@@ -28,19 +29,19 @@ route.get("/forYou", checkAccessWithSecretKey(), PostController.getForYouFeed);
 route.get("/storiesFeed", checkAccessWithSecretKey(), PostController.getStoryFeed);
 
 //delete post
-route.delete("/", checkAccessWithSecretKey(), PostController.deletePost);
+route.delete("/", verifyUserOrSecretKey, PostController.deletePost);
 
 //publish post from collection
 route.post("/publish", checkAccessWithSecretKey(), PostController.publishPost);
 
 //update post
-route.patch("/", checkAccessWithSecretKey(), PostController.updatePost);
+route.patch("/", verifyUserOrSecretKey, PostController.updatePost);
 
 //get perticular post by postId
 route.get("/postById", checkAccessWithSecretKey(), PostController.getPostById);
 
 //increment views
-route.post("/incrementViews", checkAccessWithSecretKey(), PostController.incrementViews);
+route.post("/incrementViews", verifyUserOrSecretKey, PostController.incrementViews);
 
 // Admin: moderation queue
 route.get("/admin/flagged", AdminMiddleware, PostController.adminGetFlagged);

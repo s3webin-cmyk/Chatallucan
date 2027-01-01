@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Post = require("../post/post.model");
 const User = require("../user/user.model");
 const Report = require("./report.model");
@@ -20,11 +21,25 @@ exports.report = async (req, res) => {
       }
     }
 
+    if (!mongoose.Types.ObjectId.isValid(req.query.userId)) {
+      return res.status(400).json({ status: false, message: "Invalid userId" });
+    }
+    if (req.query.profileId && !mongoose.Types.ObjectId.isValid(req.query.profileId)) {
+      return res.status(400).json({ status: false, message: "Invalid profileId" });
+    }
+    if (req.query.postId && !mongoose.Types.ObjectId.isValid(req.query.postId)) {
+      return res.status(400).json({ status: false, message: "Invalid postId" });
+    }
+
     const [user, profileId, post] = await Promise.all([
       User.findById(req.query.userId),
-      User.findById(req.query.profileId),
-      Post.findById(req.query.postId),
+      req.query.profileId ? User.findById(req.query.profileId) : null,
+      req.query.postId ? Post.findById(req.query.postId) : null,
     ]);
+
+    if (!user) {
+      return res.status(404).json({ status: false, message: "User not found" });
+    }
 
     const report = new Report();
     report.postId = post ? post?._id : null;

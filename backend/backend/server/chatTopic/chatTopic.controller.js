@@ -19,6 +19,9 @@ exports.store = async (req, res) => {
     if (!req.query.senderId || !req.query.receiverId) {
       return res.status(200).json({ status: false, message: "Invalid details!!" });
     }
+    if (!mongoose.Types.ObjectId.isValid(req.query.senderId) || !mongoose.Types.ObjectId.isValid(req.query.receiverId)) {
+      return res.status(400).json({ status: false, message: "Invalid senderId or receiverId!!" });
+    }
 
     const senderId = new mongoose.Types.ObjectId(req.query.senderId);
     const receiverId = new mongoose.Types.ObjectId(req.query.receiverId);
@@ -39,7 +42,7 @@ exports.store = async (req, res) => {
     ]);
 
     if (!sender || !receiver) {
-      return res.status(200).json({ status: "false", message: "User does not Exist!!" });
+      return res.status(200).json({ status: false, message: "User does not Exist!!" });
     }
 
     if (chatTopic) {
@@ -67,8 +70,8 @@ exports.store = async (req, res) => {
 //Get Thumb List of chat
 exports.getChatThumbList = async (req, res) => {
   try {
-    if (!req.query.userId) {
-      return res.status(200).json({ status: false, message: "UserId must be required!!" });
+    if (!req.query.userId || !mongoose.Types.ObjectId.isValid(req.query.userId)) {
+      return res.status(400).json({ status: false, message: "Valid userId must be required!!" });
     }
 
     const userId = new mongoose.Types.ObjectId(req.query.userId);
@@ -118,6 +121,7 @@ exports.getChatThumbList = async (req, res) => {
                     },
                   },
                   _id: { $ne: user._id },
+                  isDeleted: { $ne: true },
                 },
               },
               {
@@ -198,8 +202,9 @@ exports.getChatThumbList = async (req, res) => {
       User.aggregate([
         {
           $match: {
-            _id: { $ne: user._id },
+            _id: { $ne: user._id, $nin: blockUser },
             isBlock: false,
+            isDeleted: { $ne: true },
           },
         },
         { $limit: 30 },

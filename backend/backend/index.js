@@ -30,6 +30,85 @@ const http = require("http");
 const server = http.createServer(app);
 global.io = require("socket.io")(server, { cors: { origin: "*" } });
 
+// Socket.IO handshake JWT authentication middleware
+const jwt = require("jsonwebtoken");
+const SocketUserModel = require("./server/user/user.model");
+const SocketAdminModel = require("./server/admin/admin.model");
+const SocketMongoose = require("mongoose");
+
+function extractSocketToken(socket) {
+  const candidates = [
+    socket.handshake?.auth?.token,
+    socket.handshake?.query?.token,
+    socket.handshake?.headers?.authorization,
+    socket.handshake?.headers?.token,
+  ];
+  for (let raw of candidates) {
+    if (!raw || typeof raw !== "string") continue;
+    raw = raw.trim();
+    if (!raw || raw === "null" || raw === "undefined") continue;
+    if (/^Bearer\s+/i.test(raw)) {
+      raw = raw.replace(/^Bearer\s+/i, "").trim();
+    }
+    if (raw) return raw;
+  }
+  return null;
+}
+
+global.io.use(async (socket, next) => {
+  try {
+    socket.data = socket.data || {};
+    const strictClientAuth = process.env.STRICT_CLIENT_AUTH !== "false";
+    const token = extractSocketToken(socket);
+
+    if (!token) {
+      if (strictClientAuth) {
+        return next(new Error("Authentication required"));
+      }
+      socket.data.jwtVerified = false;
+      return next();
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(token, config.JWT_SECRET);
+    } catch (jwtErr) {
+      return next(new Error("Invalid or expired token"));
+    }
+
+    if (!decoded || !decoded._id || !SocketMongoose.Types.ObjectId.isValid(String(decoded._id))) {
+      return next(new Error("Invalid token payload"));
+    }
+
+    const idStr = String(decoded._id);
+    const user = await SocketUserModel.findById(idStr).select("_id isBlock isDeleted isAppAdmin isAdmin").lean();
+    if (user) {
+      if (user.isBlock || user.isDeleted) {
+        return next(new Error("Account is blocked or deleted"));
+      }
+      socket.data.boundUserId = String(user._id);
+      socket.data.jwtVerified = true;
+      socket.data.isAdmin = Boolean(user.isAppAdmin || user.isAdmin);
+      return next();
+    }
+
+    const admin = await SocketAdminModel.findById(idStr).select("_id isBlock").lean();
+    if (admin) {
+      if (admin.isBlock) {
+        return next(new Error("Admin account is blocked"));
+      }
+      socket.data.boundUserId = String(admin._id);
+      socket.data.jwtVerified = true;
+      socket.data.isAdmin = true;
+      return next();
+    }
+
+    return next(new Error("User not found"));
+  } catch (err) {
+    return next(new Error(err.message || "Socket authentication error"));
+  }
+});
+
 //import model
 const Setting = require("./server/setting/setting.model");
 

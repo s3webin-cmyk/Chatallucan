@@ -1,5 +1,7 @@
+const mongoose = require("mongoose");
 const MessageRequest = require("./messageRequest.model");
 const User = require("../user/user.model");
+const Block = require("../block/block.model");
 
 // Send a message request
 exports.sendRequest = async (req, res) => {
@@ -7,13 +9,32 @@ exports.sendRequest = async (req, res) => {
         const { receiverId, message } = req.body;
         const senderId = req.user._id;
 
-        if (senderId.toString() === receiverId) {
+        if (!receiverId || !mongoose.Types.ObjectId.isValid(receiverId)) {
+            return res.status(400).json({ status: false, message: "Valid receiverId is required." });
+        }
+
+        if (senderId.toString() === receiverId.toString()) {
             return res.status(400).json({ status: false, message: "Cannot send request to yourself." });
         }
 
-        const existing = await MessageRequest.findOne({ sender: senderId, receiver: receiverId });
+        const isBlocked = await Block.exists({
+            $or: [
+                { from: senderId, to: receiverId },
+                { from: receiverId, to: senderId },
+            ],
+        });
+        if (isBlocked) {
+            return res.status(403).json({ status: false, message: "Cannot send request because a block exists." });
+        }
+
+        const existing = await MessageRequest.findOne({
+            $or: [
+                { sender: senderId, receiver: receiverId },
+                { sender: receiverId, receiver: senderId },
+            ],
+        });
         if (existing) {
-            return res.status(200).json({ status: false, message: "Request already sent.", request: existing });
+            return res.status(200).json({ status: false, message: "Request already exists.", request: existing });
         }
 
         const request = new MessageRequest({ sender: senderId, receiver: receiverId, message: message || "" });
@@ -63,17 +84,26 @@ exports.respondToRequest = async (req, res) => {
         const { action } = req.body; // "accepted" or "declined"
         const userId = req.user._id;
 
+        if (!requestId || !mongoose.Types.ObjectId.isValid(requestId)) {
+            return res.status(400).json({ status: false, message: "Valid requestId is required." });
+        }
+
         if (!["accepted", "declined"].includes(action)) {
             return res.status(400).json({ status: false, message: "Action must be 'accepted' or 'declined'." });
         }
 
-        const request = await MessageRequest.findOne({ _id: requestId, receiver: userId });
+        const request = await MessageRequest.findOneAndUpdate(
+            { _id: requestId, receiver: userId, status: "pending" },
+            { $set: { status: action } },
+            { new: true }
+        );
         if (!request) {
+            const exists = await MessageRequest.findOne({ _id: requestId, receiver: userId }).select("status").lean();
+            if (exists) {
+                return res.status(400).json({ status: false, message: `Request already ${exists.status}.` });
+            }
             return res.status(404).json({ status: false, message: "Request not found." });
         }
-
-        request.status = action;
-        await request.save();
 
         return res.status(200).json({ status: true, message: `Request ${action}!`, request });
     } catch (error) {
@@ -87,6 +117,9 @@ exports.checkStatus = async (req, res) => {
     try {
         const senderId = req.user._id;
         const { receiverId } = req.params;
+        if (!receiverId || !mongoose.Types.ObjectId.isValid(receiverId)) {
+            return res.status(400).json({ status: false, message: "Valid receiverId is required." });
+        }
 
         const request = await MessageRequest.findOne({
             $or: [
@@ -128,6 +161,9 @@ exports.adminGetAll = async (req, res) => {
 exports.adminDelete = async (req, res) => {
     try {
         const { id } = req.params;
+        if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ status: false, message: "Valid id is required." });
+        }
         await MessageRequest.findByIdAndDelete(id);
         return res.status(200).json({ status: true, message: "Deleted successfully." });
     } catch (error) {

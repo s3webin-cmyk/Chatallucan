@@ -25,6 +25,55 @@ const ffmpeg = require("fluent-ffmpeg");
 const fs = require("fs");
 const path = require("path");
 
+const storageRoot = path.resolve(__dirname, "../../storage");
+const viewedPostCache = new Map();
+const VIEW_DEDUP_TTL_MS = 24 * 60 * 60 * 1000;
+
+function safeUnlinkStorageFile(fileUrl) {
+  if (!fileUrl || typeof fileUrl !== "string") return;
+  const normalized = fileUrl.replace(/\\/g, "/");
+  const markerIdx = normalized.indexOf("storage/");
+  if (markerIdx === -1) return;
+  const relPart = normalized.slice(markerIdx + "storage/".length);
+  if (!relPart) return;
+  const resolved = path.resolve(storageRoot, relPart);
+  if (!resolved.startsWith(storageRoot + path.sep)) return;
+  if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+    fs.unlinkSync(resolved);
+  }
+}
+
+function isSafeClientMediaUrl(val) {
+  if (val === "") return true;
+  if (typeof val !== "string") return false;
+  const trimmed = val.trim();
+  if (!trimmed) return true;
+  if (trimmed.includes("\0") || trimmed.includes("\\")) return false;
+  if (trimmed.includes("..") || /%2e%2e/i.test(trimmed)) return false;
+  if (!/^https?:\/\//i.test(trimmed)) {
+    // Reject non-URL local/storage filesystem paths supplied by client
+    return false;
+  }
+  const idx = trimmed.indexOf("/storage/");
+  if (idx !== -1) {
+    const rel = trimmed.slice(idx + "/storage/".length).split("?")[0].split("#")[0];
+    const resolved = path.resolve(storageRoot, rel);
+    if (!resolved.startsWith(storageRoot + path.sep)) return false;
+  }
+  return true;
+}
+
+function isAuthorizedPostActor(req, post) {
+  if (req.admin) return true;
+  if (req.user) {
+    if (req.user.isAdmin || req.user.isAppAdmin) return true;
+    return String(post.userId) === String(req.user._id);
+  }
+  const callerId = (req.query.userId || req.body?.userId || "").toString().trim();
+  if (!callerId || !mongoose.Types.ObjectId.isValid(callerId)) return false;
+  return String(post.userId) === callerId;
+}
+
 exports.addPost = async (req, res) => {
   try {
     if (!req.body.userId) {
@@ -32,8 +81,8 @@ exports.addPost = async (req, res) => {
     }
     
     // Allow post if it has EITHER an image, a video, OR a text description.
-    const hasImage = req.files && req.files.postImage;
-    const hasVideo = req.files && req.files.video;
+    const hasImage = Boolean(req.files?.postImage && req.files.postImage[0]);
+    const hasVideo = Boolean(req.files?.video && req.files.video[0]);
     const hasDescription = req.body.description && req.body.description.trim().length > 0;
     
     if (!hasImage && !hasVideo && !hasDescription) {
@@ -51,10 +100,10 @@ exports.addPost = async (req, res) => {
     post.userId = req.body.userId;
     post.isFake = userId.isFake; // Inherit isFake status
     post.description = req.body.description;
-    if (req.files.postImage) {
+    if (req.files?.postImage && req.files.postImage[0]) {
       post.postImage = baseURL + req.files.postImage[0].path;
     }
-    if (req.files.video) {
+    if (req.files?.video && req.files.video[0]) {
         let videoPath = req.files.video[0].path;
         const trimStart = req.body.trimStart; // in seconds
         const trimEnd = req.body.trimEnd;   // in seconds
@@ -100,7 +149,7 @@ exports.addPost = async (req, res) => {
         }
 
         // Generate thumbnail if no image was uploaded
-        if (!req.files.postImage) {
+        if (!req.files?.postImage) {
            const thumbName = "thumb_" + Date.now() + ".png";
            const localVideoPath = req.files.video[0].path; // Use fresh local path, not the URL
            try {
@@ -177,28 +226,21 @@ exports.addPost = async (req, res) => {
 
 exports.deletePost = async (req, res) => {
   try {
-    if (!req.query.postId) {
-      return res.status(200).json({ status: false, message: "Invalid Details" });
+    if (!req.query.postId || !mongoose.Types.ObjectId.isValid(req.query.postId)) {
+      return res.status(400).json({ status: false, message: "Valid postId is required" });
     }
 
     const post = await Post.findById(req.query.postId);
     if (!post) {
-      return res.status(200).json({ status: false, message: "UserId Or PostId Doesn't Match" });
+      return res.status(404).json({ status: false, message: "Post not found" });
     }
 
-    const fs = require("fs");
-    if (post.postImage) {
-      const imagePath = post.postImage.split("storage")[1];
-      if (imagePath && fs.existsSync("storage" + imagePath)) {
-        fs.unlinkSync("storage" + imagePath);
-      }
+    if (!isAuthorizedPostActor(req, post)) {
+      return res.status(403).json({ status: false, message: "Forbidden: only the post owner or admin can delete this post" });
     }
-    if (post.video) {
-      const videoPath = post.video.split("storage")[1];
-      if (videoPath && fs.existsSync("storage" + videoPath)) {
-        fs.unlinkSync("storage" + videoPath);
-      }
-    }
+
+    safeUnlinkStorageFile(post.postImage);
+    safeUnlinkStorageFile(post.video);
 
     await Promise.all([Like.deleteMany({ postId: post._id }), Comment.deleteMany({ postId: post._id }), UserGift.deleteMany({ postId: post._id }), Post.deleteOne({ _id: post._id })]);
 
@@ -245,16 +287,17 @@ exports.showPost = async (req, res) => {
       .map(id => new mongoose.Types.ObjectId(id));
 
     const matchQuery = {
-      userId: { $nin: validBlockUser },
-      isCollection: { $ne: true }
+      isCollection: { $ne: true },
     };
+    const userConditions = [{ userId: { $nin: validBlockUser } }];
     const targetUserIdStr = req.query.userId ? String(req.query.userId).replace(/[^a-fA-F0-9]/g, "") : null;
     if (targetUserIdStr === String(loginUser._id)) {
       delete matchQuery.isCollection;
     }
     if (targetUserIdStr && targetUserIdStr.length === 24) {
-      matchQuery.userId = { $eq: new mongoose.Types.ObjectId(targetUserIdStr) };
+      userConditions.push({ userId: { $eq: new mongoose.Types.ObjectId(targetUserIdStr) } });
     }
+    matchQuery.$and = userConditions;
 
     const userPost = await Post.aggregate([
       {
@@ -701,7 +744,17 @@ exports.getPostById = async (req, res) => {
 
     var matchQuery;
     if (req.query.userId) {
+      if (!mongoose.Types.ObjectId.isValid(req.query.userId)) {
+        return res.status(400).json({ status: false, message: "Invalid userId" });
+      }
       var userPost_ = await Post.findOne({ userId: req.query.userId });
+      if (!userPost_) {
+        return res.status(200).json({
+          status: true,
+          message: "get particular post Successfully!!",
+          userPost: [],
+        });
+      }
 
       matchQuery = {
         $and: [{ userId: { $eq: userPost_.userId } }, { userId: { $nin: blockUser } }, { _id: { $eq: post._id } }],
@@ -925,9 +978,11 @@ exports.adminModerate = async (req, res) => {
 exports.adminGetUserPosts = async (req, res) => {
   try {
     const { userId } = req.query;
-    if (!userId) return res.status(200).json({ status: false, message: "userId required" });
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ status: false, message: "Valid userId required" });
+    }
 
-    const posts = await Post.find({ userId: getDeterministicObjectId(userId) })
+    const posts = await Post.find({ userId: new mongoose.Types.ObjectId(userId) })
       .populate("userId", "name uniqueId profileImage")
       .sort({ createdAt: -1 });
 
@@ -956,13 +1011,24 @@ exports.adminGetAllPosts = async (req, res) => {
 exports.updatePost = async (req, res) => {
   try {
     const postId = req.query.postId || req.body.postId;
-    if (!postId) {
-      return res.status(200).json({ status: false, message: "postId is required" });
+    if (!postId || !mongoose.Types.ObjectId.isValid(postId)) {
+      return res.status(400).json({ status: false, message: "Valid postId is required" });
     }
 
     const post = await Post.findById(postId);
     if (!post) {
-      return res.status(200).json({ status: false, message: "Post not found" });
+      return res.status(404).json({ status: false, message: "Post not found" });
+    }
+
+    if (!isAuthorizedPostActor(req, post)) {
+      return res.status(403).json({ status: false, message: "Forbidden: only the post owner or admin can update this post" });
+    }
+
+    if (req.body.video !== undefined && !isSafeClientMediaUrl(req.body.video)) {
+      return res.status(400).json({ status: false, message: "Invalid video URL/path" });
+    }
+    if (req.body.postImage !== undefined && !isSafeClientMediaUrl(req.body.postImage)) {
+      return res.status(400).json({ status: false, message: "Invalid postImage URL/path" });
     }
 
     if (req.body.description !== undefined) post.description = req.body.description;
@@ -984,36 +1050,55 @@ exports.updatePost = async (req, res) => {
 // Increment Views
 exports.incrementViews = async (req, res) => {
   try {
-    if (req.headers.key !== config.secretKey) {
-      return res.status(200).json({ status: false, message: "Invalid key" });
+    const postId = req.query.postId || req.body?.postId;
+    if (!postId || !mongoose.Types.ObjectId.isValid(postId)) {
+      return res.status(400).json({ status: false, message: "Valid postId is required" });
     }
 
-    const { postId } = req.query;
-    if (!postId) {
-      return res.status(200).json({ status: false, message: "postId is required" });
+    const viewerId = req.user
+      ? String(req.user._id)
+      : (req.admin ? `admin:${req.admin._id}` : (req.query.userId || req.body?.userId || "").toString().trim());
+    if (!viewerId) {
+      return res.status(401).json({ status: false, message: "Authentication or userId is required" });
     }
 
-    const post = await Post.findById(postId);
-    if (!post) {
-      return res.status(200).json({ status: false, message: "Post not found" });
+    const existingPost = await Post.findById(postId).select("_id views userId video").lean();
+    if (!existingPost) {
+      return res.status(404).json({ status: false, message: "Post not found" });
+    }
+
+    const now = Date.now();
+    const dedupKey = `${postId}:${viewerId}`;
+    const lastViewed = viewedPostCache.get(dedupKey);
+    if (lastViewed && now - lastViewed < VIEW_DEDUP_TTL_MS) {
+      return res.status(200).json({
+        status: true,
+        message: "View already counted",
+        views: existingPost.views || 0,
+        deduplicated: true,
+      });
+    }
+    viewedPostCache.set(dedupKey, now);
+    if (viewedPostCache.size > 10000) {
+      for (const [k, ts] of viewedPostCache) {
+        if (now - ts >= VIEW_DEDUP_TTL_MS) viewedPostCache.delete(k);
+      }
     }
 
     // Atomically increment post views
-    post.views += 1;
-    await post.save();
+    const post = await Post.findByIdAndUpdate(postId, { $inc: { views: 1 } }, { new: true });
 
     // Atomically increment user's total views
-    if (post.userId) {
+    if (post && post.userId) {
       const updateData = { $inc: { totalViews: 1 } };
       
       // If it's a Reel (video), increment Reel views and check milestones
       if (post.video) {
         updateData.$inc.totalReelViews = 1;
         
-        // Fetch current user to check for permanent milestones
-        const user = await User.findById(post.userId);
+        const user = await User.findByIdAndUpdate(post.userId, updateData, { new: true });
         if (user) {
-          const newTotalReelViews = (user.totalReelViews || 0) + 1;
+          const newTotalReelViews = user.totalReelViews || 0;
           let newTier = user.verificationTier || "none";
           
           if (newTotalReelViews >= 100000) {
@@ -1025,18 +1110,18 @@ exports.incrementViews = async (req, res) => {
           }
           
           if (newTier !== user.verificationTier) {
-            updateData.$set = { verificationTier: newTier };
+            await User.findByIdAndUpdate(post.userId, { $set: { verificationTier: newTier } });
           }
         }
+      } else {
+        await User.findByIdAndUpdate(post.userId, updateData);
       }
-      
-      await User.findByIdAndUpdate(post.userId, updateData);
     }
 
     return res.status(200).json({
       status: true,
       message: "View incremented successfully",
-      views: post.views,
+      views: post ? post.views : (existingPost.views || 0) + 1,
     });
   } catch (error) {
     console.log(error);

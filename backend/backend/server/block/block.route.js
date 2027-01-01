@@ -11,15 +11,15 @@ const upload = multer({
   storage,
 });
 
-const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 // Post Controller Path
 const blockController = require("./block.controller");
 
 //Create Post API
-route.post("/", checkAccessWithSecretKey(), blockController.blockUser);
+route.post("/", verifyUserOrSecretKey, blockController.blockUser);
 
 //Get Post API
-route.get("/", checkAccessWithSecretKey(), blockController.showBlockUser);
+route.get("/", verifyUserOrSecretKey, blockController.showBlockUser);
 
 module.exports = route;

@@ -8,18 +8,30 @@ exports.blockUser = async (req, res) => {
     if (!req.query.from || !req.query.to) {
       return res.status(200).json({ status: false, message: "Invalid Details" });
     }
+    if (!mongoose.Types.ObjectId.isValid(req.query.from) || !mongoose.Types.ObjectId.isValid(req.query.to)) {
+      return res.status(400).json({ status: false, message: "Invalid user ID" });
+    }
 
-    const actorId = (req.query.actorId || req.body?.actorId || req.query.from || "").toString();
-    const roomHostId = (req.query.from || "").toString();
-    // Enforce Room Owner-only unblock if actorId is provided and differs from host
-    if (req.query.from && req.query.to && actorId !== roomHostId) {
+    const actorId = req.user
+      ? String(req.user._id)
+      : (req.admin ? String(req.admin._id) : (req.query.actorId || req.body?.actorId || "").toString().trim());
+    if (!req.admin && !actorId) {
+      return res.status(401).json({ status: false, message: "actorId is required" });
+    }
+    const roomHostId = String(req.query.from);
+    // Enforce Room Owner-only block/unblock unless authenticated admin
+    if (!req.admin && actorId !== roomHostId) {
       const existingCheck = await Block.findOne({ from: req.query.from, to: req.query.to });
       if (existingCheck) {
-        return res.status(200).json({
+        return res.status(403).json({
           status: false,
           message: "Only the Room Owner can remove a kicked/blocked person!",
         });
       }
+      return res.status(403).json({
+        status: false,
+        message: "Forbidden: cannot block on behalf of another user.",
+      });
     }
 
     const [userFrom, userTo] = await Promise.all([User.findById(req.query.from), User.findById(req.query.to)]);
