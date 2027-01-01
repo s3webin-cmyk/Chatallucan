@@ -115,7 +115,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen>
 
       final response = await http.get(
         Uri.parse(url),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -141,7 +141,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen>
     try {
       final response = await http.get(
         Uri.parse("${Constant.BASE_URL}appAgent/transfers?agentId=$userID"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);

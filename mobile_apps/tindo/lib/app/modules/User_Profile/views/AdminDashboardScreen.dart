@@ -159,7 +159,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.get(
         Uri.parse("${Constant.BASE_URL}appAdmin/myBalance?adminId=$userID"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -182,7 +182,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.get(
         Uri.parse("${Constant.BASE_URL}${Constant.listDiamondRequests}?adminId=$userID"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -204,7 +204,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.post(
         Uri.parse(Constant.BASE_URL + endpoint),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "requestId": requestId,
           "adminId": userID,
@@ -237,7 +237,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
 
       final response = await http.get(
         Uri.parse(url),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -258,7 +258,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}appAdmin/user/block"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "adminId": userID,
           "targetUserId": targetUserId,
@@ -374,7 +374,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
             didInitFetch = true;
             http.get(
               Uri.parse("${Constant.BASE_URL}appAdmin/user/inbox?adminId=$userID&targetUserId=${user['_id']}"),
-              headers: {"key": Constant.SECRET_KEY},
+              headers: AuthHeaders.headers(),
             ).then((res) {
               if (!ctx.mounted) return;
               final data = jsonDecode(res.body);
@@ -406,7 +406,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                 Uri.parse(
                   "${Constant.BASE_URL}appAdmin/user/inbox?adminId=$userID&targetUserId=${user['_id']}&topicId=${t['topicId']}",
                 ),
-                headers: {"key": Constant.SECRET_KEY},
+                headers: AuthHeaders.headers(),
               );
               if (!ctx.mounted) return;
               final data = jsonDecode(res.body);
@@ -561,7 +561,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}appAdmin/user/update"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "adminId": userID,
           "targetUserId": targetUserId,
@@ -864,7 +864,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}appAdmin/user/$action"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "adminId": userID,
           "targetUserId": targetUserId,
@@ -891,7 +891,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.get(
         Uri.parse("${Constant.BASE_URL}appAdmin/agents?adminId=$userID"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -966,7 +966,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
 
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}appAdmin/createAgent"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode(body),
       );
       if (response.statusCode == 200) {
@@ -988,7 +988,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}appAdmin/removeAgent"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "adminId": userID,
           "targetUserId": targetUserId,
@@ -1058,7 +1058,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}appAdmin/assignUserToAgent"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "adminId": userID,
           "targetUserId": targetUserId,
@@ -1161,7 +1161,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}appAdmin/assignVipFrame"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "adminId": userID,
           "targetUserId": targetUserId,
@@ -1266,7 +1266,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
         // Resolve target user by UID first
         final userSearchRes = await http.get(
           Uri.parse("${Constant.BASE_URL}appAdmin/users?adminId=$userID&search=$targetUid"),
-          headers: {"key": Constant.SECRET_KEY},
+          headers: AuthHeaders.headers(),
         );
         if (userSearchRes.statusCode == 200) {
           final sData = jsonDecode(userSearchRes.body);
@@ -1283,7 +1283,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
 
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}appAdmin/approveCoins"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "adminId": userID,
           "targetUserId": resolvedUserId,
@@ -1317,7 +1317,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.get(
         Uri.parse("${Constant.BASE_URL}appAdmin/listAdmins?adminId=$userID"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -1346,7 +1346,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}appAdmin/addAdminEmail"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "adminId": userID,
           "email": email.trim(),
@@ -1371,7 +1371,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}appAdmin/removeAdminEmail"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "adminId": userID,
           "email": (email ?? "").toString(),

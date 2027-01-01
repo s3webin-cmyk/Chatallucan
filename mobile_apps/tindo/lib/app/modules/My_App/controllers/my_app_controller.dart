@@ -84,6 +84,7 @@ class MyAppController extends GetxController {
           country: userCountry ?? "India",
           profileImage: file,
           gender: '',
+          idToken: googleAuth.idToken,
         );
 
         if (data != null) {

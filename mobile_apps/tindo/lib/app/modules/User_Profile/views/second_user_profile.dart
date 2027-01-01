@@ -175,6 +175,7 @@ class _SecondUserProfileViewState extends State<SecondUserProfileView> with Sing
                                     "receiverId": (profile["_id"] ?? widget.userID).toString(),
                                     "giftName": selectedName,
                                     "coin": selectedCost,
+                                    "diamondCost": selectedCost,
                                   }),
                                 );
                                 final data = jsonDecode(res.body);

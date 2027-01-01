@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -7,6 +8,7 @@ import 'package:video_player/video_player.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:chat_all_u_can/app/API_Models/story_model.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/data/AppImages.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:http/http.dart' as http;
@@ -256,13 +258,25 @@ class _StoryViewState extends State<StoryView> with SingleTickerProviderStateMix
 
     if (confirm == true) {
       try {
-        await http.delete(
+        final response = await http.delete(
           Uri.parse("${Constant.BASE_URL}story?storyId=${story.sId}"),
-          headers: {"key": Constant.SECRET_KEY},
+          headers: AuthHeaders.headers(),
         );
-        _storyController.fetchStories();
-        Fluttertoast.showToast(msg: "Story deleted");
-        Get.back();
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body);
+          if (data is Map && data["status"] == true) {
+            _storyController.fetchStories();
+            Fluttertoast.showToast(msg: "Story deleted");
+            Get.back();
+            return;
+          }
+          Fluttertoast.showToast(
+            msg: (data is Map ? data["message"] : null)?.toString() ?? "Failed to delete story",
+          );
+        } else {
+          Fluttertoast.showToast(msg: "Failed to delete story (${response.statusCode})");
+        }
+        _resume();
       } catch (e) {
         Fluttertoast.showToast(msg: "Failed to delete: $e");
         _resume();

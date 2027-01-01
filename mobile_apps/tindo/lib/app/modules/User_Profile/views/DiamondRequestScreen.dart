@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'AdminDashboardScreen.dart';
 
 class DiamondRequestScreen extends StatefulWidget {
@@ -51,7 +52,7 @@ class _DiamondRequestScreenState extends State<DiamondRequestScreen> with Single
     try {
       final response = await http.get(
         Uri.parse("${Constant.BASE_URL}diamondRequest/userRequests?userId=$userID"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -85,10 +86,7 @@ class _DiamondRequestScreenState extends State<DiamondRequestScreen> with Single
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}${Constant.createDiamondRequest}"),
-        headers: {
-          "key": Constant.SECRET_KEY,
-          "Content-Type": "application/json",
-        },
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "userId": userID,
           "userName": userName,

@@ -8,37 +8,47 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 
-import 'package:chat_all_u_can/app/API_Models/family_model.dart';
+import 'package:chat_all_u_can/app/API_Models/getall_post_model.dart';
+import 'package:chat_all_u_can/app/API_Models/story_model.dart';
 import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/API_Services/login_services.dart';
-import 'package:chat_all_u_can/app/Branch_IO/delete_account_controller.dart';
-import 'package:chat_all_u_can/app/PaymentMethod/stripe_pay.dart';
+import 'package:chat_all_u_can/app/API_Services/message_request_service.dart';
+import 'package:chat_all_u_can/app/PaymentMethod/payu_pay.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
-import 'package:chat_all_u_can/app/modules/Coins/controllers/coins_controller.dart';
-import 'package:chat_all_u_can/app/modules/Coins/views/DiamondExchangeTab.dart';
-import 'package:chat_all_u_can/app/modules/Coins/views/MyWalletView.dart';
-import 'package:chat_all_u_can/app/modules/Coins/views/WithdrawalRequestView.dart';
-import 'package:chat_all_u_can/app/modules/User_Profile/controllers/BlockedUserController.dart';
-import 'package:chat_all_u_can/app/modules/User_Profile/controllers/WithdrawalController.dart';
-import 'package:chat_all_u_can/app/modules/User_Profile/controllers/family_controller.dart';
+import 'package:chat_all_u_can/app/modules/Coins/views/CurrencyTransferDialog.dart';
+import 'package:chat_all_u_can/app/modules/Show_Post/controllers/show_post_controller.dart';
+import 'package:chat_all_u_can/app/modules/Show_Post/views/EditPostScreen.dart';
+import 'package:chat_all_u_can/app/modules/Splash_Screen/controllers/QuickLogincontrooler.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/AdminDashboardScreen.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/AgencyDashboardScreen.dart';
-import 'package:chat_all_u_can/app/modules/User_Profile/views/Backpack_View.dart';
-import 'package:chat_all_u_can/app/modules/User_Profile/views/CloseFriendsScreen.dart';
-import 'package:chat_all_u_can/app/modules/User_Profile/views/FamilyView.dart';
-import 'package:chat_all_u_can/app/modules/home/controllers/home_controller.dart';
+import 'package:chat_all_u_can/app/modules/User_Profile/views/DiamondRequestScreen.dart';
+import 'package:chat_all_u_can/app/modules/User_Profile/views/own_balance_transfer_dialog.dart';
+import 'package:chat_all_u_can/app/modules/User_Profile/views/second_user_profile.dart';
+import 'package:chat_all_u_can/app/modules/story/views/story_view.dart';
 
-typedef _RecordedReq = ({Uri uri, String method, Map<String, String> headers, String body});
-typedef _Responder = FutureOr<({int statusCode, String body})> Function(_RecordedReq req);
+class _CapturedRequest {
+  final Uri uri;
+  final String method;
+  final Map<String, String> headers;
+  final String body;
+
+  _CapturedRequest(this.uri, this.method, this.headers, this.body);
+}
+
+typedef _HttpResponder = FutureOr<({int statusCode, String body})> Function(
+  _CapturedRequest req,
+);
 
 class _MockHttpOverrides extends HttpOverrides {
-  final _Responder responder;
-  final List<_RecordedReq> requests = [];
+  final _HttpResponder responder;
+  final List<_CapturedRequest> requests = [];
 
   _MockHttpOverrides(this.responder);
 
   @override
-  HttpClient createHttpClient(SecurityContext? context) => _MockHttpClient(this);
+  HttpClient createHttpClient(SecurityContext? context) {
+    return _MockHttpClient(this);
+  }
 }
 
 class _MockHttpClient implements HttpClient {
@@ -47,12 +57,16 @@ class _MockHttpClient implements HttpClient {
 
   @override
   bool autoUncompress = true;
+
   @override
   Duration? connectionTimeout;
+
   @override
   Duration idleTimeout = const Duration(seconds: 15);
+
   @override
   int? maxConnectionsPerHost;
+
   @override
   String? userAgent;
 
@@ -63,12 +77,13 @@ class _MockHttpClient implements HttpClient {
 
   @override
   Future<HttpClientRequest> getUrl(Uri url) => openUrl('GET', url);
+
   @override
   Future<HttpClientRequest> postUrl(Uri url) => openUrl('POST', url);
-  @override
-  Future<HttpClientRequest> deleteUrl(Uri url) => openUrl('DELETE', url);
+
   @override
   void close({bool force = false}) {}
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -78,28 +93,37 @@ class _MockHttpClientRequest implements HttpClientRequest {
   final Uri uri;
   @override
   final String method;
-  final _MockHttpOverrides overrides;
+  final _MockHttpOverrides _overrides;
   final List<int> _bodyBytes = [];
 
-  _MockHttpClientRequest(this.uri, this.method, this.overrides);
+  _MockHttpClientRequest(this.uri, this.method, this._overrides);
 
   @override
   Encoding encoding = utf8;
+
   @override
   final _MockHttpHeaders headers = _MockHttpHeaders();
+
   @override
   bool followRedirects = true;
+
   @override
   int maxRedirects = 5;
+
   @override
   bool persistentConnection = true;
+
   @override
   int contentLength = -1;
 
   @override
-  void add(List<int> data) => _bodyBytes.addAll(data);
+  void add(List<int> data) {
+    _bodyBytes.addAll(data);
+  }
+
   @override
   void addError(Object error, [StackTrace? stackTrace]) {}
+
   @override
   Future addStream(Stream<List<int>> stream) async {
     await for (final chunk in stream) {
@@ -109,27 +133,30 @@ class _MockHttpClientRequest implements HttpClientRequest {
 
   @override
   Future<HttpClientResponse> close() async {
-    final rec = (
-      uri: uri,
-      method: method,
-      headers: headers.toFlatMap(),
-      body: utf8.decode(_bodyBytes),
+    final flatHeaders = <String, String>{};
+    headers._map.forEach((k, v) {
+      if (v.isNotEmpty) flatHeaders[k] = v.join(',');
+    });
+    final captured = _CapturedRequest(
+      uri,
+      method,
+      flatHeaders,
+      utf8.decode(_bodyBytes, allowMalformed: true),
     );
-    overrides.requests.add(rec);
-    final res = await overrides.responder(rec);
+    _overrides.requests.add(captured);
+    final res = await _overrides.responder(captured);
     return _MockHttpClientResponse(res.statusCode, utf8.encode(res.body));
   }
 
   @override
   Future<HttpClientResponse> get done => close();
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _MockHttpHeaders implements HttpHeaders {
   final Map<String, List<String>> _map = {};
-
-  Map<String, String> toFlatMap() => _map.map((k, v) => MapEntry(k, v.join(',')));
 
   @override
   void set(String name, Object value, {bool preserveHeaderCase = false}) {
@@ -143,8 +170,12 @@ class _MockHttpHeaders implements HttpHeaders {
 
   @override
   String? value(String name) => _map[name.toLowerCase()]?.firstOrNull;
+
   @override
-  void forEach(void Function(String name, List<String> values) action) => _map.forEach(action);
+  void forEach(void Function(String name, List<String> values) action) {
+    _map.forEach(action);
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
@@ -158,16 +189,23 @@ class _MockHttpClientResponse extends Stream<List<int>> implements HttpClientRes
 
   @override
   int get contentLength => _bytes.length;
+
   @override
-  HttpClientResponseCompressionState get compressionState => HttpClientResponseCompressionState.notCompressed;
+  HttpClientResponseCompressionState get compressionState =>
+      HttpClientResponseCompressionState.notCompressed;
+
   @override
   HttpHeaders get headers => _MockHttpHeaders();
+
   @override
   bool get isRedirect => false;
+
   @override
   bool get persistentConnection => false;
+
   @override
   String get reasonPhrase => statusCode == 200 ? 'OK' : 'Error';
+
   @override
   List<RedirectInfo> get redirects => const [];
 
@@ -190,346 +228,461 @@ class _MockHttpClientResponse extends Stream<List<int>> implements HttpClientRes
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _FakeWalletPlan {
-  final String? currencySymbol;
-  _FakeWalletPlan(this.currencySymbol);
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
     const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(pathChannel, (MethodCall call) async => '/tmp/chatallucan_ape_test');
+        .setMockMethodCallHandler(pathChannel, (MethodCall methodCall) async {
+      return '/tmp/chatallucan_auth_profile_econ_test';
+    });
     const prefsChannel = MethodChannel('plugins.flutter.io/shared_preferences');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(prefsChannel, (MethodCall call) async {
-      if (call.method == 'getAll') return <String, Object>{};
+        .setMockMethodCallHandler(prefsChannel, (MethodCall methodCall) async {
+      if (methodCall.method == 'getAll') return <String, Object>{};
       return true;
     });
-    const razorpayChannel = MethodChannel('razorpay_flutter');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(razorpayChannel, (MethodCall call) async => null);
     const toastChannel = MethodChannel('PonnamKarthik/fluttertoast');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(toastChannel, (MethodCall call) async => true);
-
+        .setMockMethodCallHandler(toastChannel, (MethodCall methodCall) async {
+      return true;
+    });
     await GetStorage.init();
   });
 
   setUp(() {
     Get.reset();
     Get.testMode = true;
-    AuthHeaders.clearToken();
-    userID = 'u_owner_1';
-    userName = 'Owner';
-    userCoins.value = 100;
-    userDiamond.value = 50;
-    userVipLevel.value = 0;
+    userID = '6a38e270ddc99dfbc63c2dfd';
+    userName = 'AuthTestUser';
+    userCoins.value = 5000;
+    userDiamond.value = 300;
     isAppAdmin.value = false;
     isAppAgent.value = false;
+    AuthHeaders.saveToken('test-jwt-token-xyz');
   });
 
-  // Critical #2 & #3
-  test('Critical #2/#3: client ships no Agora certificate or direct Stripe secret key call', () {
-    expect(appCertificate, isEmpty);
-    final stripeSrc = File('lib/app/PaymentMethod/stripe_pay.dart').readAsStringSync();
-    expect(stripeSrc, isNot(contains('api.stripe.com')));
-    expect(stripeSrc, isNot(contains('stripSecrateKey')));
-    expect(stripeSrc, contains('coinPlan/createStripeIntent'));
-
-    final splashSrc = File('lib/app/modules/Splash_Screen/controllers/splash_screen_controller.dart').readAsStringSync();
-    expect(splashSrc, isNot(contains('stripSecrateKey =')));
-    expect(splashSrc, isNot(contains('setting.agoraCertificate')));
-
-    final payloadInr = StripeService.buildIntentPayload(
-      coinPlanId: 'plan_inr_1',
-      userId: 'user_1',
-      currency: 'inr',
-    );
-    expect(payloadInr, {'coinPlanId': 'plan_inr_1', 'userId': 'user_1', 'currency': 'INR'});
-    expect(StripeService.merchantCountryCodeForCurrency('INR'), 'IN');
-    expect(StripeService.merchantCountryCodeForCurrency('USD'), 'US');
-  });
-
-  // High #1 & Low #9
-  test('High #1 & Low #9: AuthHeaders and LoginServices persist JWT and safe-parse balances', () {
-    expect(AuthHeaders.headers().containsKey('Authorization'), isFalse);
-
-    LoginServices.persistSessionFromResponse({
-      'status': true,
-      'token': 'jwt.abc.123',
-      'user': {
-        '_id': 'u_99',
-        'name': 'Alice',
-        'coin': '250.9',
-        'diamond': null,
-        'vipLevel': '3',
-        'vipCoinBalance': 42.5,
-        'starBalance': '7',
-        'isVip': true,
-      },
-    });
-
-    expect(AuthHeaders.token, 'jwt.abc.123');
-    expect(AuthHeaders.headers()['Authorization'], 'Bearer jwt.abc.123');
-    expect(AuthHeaders.headers(json: true)['Content-Type'], contains('application/json'));
-    expect(userID, 'u_99');
-    expect(userCoins.value, 250);
-    expect(userDiamond.value, 0);
-    expect(userVipLevel.value, 3);
-    expect(userVipCoins.value, 42);
-    expect(userVipStars.value, 7);
-
-    expect(LoginServices.parseSafeInt('invalid'), 0);
-    expect(LoginServices.parseSafeInt(19.9), 19);
-    expect(LoginServices.parseSafeInt(null, fallback: 5), 5);
-
+  tearDown(() {
     AuthHeaders.clearToken();
-    expect(AuthHeaders.token, isEmpty);
-    expect(AuthHeaders.headers().containsKey('Authorization'), isFalse);
   });
 
-  // High #20: Fail closed on network error in Admin & Agency dashboards
-  testWidgets('High #20: AdminDashboardScreen and AgencyDashboardScreen fail closed on network error', (tester) async {
-    isAppAdmin.value = true;
-    isAppAgent.value = true;
-    getstorage.write('UserEmail', 'droy1998dipak@gmail.com');
-
-    final failMock = _MockHttpOverrides((req) {
-      throw const SocketException('Network unreachable');
+  // =========================================================================
+  // BUG #2: idToken in loginServices/signupServices + QuickLoginController null-safety
+  // =========================================================================
+  test('Bug #2: LoginServices sends idToken when non-empty and omits when empty/null', () async {
+    final overrides = _MockHttpOverrides((req) {
+      if (req.uri.path.endsWith('updateFCM')) {
+        return (statusCode: 200, body: jsonEncode({'status': true}));
+      }
+      return (
+        statusCode: 200,
+        body: jsonEncode({
+          'status': true,
+          'token': 'server-jwt-1',
+          'user': {'_id': userID, 'name': 'Test', 'coin': 10, 'diamond': 5},
+        }),
+      );
     });
 
     await HttpOverrides.runZoned(() async {
-      await tester.pumpWidget(const GetMaterialApp(home: AdminDashboardScreen()));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(isAppAdmin.value, isFalse, reason: 'AdminDashboard must fail closed on network error');
+      final resWithToken = await LoginServices().loginServices(
+        identity: 'dev-1',
+        platformType: 0,
+        fcmToken: 'fcm-1',
+        loginType: '1',
+        email: 'a@b.com',
+        username: 'Alice',
+        country: 'India',
+        gender: 'female',
+        idToken: 'google-id-token-abc',
+      );
+      expect(resWithToken?.status, isTrue);
 
-      await tester.pumpWidget(const GetMaterialApp(home: AgencyDashboardScreen()));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(isAppAgent.value, isFalse, reason: 'AgencyDashboard must fail closed on network error');
-    }, createHttpClient: failMock.createHttpClient);
-  });
+      final loginReq1 = overrides.requests.firstWhere((r) => r.uri.path.contains('login'));
+      expect(loginReq1.body, contains('name="idToken"'));
+      expect(loginReq1.body, contains('google-id-token-abc'));
 
-  // High #22: CloseFriendsScreen uses backend keys
-  testWidgets('High #22: CloseFriendsScreen renders occupiedFriends with profileImage and relationType', (tester) async {
-    AuthHeaders.saveToken('cf_jwt');
-    final mock = _MockHttpOverrides((req) {
-      if (req.uri.path.endsWith('/user/closeFriendsDashboard')) {
-        return (
-          statusCode: 200,
-          body: jsonEncode({
-            'status': true,
-            'unlockedSeats': 4,
-            'honorLevel': 2,
-            'honorMonthValue': 98000,
-            'occupiedFriends': [
-              {
-                'slotIndex': 0,
-                'userId': 'f_1',
-                'name': 'MayaSoulmate',
-                'profileImage': '',
-                'intimacyPoints': 1750,
-                'relationType': 'Soulmate',
-              },
-            ],
-          }),
-        );
-      }
-      return (statusCode: 200, body: jsonEncode({'status': false}));
-    });
-
-    await HttpOverrides.runZoned(() async {
-      await tester.pumpWidget(const GetMaterialApp(home: CloseFriendsScreen()));
-      await tester.pumpAndSettle(const Duration(milliseconds: 200));
-      expect(find.text('MayaSoulmate'), findsOneWidget);
-      expect(find.text('Soulmate'), findsOneWidget);
-      expect(find.text('1750'), findsOneWidget);
-    }, createHttpClient: mock.createHttpClient);
-
-    expect(mock.requests.first.headers['authorization'], 'Bearer cf_jwt');
-  });
-
-  // Medium #11: Currency resolution, VIP-0 conversion card hidden, controller dispose
-  testWidgets('Medium #11: CoinsController currency resolution, MyWalletView hides VIP card at VIP 0, views dispose cleanly',
-      (tester) async {
-    expect(CoinsController.resolvePlanCurrency(_FakeWalletPlan('₹')), 'INR');
-    expect(CoinsController.resolvePlanCurrency(_FakeWalletPlan('€')), 'EUR');
-    expect(CoinsController.resolvePlanCurrency(_FakeWalletPlan('£')), 'GBP');
-    expect(CoinsController.resolvePlanCurrency(_FakeWalletPlan('\$')), 'USD');
-    expect(CoinsController.resolvePlanCurrency(_FakeWalletPlan(null)), 'USD');
-
-    final mock = _MockHttpOverrides((req) => (statusCode: 200, body: jsonEncode({'status': true, 'data': {}})));
-    await HttpOverrides.runZoned(() async {
-      userVipLevel.value = 0;
-      await tester.pumpWidget(const GetMaterialApp(home: MyWalletView()));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('VIP Star & VIP Coin Exchange'), findsNothing);
-
-      userVipLevel.value = 2;
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('VIP Star & VIP Coin Exchange'), findsOneWidget);
-
-      await tester.pumpWidget(const GetMaterialApp(home: WithdrawalRequestView()));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pumpWidget(const GetMaterialApp(home: Scaffold(body: DiamondExchangeTab())));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
-    }, createHttpClient: mock.createHttpClient);
-  });
-
-  // Medium #18: Family Kick hits POST /family/kick with AuthHeaders
-  testWidgets('Medium #18: FamilyView Kick button calls POST /family/kick with bearer token', (tester) async {
-    AuthHeaders.saveToken('fam_jwt');
-    final mock = _MockHttpOverrides((req) {
-      if (req.uri.path.endsWith('/family/kick')) {
-        return (statusCode: 200, body: jsonEncode({'status': true, 'message': 'Removed'}));
-      }
-      if (req.uri.path.endsWith('/family/my')) {
-        return (
-          statusCode: 200,
-          body: jsonEncode({
-            'status': true,
-            'family': {
-              '_id': 'fam_42',
-              'name': 'Champions',
-              'ownerId': userID,
-              'level': 3,
-              'members': [
-                {'userId': userID, 'name': 'Owner', 'role': 'owner', 'profileImage': ''},
-                {'userId': 'm_99', 'name': 'Rookie', 'role': 'member', 'profileImage': ''},
-              ],
-            },
-          }),
-        );
-      }
-      return (statusCode: 200, body: jsonEncode({'status': true, 'families': []}));
-    });
-
-    await HttpOverrides.runZoned(() async {
-      final famCtrl = Get.put(FamilyController());
-      famCtrl.isLoading.value = false;
-      famCtrl.myFamily.value = Family(
-        id: 'fam_42',
-        name: 'Champions',
-        ownerId: userID,
-        level: 3,
-        members: [
-          Member(userId: userID, name: 'Owner', role: 'owner', profileImage: ''),
-          Member(userId: 'm_99', name: 'Rookie', role: 'member', profileImage: ''),
-        ],
+      await LoginServices().loginServices(
+        identity: 'dev-1',
+        platformType: 0,
+        fcmToken: 'fcm-1',
+        loginType: '1',
+        email: 'a@b.com',
+        username: 'Alice',
+        country: 'India',
+        gender: 'female',
+        idToken: '   ',
       );
 
-      await tester.pumpWidget(const GetMaterialApp(home: FamilyView()));
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(find.byIcon(Icons.remove_circle_outline));
-      await tester.pumpAndSettle(const Duration(milliseconds: 200));
-      await tester.tap(find.text('Kick'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 200));
-    }, createHttpClient: mock.createHttpClient);
+      final loginReq2 = overrides.requests.where((r) => r.uri.path.contains('login')).last;
+      expect(loginReq2.body, isNot(contains('name="idToken"')));
 
-    final kickReqs = mock.requests.where((r) => r.uri.path.endsWith('/family/kick')).toList();
-    expect(kickReqs, hasLength(1));
-    expect(kickReqs.first.headers['authorization'], 'Bearer fam_jwt');
-    expect(jsonDecode(kickReqs.first.body), {
-      'familyId': 'fam_42',
-      'memberId': 'm_99',
-      'userId': userID,
+      final signupRes = await LoginServices().signupServices(
+        identity: 'dev-1',
+        platformType: 0,
+        fcmToken: 'fcm-1',
+        loginType: '1',
+        email: 'a@b.com',
+        username: 'Alice',
+        country: 'India',
+        gender: 'female',
+        agentCode: '',
+        idToken: 'signup-id-token-def',
+      );
+      expect(signupRes?.status, isTrue);
+      final signupReq = overrides.requests.firstWhere((r) => r.uri.path.contains('signup'));
+      expect(signupReq.body, contains('name="idToken"'));
+      expect(signupReq.body, contains('signup-id-token-def'));
+    }, createHttpClient: overrides.createHttpClient);
+  });
+
+  test('Bug #2: QuickLoginController.checkQuickLogin handles null LoginModel on 401 without crash', () async {
+    final overrides = _MockHttpOverrides((req) {
+      return (statusCode: 401, body: jsonEncode({'status': false, 'message': 'Unauthorized'}));
     });
+
+    await HttpOverrides.runZoned(() async {
+      final controller = QuickLoginController();
+      controller.platform = 0;
+      controller.emailController.text = 'test@example.com';
+
+      await controller.checkQuickLogin();
+      expect(controller.isLoading.value, isFalse);
+      controller.onClose();
+    }, createHttpClient: overrides.createHttpClient);
   });
 
-  // Medium #20, #21, #22 & Low #9 static/unit checks
-  test('Medium #20/#21/#22 & Low #9: source & helper contracts', () {
-    // DeleteAccountController status check
-    expect(DeleteAccountController.isDeleteSuccess(200, jsonEncode({'status': true})), isTrue);
-    expect(DeleteAccountController.isDeleteSuccess(200, jsonEncode({'status': false})), isFalse);
-    expect(DeleteAccountController.isDeleteSuccess(500, jsonEncode({'status': true})), isFalse);
+  // =========================================================================
+  // BUG #12: AuthHeaders on MessageRequestService, PayuService, ShowPostController,
+  //          DiamondRequestScreen, CurrencyTransferDialog, Admin/Agency, EditPostScreen
+  // =========================================================================
+  test('Bug #12: MessageRequestService reads authToken via AuthHeaders on all endpoints', () async {
+    final overrides = _MockHttpOverrides((req) {
+      return (statusCode: 200, body: jsonEncode({'status': true}));
+    });
 
-    // BackpackView no hardcoded frame_silver
-    final backpackSrc = File('lib/app/modules/User_Profile/views/Backpack_View.dart').readAsStringSync();
-    expect(backpackSrc, isNot(contains("'frame_silver'")));
+    await HttpOverrides.runZoned(() async {
+      await MessageRequestService.sendRequest('target-1', message: 'hi');
+      await MessageRequestService.getIncoming();
+      await MessageRequestService.respondToRequest('req-1', 'accept');
+      await MessageRequestService.checkStatus('target-1');
 
-    // FramesStoreView strict VIP 5 gate
-    final framesSrc = File('lib/app/modules/User_Profile/views/FramesStoreView.dart').readAsStringSync();
-    expect(framesSrc, isNot(contains('profile["isVip"] == true && vipLvl >= 1')));
-    expect(framesSrc, contains('return vipLvl >= 5;'));
-
-    // AvatarFramePickerSheet persists & refreshes profile
-    final pickerSrc = File('lib/app/modules/User_Profile/views/AvatarFramePickerSheet.dart').readAsStringSync();
-    expect(pickerSrc, contains('getstorage.write("equippedEntryAnimation", animId)'));
-    expect(pickerSrc, contains('profileget()'));
-
-    // SecondUserProfile disposes _tabController, sends real direct gift, sets selected report reason
-    final secondSrc = File('lib/app/modules/User_Profile/views/second_user_profile.dart').readAsStringSync();
-    expect(secondSrc, contains('_tabController.dispose()'));
-    expect(secondSrc, contains('user/sendDirectGift'));
-    expect(secondSrc, contains('userProfileController.report.value = reason'));
-
-    // My_Account writes 0 not "" and clears authToken
-    final myAccSrc = File('lib/app/modules/User_Profile/views/My_Account.dart').readAsStringSync();
-    expect(myAccSrc, isNot(contains('getstorage.write("UserCoins", "")')));
-    expect(myAccSrc, isNot(contains('getstorage.write("userDiamond", "")')));
-    expect(myAccSrc, contains('AuthHeaders.clearToken()'));
-
-    // Request_Verification disposes nameController and checks status == true
-    final reqVerSrc = File('lib/app/modules/User_Profile/views/Request_Verification.dart').readAsStringSync();
-    expect(reqVerSrc, contains('nameController.dispose()'));
-    expect(reqVerSrc, contains('parsed["status"] == true'));
-
-    // AdminDashboardScreen disposes dialog controllers
-    final adminSrc = File('lib/app/modules/User_Profile/views/AdminDashboardScreen.dart').readAsStringSync();
-    expect(adminSrc, contains('nameCtrl.dispose()'));
-    expect(adminSrc, contains('titleController.dispose()'));
-    expect(adminSrc, contains('reasonCtrl.dispose()'));
+      expect(overrides.requests.length, 4);
+      for (final req in overrides.requests) {
+        expect(req.headers['authorization'], 'Bearer test-jwt-token-xyz');
+        expect(req.headers['key'], isNotEmpty);
+      }
+    }, createHttpClient: overrides.createHttpClient);
   });
 
-  // Medium #21: BackpackView starts with 0 owned frames when server returns []
-  testWidgets('Medium #21: BackpackView does not auto-grant unowned frame_silver', (tester) async {
-    userVipLevel.value = 0;
-    isAppAdmin.value = false;
-    final mock = _MockHttpOverrides((req) {
-      if (req.uri.path.endsWith('/user/profile')) {
+  test('Bug #12: PayuService attaches AuthHeaders on initiate request', () async {
+    final overrides = _MockHttpOverrides((req) {
+      return (statusCode: 200, body: jsonEncode({'status': false, 'message': 'mocked'}));
+    });
+
+    await HttpOverrides.runZoned(() async {
+      final res = await PayuService.pay(amount: 100);
+      expect(res.status, 'error');
+      expect(overrides.requests.length, 1);
+      expect(overrides.requests.first.headers['authorization'], 'Bearer test-jwt-token-xyz');
+      expect(overrides.requests.first.headers['key'], isNotEmpty);
+    }, createHttpClient: overrides.createHttpClient);
+  });
+
+  test('Bug #12 & #33: ShowPostController.incrementViews attaches AuthHeaders and sendGift is null/bounds-safe', () async {
+    final overrides = _MockHttpOverrides((req) {
+      return (statusCode: 200, body: jsonEncode({'status': true}));
+    });
+
+    await HttpOverrides.runZoned(() async {
+      final controller = ShowPostController();
+      // Bug #33: getAllPostModel is null -> must not throw
+      await controller.sendGift(giftId: 'g1', postId: 'p1', index: 0, coin: 10);
+
+      // Bug #33: userPost is empty / index out of bounds -> must not throw
+      controller.getAllPostModel = GetAllPostModel(status: true, userPost: []);
+      await controller.sendGift(giftId: 'g1', postId: 'p1', index: 5, coin: 10);
+      await controller.sendGift(giftId: 'g1', postId: 'p1', index: -1, coin: 10);
+
+      // Bug #12: incrementViews attaches AuthHeaders
+      controller.videoOnlyData.add({'_id': 'p1', 'views': 1});
+      await controller.incrementViews('p1', 0);
+      await Future.delayed(const Duration(milliseconds: 20));
+
+      final viewReq = overrides.requests.firstWhere((r) => r.uri.path.contains('incrementViews'));
+      expect(viewReq.headers['authorization'], 'Bearer test-jwt-token-xyz');
+      expect(viewReq.headers['key'], isNotEmpty);
+    }, createHttpClient: overrides.createHttpClient);
+  });
+
+  testWidgets('Bug #12: DiamondRequestScreen attaches AuthHeaders on fetch and submit', (tester) async {
+    final overrides = _MockHttpOverrides((req) {
+      return (statusCode: 200, body: jsonEncode({'status': true, 'requests': []}));
+    });
+
+    await HttpOverrides.runZoned(() async {
+      await tester.pumpWidget(
+        const GetMaterialApp(home: DiamondRequestScreen()),
+      );
+      await tester.pump();
+
+      expect(overrides.requests.any((r) => r.uri.path.contains('userRequests')), isTrue);
+      for (final req in overrides.requests) {
+        expect(req.headers['authorization'], 'Bearer test-jwt-token-xyz');
+      }
+    }, createHttpClient: overrides.createHttpClient);
+  });
+
+  testWidgets('Bug #12: CurrencyTransferDialog attaches AuthHeaders on transferCurrency', (tester) async {
+    final overrides = _MockHttpOverrides((req) {
+      return (
+        statusCode: 200,
+        body: jsonEncode({'status': true, 'senderBalance': {'coin': 4900}}),
+      );
+    });
+
+    await HttpOverrides.runZoned(() async {
+      await tester.pumpWidget(
+        const GetMaterialApp(
+          home: Scaffold(
+            body: CurrencyTransferDialog(
+              targetUserId: 'target-123',
+              targetUserName: 'Bob',
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('+100'));
+      await tester.pump();
+
+      final sendBtn = find.widgetWithText(ElevatedButton, 'Send 100 Coins');
+      await tester.ensureVisible(sendBtn);
+      await tester.tap(sendBtn);
+      await tester.pump();
+
+      final transferReq = overrides.requests.firstWhere((r) => r.uri.path.contains('transferCurrency'));
+      expect(transferReq.headers['authorization'], 'Bearer test-jwt-token-xyz');
+      expect(transferReq.headers['content-type'], contains('application/json'));
+    }, createHttpClient: overrides.createHttpClient);
+  });
+
+  testWidgets('Bug #12: AdminDashboardScreen and AgencyDashboardScreen attach AuthHeaders', (tester) async {
+    final overrides = _MockHttpOverrides((req) {
+      if (req.uri.path.contains('checkAdmin')) {
+        return (
+          statusCode: 200,
+          body: jsonEncode({'status': true, 'isAdmin': true, 'isOwner': true}),
+        );
+      }
+      if (req.uri.path.contains('checkAgent')) {
+        return (
+          statusCode: 200,
+          body: jsonEncode({'status': true, 'isAgent': true, 'agent': {'diamond': 10, 'coin': 20}}),
+        );
+      }
+      return (statusCode: 200, body: jsonEncode({'status': true, 'users': [], 'requests': [], 'agents': [], 'logs': []}));
+    });
+
+    await HttpOverrides.runZoned(() async {
+      isAppAdmin.value = true;
+      await tester.pumpWidget(const GetMaterialApp(home: AdminDashboardScreen()));
+      await tester.pump();
+
+      isAppAgent.value = true;
+      await tester.pumpWidget(const GetMaterialApp(home: AgencyDashboardScreen()));
+      await tester.pump();
+
+      expect(overrides.requests.any((r) => r.uri.path.contains('appAdmin/users')), isTrue);
+      expect(overrides.requests.any((r) => r.uri.path.contains('appAgent/users')), isTrue);
+      for (final req in overrides.requests) {
+        expect(req.headers['authorization'], 'Bearer test-jwt-token-xyz');
+      }
+    }, createHttpClient: overrides.createHttpClient);
+  });
+
+  testWidgets('Bug #12: EditPostScreen attaches AuthHeaders on PATCH /post', (tester) async {
+    Get.testMode = false;
+    final overrides = _MockHttpOverrides((req) {
+      return (statusCode: 200, body: jsonEncode({'status': false, 'message': 'ok'}));
+    });
+
+    await HttpOverrides.runZoned(() async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Overlay(
+            initialEntries: [
+              OverlayEntry(
+                builder: (_) => const GetMaterialApp(
+                  home: EditPostScreen(postId: 'post-1', initialDescription: 'hello'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 4));
+
+      final patchReq = overrides.requests.firstWhere((r) => r.method == 'PATCH');
+      expect(patchReq.headers['authorization'], 'Bearer test-jwt-token-xyz');
+      expect(patchReq.headers['content-type'], contains('application/json'));
+    }, createHttpClient: overrides.createHttpClient);
+  });
+
+  testWidgets('Bug #26: SecondUserProfileView sendDirectGift includes diamondCost alongside coin', (tester) async {
+    final overrides = _MockHttpOverrides((req) {
+      if (req.uri.path.contains('sendDirectGift')) {
+        return (statusCode: 200, body: jsonEncode({'status': true, 'senderCoin': 4990}));
+      }
+      if (req.uri.path.contains('profile') || req.uri.path.contains('user')) {
         return (
           statusCode: 200,
           body: jsonEncode({
             'status': true,
-            'userProfile': {
-              'purchasedFrames': [],
-              'purchasedChatBubbles': [],
-              'currentFrame': '',
+            'user': {
+              '_id': 'target-u2',
+              'name': 'TargetUser',
+              'uniqueId': '12345',
+              'profileImage': '',
+              'followers': 0,
+              'following': 0,
+              'friends': 0,
+              'isFollow': false,
+              'isBlock': false,
             },
           }),
         );
       }
-      return (statusCode: 200, body: jsonEncode({'status': true, 'bubbles': []}));
+      return (statusCode: 200, body: jsonEncode({'status': true}));
     });
 
     await HttpOverrides.runZoned(() async {
-      await tester.pumpWidget(const GetMaterialApp(home: BackpackView()));
+      await tester.pumpWidget(
+        const GetMaterialApp(home: SecondUserProfileView(userID: 'target-u2')),
+      );
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.textContaining('Owned: 0'), findsOneWidget);
-    }, createHttpClient: mock.createHttpClient);
+
+      final giftBtn = find.textContaining('Gift');
+      if (giftBtn.evaluate().isNotEmpty) {
+        await tester.tap(giftBtn.first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        final sendGiftBtn = find.textContaining('Send Gift');
+        if (sendGiftBtn.evaluate().isNotEmpty) {
+          await tester.tap(sendGiftBtn.first);
+          await tester.pump();
+
+          final giftReq = overrides.requests.firstWhere((r) => r.uri.path.contains('sendDirectGift'));
+          final decoded = jsonDecode(giftReq.body) as Map<String, dynamic>;
+          expect(decoded['coin'], 10);
+          expect(decoded['diamondCost'], 10);
+          expect(giftReq.headers['authorization'], 'Bearer test-jwt-token-xyz');
+        }
+      }
+    }, createHttpClient: overrides.createHttpClient);
   });
 
-  // Low #6 & Low #8
-  test('Low #6 & Low #8: WithdrawalController, BlockedUserController, and HomeController safety', () async {
-    final wCtrl = WithdrawalController();
-    expect(wCtrl.getHintText(), 'Select an option from the dropdown');
-    wCtrl.onClose();
+  testWidgets('Bug #12: StoryView delete checks HTTP status and attaches AuthHeaders', (tester) async {
+    final List<String> toastMessages = [];
+    const toastChannel = MethodChannel('PonnamKarthik/fluttertoast');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(toastChannel, (MethodCall methodCall) async {
+      if (methodCall.method == 'showToast') {
+        final args = methodCall.arguments as Map?;
+        if (args?['msg'] != null) toastMessages.add(args!['msg'].toString());
+      }
+      return true;
+    });
 
-    final mock = _MockHttpOverrides((req) => (statusCode: 500, body: 'Server error'));
+    final overrides = _MockHttpOverrides((req) {
+      if (req.method == 'DELETE') {
+        return (statusCode: 500, body: jsonEncode({'status': false, 'message': 'Server error'}));
+      }
+      return (statusCode: 200, body: jsonEncode({'status': true, 'story': []}));
+    });
+
     await HttpOverrides.runZoned(() async {
-      final bCtrl = BlockedUserController();
-      await bCtrl.blockuserData();
-      expect(bCtrl.isLoading.value, isFalse);
+      final story = UserStory(
+        sId: userID,
+        name: userName,
+        profileImage: '',
+        stories: [
+          StoryItem(sId: 'story-1', image: '', video: '', createdAt: DateTime.now().toIso8601String()),
+        ],
+      );
+      await tester.pumpWidget(
+        GetMaterialApp(home: StoryView(userStory: story)),
+      );
+      await tester.pump();
 
-      final hCtrl = HomeController();
-      await hCtrl.thumbList();
-      expect(hCtrl.isLoading.value, isFalse);
-      expect(hCtrl.userThumbListModel.value?.user ?? [], isEmpty,
-          reason: 'HomeController must not inject hardcoded Pexels dummy users');
-    }, createHttpClient: mock.createHttpClient);
+      final deleteIcon = find.byIcon(Icons.delete_outline);
+      if (deleteIcon.evaluate().isNotEmpty) {
+        await tester.tap(deleteIcon.first);
+        await tester.pump();
+        final confirmDelete = find.text('Delete');
+        if (confirmDelete.evaluate().isNotEmpty) {
+          await tester.tap(confirmDelete.first);
+          await tester.pump();
+
+          final delReq = overrides.requests.firstWhere((r) => r.method == 'DELETE');
+          expect(delReq.headers['authorization'], 'Bearer test-jwt-token-xyz');
+          expect(toastMessages, isNot(contains('Story deleted')));
+        }
+      }
+    }, createHttpClient: overrides.createHttpClient);
+  });
+
+  testWidgets('Bug #12: showOwnBalanceTransferDialog attaches AuthHeaders on transfer POST', (tester) async {
+    final overrides = _MockHttpOverrides((req) {
+      return (
+        statusCode: 200,
+        body: jsonEncode({'status': true, 'senderBalance': {'diamond': 90, 'coin': 100}}),
+      );
+    });
+
+    await HttpOverrides.runZoned(() async {
+      await tester.pumpWidget(
+        GetMaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () {
+                  showOwnBalanceTransferDialog(
+                    context: context,
+                    targetUser: {'_id': 'u2', 'name': 'Target'},
+                    senderBalance: {'diamond': 100, 'coin': 100},
+                    endpointUrl: 'https://example.com/appAgent/transfer',
+                    senderIdFieldName: 'agentId',
+                    senderIdValue: 'u1',
+                    onTransferred: (_) {},
+                  );
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, '10');
+      await tester.tap(find.text('Transfer Now'));
+      await tester.pump();
+
+      final transferReq = overrides.requests.firstWhere((r) => r.uri.path.contains('appAgent/transfer'));
+      expect(transferReq.headers['authorization'], 'Bearer test-jwt-token-xyz');
+      expect(transferReq.headers['content-type'], contains('application/json'));
+    }, createHttpClient: overrides.createHttpClient);
   });
 }

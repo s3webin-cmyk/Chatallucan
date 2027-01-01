@@ -176,7 +176,7 @@ class QuickLoginController extends GetxController {
         Fluttertoast.showToast(msg: "Please enter your email to login");
         return;
       }
-      LoginModel data = await LoginServices().loginServices(
+      LoginModel? data = await LoginServices().loginServices(
         identity: androidId,
         platformType: platform!,
         fcmToken: fcmToken,
@@ -186,6 +186,10 @@ class QuickLoginController extends GetxController {
         country: "",
         gender: "",
       );
+      if (data == null) {
+        Fluttertoast.showToast(msg: "Connection Error. Please try again.");
+        return;
+      }
       if (data.status == false) {
         if (data.isRegistrationRequired == true) {
           // If we are already on QuickLoginScreen, don't redirect, just show message

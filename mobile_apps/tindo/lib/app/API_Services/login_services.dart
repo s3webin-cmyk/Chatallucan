@@ -71,7 +71,7 @@ class LoginServices extends GetxService {
     userVipLevel.value = vipLevel;
     currentPendant.value = (user["currentPendant"] ?? "").toString();
   }
-  loginServices({
+  Future<LoginModel?> loginServices({
     required String identity,
     required int platformType,
     required String fcmToken,
@@ -81,6 +81,7 @@ class LoginServices extends GetxService {
     required String country,
     required String gender,
     File? profileImage,
+    String? idToken,
   }) async {
     try {
       var uri = Uri.parse(Constant.BASE_URL + Constant.userLogin);
@@ -108,6 +109,7 @@ class LoginServices extends GetxService {
         "name": username,
         "country": country,
         "gender": gender,
+        if (idToken != null && idToken.trim().isNotEmpty) "idToken": idToken.trim(),
       };
       log("Login Request Body :: $requestBody");
 
@@ -132,7 +134,7 @@ class LoginServices extends GetxService {
     return null;
   }
 
-  signupServices({
+  Future<LoginModel?> signupServices({
     required String identity,
     required int platformType,
     required String fcmToken,
@@ -143,6 +145,7 @@ class LoginServices extends GetxService {
     required String gender,
     required String agentCode,
     File? profileImage,
+    String? idToken,
   }) async {
     try {
       var uri = Uri.parse(Constant.BASE_URL + Constant.userSignup);
@@ -167,6 +170,7 @@ class LoginServices extends GetxService {
         "country": country,
         "gender": gender,
         "agentCode": agentCode,
+        if (idToken != null && idToken.trim().isNotEmpty) "idToken": idToken.trim(),
       };
       log("Signup Request Body :: $requestBody");
 
