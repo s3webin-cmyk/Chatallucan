@@ -94,15 +94,19 @@ class _BackpackViewState extends State<BackpackView> {
         }
       }
     } catch (_) {}
+    if (userID.isEmpty) return;
     try {
+      final profileUri = Uri.parse("${Constant.BASE_URL}${Constant.userProfileUrl}").replace(
+        queryParameters: {"loginUserId": userID, "profileUserId": userID},
+      );
       final res = await http.get(
-        Uri.parse("${Constant.BASE_URL}user/profile?userId=$userID"),
+        profileUri,
         headers: {"key": Constant.SECRET_KEY},
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        if (data["status"] == true && data["user"] != null) {
-          final u = data["user"];
+        final u = data["userProfile"] ?? data["user"];
+        if (data["status"] == true && u is Map) {
           if (!mounted) return;
           setState(() {
             _unlockedFrames = List<String>.from(u["purchasedFrames"] ?? []);
@@ -217,12 +221,14 @@ class _BackpackViewState extends State<BackpackView> {
         getstorage.write("currentFrame", item.id);
         widget.onFrameEquipped?.call(item.id);
         _refreshProfileController();
-        setState(() {
-          if (!_unlockedFrames.contains(item.id)) {
-            _unlockedFrames.add(item.id);
-          }
-          _selectedFrameId = item.id;
-        });
+        if (mounted) {
+          setState(() {
+            if (!_unlockedFrames.contains(item.id)) {
+              _unlockedFrames.add(item.id);
+            }
+            _selectedFrameId = item.id;
+          });
+        }
       } else {
         Fluttertoast.showToast(msg: data["message"] ?? "Insufficient coins or purchase failed");
       }
@@ -250,7 +256,7 @@ class _BackpackViewState extends State<BackpackView> {
         getstorage.write("currentFrame", frameId);
         widget.onFrameEquipped?.call(frameId);
         _refreshProfileController();
-        setState(() => _selectedFrameId = frameId);
+        if (mounted) setState(() => _selectedFrameId = frameId);
       } else {
         Fluttertoast.showToast(msg: data["message"] ?? "Failed to equip frame");
       }
@@ -355,44 +361,47 @@ class _BackpackViewState extends State<BackpackView> {
           // Filter Chips (Frames / Chat Bubbles + All / Owned)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: const Text("👑 Frames", style: TextStyle(fontSize: 12)),
-                  selected: _activeBackpackTab == 0,
-                  selectedColor: const Color(0xFF7B3AF5),
-                  backgroundColor: const Color(0xFF1E1A34),
-                  labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                  onSelected: (_) => setState(() => _activeBackpackTab = 0),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text("💬 Bubbles", style: TextStyle(fontSize: 12)),
-                  selected: _activeBackpackTab == 1,
-                  selectedColor: const Color(0xFF7B3AF5),
-                  backgroundColor: const Color(0xFF1E1A34),
-                  labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                  onSelected: (_) => setState(() => _activeBackpackTab = 1),
-                ),
-                const Spacer(),
-                ChoiceChip(
-                  label: const Text("All", style: TextStyle(fontSize: 12)),
-                  selected: !_showOwnedOnly,
-                  selectedColor: const Color(0xFFFFD700),
-                  backgroundColor: const Color(0xFF1E1A34),
-                  labelStyle: TextStyle(color: !_showOwnedOnly ? Colors.black : Colors.white70, fontWeight: FontWeight.bold),
-                  onSelected: (_) => setState(() => _showOwnedOnly = false),
-                ),
-                const SizedBox(width: 6),
-                ChoiceChip(
-                  label: const Text("Owned", style: TextStyle(fontSize: 12)),
-                  selected: _showOwnedOnly,
-                  selectedColor: const Color(0xFFFFD700),
-                  backgroundColor: const Color(0xFF1E1A34),
-                  labelStyle: TextStyle(color: _showOwnedOnly ? Colors.black : Colors.white70, fontWeight: FontWeight.bold),
-                  onSelected: (_) => setState(() => _showOwnedOnly = true),
-                ),
-              ],
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  ChoiceChip(
+                    label: const Text("👑 Frames", style: TextStyle(fontSize: 12)),
+                    selected: _activeBackpackTab == 0,
+                    selectedColor: const Color(0xFF7B3AF5),
+                    backgroundColor: const Color(0xFF1E1A34),
+                    labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    onSelected: (_) => setState(() => _activeBackpackTab = 0),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text("💬 Bubbles", style: TextStyle(fontSize: 12)),
+                    selected: _activeBackpackTab == 1,
+                    selectedColor: const Color(0xFF7B3AF5),
+                    backgroundColor: const Color(0xFF1E1A34),
+                    labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    onSelected: (_) => setState(() => _activeBackpackTab = 1),
+                  ),
+                  const SizedBox(width: 12),
+                  ChoiceChip(
+                    label: const Text("All", style: TextStyle(fontSize: 12)),
+                    selected: !_showOwnedOnly,
+                    selectedColor: const Color(0xFFFFD700),
+                    backgroundColor: const Color(0xFF1E1A34),
+                    labelStyle: TextStyle(color: !_showOwnedOnly ? Colors.black : Colors.white70, fontWeight: FontWeight.bold),
+                    onSelected: (_) => setState(() => _showOwnedOnly = false),
+                  ),
+                  const SizedBox(width: 6),
+                  ChoiceChip(
+                    label: const Text("Owned", style: TextStyle(fontSize: 12)),
+                    selected: _showOwnedOnly,
+                    selectedColor: const Color(0xFFFFD700),
+                    backgroundColor: const Color(0xFF1E1A34),
+                    labelStyle: TextStyle(color: _showOwnedOnly ? Colors.black : Colors.white70, fontWeight: FontWeight.bold),
+                    onSelected: (_) => setState(() => _showOwnedOnly = true),
+                  ),
+                ],
+              ),
             ),
           ),
 
@@ -540,7 +549,7 @@ class _BackpackViewState extends State<BackpackView> {
         if (!_unlockedBubbles.contains(bId) && !isSelected) {
           _unlockedBubbles.add(bId);
         }
-        setState(() => _selectedBubbleId = newId);
+        if (mounted) setState(() => _selectedBubbleId = newId);
         _refreshProfileController();
         Fluttertoast.showToast(msg: isSelected ? "Chat bubble reset to default" : "✨ ${bubble["name"]} equipped for chats!");
       } else {

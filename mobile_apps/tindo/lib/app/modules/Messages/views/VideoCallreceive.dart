@@ -33,50 +33,103 @@ class _VideoCallreceiveState extends State<VideoCallreceive> {
   int elapsedSeconds = 0;
   Timer? timer;
   final player = AudioPlayer();
-  connect() {
+  bool _playerDisposed = false;
+  io.Socket? _callSocket;
+  io.Socket? _videoCallSocket;
+
+  void _disposeCallSocket() {
+    try {
+      _callSocket?.off("callConfirmed");
+      _callSocket?.off("callCancel");
+      _callSocket?.disconnect();
+      _callSocket?.dispose();
+    } catch (_) {}
+    _callSocket = null;
+  }
+
+  void _disposeVideoCallSocket() {
+    try {
+      _videoCallSocket?.off("callReceive");
+      _videoCallSocket?.disconnect();
+      _videoCallSocket?.dispose();
+    } catch (_) {}
+    _videoCallSocket = null;
+  }
+
+  void _disposePlayerSafely() {
+    if (_playerDisposed) return;
+    _playerDisposed = true;
+    try {
+      player.stop();
+    } catch (_) {}
+    try {
+      player.dispose();
+    } catch (_) {}
+  }
+
+  Map<String, dynamic> _buildCallPayload(bool accept, {Map<String, dynamic>? extra}) {
+    final Map<String, dynamic> result = {"accept": accept};
+    if (extra != null) {
+      result.addAll(extra);
+    }
+    if (widget.receiveCallData is Map) {
+      for (final entry in (widget.receiveCallData as Map).entries) {
+        result.putIfAbsent(entry.key.toString(), () => entry.value);
+      }
+    }
+    return result;
+  }
+
+  void connect() {
     log("on");
     log("callid +++++++++++++++ ${widget.callID}");
-    socket = io.io(
+    _disposeCallSocket();
+    final callSock = io.io(
       Constant.BASE_URL,
-      io.OptionBuilder().setTransports(['websocket']).setQuery({"callRoom": widget.callID}).build(),
+      io.OptionBuilder()
+          .setTransports(['websocket'])
+          .enableForceNew()
+          .setQuery({"callRoom": widget.callID})
+          .build(),
     );
+    _callSocket = callSock;
 
-    socket.connect();
-    socket.onConnect((data) {
+    callSock.off("callConfirmed");
+    callSock.on("callConfirmed", (data) {
+      log("===========>>>>>>> callConfirmed Socket listen");
+      log("callConfirmed :-  $data");
+    });
+
+    callSock.off("callCancel");
+    callSock.on("callCancel", (data) {
+      log("===========>>>>>>> callCancel Socket listen");
+      log("============callCancel :-  $data");
+      if (mounted) {
+        Get.back();
+      }
+    });
+
+    callSock.onConnect((data) {
       log("Connected");
-
-      socket.emit("callConfirmed", widget.receiveCallData);
+      callSock.emit("callConfirmed", widget.receiveCallData);
       log("+++++++++++++ ${widget.receiveCallData}");
       log("==============>>>>> CallConfirmed Soket Emit");
-
-      socket.on("callConfirmed", (data) {
-        log("===========>>>>>>> callConfirmed Socket listen");
-        log("callConfirmed :-  $data");
-      });
-
-      socket.on("callCancel", (data) {
-        log("===========>>>>>>> callCancel Socket listen");
-        log("============callCancel :-  $data");
-        Get.back();
-      });
     });
+
+    callSock.connect();
   }
 
   void startTimer() {
-    timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    timer = Timer.periodic(const Duration(seconds: 1), (t) {
       elapsedSeconds++;
       log("Second Is ##### :- $elapsedSeconds");
       if (elapsedSeconds >= 45) {
-        Map<String, dynamic> isAccept = {"accept": false};
-        Map<String, dynamic> result = {};
-        result.addAll(isAccept);
-        for (final entry in widget.receiveCallData.entries) {
-          result.putIfAbsent(entry.key, () => entry.value);
+        final result = _buildCallPayload(false);
+        _callSocket?.emit("callAnswer", result);
+        t.cancel();
+        if (mounted) {
+          Get.back();
         }
-        socket.emit("callAnswer", result);
-
-        Get.back();
-        timer.cancel();
       }
     });
   }
@@ -87,20 +140,22 @@ class _VideoCallreceiveState extends State<VideoCallreceive> {
     startTimer();
     player.setAsset("audio/call.mp3").then(
       (value) {
-        player.play();
+        if (mounted && !_playerDisposed) {
+          player.play();
+        }
       },
-    );
-    player.setLoopMode(LoopMode.all);
-    // TODO: implement initState
+    ).catchError((_) {});
+    player.setLoopMode(LoopMode.all).catchError((_) {});
     super.initState();
   }
 
   @override
   void dispose() {
-    // TODO: implement dispose
+    timer?.cancel();
+    _disposePlayerSafely();
+    _disposeCallSocket();
+    _disposeVideoCallSocket();
     super.dispose();
-    player.dispose();
-    timer!.cancel();
   }
 
   @override
@@ -121,18 +176,26 @@ class _VideoCallreceiveState extends State<VideoCallreceive> {
                   alignment: Alignment.center,
                   child: Lottie.asset(width: 300, height: 300, repeat: true, "lottie/callwave.json"),
                 ),
-                Container(
-                  height: 120,
-                  width: 120,
-                  decoration: BoxDecoration(
+                Builder(builder: (context) {
+                  final resolvedCallerImg = Constant.resolveImage(widget.callerImage);
+                  return Container(
+                    height: 120,
+                    width: 120,
+                    decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(color: const Color(0xff4F1231), width: 3),
-                      image: DecorationImage(
-                          fit: BoxFit.cover,
-                          image: NetworkImage(
-                            widget.callerImage,
-                          ))),
-                )
+                      image: resolvedCallerImg.isNotEmpty
+                          ? DecorationImage(
+                              fit: BoxFit.cover,
+                              image: NetworkImage(resolvedCallerImg),
+                            )
+                          : null,
+                    ),
+                    child: resolvedCallerImg.isEmpty
+                        ? const Icon(Icons.person, color: Colors.white54, size: 56)
+                        : null,
+                  );
+                })
               ],
             ),
             Text(
@@ -160,21 +223,13 @@ class _VideoCallreceiveState extends State<VideoCallreceive> {
                     padding: const EdgeInsets.only(bottom: 35),
                     child: GestureDetector(
                       onTap: () {
-                        Map<String, dynamic> isaccept = {"accept": false};
-
-                        Map<String, dynamic> result = {};
-                        result.addAll(isaccept);
-                        log(widget.receiveCallData);
-                        for (final entry in widget.receiveCallData.entries) {
-                          result.putIfAbsent(entry.key, () => entry.value);
-                        }
-
-                        socket.emit("callAnswer", result);
+                        final result = _buildCallPayload(false);
+                        _callSocket?.emit("callAnswer", result);
                         log("=============>>>>>>> callAnswer socket Emit");
-                        socket.emit("callDisconnect", {
-                          'callId': widget.receiveCallData["callId"],
+                        _callSocket?.emit("callDisconnect", {
+                          'callId': widget.receiveCallData is Map ? widget.receiveCallData["callId"] : widget.callID,
                         });
-                        player.dispose();
+                        _disposePlayerSafely();
                         log("=============>>>>>>> callDisconnect socket Emit");
                         Get.back();
                       },
@@ -197,49 +252,50 @@ class _VideoCallreceiveState extends State<VideoCallreceive> {
                     padding: const EdgeInsets.only(bottom: 35),
                     child: GestureDetector(
                       onTap: () async {
-                        Map<String, dynamic> isaccept = {
-                          "accept": true,
-                          "callRoom": widget.receiveCallData["callId"],
-                          "videoCallRoom": widget.receiveCallData["callId"],
-                        };
+                        final callIdValue = widget.receiveCallData is Map
+                            ? widget.receiveCallData["callId"]
+                            : widget.callID;
+                        final result = _buildCallPayload(true, extra: {
+                          "callRoom": callIdValue,
+                          "videoCallRoom": callIdValue,
+                        });
 
-                        Map<String, dynamic> result = {};
-                        result.addAll(isaccept);
-                        log(widget.receiveCallData);
-                        for (final entry in widget.receiveCallData.entries) {
-                          result.putIfAbsent(entry.key, () => entry.value);
-                        }
-
-                        socket.emit("callAnswer", result);
+                        _callSocket?.emit("callAnswer", result);
                         log("=============>>>>>>> callAnswer socket Emit");
 
-                        socket = io.io(Constant.BASE_URL,
+                        _disposeVideoCallSocket();
+                        final videoSock = io.io(
+                          Constant.BASE_URL,
                           io.OptionBuilder()
-                              .setTransports(['websocket']).setQuery({
-                            "videoCallRoom": widget.receiveCallData["callId"]
-                          }).build(),
+                              .setTransports(['websocket'])
+                              .enableForceNew()
+                              .setQuery({"videoCallRoom": callIdValue})
+                              .build(),
                         );
-                        socket.connect();
-                        log("=============>>>>>>> connect socket connect${socket.connected}");
-                        socket.onConnect((data) {
-                          socket.emit("callReceive", {
-                            'callId': widget.receiveCallData["callId"],
-                            "videoCallRoom": widget.receiveCallData["callId"],
+                        _videoCallSocket = videoSock;
+
+                        videoSock.off("callReceive");
+                        videoSock.on("callReceive", (data) {
+                          log("^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^$data");
+                          log("===================>>> callReceive listen");
+                        });
+
+                        videoSock.onConnect((data) {
+                          videoSock.emit("callReceive", {
+                            'callId': callIdValue,
+                            "videoCallRoom": callIdValue,
                             'coin': videoCallCharge,
                           });
                           log("=============>>>>>>> callReceive socket Emit");
-                          socket.on("callReceive", (data) {
-                            log("^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^$data");
-                            log("===================>>> callReceive listen");
-                          });
                           log("============Video Call Connected");
                         });
-                        player.dispose();
+                        videoSock.connect();
+                        _disposePlayerSafely();
                         await Get.off(() => LivevideoCall(
                               clientRole: ClientRoleType.clientRoleBroadcaster,
-                              token: widget.receiveCallData["token"],
-                              channelName: widget.receiveCallData["channel"],
-                              callId: widget.receiveCallData["callId"],
+                              token: (widget.receiveCallData is Map ? widget.receiveCallData["token"] : "")?.toString() ?? "",
+                              channelName: (widget.receiveCallData is Map ? widget.receiveCallData["channel"] : "")?.toString() ?? "",
+                              callId: callIdValue?.toString() ?? "",
                             ));
                       },
                       child: Container(

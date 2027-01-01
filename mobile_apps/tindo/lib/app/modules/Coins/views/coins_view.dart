@@ -57,9 +57,11 @@ class _CoinsViewState extends State<CoinsView> {
   }
 
   Future<void> _fetchPlans() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     try {
       final model = await CoinsPlanServices().coinsPlanSrevices();
+      if (!mounted) return;
       if (model != null && model.coinPlan != null && model.coinPlan!.isNotEmpty) {
         setState(() {
           _plans = model.coinPlan!;
@@ -68,21 +70,25 @@ class _CoinsViewState extends State<CoinsView> {
     } catch (e) {
       log("Error fetching plans: $e");
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
   void _startPayuCheckout({required double inrAmount, String? planId, int? diamondCount}) async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     final newBalance = await PayuService.payAndToast(
       coinPlanId: planId,
       amount: inrAmount,
     );
-    setState(() => _isLoading = false);
+    if (mounted) {
+      setState(() => _isLoading = false);
+    }
 
     if (newBalance != null) {
       userCoins.value = newBalance.toInt();
-      userDiamond.value = newBalance.toInt();
       if (Get.isRegistered<UserProfileController>()) {
         Get.find<UserProfileController>().profileget();
       }
@@ -135,7 +141,7 @@ class _CoinsViewState extends State<CoinsView> {
                     ),
                     const SizedBox(height: 6),
                     const Text(
-                      "Instant delivery via UPI / Cards / Razorpay",
+                      "Instant delivery via UPI / Cards / PayU",
                       style: TextStyle(color: Colors.white54, fontSize: 13),
                     ),
                     const SizedBox(height: 16),
@@ -490,7 +496,7 @@ class _CoinsViewState extends State<CoinsView> {
                 children: [
                   Icon(Icons.payment, size: 18),
                   SizedBox(width: 8),
-                  Text("Pay with Razorpay", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  Text("Pay with PayU", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                 ],
               ),
             ),
@@ -513,7 +519,7 @@ class _CoinsViewState extends State<CoinsView> {
           SizedBox(width: 10),
           Expanded(
             child: Text(
-              "256-Bit Encrypted Payments powered by Razorpay. All purchases are credited immediately.",
+              "256-Bit Encrypted Payments powered by PayU. All purchases are credited immediately.",
               style: TextStyle(color: Colors.white54, fontSize: 11),
             ),
           ),

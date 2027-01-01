@@ -61,9 +61,13 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
   }
 
   Future<void> _fetchUserDressUp() async {
+    if (userID.isEmpty) return;
     try {
+      final profileUri = Uri.parse("${Constant.BASE_URL}${Constant.userProfileUrl}").replace(
+        queryParameters: {"loginUserId": userID, "profileUserId": userID},
+      );
       final profileFut = http.get(
-        Uri.parse("${Constant.BASE_URL}user/profile?userId=$userID"),
+        profileUri,
         headers: {"key": Constant.SECRET_KEY},
       );
       final animFut = http.get(
@@ -71,10 +75,11 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
         headers: {"key": Constant.SECRET_KEY},
       );
       final results = await Future.wait([profileFut, animFut]);
+      if (!mounted) return;
       if (results[0].statusCode == 200) {
         final data = jsonDecode(results[0].body);
-        if (data["status"] == true && data["user"] != null && mounted) {
-          final u = data["user"];
+        final u = data["userProfile"] ?? data["user"];
+        if (data["status"] == true && u is Map && mounted) {
           setState(() {
             _ownedAnimations = List<String>.from(u["purchasedAnimations"] ?? []);
             if (u["equippedEntryAnimation"] != null &&
@@ -114,6 +119,7 @@ class _AvatarFramePickerSheetState extends State<AvatarFramePickerSheet> {
         body: jsonEncode({"userId": userID, "animationId": animId}),
       );
       final data = jsonDecode(res.body);
+      if (!mounted) return;
       if (data["status"] == true) {
         Fluttertoast.showToast(msg: data["message"] ?? "🚀 Entrance Animation equipped!");
         setState(() {

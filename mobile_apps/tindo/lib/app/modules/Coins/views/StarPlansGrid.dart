@@ -27,9 +27,11 @@ class _StarPlansGridState extends State<StarPlansGrid> {
   }
 
   Future<void> _fetchPlans() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     try {
       final model = await CoinsPlanServices().coinsPlanSrevices();
+      if (!mounted) return;
       if (model != null && model.coinPlan != null && model.coinPlan!.isNotEmpty) {
         setState(() {
           _plans = model.coinPlan!;
@@ -38,7 +40,9 @@ class _StarPlansGridState extends State<StarPlansGrid> {
     } catch (e) {
       log("Error fetching plans: $e");
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -46,16 +50,18 @@ class _StarPlansGridState extends State<StarPlansGrid> {
     final coinCount = plan.coin?.toInt() ?? 1000;
     final inrPrice = plan.dollar?.toDouble() ?? (coinCount / 10).toDouble();
 
+    if (!mounted) return;
     setState(() => _isLoading = true);
     final newBalance = await PayuService.payAndToast(
       coinPlanId: plan.id,
       amount: inrPrice,
     );
-    setState(() => _isLoading = false);
+    if (mounted) {
+      setState(() => _isLoading = false);
+    }
 
     if (newBalance != null) {
       userCoins.value = newBalance.toInt();
-      userDiamond.value = newBalance.toInt();
       if (Get.isRegistered<CoinsController>()) {
         Get.find<CoinsController>().stars.value = newBalance.toInt();
         Get.find<CoinsController>().fetchWalletStats();
@@ -79,6 +85,9 @@ class _StarPlansGridState extends State<StarPlansGrid> {
             CoinPlan(id: "p6", coin: 50000, dollar: 5000, tag: "Mega Bundle"),
           ];
 
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final double tileExtent = 180 + (textScale > 1.0 ? (textScale - 1.0) * 60 : 0);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
       child: Column(
@@ -88,9 +97,13 @@ class _StarPlansGridState extends State<StarPlansGrid> {
             children: const [
               Icon(Icons.bolt, color: Colors.amber, size: 22),
               SizedBox(width: 8),
-              Text(
-                "Instant Recharge Packages",
-                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+              Expanded(
+                child: Text(
+                  "Instant Recharge Packages",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                ),
               ),
             ],
           ),
@@ -104,11 +117,11 @@ class _StarPlansGridState extends State<StarPlansGrid> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: displayPlans.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
               mainAxisSpacing: 14,
               crossAxisSpacing: 14,
-              childAspectRatio: 0.95,
+              mainAxisExtent: tileExtent,
             ),
             itemBuilder: (context, index) {
               final plan = displayPlans[index];
@@ -151,12 +164,15 @@ class _StarPlansGridState extends State<StarPlansGrid> {
                       children: [
                         const Icon(Icons.diamond, color: Colors.cyanAccent, size: 30),
                         const SizedBox(height: 6),
-                        Text(
-                          "$coinCount 💎",
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            "$coinCount 💎",
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
                           ),
                         ),
                       ],

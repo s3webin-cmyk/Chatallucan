@@ -1440,11 +1440,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
           children: [
             Icon(hasFullAccess ? Icons.shield : Icons.manage_accounts, color: Colors.amberAccent, size: 22),
             const SizedBox(width: 8),
-            Text(
-              isOwner
-                  ? "Owner Admin Dashboard"
-                  : (hasFullAccess ? "Admin Dashboard" : "Limited Admin Panel"),
-              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+            Flexible(
+              child: Text(
+                isOwner
+                    ? "Owner Admin Dashboard"
+                    : (hasFullAccess ? "Admin Dashboard" : "Limited Admin Panel"),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         ),

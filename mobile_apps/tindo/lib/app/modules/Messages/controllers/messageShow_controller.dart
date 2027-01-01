@@ -79,10 +79,18 @@ class MessageShowController extends GetxController {
     position.clear();
     topicId = null;
     oldcharIsLoding.value = true;
-    oldchatAllDataloding = true.obs;
+    oldchatAllDataloding.value = true;
     messagestaus = "";
     messageShowstaus = "ABC";
     update();
+  }
+
+  @override
+  void onClose() {
+    scrollController.dispose();
+    textEditingController.dispose();
+    messageTaxtController.dispose();
+    super.onClose();
   }
 
   /// Camera and Gallary Image Picker
@@ -151,7 +159,9 @@ class MessageShowController extends GetxController {
       log("++++");
       giftLoading(true);
       var getGiftData = await GetGiftService.getGift();
-      getGiftList.value = getGiftData.gift!;
+      if (getGiftData?.gift != null) {
+        getGiftList.value = getGiftData!.gift!;
+      }
       log("Get Gift Data Is :- ${jsonEncode(getGiftData)}");
     } finally {
       giftLoading(false);
@@ -164,10 +174,11 @@ class MessageShowController extends GetxController {
     var data =
         await CreateChatTopicServices().createChatTopic(userId2: userID2);
     chatTopicModel = data;
-    if (data!.status == true) {
-      log("==================================${chatTopicModel!.chatTopic!.id.toString()}");
-      oldChat(topicId: chatTopicModel!.chatTopic!.id.toString());
-      topicId = chatTopicModel!.chatTopic!.id.toString();
+    final createdTopicId = chatTopicModel?.chatTopic?.id?.toString() ?? "";
+    if (data?.status == true && createdTopicId.isNotEmpty) {
+      log("==================================$createdTopicId");
+      oldChat(topicId: createdTopicId);
+      topicId = createdTopicId;
       log("=====TOPIC====$topicId");
     }
   }
@@ -176,6 +187,8 @@ class MessageShowController extends GetxController {
   Future oldChat({required String topicId}) async {
     if (topicId.isEmpty || topicId == "undefined" || topicId == "null") {
       log("oldChat cancelled: Invalid topicId [$topicId]");
+      oldcharIsLoding.value = false;
+      oldchatAllDataloding.value = false;
       return;
     }
     log("===============ChatTOPIc == $topicId");
@@ -221,40 +234,41 @@ class MessageShowController extends GetxController {
             dateYt.add(datePart0.isNotEmpty ? datePart0 : "Recently");
           }
 
-        if (element.messageType!.toInt() == 0 || element.messageType!.toInt() == 1 || element.messageType!.toInt() == 3) {
+        final int msgType = element.messageType?.toInt() ?? 0;
+        if (msgType == 0 || msgType == 1 || msgType == 3) {
           oldChatList.add(ChatShowModel(
-              messageType: element.messageType!.toInt(),
-              message: "${element.message}",
+              messageType: msgType,
+              message: "${element.message ?? ""}",
               profilePic: "",
               messageTime: finalTime,
-              senderID: "${element.senderId}",
+              senderID: "${element.senderId ?? ""}",
               coin: element.coin?.toString(),
               chatBubble: element.chatBubble));
-        } else if (element.messageType!.toInt() == 2) {
+        } else if (msgType == 2) {
           oldChatList.add(ChatShowModel(
-              messageType: element.messageType!.toInt(),
-              message: "${element.image}",
+              messageType: msgType,
+              message: "${element.image ?? ""}",
               profilePic: "",
               messageTime: finalTime,
-              senderID: "${element.senderId}",
+              senderID: "${element.senderId ?? ""}",
               coin: element.coin?.toString(),
               chatBubble: element.chatBubble));
-        } else if (element.messageType!.toInt() == 4) {
+        } else if (msgType == 4) {
           oldChatList.add(ChatShowModel(
-              messageType: element.messageType!.toInt(),
-              message: "${element.audio}",
+              messageType: msgType,
+              message: "${element.audio ?? ""}",
               profilePic: "",
               messageTime: finalTime,
-              senderID: "${element.senderId}",
+              senderID: "${element.senderId ?? ""}",
               coin: element.coin?.toString(),
               chatBubble: element.chatBubble));
-        } else if (element.messageType!.toInt() == 5) {
+        } else if (msgType == 5) {
           oldChatList.add(ChatShowModel(
-            messageType: element.messageType!.toInt(),
-            message: "${element.callDuration}",
+            messageType: msgType,
+            message: "${element.callDuration ?? ""}",
             profilePic: "",
             messageTime: finalTime,
-            senderID: "${element.senderId}",
+            senderID: "${element.senderId ?? ""}",
             callType: element.callType,
             coin: element.coin?.toString(),
           ));
@@ -280,7 +294,7 @@ class MessageShowController extends GetxController {
           messageShowstaus = dateYt[i];
         }
       }
-      oldchatAllDataloding = false.obs;
+      oldchatAllDataloding.value = false;
       oldcharIsLoding.value = false;
       update();
       // if (oldchatAllDataloding.value == false) {
@@ -297,6 +311,8 @@ class MessageShowController extends GetxController {
       // }
     } else {
       log("OLD Chat =====>>>>>>>>>>>>> Status False");
+      oldchatAllDataloding.value = false;
+      oldcharIsLoding.value = false;
     }
     update();
   }
@@ -310,7 +326,7 @@ class MessageShowController extends GetxController {
         senderId: userID,
         sendData: sendData);
     sendChatFileModel = data;
-    if (sendChatFileModel!.status == true) {
+    if (sendChatFileModel?.status == true) {
       log("+++++++++++++++++++____hiiiiiiiiiiiiiiiiiiiiii");
     }
   }

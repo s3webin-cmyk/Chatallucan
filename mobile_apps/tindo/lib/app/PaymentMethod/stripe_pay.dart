@@ -132,6 +132,14 @@ class StripeService {
     });
   }
 
+  static String calculateAmountInCents(String amount) {
+    final parsed = double.tryParse(amount.trim());
+    if (parsed == null || parsed.isNaN || parsed.isInfinite || parsed <= 0) {
+      throw FormatException('Invalid Stripe amount: $amount');
+    }
+    return (parsed * 100).round().toString();
+  }
+
   //StripPayment
   Future<dynamic> stripePay(
       {required bool isCoinPlan,
@@ -142,7 +150,7 @@ class StripeService {
       required bool isTest}) async {
     try {
       Map<String, dynamic> body = {
-        'amount': (int.parse(amount) * 100).toString(),
+        'amount': calculateAmountInCents(amount),
         'currency': "USD",
         'description': 'Name: $userName',
       };
@@ -170,17 +178,20 @@ class StripeService {
             buttonType: PlatformButtonType.buy,
             merchantCountryCode: 'US',
           ),
-          customerId: userID.toString(),
           billingDetails: BillingDetails(name: userName),
           allowsDelayedPaymentMethods: true,
         );
 
         await Stripe.instance.initPaymentSheet(paymentSheetParameters: setupPaymentSheetParameters).then((value) async {
           await Stripe.instance.presentPaymentSheet().then((value) async {
-            SuccessPurchaseModel? data =
-                await SuccessPurchasService().successPurchas(coinPlanId: coinPlanId, paymentGateway: "Stripe Pay");
-            if (data!.status == true) {
-              userCoins.value += data.history!.coin!.toInt();
+            SuccessPurchaseModel? data = await SuccessPurchasService().successPurchas(
+              coinPlanId: coinPlanId,
+              paymentGateway: "Stripe Pay",
+              paymentIntentId: res.id,
+            );
+            if (data?.status == true) {
+              final purchasedCoins = data?.history?.coin?.toInt() ?? 0;
+              userCoins.value += purchasedCoins;
               Fluttertoast.showToast(
                 msg: "Payment Successfully",
                 backgroundColor: ThemeColor.pink,

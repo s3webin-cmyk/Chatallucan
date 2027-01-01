@@ -20,15 +20,22 @@ class FamilyController extends GetxController {
     super.onInit();
   }
 
+  void applyMyFamilyResponse(dynamic response) {
+    if (response is Map && response['status'] == true && response['family'] is Map) {
+      myFamily.value = Family.fromJson(response['family']);
+    } else {
+      myFamily.value = null;
+    }
+  }
+
   Future<void> fetchMyFamily() async {
     try {
       isLoading(true);
       var response = await FamilyServices.getMyFamily(userID);
-      if (response != null && response['status'] == true) {
-        myFamily.value = Family.fromJson(response['family']);
-      } else {
-        myFamily.value = null;
-      }
+      applyMyFamilyResponse(response);
+    } catch (e) {
+      log("Error fetching my family: $e");
+      myFamily.value = null;
     } finally {
       isLoading(false);
     }
@@ -37,9 +44,13 @@ class FamilyController extends GetxController {
   Future<void> fetchAllFamilies() async {
     try {
       var response = await FamilyServices.getAllFamilies();
-      if (response != null && response['status'] == true) {
+      if (response != null && response['status'] == true && response['families'] is List) {
         var list = <Family>[];
-        response['families'].forEach((v) => list.add(Family.fromJson(v)));
+        for (final v in response['families']) {
+          if (v is Map) {
+            list.add(Family.fromJson(v));
+          }
+        }
         allFamilies.assignAll(list);
       }
     } catch (e) {

@@ -91,7 +91,7 @@ class RankingItem {
     _image = json['image']?.toString();
     _uniqueId = json['uniqueId']?.toString();
     _bio = json['bio']?.toString();
-    _isVip = json['isVIP'] == true;
+    _isVip = json['isVip'] == true || json['isVIP'] == true;
 
     final rawOwner = json['ownerId'];
     if (rawOwner is Map) {
@@ -152,6 +152,7 @@ class RankingItem {
     map['ownerUniqueId'] = _ownerUniqueId;
     map['ownerProfileImage'] = _ownerProfileImage;
     map['bio'] = _bio;
+    map['isVip'] = _isVip;
     map['isVIP'] = _isVip;
     return map;
   }

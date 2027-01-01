@@ -88,25 +88,28 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
 
   Future<void> _fetchTargetUserProfile() async {
     if (widget.userId2.isEmpty) return;
+    final loginId = userID.isNotEmpty ? userID : widget.senderId;
+    if (loginId.isEmpty) return;
     try {
+      final uri = Uri.parse("${Constant.BASE_URL}${Constant.userProfileUrl}").replace(
+        queryParameters: {"loginUserId": loginId, "profileUserId": widget.userId2},
+      );
       final res = await http.get(
-        Uri.parse("${Constant.BASE_URL}user/profile?userId=${widget.userId2}"),
+        uri,
         headers: {"key": Constant.SECRET_KEY},
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        if (data["status"] == true && data["user"] != null) {
-          final u = data["user"];
-          if (mounted) {
-            setState(() {
-              _targetAge = u["age"] ?? (20 + (widget.userId2.hashCode.abs() % 8));
-              _targetGender = (u["gender"] ?? "female").toString().toLowerCase();
-              _targetDiamond = u["totalGiftEarnings"] ?? u["diamond"] ?? 0;
-              _targetLevel = u["level"] ?? 1;
-              _targetFrame = u["currentFrame"] ?? "";
-              _targetChatBubble = (u["chatBubble"] ?? "").toString();
-            });
-          }
+        final u = data["userProfile"] ?? data["user"];
+        if (data["status"] == true && u is Map && mounted) {
+          setState(() {
+            _targetAge = num.tryParse("${u["age"] ?? ""}")?.toInt() ?? (20 + (widget.userId2.hashCode.abs() % 8));
+            _targetGender = (u["gender"] ?? "female").toString().toLowerCase();
+            _targetDiamond = num.tryParse("${u["totalGiftEarnings"] ?? u["diamond"] ?? 0}")?.toInt() ?? 0;
+            _targetLevel = num.tryParse("${u["level"] ?? 1}")?.toInt() ?? 1;
+            _targetFrame = (u["currentFrame"] ?? "").toString();
+            _targetChatBubble = (u["chatBubble"] ?? "").toString();
+          });
         }
       }
     } catch (e) {
@@ -123,6 +126,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
       _chatSocket?.dispose();
       _chatSocket = null;
     } catch (_) {}
+    focusNode.dispose();
     animationController.dispose();
     Get.delete<MessageShowController>(); // FORCE CLEANUP ON CLOSE
     super.dispose();
@@ -150,7 +154,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
         final String clientMsgId = msg is Map ? (msg["clientMsgId"]?.toString() ?? "") : "";
         final String rawMessage = msg is Map ? (msg["message"]?.toString() ?? "") : "";
         final String senderId = msg is Map ? (msg["senderId"]?.toString() ?? "") : "";
-        final int msgType = msg is Map ? (msg["messageType"] ?? 0) : 0;
+        final int msgType = msg is Map ? (num.tryParse("${msg["messageType"] ?? 0}")?.toInt() ?? 0) : 0;
 
         if (clientMsgId.isNotEmpty && _seenMessageKeys.contains("c:$clientMsgId")) {
           return;
@@ -223,7 +227,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
         setMessage(
           date: "Now",
           message: (msg is Map ? msg["message"]?.toString() : null) ?? "[Message Error]",
-          messageType: (msg is Map ? msg["messageType"] : null) ?? 0,
+          messageType: (msg is Map ? num.tryParse("${msg["messageType"] ?? 0}")?.toInt() : null) ?? 0,
           senderId: (msg is Map ? msg["senderId"]?.toString() : null) ?? "",
           coin: msg is Map ? msg["coin"]?.toString() : null,
           chatBubble: msg is Map ? msg["chatBubble"]?.toString() : null,
@@ -279,6 +283,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
     String? coin,
     String? chatBubble,
   }) {
+    if (!mounted) return;
     ChatShowModel messageModel = ChatShowModel(
         messageType: messageType,
         message: message,
@@ -290,10 +295,14 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
     setState(() {
       messageShowController.oldChatList.add(messageModel);
       log("===${messageShowController.oldChatList.last.senderID}");
-      setState(() {
-        messageShowController.scrollController.animateTo(0.0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-      });
     });
+    if (messageShowController.scrollController.hasClients) {
+      messageShowController.scrollController.animateTo(
+        0.0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    }
   }
 
   @override
@@ -313,11 +322,13 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
         },
         child: Scaffold(
           backgroundColor: Colors.white,
-          appBar: PreferredSize(
-            preferredSize: const Size.fromHeight(65),
-            child: Padding(
-              padding: const EdgeInsets.only(left: 10, right: 10, top: 40),
-              child: Row(
+          appBar: AppBar(
+            backgroundColor: Colors.white,
+            elevation: 0,
+            automaticallyImplyLeading: false,
+            toolbarHeight: 65,
+            titleSpacing: 10,
+            title: Row(
                 children: [
                   GestureDetector(
                     onTap: () {
@@ -376,47 +387,50 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 const SizedBox(height: 2),
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                      decoration: BoxDecoration(
-                                        color: (_targetGender == "female" ? Colors.pink : Colors.blue).withOpacity(0.12),
-                                        borderRadius: BorderRadius.circular(4),
+                                SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                        decoration: BoxDecoration(
+                                          color: (_targetGender == "female" ? Colors.pink : Colors.blue).withOpacity(0.12),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(_targetGender == "female" ? Icons.female : Icons.male, size: 11, color: _targetGender == "female" ? Colors.pink : Colors.blue),
+                                            const SizedBox(width: 2),
+                                            Text("$_targetAge", style: TextStyle(fontSize: 9, color: _targetGender == "female" ? Colors.pink : Colors.blue, fontWeight: FontWeight.bold)),
+                                          ],
+                                        ),
                                       ),
-                                      child: Row(
-                                        children: [
-                                          Icon(_targetGender == "female" ? Icons.female : Icons.male, size: 11, color: _targetGender == "female" ? Colors.pink : Colors.blue),
-                                          const SizedBox(width: 2),
-                                          Text("$_targetAge", style: TextStyle(fontSize: 9, color: _targetGender == "female" ? Colors.pink : Colors.blue, fontWeight: FontWeight.bold)),
-                                        ],
+                                      const SizedBox(width: 4),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                        decoration: BoxDecoration(color: Colors.amber.withOpacity(0.15), borderRadius: BorderRadius.circular(4)),
+                                        child: Row(
+                                          children: [
+                                            const Icon(Icons.stars, size: 10, color: Colors.amber),
+                                            const SizedBox(width: 2),
+                                            Text("Lv.$_targetLevel", style: const TextStyle(fontSize: 9, color: Colors.amber, fontWeight: FontWeight.bold)),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                      decoration: BoxDecoration(color: Colors.amber.withOpacity(0.15), borderRadius: BorderRadius.circular(4)),
-                                      child: Row(
-                                        children: [
-                                          const Icon(Icons.stars, size: 10, color: Colors.amber),
-                                          const SizedBox(width: 2),
-                                          Text("Lv.$_targetLevel", style: const TextStyle(fontSize: 9, color: Colors.amber, fontWeight: FontWeight.bold)),
-                                        ],
+                                      const SizedBox(width: 4),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                        decoration: BoxDecoration(color: Colors.blue.withOpacity(0.12), borderRadius: BorderRadius.circular(4)),
+                                        child: Row(
+                                          children: [
+                                            const Icon(Icons.diamond, size: 10, color: Colors.blue),
+                                            const SizedBox(width: 2),
+                                            Text("$_targetDiamond", style: const TextStyle(fontSize: 9, color: Colors.blue, fontWeight: FontWeight.bold)),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                      decoration: BoxDecoration(color: Colors.blue.withOpacity(0.12), borderRadius: BorderRadius.circular(4)),
-                                      child: Row(
-                                        children: [
-                                          const Icon(Icons.diamond, size: 10, color: Colors.blue),
-                                          const SizedBox(width: 2),
-                                          Text("$_targetDiamond", style: const TextStyle(fontSize: 9, color: Colors.blue, fontWeight: FontWeight.bold)),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 )
                               ],
                             ),
@@ -438,7 +452,6 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                   ),
                 ],
               ),
-            ),
           ),
           body: NotificationListener<OverscrollIndicatorNotification>(
             onNotification: (overscroll) {
@@ -1175,7 +1188,9 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                                   );
                                 }).toList(),
                                 onChanged: (int? newValue) {
-                                  messageShowController.dropdownvalue.value = newValue!;
+                                  if (newValue != null) {
+                                    messageShowController.dropdownvalue.value = newValue;
+                                  }
                                 },
                               ),
                         )),

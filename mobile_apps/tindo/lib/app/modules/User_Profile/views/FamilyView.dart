@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/controllers/family_controller.dart';
@@ -60,7 +61,7 @@ class FamilyView extends StatelessWidget {
                   children: [
                      Icon(Icons.add_circle_outline, color: Colors.white),
                      SizedBox(width: 10),
-                     Text("Create My Family (3000 Stars)", style: TextStyle(fontSize: 16, fontFamily: 'abold', color: Colors.white)),
+                     Flexible(child: Text("Create My Family (30 Diamonds)", overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontFamily: 'abold', color: Colors.white))),
                   ],
                 ),
               ),
@@ -142,6 +143,7 @@ class FamilyView extends StatelessWidget {
   }
 
   Widget _buildFamilyListItem(Family family, FamilyController controller) {
+    final resolvedImg = Constant.resolveImage(family.image);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       padding: const EdgeInsets.all(15),
@@ -154,8 +156,8 @@ class FamilyView extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(15),
-            child: family.image != null && family.image!.isNotEmpty
-                ? CachedNetworkImage(imageUrl: family.image!, height: 60, width: 60, fit: BoxFit.cover)
+            child: resolvedImg.isNotEmpty
+                ? CachedNetworkImage(imageUrl: resolvedImg, height: 60, width: 60, fit: BoxFit.cover)
                 : Container(color: Colors.white10, height: 60, width: 60, child: const Icon(Icons.people, color: Colors.white38)),
           ),
           const SizedBox(width: 15),
@@ -172,7 +174,7 @@ class FamilyView extends StatelessWidget {
             ),
           ),
           ElevatedButton(
-            onPressed: () => controller.joinFamily(family.id!),
+            onPressed: (family.id == null || family.id!.isEmpty) ? null : () => controller.joinFamily(family.id!),
             style: ElevatedButton.styleFrom(
               backgroundColor: ThemeColor.pink.withOpacity(0.1),
               foregroundColor: ThemeColor.pink,
@@ -192,6 +194,7 @@ class FamilyView extends StatelessWidget {
 
   Widget _buildMyFamilyDashboard(Family family) {
     bool isOwner = family.ownerId == userID;
+    final resolvedImg = Constant.resolveImage(family.image);
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -211,8 +214,8 @@ class FamilyView extends StatelessWidget {
                children: [
                  ClipRRect(
                    borderRadius: BorderRadius.circular(20),
-                   child: family.image != null && family.image!.isNotEmpty
-                       ? CachedNetworkImage(imageUrl: family.image!, height: 100, width: 100, fit: BoxFit.cover)
+                   child: resolvedImg.isNotEmpty
+                       ? CachedNetworkImage(imageUrl: resolvedImg, height: 100, width: 100, fit: BoxFit.cover)
                        : Container(color: Colors.white24, height: 100, width: 100, child: const Icon(Icons.groups, color: Colors.white, size: 50)),
                  ),
                  const SizedBox(height: 15),
@@ -247,11 +250,14 @@ class FamilyView extends StatelessWidget {
             itemCount: family.members?.length ?? 0,
             itemBuilder: (context, index) {
               final member = family.members![index];
+              final memberImg = Constant.resolveImage(member.profileImage);
               return ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 25, vertical: 5),
                 leading: CircleAvatar(
                   radius: 25,
-                  backgroundImage: NetworkImage(member.profileImage ?? ""),
+                  backgroundColor: Colors.white12,
+                  backgroundImage: memberImg.isNotEmpty ? NetworkImage(memberImg) : null,
+                  child: memberImg.isEmpty ? const Icon(Icons.person, color: Colors.white54) : null,
                 ),
                 title: Text(member.name ?? "User", style: const TextStyle(color: Colors.white, fontFamily: 'abold')),
                 subtitle: Text(member.role?.toUpperCase() ?? "MEMBER", style: TextStyle(color: member.role == "owner" ? ThemeColor.pink : Colors.white54, fontSize: 11, letterSpacing: 1)),

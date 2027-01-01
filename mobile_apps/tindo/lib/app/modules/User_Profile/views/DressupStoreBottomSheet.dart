@@ -42,6 +42,7 @@ class _DressupStoreBottomSheetState extends State<DressupStoreBottomSheet> {
   }
 
   Future<void> _fetchDressups() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     try {
       final res = await http.get(
@@ -51,6 +52,7 @@ class _DressupStoreBottomSheetState extends State<DressupStoreBottomSheet> {
           "Content-Type": "application/json",
         },
       );
+      if (!mounted) return;
       if (res.statusCode == 200) {
         final data = json.decode(res.body);
         if (data['status'] == true) {
@@ -67,7 +69,9 @@ class _DressupStoreBottomSheetState extends State<DressupStoreBottomSheet> {
     } catch (e) {
       debugPrint("fetchDressups error: $e");
     }
-    setState(() => _isLoading = false);
+    if (mounted) {
+      setState(() => _isLoading = false);
+    }
   }
 
   Future<void> _claimFree(Map<String, dynamic> item) async {
@@ -85,6 +89,7 @@ class _DressupStoreBottomSheetState extends State<DressupStoreBottomSheet> {
         }),
       );
       final data = json.decode(res.body);
+      if (!mounted) return;
       if (data['status'] == true) {
         setState(() {
           if (!_unlocked.contains(itemId)) _unlocked.add(itemId);
@@ -130,6 +135,7 @@ class _DressupStoreBottomSheetState extends State<DressupStoreBottomSheet> {
           }),
         );
         final data = json.decode(res.body);
+        if (!mounted) return;
         if (data['status'] == true) {
           setState(() {
             _currentDressup = itemId;
@@ -161,6 +167,7 @@ class _DressupStoreBottomSheetState extends State<DressupStoreBottomSheet> {
           }),
         );
         final data = json.decode(res.body);
+        if (!mounted) return;
         if (data['status'] == true) {
           setState(() {
             if (!_unlocked.contains(itemId)) _unlocked.add(itemId);
@@ -210,20 +217,27 @@ class _DressupStoreBottomSheetState extends State<DressupStoreBottomSheet> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: const [
-                    Icon(Icons.checkroom_rounded, color: Color(0xFF7C4DFF), size: 24),
-                    SizedBox(width: 8),
-                    Text(
-                      "Avatar Wardrobe & Store",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Row(
+                    children: const [
+                      Icon(Icons.checkroom_rounded, color: Color(0xFF7C4DFF), size: 24),
+                      SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          "Avatar Wardrobe & Store",
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
@@ -254,14 +268,17 @@ class _DressupStoreBottomSheetState extends State<DressupStoreBottomSheet> {
           // Filter Chips: All | Events & Rewards | Coin Store
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-            child: Row(
-              children: [
-                _buildFilterChip("All", "all"),
-                const SizedBox(width: 8),
-                _buildFilterChip("🎁 Events & Free", "event"),
-                const SizedBox(width: 8),
-                _buildFilterChip("🪙 Coin Store", "store"),
-              ],
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _buildFilterChip("All", "all"),
+                  _buildFilterChip("🎁 Events & Free", "event"),
+                  _buildFilterChip("🪙 Coin Store", "store"),
+                ],
+              ),
             ),
           ),
 
@@ -279,11 +296,13 @@ class _DressupStoreBottomSheetState extends State<DressupStoreBottomSheet> {
                         }
                         return true;
                       }).toList();
+                      final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                      final double cardExtent = 225 + (textScale > 1.0 ? (textScale - 1.0) * 60 : 0);
                       return GridView.builder(
                         padding: const EdgeInsets.all(16),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,
-                          childAspectRatio: 0.72,
+                          mainAxisExtent: cardExtent,
                           crossAxisSpacing: 14,
                           mainAxisSpacing: 14,
                         ),
