@@ -1,9 +1,9 @@
 const express = require("express");
 const route = express.Router();
 const RoomPremiumController = require("./roomPremium.controller");
-const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
-route.get("/status", checkAccessWithSecretKey(), RoomPremiumController.getRoomPremiumStatus);
-route.post("/subscribe", checkAccessWithSecretKey(), RoomPremiumController.subscribeRoomPremium);
+route.get("/status", verifyUserOrSecretKey, RoomPremiumController.getRoomPremiumStatus);
+route.post("/subscribe", verifyUserOrSecretKey, RoomPremiumController.subscribeRoomPremium);
 
 module.exports = route;

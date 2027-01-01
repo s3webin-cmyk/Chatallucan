@@ -8,9 +8,10 @@ const upload = multer({
 
 const vipBadgeController = require("./vipBadge.controller");
 const checkAccessWithSecretKey = require("../../checkAccess");
+const AdminMiddleware = require("../middleware/admin.middleware");
 
 route.get("/", checkAccessWithSecretKey(), vipBadgeController.index);
-route.post("/create", checkAccessWithSecretKey(), upload.single("image"), vipBadgeController.store);
-route.delete("/delete", checkAccessWithSecretKey(), vipBadgeController.destroy);
+route.post("/create", AdminMiddleware, upload.single("image"), vipBadgeController.store);
+route.delete("/delete", AdminMiddleware, vipBadgeController.destroy);
 
 module.exports = route;

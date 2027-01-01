@@ -20,6 +20,27 @@ function base64Url(input) {
   return Buffer.from(input).toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
+function resolveExpectedCurrency(coinPlan) {
+  if (coinPlan && coinPlan.currency && typeof coinPlan.currency === "string") {
+    return coinPlan.currency.trim().toLowerCase();
+  }
+  const sym = String((coinPlan && coinPlan.currencySymbol) || "$").trim().toUpperCase();
+  if (sym === "₹" || sym === "INR" || sym === "RS" || sym === "RS.") return "inr";
+  if (sym === "€" || sym === "EUR") return "eur";
+  if (sym === "£" || sym === "GBP") return "gbp";
+  if (sym === "AED") return "aed";
+  if (sym === "CAD") return "cad";
+  if (sym === "AUD") return "aud";
+  return "usd";
+}
+
+function safeEqualHex(a, b) {
+  const bufA = Buffer.from(String(a || ""), "utf8");
+  const bufB = Buffer.from(String(b || ""), "utf8");
+  if (bufA.length !== bufB.length || bufA.length === 0) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 async function verifyGooglePlayReceipt({ purchaseToken, productId, packageName, setting }) {
   const email = setting.googlePlayEmail || process.env.GOOGLE_PLAY_EMAIL;
   let privateKey = setting.googlePlayKey || process.env.GOOGLE_PLAY_KEY;
@@ -66,12 +87,21 @@ async function verifyGooglePlayReceipt({ purchaseToken, productId, packageName, 
   if (Number(purchase.purchaseState) !== 0) {
     return { ok: false, statusCode: 403, message: "Google Play purchase is not in purchased state." };
   }
+  if (purchase.consumptionState !== undefined && Number(purchase.consumptionState) === 1) {
+    return { ok: false, statusCode: 409, message: "Google Play purchase has already been consumed." };
+  }
+  if (purchase.productId && String(purchase.productId) !== String(productId)) {
+    return { ok: false, statusCode: 403, message: "Google Play productId does not match selected CoinPlan." };
+  }
   return { ok: true, transactionId: `gplay:${purchaseToken}` };
 }
 
 async function verifyGatewayPayment({ req, coinPlan, expectedDollar }) {
   const gw = String(req.body.paymentGateway || "").toLowerCase().trim();
   const setting = await getActiveSetting();
+  const expectedCurrency = resolveExpectedCurrency(coinPlan);
+  const expectedUserId = String(req.body.userId || "").trim();
+  const expectedPlanId = coinPlan && coinPlan._id ? String(coinPlan._id) : "";
 
   if (gw.includes("stripe")) {
     const paymentIntentId = String(
@@ -96,6 +126,21 @@ async function verifyGatewayPayment({ req, coinPlan, expectedDollar }) {
     const pi = resp.data || {};
     if (pi.status !== "succeeded") {
       return { ok: false, statusCode: 403, message: `Stripe payment not succeeded (status: ${pi.status || "unknown"}).` };
+    }
+    const paidCurrency = String(pi.currency || "").trim().toLowerCase();
+    if (!paidCurrency || paidCurrency !== expectedCurrency) {
+      return {
+        ok: false,
+        statusCode: 403,
+        message: `Stripe currency mismatch (expected ${expectedCurrency.toUpperCase()}, got ${paidCurrency.toUpperCase() || "unknown"}).`,
+      };
+    }
+    const meta = pi.metadata || {};
+    if (expectedUserId && String(meta.userId || "") !== expectedUserId) {
+      return { ok: false, statusCode: 403, message: "Stripe payment metadata userId does not match." };
+    }
+    if (expectedPlanId && String(meta.coinPlanId || "") !== expectedPlanId) {
+      return { ok: false, statusCode: 403, message: "Stripe payment metadata coinPlanId does not match." };
     }
     const minCents = Math.round(Number(expectedDollar || 0) * 100);
     const paidCents = Number(pi.amount_received || pi.amount || 0);
@@ -124,11 +169,12 @@ async function verifyGatewayPayment({ req, coinPlan, expectedDollar }) {
     }
     const orderId = String(req.body.orderId || req.body.razorpay_order_id || "").trim();
     const signature = String(req.body.signature || req.body.razorpay_signature || "").trim();
-    if (orderId && signature) {
-      const expectedSig = crypto.createHmac("sha256", razorSecret).update(`${orderId}|${paymentId}`).digest("hex");
-      if (expectedSig !== signature) {
-        return { ok: false, statusCode: 403, message: "Invalid Razorpay payment signature." };
-      }
+    if (!orderId || !signature) {
+      return { ok: false, statusCode: 400, message: "Razorpay orderId and signature are required for verification." };
+    }
+    const expectedSig = crypto.createHmac("sha256", razorSecret).update(`${orderId}|${paymentId}`).digest("hex");
+    if (!safeEqualHex(expectedSig, signature)) {
+      return { ok: false, statusCode: 403, message: "Invalid Razorpay payment signature." };
     }
     if (!razorKeyId || razorKeyId === "RAZOR_PAY_ID") {
       return { ok: false, statusCode: 403, message: "Razorpay API credentials are not configured on the server." };
@@ -139,8 +185,26 @@ async function verifyGatewayPayment({ req, coinPlan, expectedDollar }) {
       { headers: { Authorization: `Basic ${auth}` }, timeout: 15000 }
     );
     const p = resp.data || {};
-    if (!["captured", "authorized"].includes(String(p.status || "").toLowerCase())) {
-      return { ok: false, statusCode: 403, message: `Razorpay payment not verified (status: ${p.status || "unknown"}).` };
+    if (String(p.status || "").toLowerCase() !== "captured") {
+      return { ok: false, statusCode: 403, message: `Razorpay payment must be captured (status: ${p.status || "unknown"}).` };
+    }
+    if (p.order_id && String(p.order_id) !== orderId) {
+      return { ok: false, statusCode: 403, message: "Razorpay orderId does not match payment record." };
+    }
+    const paidCurrency = String(p.currency || "").trim().toLowerCase();
+    if (!paidCurrency || paidCurrency !== expectedCurrency) {
+      return {
+        ok: false,
+        statusCode: 403,
+        message: `Razorpay currency mismatch (expected ${expectedCurrency.toUpperCase()}, got ${paidCurrency.toUpperCase() || "unknown"}).`,
+      };
+    }
+    const notes = p.notes || {};
+    if (notes.userId && expectedUserId && String(notes.userId) !== expectedUserId) {
+      return { ok: false, statusCode: 403, message: "Razorpay payment metadata userId does not match." };
+    }
+    if (notes.coinPlanId && expectedPlanId && String(notes.coinPlanId) !== expectedPlanId) {
+      return { ok: false, statusCode: 403, message: "Razorpay payment metadata coinPlanId does not match." };
     }
     const minSubunits = Math.round(Number(expectedDollar || 0) * 100);
     if (minSubunits > 0 && Number(p.amount || 0) < minSubunits) {
@@ -153,9 +217,13 @@ async function verifyGatewayPayment({ req, coinPlan, expectedDollar }) {
     const purchaseToken = String(
       req.body.purchaseToken || req.body.receiptToken || req.body.transactionId || req.body.paymentId || ""
     ).trim();
-    const productId = String(req.body.productId || (coinPlan && coinPlan.productKey) || "").trim();
-    if (!purchaseToken || !productId) {
-      return { ok: false, statusCode: 400, message: "Google Play purchaseToken and productId are required for verification." };
+    const expectedSku = coinPlan && coinPlan.productKey ? String(coinPlan.productKey).trim() : "";
+    const clientSku = req.body.productId ? String(req.body.productId).trim() : "";
+    if (!purchaseToken || !expectedSku) {
+      return { ok: false, statusCode: 400, message: "Google Play purchaseToken and configured CoinPlan productKey are required." };
+    }
+    if (clientSku && clientSku !== expectedSku) {
+      return { ok: false, statusCode: 403, message: "Google Play productId does not match selected CoinPlan." };
     }
     const txKey = `gplay:${purchaseToken}`;
     const existing = await History.findOne({ transactionId: txKey });
@@ -164,7 +232,7 @@ async function verifyGatewayPayment({ req, coinPlan, expectedDollar }) {
     }
     return verifyGooglePlayReceipt({
       purchaseToken,
-      productId,
+      productId: expectedSku,
       packageName: req.body.packageName,
       setting,
     });
@@ -176,6 +244,81 @@ async function verifyGatewayPayment({ req, coinPlan, expectedDollar }) {
 
   return { ok: false, statusCode: 400, message: "Unsupported or unverified payment gateway." };
 }
+
+// Create Stripe PaymentIntent server-side (no Stripe Secret Key in mobile client)
+exports.createStripeIntent = async (req, res) => {
+  try {
+    const { coinPlanId, currency } = req.body || {};
+    const userId = req.user ? String(req.user._id) : String((req.body && req.body.userId) || "").trim();
+
+    if (!coinPlanId || !mongoose.Types.ObjectId.isValid(coinPlanId)) {
+      return res.status(400).json({ status: false, message: "Valid coinPlanId is required." });
+    }
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ status: false, message: "Valid userId is required." });
+    }
+    if (req.user && req.body && req.body.userId && String(req.body.userId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot create payment intent for another user." });
+    }
+
+    const [coinPlan, setting] = await Promise.all([
+      CoinPlan.findById(coinPlanId),
+      getActiveSetting(),
+    ]);
+    if (!coinPlan || coinPlan.isActive === false) {
+      return res.status(404).json({ status: false, message: "Active CoinPlan not found." });
+    }
+
+    const expectedCurrency = resolveExpectedCurrency(coinPlan);
+    if (currency && String(currency).trim().toLowerCase() !== expectedCurrency) {
+      return res.status(400).json({
+        status: false,
+        message: `Currency mismatch for CoinPlan (expected ${expectedCurrency.toUpperCase()}).`,
+      });
+    }
+
+    const amount = Math.round(Number(coinPlan.dollar || 0) * 100);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ status: false, message: "Invalid CoinPlan price." });
+    }
+
+    const secretKey = process.env.STRIPE_SECRET_KEY || setting.stripeSecretKey;
+    if (!secretKey || secretKey === "STRIPE SECRET KEY") {
+      return res.status(500).json({ status: false, message: "Stripe is not configured on the server." });
+    }
+
+    const body = new URLSearchParams({
+      amount: String(amount),
+      currency: expectedCurrency,
+      "automatic_payment_methods[enabled]": "true",
+      "metadata[userId]": userId,
+      "metadata[coinPlanId]": String(coinPlan._id),
+    });
+
+    const resp = await axios.post("https://api.stripe.com/v1/payment_intents", body.toString(), {
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      timeout: 15000,
+    });
+    const pi = resp.data || {};
+    if (!pi.client_secret || !pi.id) {
+      return res.status(502).json({ status: false, message: "Failed to create Stripe PaymentIntent." });
+    }
+
+    return res.status(200).json({
+      status: true,
+      clientSecret: pi.client_secret,
+      paymentIntentId: pi.id,
+      amount: pi.amount || amount,
+      currency: pi.currency || expectedCurrency,
+    });
+  } catch (error) {
+    const msg = (error.response && error.response.data && error.response.data.error && error.response.data.error.message) || error.message || "Failed to create Stripe PaymentIntent.";
+    return res.status(500).json({ status: false, message: msg });
+  }
+};
 
 //create Coin Plan
 exports.store = async (req, res) => {
@@ -265,7 +408,10 @@ exports.update = async (req, res) => {
     coinPlan.dollar = req.body.dollar ? req.body.dollar : coinPlan.dollar;
     coinPlan.productKey = req.body.productKey ? req.body.productKey : coinPlan.productKey;
     coinPlan.planLevel = req.body.planLevel ? req.body.planLevel : coinPlan.planLevel;
-    coinPlan.platFormType = parseInt(req.body.platFormType) ? parseInt(req.body.platFormType) : parseInt(coinPlan.platFormType);
+    coinPlan.platFormType =
+      req.body.platFormType !== undefined && req.body.platFormType !== null && req.body.platFormType !== ""
+        ? parseInt(req.body.platFormType, 10)
+        : parseInt(coinPlan.platFormType, 10);
     coinPlan.planType = req.body.planType !== undefined ? parseInt(req.body.planType) : coinPlan.planType;
     coinPlan.currencySymbol = req.body.currencySymbol ? req.body.currencySymbol : coinPlan.currencySymbol;
     await coinPlan.save();
@@ -538,8 +684,8 @@ exports.purchaseHistory = async (req, res) => {
     let dateFilterQuery = {};
 
     if (req.query.startDate && req.query.endDate) {
-      sDate = req.query.startDate + "T00:00:00.000Z";
-      eDate = req.query.endDate + "T00:00:00.000Z";
+      const sDate = req.query.startDate + "T00:00:00.000Z";
+      const eDate = req.query.endDate + "T00:00:00.000Z";
 
       dateFilterQuery = {
         shortDate: { $gte: new Date(sDate), $lte: new Date(eDate) },

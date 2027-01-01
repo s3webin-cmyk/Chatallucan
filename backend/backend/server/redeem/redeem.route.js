@@ -3,23 +3,22 @@ const router = express.Router();
 
 const RedeemController = require("./redeem.controller");
 
-var checkAccessWithSecretKey = require("../../checkAccess");
+const AdminMiddleware = require("../middleware/admin.middleware");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
-router.use(checkAccessWithSecretKey());
-
-// get redeem list [frontend]
-router.get("/", RedeemController.index);
+// get redeem list [admin]
+router.get("/", AdminMiddleware, RedeemController.index);
 
 // get user redeem list
-router.get("/user", RedeemController.userRedeem);
+router.get("/user", verifyUserOrSecretKey, RedeemController.userRedeem);
 
 // create redeem request
-router.post("/", RedeemController.store);
-
-// accept or decline the redeem request
-router.patch("/:redeemId", RedeemController.update);
+router.post("/", verifyUserOrSecretKey, RedeemController.store);
 
 // exchange diamonds to coins
-router.post("/exchange", RedeemController.exchange);
+router.post("/exchange", verifyUserOrSecretKey, RedeemController.exchange);
+
+// accept or decline the redeem request [admin]
+router.patch("/:redeemId", AdminMiddleware, RedeemController.update);
 
 module.exports = router;

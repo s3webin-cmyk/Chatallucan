@@ -1,10 +1,10 @@
 const express = require("express");
 const router = express.Router();
 const ctrl = require("./pkBattle.controller");
-const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
-// Apply secret key check middleware to all PK Battle routes
-router.use(checkAccessWithSecretKey());
+// Require user JWT (or secret key in grace mode) on all PK Battle routes
+router.use(verifyUserOrSecretKey);
 
 // Matchmaking & Live Hosts
 router.get("/activeHosts", ctrl.getActiveHosts);

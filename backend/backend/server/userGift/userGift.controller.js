@@ -47,6 +47,10 @@ exports.sendGift = async (req, res) => {
       return res.status(200).json({ status: false, message: "gift does not found!!" });
     }
 
+    if (gift.isActive === false) {
+      return res.status(400).json({ status: false, message: "Gift is no longer active." });
+    }
+
     const coin = Number(gift.coin || gift.diamond || 0);
     if (!Number.isFinite(coin) || coin <= 0) {
       return res.status(400).json({ status: false, message: "Invalid gift price configuration" });
@@ -56,8 +60,8 @@ exports.sendGift = async (req, res) => {
       return res.status(400).json({ status: false, message: "Cannot send a gift to your own post." });
     }
 
-    const receiverId = await User.findById(post.userId);
-    if (!receiverId) {
+    const receiverDoc = await User.findById(post.userId);
+    if (!receiverDoc) {
       return res.status(200).json({ status: false, message: "recevier user does not found!!" });
     }
 
@@ -70,13 +74,15 @@ exports.sendGift = async (req, res) => {
       return res.status(200).json({ status: false, message: "user does not have sufficient coin!!!" });
     }
 
-    // Gifts only count as EXP to level up; coins and diamonds are NOT added to receiver
-    receiverId.exp = (receiverId.exp || 0) + coin;
+    // Atomically increment receiver EXP; coins and diamonds are NOT added to receiver
+    const receiverId = await User.findByIdAndUpdate(
+      receiverDoc._id,
+      { $inc: { exp: coin } },
+      { new: true }
+    ) || receiverDoc;
+
     const { calculateLevel, calculateVipLevel } = require("../../util/levelConfig");
-    const newReceiverLvl = calculateLevel(receiverId.exp);
-    if (newReceiverLvl > (receiverId.level || 1)) {
-      receiverId.level = newReceiverLvl;
-    }
+    const newReceiverLvl = calculateLevel(receiverId.exp || 0);
 
     const userGift = new UserGift();
     userGift.postId = post._id;
@@ -85,7 +91,15 @@ exports.sendGift = async (req, res) => {
 
     // Update VIP Level atomically (10 gifts = 1 exp -> count / 10). Assuming 1 gift sent here.
     const newVipLevel = calculateVipLevel(user.vipExp);
-    const saveTasks = [receiverId.save(), userGift.save()];
+    const saveTasks = [userGift.save()];
+    if (newReceiverLvl > (receiverId.level || 1)) {
+      saveTasks.push(
+        User.findOneAndUpdate(
+          { _id: receiverId._id, level: { $lt: newReceiverLvl } },
+          { $set: { level: newReceiverLvl } }
+        )
+      );
+    }
     if (newVipLevel > (user.vipLevel || 0)) {
       user.vipLevel = newVipLevel;
       saveTasks.push(User.findByIdAndUpdate(user._id, { $set: { vipLevel: newVipLevel } }));

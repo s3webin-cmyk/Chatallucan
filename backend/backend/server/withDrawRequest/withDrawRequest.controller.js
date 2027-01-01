@@ -223,11 +223,15 @@ exports.requestDecline = async (req, res) => {
 //Get WithdrawRequest by user
 exports.index = async (req, res) => {
   try {
-    if (!req.query.userId) {
-      return res.status(200).json({ status: false, message: "Invalid Details" });
+    const rawUserId = req.user ? String(req.user._id) : req.query.userId;
+    if (!rawUserId || !mongoose.Types.ObjectId.isValid(rawUserId)) {
+      return res.status(400).json({ status: false, message: "Invalid Details" });
+    }
+    if (req.user && req.query.userId && String(req.user._id) !== String(req.query.userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot view another user's withdrawal requests." });
     }
 
-    const userId = new mongoose.Types.ObjectId(req.query.userId);
+    const userId = new mongoose.Types.ObjectId(rawUserId);
 
     const [user, withdrawRequest] = await Promise.all([User.findById(userId), WithdrawRequest.find({ userId: userId }).sort({ _id: -1 })]);
 
@@ -305,18 +309,26 @@ exports.adminGetWithdraw = async (req, res) => {
 //Create Withdraw
 exports.store = async (req, res) => {
   try {
-    if (!req.body.diamond || !req.body.details || !req.body.paymentGateway || !req.body.userId) {
-      return res.status(200).json({ status: false, message: "Invalid Details" });
+    const rawUserId = req.user ? String(req.user._id) : req.body.userId;
+    if (req.body.diamond === undefined || req.body.diamond === null || req.body.diamond === "" || !req.body.details || !req.body.paymentGateway || !rawUserId) {
+      return res.status(400).json({ status: false, message: "Invalid Details" });
     }
-    if (!mongoose.Types.ObjectId.isValid(req.body.userId)) {
-      return res.status(200).json({ status: false, message: "Invalid User ID" });
+    if (!mongoose.Types.ObjectId.isValid(rawUserId)) {
+      return res.status(400).json({ status: false, message: "Invalid User ID" });
+    }
+    if (req.user && req.body.userId && String(req.user._id) !== String(req.body.userId)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot create withdrawal request for another user." });
     }
     const diamondAmount = Number(req.body.diamond);
     if (!Number.isInteger(diamondAmount) || diamondAmount <= 0) {
-      return res.status(200).json({ status: false, message: "Valid positive integer diamond amount is required!" });
+      return res.status(400).json({ status: false, message: "Valid positive integer diamond amount is required!" });
+    }
+    const withdrawLimit = Number((global.settingJSON && global.settingJSON.withdrawLimit) || 0);
+    if (withdrawLimit > 0 && diamondAmount < withdrawLimit) {
+      return res.status(400).json({ status: false, message: `Minimum withdrawal limit is ${withdrawLimit} diamonds.` });
     }
 
-    const userId = new mongoose.Types.ObjectId(req.body.userId);
+    const userId = new mongoose.Types.ObjectId(rawUserId);
 
     const [user, withdrawRequestExist] = await Promise.all([User.findById(userId), WithdrawRequest.findOne({ userId: userId, status: 0 })]);
 
@@ -333,7 +345,7 @@ exports.store = async (req, res) => {
     }
 
     const withdrawRequest = new WithdrawRequest();
-    withdrawRequest.userId = req.body.userId;
+    withdrawRequest.userId = userId;
     withdrawRequest.details = req.body.details;
     withdrawRequest.diamond = diamondAmount;
     withdrawRequest.paymentGateway = req.body.paymentGateway;
@@ -377,13 +389,17 @@ exports.store = async (req, res) => {
 //Update Withdraw
 exports.update = async (req, res) => {
   try {
-    if (!req.query.withdrawRequestId) {
-      return res.status(200).json({ status: false, message: "Invalid Details" });
+    if (!req.query.withdrawRequestId || !mongoose.Types.ObjectId.isValid(req.query.withdrawRequestId)) {
+      return res.status(400).json({ status: false, message: "Invalid Details" });
     }
 
     const withdrawRequest = await WithdrawRequest.findById(req.query.withdrawRequestId);
     if (!withdrawRequest) {
-      return res.status(200).json({ status: false, message: "withdraw does not exist!!" });
+      return res.status(404).json({ status: false, message: "withdraw does not exist!!" });
+    }
+
+    if (req.user && !req.admin && String(withdrawRequest.userId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot modify another user's withdrawal request." });
     }
 
     if (withdrawRequest.status == 1) {
@@ -399,12 +415,23 @@ exports.update = async (req, res) => {
       return res.status(200).json({ status: false, message: "User is not exist !! " });
     }
 
-    if (req.body.diamond) {
-      if (user?.diamond < parseInt(req.body.diamond)) {
+    if (req.body.diamond !== undefined && req.body.diamond !== null && req.body.diamond !== "") {
+      if (withdrawRequest.deductedOnSubmit) {
+        return res.status(400).json({ status: false, message: "Cannot change diamond amount on a request that was already deducted on submit." });
+      }
+      const newDiamond = Number(req.body.diamond);
+      if (!Number.isInteger(newDiamond) || newDiamond <= 0) {
+        return res.status(400).json({ status: false, message: "Valid positive integer diamond amount is required!" });
+      }
+      const withdrawLimit = Number((global.settingJSON && global.settingJSON.withdrawLimit) || 0);
+      if (withdrawLimit > 0 && newDiamond < withdrawLimit) {
+        return res.status(400).json({ status: false, message: `Minimum withdrawal limit is ${withdrawLimit} diamonds.` });
+      }
+      if (user?.diamond < newDiamond) {
         return res.status(200).json({ status: false, message: "You don't have enough Diamond !!" });
       }
 
-      withdrawRequest.diamond = parseInt(req.body.diamond);
+      withdrawRequest.diamond = newDiamond;
     }
 
     withdrawRequest.details = req.body.details ? req.body.details : withdrawRequest.details;
@@ -424,20 +451,48 @@ exports.update = async (req, res) => {
 
 //Delete Withdraw
 exports.delete = async (req, res) => {
-  if (!req.query.withdrawRequestId) {
-    return res.status(200).json({ status: false, message: "Oops ! Invalid Details!!" });
+  try {
+    if (!req.query.withdrawRequestId || !mongoose.Types.ObjectId.isValid(req.query.withdrawRequestId)) {
+      return res.status(400).json({ status: false, message: "Oops ! Invalid Details!!" });
+    }
+
+    const existing = await WithdrawRequest.findById(req.query.withdrawRequestId);
+    if (!existing) {
+      return res.status(404).json({ status: false, message: "withdrawRequest does not exist!!" });
+    }
+
+    if (req.user && !req.admin && String(existing.userId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot delete another user's withdrawal request." });
+    }
+
+    if (existing.status == 1) {
+      return res.status(200).json({ status: false, message: "withdrawRequest already approved!!" });
+    }
+    if (existing.status == 2) {
+      return res.status(200).json({ status: false, message: "withdrawRequest already declined!!" });
+    }
+
+    // Atomically delete only while still pending (status: 0) so delete + decline can never double-refund
+    const deleted = await WithdrawRequest.findOneAndDelete({ _id: existing._id, status: 0 });
+    if (!deleted) {
+      return res.status(200).json({ status: false, message: "withdrawRequest already processed!!" });
+    }
+
+    if (deleted.deductedOnSubmit && deleted.userId && Number(deleted.diamond) > 0) {
+      const refundAmount = Number(deleted.diamond);
+      await User.findByIdAndUpdate(deleted.userId, { $inc: { diamond: refundAmount } });
+      const refundHistory = new History();
+      refundHistory.userId = deleted.userId;
+      refundHistory.diamond = refundAmount;
+      refundHistory.type = 4;
+      refundHistory.isIncome = true;
+      refundHistory.date = new Date().toLocaleString();
+      await refundHistory.save();
+    }
+
+    return res.status(200).json({ status: true, message: "Success!!" });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ status: false, error: error.message || "Server Error" });
   }
-
-  const withdrawRequest = await WithdrawRequest.findById(req.query.withdrawRequestId);
-  if (!withdrawRequest) {
-    return res.status(200).json({ status: false, message: "withdrawRequest does not exist!!" });
-  }
-
-  if (withdrawRequest && withdrawRequest.status == 1) {
-    return res.status(200).json({ status: false, message: "withdrawRequest already approved!!" });
-  }
-
-  await withdrawRequest.deleteOne();
-
-  return res.status(200).json({ status: true, message: "Success!!" });
 };

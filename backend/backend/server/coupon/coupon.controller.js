@@ -26,46 +26,73 @@ exports.getCoupons = async (req, res) => {
 // App: Apply Coupon
 exports.applyCoupon = async (req, res) => {
   try {
-    const { code } = req.body;
-    if (!code) {
-      return res.status(200).json({ status: false, message: "Please provide a coupon code" });
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ status: false, message: "Authentication required" });
+    }
+    const { code } = req.body || {};
+    if (!code || typeof code !== "string" || !code.trim()) {
+      return res.status(400).json({ status: false, message: "Please provide a coupon code" });
     }
 
-    const coupon = await Coupon.findOne({ code: code.toUpperCase() });
+    const normCode = code.trim().toUpperCase();
+    const now = new Date();
+
+    // Atomically claim the coupon so concurrent requests cannot bypass maxUsage or reuse
+    const coupon = await Coupon.findOneAndUpdate(
+      {
+        code: normCode,
+        isActive: true,
+        $or: [
+          { expiryDate: null },
+          { expiryDate: { $exists: false } },
+          { expiryDate: { $gt: now } },
+        ],
+        $expr: { $lt: ["$usedCount", "$maxUsage"] },
+        usedBy: { $ne: req.user._id },
+      },
+      {
+        $inc: { usedCount: 1 },
+        $addToSet: { usedBy: req.user._id },
+      },
+      { new: true }
+    );
+
     if (!coupon) {
-      return res.status(200).json({ status: false, message: "Invalid coupon code" });
-    }
-
-    if (!coupon.isActive) {
-      return res.status(200).json({ status: false, message: "Coupon is no longer active" });
-    }
-
-    if (coupon.expiryDate && dayjs().isAfter(dayjs(coupon.expiryDate))) {
-      return res.status(200).json({ status: false, message: "Coupon has expired" });
-    }
-
-    if (coupon.usedCount >= coupon.maxUsage) {
+      const existing = await Coupon.findOne({ code: normCode });
+      if (!existing) {
+        return res.status(200).json({ status: false, message: "Invalid coupon code" });
+      }
+      if (!existing.isActive) {
+        return res.status(200).json({ status: false, message: "Coupon is no longer active" });
+      }
+      if (existing.expiryDate && dayjs().isAfter(dayjs(existing.expiryDate))) {
+        return res.status(200).json({ status: false, message: "Coupon has expired" });
+      }
+      if (Array.isArray(existing.usedBy) && existing.usedBy.some((id) => String(id) === String(req.user._id))) {
+        return res.status(200).json({ status: false, message: "You have already used this coupon" });
+      }
       return res.status(200).json({ status: false, message: "Coupon usage limit reached" });
     }
 
-    const user = await User.findById(req.user._id);
-    if (!user) {
-      return res.status(200).json({ status: false, message: "User not found" });
+    const reward = Math.max(0, Number(coupon.coinReward) || 0);
+    const updatedUser = await User.findByIdAndUpdate(
+      req.user._id,
+      { $inc: { coin: reward } },
+      { new: true }
+    );
+    if (!updatedUser) {
+      await Coupon.findByIdAndUpdate(coupon._id, {
+        $inc: { usedCount: -1 },
+        $pull: { usedBy: req.user._id },
+      }).catch(() => {});
+      return res.status(404).json({ status: false, message: "User not found" });
     }
 
-    if (coupon.usedBy.includes(user._id)) {
-      return res.status(200).json({ status: false, message: "You have already used this coupon" });
-    }
-
-    // Apply reward
-    user.coin += coupon.coinReward;
-    await user.save();
-
-    coupon.usedCount += 1;
-    coupon.usedBy.push(user._id);
-    await coupon.save();
-
-    return res.status(200).json({ status: true, message: `Coupon applied successfully! You received ${coupon.coinReward} coins.` });
+    return res.status(200).json({
+      status: true,
+      message: `Coupon applied successfully! You received ${reward} coins.`,
+      coin: updatedUser.coin,
+    });
   } catch (error) {
     return res.status(500).json({ status: false, message: error.message });
   }

@@ -33,15 +33,30 @@ exports.getDailyTasks = async (req, res) => {
   }
 };
 
+const ALLOWED_TASK_FIELDS = new Set([
+  "micTimeMins",
+  "sharedRoomCount",
+  "sentDiamondGift",
+  "receivedDiamondGift",
+  "newTagUsersFollowing",
+  "newTagUserMicMins",
+  "stayInRoomMins",
+  "roomSharedCount",
+]);
+
 exports.updateTaskProgress = async (req, res) => {
   try {
-    const { userId, taskType, increment = 1 } = req.body;
-    
+    const { taskType, increment = 1 } = req.body || {};
+    const userId = req.user ? String(req.user._id) : String((req.body && req.body.userId) || "").trim();
+
     if (!userId || !mongoose.Types.ObjectId.isValid(userId) || !taskType) {
       return res.status(400).json({ status: false, message: "Valid userId and taskType are required" });
     }
-    if (req.user && String(req.user._id) !== String(userId)) {
+    if (req.user && req.body && req.body.userId && String(req.body.userId) !== String(req.user._id)) {
       return res.status(403).json({ status: false, message: "Forbidden: cannot update another user's tasks" });
+    }
+    if (typeof taskType !== "string" || !ALLOWED_TASK_FIELDS.has(taskType)) {
+      return res.status(400).json({ status: false, message: "Invalid taskType" });
     }
     const inc = Number(increment);
     if (!Number.isFinite(inc) || inc <= 0) {
@@ -49,33 +64,22 @@ exports.updateTaskProgress = async (req, res) => {
     }
 
     const today = dayjs().format("YYYY-MM-DD");
-    let roomTask = await RoomTask.findOne({ userId, date: today });
-
-    if (!roomTask) {
-      roomTask = new RoomTask({ userId, date: today });
+    const incUpdate = { [taskType]: inc };
+    if (["sharedRoomCount", "sentDiamondGift"].includes(taskType)) {
+      incUpdate.intimacyPoints = 5 * inc;
     }
 
-    // Supported taskTypes:
-    // micTimeMins, sharedRoomCount, sentDiamondGift, receivedDiamondGift
-    // newTagUsersFollowing, newTagUserMicMins, stayInRoomMins, roomSharedCount
-    if (roomTask[taskType] !== undefined) {
-      roomTask[taskType] += inc;
-      
-      // Basic intimacy point calculation (example)
-      if (['sharedRoomCount', 'sentDiamondGift'].includes(taskType)) {
-        roomTask.intimacyPoints += 5 * inc;
-      }
-      
-      await roomTask.save();
-      
-      return res.status(200).json({
-        status: true,
-        message: "Task progress updated",
-        tasks: roomTask
-      });
-    } else {
-      return res.status(200).json({ status: false, message: "Invalid taskType" });
-    }
+    const roomTask = await RoomTask.findOneAndUpdate(
+      { userId, date: today },
+      { $inc: incUpdate, $setOnInsert: { userId, date: today } },
+      { upsert: true, new: true }
+    );
+
+    return res.status(200).json({
+      status: true,
+      message: "Task progress updated",
+      tasks: roomTask,
+    });
   } catch (error) {
     console.error("updateTaskProgress Error:", error);
     return res.status(500).json({ status: false, message: error.message });

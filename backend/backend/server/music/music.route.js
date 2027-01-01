@@ -4,10 +4,10 @@ const multer = require("multer");
 const storage = require("../../util/multer");
 const upload = multer({ storage });
 const MusicController = require("./music.controller");
-const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
-route.post("/upload", checkAccessWithSecretKey(), upload.fields([{ name: "audioFile", maxCount: 1 }]), MusicController.uploadMusic);
-route.get("/list", checkAccessWithSecretKey(), MusicController.getMyMusic);
-route.delete("/", checkAccessWithSecretKey(), MusicController.deleteMusic);
+route.post("/upload", verifyUserOrSecretKey, upload.fields([{ name: "audioFile", maxCount: 1 }]), MusicController.uploadMusic);
+route.get("/list", verifyUserOrSecretKey, MusicController.getMyMusic);
+route.delete("/", verifyUserOrSecretKey, MusicController.deleteMusic);
 
 module.exports = route;
