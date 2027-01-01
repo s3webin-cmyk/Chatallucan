@@ -8,12 +8,15 @@ import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 class UserLocation extends GetxService {
   String country = "";
   static Future<LocationModel?> userLocation() async {
-    final resposne = await http.get(Uri.parse(ApiUrl.userLocationURL));
+    try {
+      final resposne = await http
+          .get(Uri.parse(ApiUrl.userLocationURL))
+          .timeout(const Duration(seconds: 4));
 
-    if (resposne.statusCode == 200) {
-      return LocationModel.fromJson(jsonDecode(resposne.body));
-    } else {
-      return null;
-    }
+      if (resposne.statusCode == 200) {
+        return LocationModel.fromJson(jsonDecode(resposne.body));
+      }
+    } catch (_) {}
+    return null;
   }
 }

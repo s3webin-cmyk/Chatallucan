@@ -120,12 +120,17 @@ class LoginView extends StatelessWidget {
                     child: Column(
                       children: [
                         // Google Sign-In Button
-                        _buildLoginButton(
-                          iconData: Icons.g_mobiledata_rounded,
-                          label: "CONTINUE WITH GOOGLE",
-                          onTap: () => myAppController.googleLogin(),
-                          isGradient: true,
-                        ),
+                        Obx(() => _buildLoginButton(
+                              iconData: Icons.g_mobiledata_rounded,
+                              label: myAppController.isGoogleLoading.value
+                                  ? "SIGNING IN..."
+                                  : "CONTINUE WITH GOOGLE",
+                              onTap: myAppController.isGoogleLoading.value
+                                  ? () {}
+                                  : () => myAppController.googleLogin(),
+                              isGradient: true,
+                              isLoading: myAppController.isGoogleLoading.value,
+                            )),
                         const SizedBox(height: 14),
                         // Login Button (Email)
                         _buildLoginButton(
@@ -194,6 +199,7 @@ class LoginView extends StatelessWidget {
     required String label,
     required VoidCallback onTap,
     required bool isGradient,
+    bool isLoading = false,
   }) {
     return GestureDetector(
       onTap: onTap,
@@ -224,7 +230,16 @@ class LoginView extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (iconData != null)
+            if (isLoading)
+              const SizedBox(
+                height: 20,
+                width: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: Colors.white,
+                ),
+              )
+            else if (iconData != null)
               Icon(
                 iconData,
                 size: 28,
