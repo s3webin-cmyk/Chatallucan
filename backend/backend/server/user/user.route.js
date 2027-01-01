@@ -16,7 +16,7 @@ const UserController = require("./user.controller");
 
 const AdminMiddleware = require("../middleware/admin.middleware");
 const checkAccessWithSecretKey = require("../../checkAccess");
-const { verifyUserOrSecretKey } = require("../../middleware/auth");
+const { verifyToken, verifyUserOrSecretKey } = require("../../middleware/auth");
 
 //Login User API
 route.post("/login", checkAccessWithSecretKey(), upload.single("profileImage"), UserController.userLogin);
@@ -46,14 +46,14 @@ route.post("/addLessCoin", AdminMiddleware, UserController.addOrLessCoin);
 //get gift [Backend]
 route.get("/postDetails", checkAccessWithSecretKey(), UserController.postDetails);
 
-route.delete("/deleteUserAccount", checkAccessWithSecretKey(), UserController.deleteUserAccount);
+route.delete("/deleteUserAccount", verifyUserOrSecretKey, UserController.deleteUserAccount);
 route.delete("/delete", AdminMiddleware, UserController.deleteUserAccount);
 route.patch("/update", AdminMiddleware, upload.fields([{ name: "profileImage", maxCount: 1 }, { name: "video", maxCount: 1 }]), UserController.userProfileUpdate);
 route.post("/add", AdminMiddleware, upload.fields([{ name: "profileImage", maxCount: 1 }, { name: "video", maxCount: 1 }]), UserController.addUserByAdmin);
 
 route.delete("/deleteUserVideo", AdminMiddleware, UserController.deleteUserVideo);
 route.put("/approve", AdminMiddleware, UserController.toggleApproval);
-route.post("/purchaseVip", checkAccessWithSecretKey(), UserController.purchaseVip);
+route.post("/purchaseVip", verifyUserOrSecretKey, UserController.purchaseVip);
 route.post("/resetLevel", AdminMiddleware, UserController.resetLevel);
 
 // [App] Frame & Animation Store
@@ -81,14 +81,14 @@ route.get("/getCloseFriendRequests", checkAccessWithSecretKey(), UserController.
 route.get("/recommended", checkAccessWithSecretKey(), UserController.getRecommendedUsers);
 
 // [App] Nearby and Visitors
-route.put("/location", checkAccessWithSecretKey(), UserController.updateLocation);
-route.get("/nearby", checkAccessWithSecretKey(), UserController.getNearbyUsers);
+route.put("/location", verifyToken, UserController.updateLocation);
+route.get("/nearby", verifyToken, UserController.getNearbyUsers);
 route.post("/visit", checkAccessWithSecretKey(), UserController.recordVisit);
 route.get("/visitors", checkAccessWithSecretKey(), UserController.getVisitors);
 
 // [App] Currency Transfer (Send Coins & Send Diamonds with 5% fee)
-route.post("/transferCurrency", checkAccessWithSecretKey(), UserController.directTransfer);
-route.post("/directTransfer", checkAccessWithSecretKey(), UserController.directTransfer);
+route.post("/transferCurrency", verifyUserOrSecretKey, UserController.directTransfer);
+route.post("/directTransfer", verifyUserOrSecretKey, UserController.directTransfer);
 route.post("/sendGift", verifyUserOrSecretKey, UserController.sendDirectGift);
 
 // [App] Close Friends Dashboard & Honor Level

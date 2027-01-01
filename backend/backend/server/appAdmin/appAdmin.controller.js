@@ -32,6 +32,39 @@ function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+async function resolveRequestAdmin(req, fallbackAdminId) {
+  if (req && req.admin) {
+    if (req.admin.isBlock === true) {
+      return {
+        adminId: req.admin._id,
+        user: null,
+        isAdmin: false,
+        isOwner: false,
+        isPrimaryOwner: false,
+        isCoAdmin: false,
+        hasFullAdminAccess: false,
+        canManageAdmins: false,
+      };
+    }
+    const roleNum = Number(req.admin.role);
+    const isSuper = roleNum === 0;
+    const isSysAdmin = roleNum === 0 || roleNum === 1;
+    return {
+      adminId: req.admin._id,
+      user: req.admin,
+      isAdmin: isSysAdmin,
+      isOwner: isSuper,
+      isPrimaryOwner: isSuper,
+      isCoAdmin: false,
+      hasFullAdminAccess: isSuper,
+      canManageAdmins: isSuper,
+    };
+  }
+  const actorId = req && req.user && req.user._id ? req.user._id : fallbackAdminId;
+  const ctx = await resolveAppAdminContext(actorId);
+  return { ...ctx, adminId: actorId };
+}
+
 function isProtectedUserTarget(ctx, targetUser) {
   if (!targetUser) return false;
   if (isPrimaryOwnerUser(targetUser) && !isPrimaryOwnerUser(ctx.user)) return true;
@@ -43,7 +76,8 @@ function isProtectedUserTarget(ctx, targetUser) {
 // Check admin status for App
 exports.checkAdminStatus = async (req, res) => {
   try {
-    const { userId, email } = req.query;
+    const actorUserId = req.user ? req.user._id : (req.admin ? req.admin._id : req.query.userId);
+    const email = (req.user || req.admin) ? null : req.query.email;
     let isAdmin = false;
     let isOwner = false;
     let isPrimaryOwner = false;
@@ -52,8 +86,8 @@ exports.checkAdminStatus = async (req, res) => {
     let canManageAdmins = false;
     let user = null;
 
-    if (userId) {
-      const ctx = await resolveAppAdminContext(userId);
+    if (actorUserId || req.admin) {
+      const ctx = await resolveRequestAdmin(req, actorUserId);
       user = ctx.user;
       isAdmin = ctx.isAdmin;
       isOwner = ctx.isOwner;
@@ -121,8 +155,7 @@ exports.checkAdminStatus = async (req, res) => {
 
 exports.getMyInventory = async (req, res) => {
   try {
-    const { adminId } = req.query;
-    const ctx = await resolveAppAdminContext(adminId);
+    const ctx = await resolveRequestAdmin(req, req.query.adminId);
     if (!ctx.isAdmin || !ctx.user) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
@@ -146,8 +179,8 @@ exports.getMyInventory = async (req, res) => {
 
 exports.getUsers = async (req, res) => {
   try {
-    const { adminId, search } = req.query;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { search } = req.query;
+    const ctx = await resolveRequestAdmin(req, req.query.adminId);
     if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
@@ -166,10 +199,11 @@ exports.getUsers = async (req, res) => {
 
     let query = baseFilter;
     if (search) {
+      const escapedSearch = escapeRegExp(String(search).trim());
       const orConds = [
-        { name: { $regex: search, $options: "i" } },
-        { email: { $regex: search, $options: "i" } },
-        { mobileNumber: { $regex: search, $options: "i" } },
+        { name: { $regex: escapedSearch, $options: "i" } },
+        { email: { $regex: escapedSearch, $options: "i" } },
+        { mobileNumber: { $regex: escapedSearch, $options: "i" } },
       ];
       if (!isNaN(search)) {
         orConds.push({ uniqueId: Number(search) });
@@ -198,8 +232,9 @@ exports.getUsers = async (req, res) => {
 
 exports.toggleBlockUser = async (req, res) => {
   try {
-    const { adminId, targetUserId } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
@@ -230,8 +265,9 @@ exports.toggleBlockUser = async (req, res) => {
 
 exports.deleteUser = async (req, res) => {
   try {
-    const { adminId, targetUserId } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
@@ -259,8 +295,9 @@ exports.deleteUser = async (req, res) => {
 
 exports.recoverUser = async (req, res) => {
   try {
-    const { adminId, targetUserId } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
@@ -286,7 +323,6 @@ exports.recoverUser = async (req, res) => {
 exports.updateUser = async (req, res) => {
   try {
     const {
-      adminId,
       targetUserId,
       name,
       idName,
@@ -304,7 +340,8 @@ exports.updateUser = async (req, res) => {
       charmLevel,
       guardianLevel,
     } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
@@ -408,8 +445,8 @@ exports.updateUser = async (req, res) => {
 // Read-only Inbox Inspection for App Admins
 exports.getUserInbox = async (req, res) => {
   try {
-    const { adminId, targetUserId, topicId } = req.query;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId, topicId } = req.query;
+    const ctx = await resolveRequestAdmin(req, req.query.adminId);
     if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
@@ -470,8 +507,9 @@ exports.getUserInbox = async (req, res) => {
 // Transfer Diamonds, Coins, or Owned Backpack Rewards FROM Admin's Own Balance ONLY
 exports.transferOwnBalance = async (req, res) => {
   try {
-    const { adminId, targetUserId, diamondAmount, coinAmount, rewardType, rewardId, reason } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId, diamondAmount, coinAmount, rewardType, rewardId, reason } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
@@ -494,8 +532,9 @@ exports.transferOwnBalance = async (req, res) => {
 
 exports.assignFrame = async (req, res) => {
   try {
-    const { adminId, targetUserId, frameId } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId, frameId } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.hasFullAdminAccess) {
       return ownerDeniedResponse(res, "Limited Admins cannot create/grant free frames. Use Transfer From Own Balance instead.");
     }
@@ -525,8 +564,9 @@ exports.assignFrame = async (req, res) => {
 
 exports.assignSkin = async (req, res) => {
   try {
-    const { adminId, targetUserId, skinId } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId, skinId } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.hasFullAdminAccess) {
       return ownerDeniedResponse(res, "Limited Admins cannot grant room skins.");
     }
@@ -558,8 +598,9 @@ exports.assignSkin = async (req, res) => {
 // Added admins always get Limited Admin access only; Co-Admin cannot replace/remove Owner or self Co-Admin role.
 exports.addAdminEmail = async (req, res) => {
   try {
-    const { adminId, email } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { email } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.canManageAdmins) {
       return ownerDeniedResponse(res, "Limited Admins cannot assign Admin access.");
     }
@@ -615,8 +656,9 @@ exports.addAdminEmail = async (req, res) => {
 
 exports.removeAdminEmail = async (req, res) => {
   try {
-    const { adminId, email, targetUserId } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { email, targetUserId } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.canManageAdmins) {
       return ownerDeniedResponse(res, "Limited Admins cannot revoke Admin access.");
     }
@@ -722,8 +764,7 @@ exports.removeAdminEmail = async (req, res) => {
 
 exports.listAdmins = async (req, res) => {
   try {
-    const { adminId } = req.query;
-    const ctx = await resolveAppAdminContext(adminId);
+    const ctx = await resolveRequestAdmin(req, req.query.adminId);
     if (!ctx.canManageAdmins) {
       return ownerDeniedResponse(res, "Limited Admins cannot view or manage the Admin directory.");
     }
@@ -751,8 +792,7 @@ exports.listAdminEmails = exports.listAdmins;
 // ----------------- AGENT MANAGEMENT -----------------
 exports.getAgents = async (req, res) => {
   try {
-    const { adminId } = req.query;
-    const ctx = await resolveAppAdminContext(adminId);
+    const ctx = await resolveRequestAdmin(req, req.query.adminId);
     if (!ctx.hasFullAdminAccess) {
       return ownerDeniedResponse(res, "Limited Admins cannot manage Agencies.");
     }
@@ -778,8 +818,9 @@ exports.getAgents = async (req, res) => {
 
 exports.createAgent = async (req, res) => {
   try {
-    const { adminId, targetUserId, uniqueId, email } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId, uniqueId, email } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.hasFullAdminAccess) {
       return ownerDeniedResponse(res, "Limited Admins cannot designate Agencies.");
     }
@@ -790,7 +831,7 @@ exports.createAgent = async (req, res) => {
     } else if (uniqueId) {
       user = await User.findOne({ uniqueId: Number(uniqueId) });
     } else if (email) {
-      user = await User.findOne({ email: { $regex: new RegExp(`^${email.trim()}$`, "i") } });
+      user = await User.findOne({ email: { $regex: new RegExp(`^${escapeRegExp(String(email).trim())}$`, "i") } });
     }
 
     if (!user) {
@@ -817,8 +858,9 @@ exports.createAgent = async (req, res) => {
 
 exports.removeAgent = async (req, res) => {
   try {
-    const { adminId, targetUserId } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.hasFullAdminAccess) {
       return ownerDeniedResponse(res, "Limited Admins cannot remove Agencies.");
     }
@@ -846,8 +888,9 @@ exports.removeAgent = async (req, res) => {
 
 exports.assignUserToAgent = async (req, res) => {
   try {
-    const { adminId, targetUserId, agentId } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId, agentId } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.hasFullAdminAccess) {
       return ownerDeniedResponse(res, "Limited Admins cannot assign users to Agencies.");
     }
@@ -884,8 +927,9 @@ exports.assignUserToAgent = async (req, res) => {
 // ----------------- FULL-ADMIN VIP / COIN MINTING / BADGE / DRESSUP -----------------
 exports.assignVipFrame = async (req, res) => {
   try {
-    const { adminId, targetUserId, frameId, vipLevel, days } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId, frameId, vipLevel, days } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.hasFullAdminAccess) {
       return ownerDeniedResponse(res, "Limited Admins cannot transfer or grant VIP.");
     }
@@ -951,8 +995,9 @@ exports.assignVipFrame = async (req, res) => {
 
 exports.approveCoins = async (req, res) => {
   try {
-    const { adminId, targetUserId, coinAmount, diamondAmount, reason } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId, coinAmount, diamondAmount, reason } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.hasFullAdminAccess) {
       return ownerDeniedResponse(res, "Limited Admins cannot create/mint Coins or Diamonds. You can only transfer from your own ID balance.");
     }
@@ -1066,8 +1111,9 @@ exports.approveCoins = async (req, res) => {
 
 exports.toggleOfficialBadge = async (req, res) => {
   try {
-    const { adminId, targetUserId, isOfficial, officialBadgeTitle, officialBadgeType, squadName, squadLevel } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId, isOfficial, officialBadgeTitle, officialBadgeType, squadName, squadLevel } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.hasFullAdminAccess) {
       return ownerDeniedResponse(res, "Limited Admins cannot assign Official Badges.");
     }
@@ -1116,8 +1162,8 @@ exports.toggleOfficialBadge = async (req, res) => {
 
 exports.updateSquad = async (req, res) => {
   try {
-    const { adminId, targetUserId, squadName, squadLevel } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId, squadName, squadLevel } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
     if (!ctx.hasFullAdminAccess) {
       return ownerDeniedResponse(res, "Limited Admins cannot update Official Squads.");
     }
@@ -1142,8 +1188,9 @@ exports.updateSquad = async (req, res) => {
 
 exports.assignDressup = async (req, res) => {
   try {
-    const { adminId, targetUserId, dressupId } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const { targetUserId, dressupId } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.hasFullAdminAccess) {
       return ownerDeniedResponse(res, "Limited Admins cannot create/grant free Dressups.");
     }
@@ -1179,7 +1226,6 @@ exports.assignDressup = async (req, res) => {
 exports.updateLevels = async (req, res) => {
   try {
     const {
-      adminId,
       targetUserId,
       level,
       roomLevel,
@@ -1189,7 +1235,8 @@ exports.updateLevels = async (req, res) => {
       honorLevel,
       honorPoints,
     } = req.body;
-    const ctx = await resolveAppAdminContext(adminId);
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
     if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }

@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const multer = require("multer");
 const checkAccessWithSecretKey = require("../../checkAccess");
+const AdminMiddleware = require("../middleware/admin.middleware");
 const EmojiController = require("./emoji.controller");
 
 const route = express.Router();
@@ -28,14 +29,14 @@ const upload = multer({
 
 route.get("/", checkAccessWithSecretKey(), EmojiController.index);
 route.get("/search", checkAccessWithSecretKey(), EmojiController.index);
-route.post("/seed", checkAccessWithSecretKey(), EmojiController.seedDefaults);
-route.get("/seed", checkAccessWithSecretKey(), EmojiController.seedDefaults);
-route.post("/", checkAccessWithSecretKey(), upload.single("image"), EmojiController.store);
-route.patch("/status", checkAccessWithSecretKey(), EmojiController.updateStatus);
-route.patch("/:id/status", checkAccessWithSecretKey(), EmojiController.updateStatus);
-route.patch("/", checkAccessWithSecretKey(), upload.single("image"), EmojiController.update);
-route.patch("/:id", checkAccessWithSecretKey(), upload.single("image"), EmojiController.update);
-route.delete("/", checkAccessWithSecretKey(), EmojiController.destroy);
-route.delete("/:id", checkAccessWithSecretKey(), EmojiController.destroy);
+route.post("/seed", AdminMiddleware, EmojiController.seedDefaults);
+route.get("/seed", AdminMiddleware, EmojiController.seedDefaults);
+route.post("/", AdminMiddleware, upload.single("image"), EmojiController.store);
+route.patch("/status", AdminMiddleware, EmojiController.updateStatus);
+route.patch("/:id/status", AdminMiddleware, EmojiController.updateStatus);
+route.patch("/", AdminMiddleware, upload.single("image"), EmojiController.update);
+route.patch("/:id", AdminMiddleware, upload.single("image"), EmojiController.update);
+route.delete("/", AdminMiddleware, EmojiController.destroy);
+route.delete("/:id", AdminMiddleware, EmojiController.destroy);
 
 module.exports = route;

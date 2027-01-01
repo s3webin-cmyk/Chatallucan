@@ -86,6 +86,9 @@ exports.verifyAdmin = async (req, res, next) => {
         if (!admin) {
             return res.status(403).json({ status: false, message: "Admin not found or not authorized" });
         }
+        if (admin.isBlock === true) {
+            return res.status(403).json({ status: false, message: "Admin account is blocked." });
+        }
 
         req.admin = admin;
         next();
@@ -101,9 +104,10 @@ exports.verifyAdmin = async (req, res, next) => {
 };
 
 /**
- * Accepts either a valid JWT (User or Admin, binding req.user / req.admin and
- * preventing cross-user mutations when a User JWT is presented) OR a valid
- * secretKey header/query/body for backward compatibility with Flutter callers.
+ * Strictly requires a valid JWT (User or Admin, binding req.user / req.admin and
+ * preventing cross-user mutations when a User JWT is presented) by default.
+ * Only when process.env.STRICT_CLIENT_AUTH === "false" does it allow legacy
+ * secretKey header/query/body fallback.
  */
 exports.verifyUserOrSecretKey = async (req, res, next) => {
     try {
@@ -120,6 +124,9 @@ exports.verifyUserOrSecretKey = async (req, res, next) => {
             }
             const admin = await Admin.findById(decodeToken._id);
             if (admin) {
+                if (admin.isBlock === true) {
+                    return res.status(403).json({ status: false, message: "Admin account is blocked." });
+                }
                 req.admin = admin;
                 return next();
             }
@@ -135,9 +142,11 @@ exports.verifyUserOrSecretKey = async (req, res, next) => {
             return next();
         }
 
-        const key = req.headers.key || req.query.key || (req.body && req.body.key);
-        if (key && key == config.secretKey) {
-            return next();
+        if (process.env.STRICT_CLIENT_AUTH === "false") {
+            const key = req.headers.key || req.query.key || (req.body && req.body.key);
+            if (key && key == config.secretKey) {
+                return next();
+            }
         }
         return res.status(401).json({ status: false, error: "Unauthorized access" });
     } catch (error) {
@@ -165,6 +174,9 @@ exports.verifyAdminOrSecretKey = async (req, res, next) => {
             const admin = await Admin.findById(decodeToken._id);
             if (!admin) {
                 return res.status(403).json({ status: false, message: "Oops ! Admin doesn't exist!!!!" });
+            }
+            if (admin.isBlock === true) {
+                return res.status(403).json({ status: false, message: "Admin account is blocked." });
             }
             req.admin = admin;
             return next();

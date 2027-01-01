@@ -8,17 +8,18 @@ const upload = multer({ storage });
 const BannerController = require("./banner.controller");
 
 const checkAccessWithSecretKey = require("../../checkAccess");
+const AdminMiddleware = require("../middleware/admin.middleware");
 
 //Create Banner Category [Backend]
-route.post("/", upload.single("image"), checkAccessWithSecretKey(), BannerController.store);
+route.post("/", AdminMiddleware, upload.single("image"), BannerController.store);
 
 //Get Banner Category [Backend]
 route.get("/", checkAccessWithSecretKey(), BannerController.index);
 
 //Update Banner Category [Backend]
-route.patch("/", upload.single("image"), checkAccessWithSecretKey(), BannerController.update);
+route.patch("/", AdminMiddleware, upload.single("image"), BannerController.update);
 
 //Get Banner Category [Backend]
-route.delete("/", checkAccessWithSecretKey(), BannerController.delete);
+route.delete("/", AdminMiddleware, BannerController.delete);
 
 module.exports = route;

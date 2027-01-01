@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const multer = require("multer");
 const checkAccessWithSecretKey = require("../../checkAccess");
+const AdminMiddleware = require("../middleware/admin.middleware");
 const AppAssetController = require("./appAsset.controller");
 
 const route = express.Router();
@@ -52,10 +53,10 @@ route.get("/manifest", checkAccessWithSecretKey(), AppAssetController.getManifes
 // Admin CRUD & seeding
 route.get("/", checkAccessWithSecretKey(), AppAssetController.index);
 route.get("/search", checkAccessWithSecretKey(), AppAssetController.index);
-route.post("/", checkAccessWithSecretKey(), upload.single("file"), AppAssetController.store);
-route.post("/seed", checkAccessWithSecretKey(), AppAssetController.seedDefaults);
-route.patch("/:id/status", checkAccessWithSecretKey(), AppAssetController.updateStatus);
-route.patch("/:id", checkAccessWithSecretKey(), upload.single("file"), AppAssetController.update);
-route.delete("/:id", checkAccessWithSecretKey(), AppAssetController.destroy);
+route.post("/", AdminMiddleware, upload.single("file"), AppAssetController.store);
+route.post("/seed", AdminMiddleware, AppAssetController.seedDefaults);
+route.patch("/:id/status", AdminMiddleware, AppAssetController.updateStatus);
+route.patch("/:id", AdminMiddleware, upload.single("file"), AppAssetController.update);
+route.delete("/:id", AdminMiddleware, AppAssetController.destroy);
 
 module.exports = route;

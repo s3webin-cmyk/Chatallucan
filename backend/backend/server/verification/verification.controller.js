@@ -1,5 +1,6 @@
 const VerificationRequest = require("./verification.model");
 const User = require("../user/user.model");
+const mongoose = require("mongoose");
 const config = require("../../config");
 const baseURL = config.baseURL;
 const fs = require("fs");
@@ -10,15 +11,22 @@ const Setting = require("../setting/setting.model");
 // [App] Create Verification Request
 exports.createRequest = async (req, res) => {
     try {
-        if (!req.body.userId || !req.body.name) {
+        const actorUserId = req.user ? req.user._id : req.body.userId;
+        if (!actorUserId || !req.body.name) {
             if (req.files) {
                 if (req.files.documentImage) fs.unlinkSync(req.files.documentImage[0].path);
                 if (req.files.selfieImage) fs.unlinkSync(req.files.selfieImage[0].path);
             }
             return res.status(200).json({ status: false, message: "UserId and Name are required." });
         }
+        if (req.user && req.body.userId && String(req.body.userId) !== String(req.user._id)) {
+            return res.status(403).json({ status: false, message: "Forbidden: cannot submit verification for another user." });
+        }
+        if (!mongoose.Types.ObjectId.isValid(actorUserId)) {
+            return res.status(400).json({ status: false, message: "Invalid userId." });
+        }
 
-        const user = await User.findById(req.body.userId);
+        const user = await User.findById(actorUserId);
         if (!user) {
             return res.status(200).json({ status: false, message: "User does not exist." });
         }
@@ -84,11 +92,15 @@ exports.getRequests = async (req, res) => {
 // [Admin] Update Verification Request Status
 exports.updateStatus = async (req, res) => {
     try {
-        if (!req.query.requestId || req.body.status === undefined) {
+        const requestId = req.query.requestId || req.body.requestId;
+        if (!requestId || req.body.status === undefined) {
             return res.status(200).json({ status: false, message: "RequestId and Status are required." });
         }
+        if (!mongoose.Types.ObjectId.isValid(requestId)) {
+            return res.status(400).json({ status: false, message: "Invalid requestId." });
+        }
 
-        const request = await VerificationRequest.findById(req.requestId || req.query.requestId);
+        const request = await VerificationRequest.findById(requestId);
         if (!request) {
             return res.status(200).json({ status: false, message: "Verification request not found." });
         }
@@ -165,7 +177,11 @@ exports.updateStatus = async (req, res) => {
 // [Admin] Delete Verification Request
 exports.deleteRequest = async (req, res) => {
     try {
-        const request = await VerificationRequest.findByIdAndDelete(req.query.requestId);
+        const requestId = req.query.requestId;
+        if (!requestId || !mongoose.Types.ObjectId.isValid(requestId)) {
+            return res.status(400).json({ status: false, message: "Valid requestId is required." });
+        }
+        const request = await VerificationRequest.findByIdAndDelete(requestId);
         if (!request) {
             return res.status(200).json({ status: false, message: "Verification request not found." });
         }

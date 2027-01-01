@@ -15,11 +15,12 @@ const upload = multer({
 const UserFakeController = require("./userFake.controller");
 
 const checkAccessWithSecretKey = require("../../checkAccess");
+const AdminMiddleware = require("../middleware/admin.middleware");
 
 //create fakeUser
 route.post(
   "/createUser",
-  checkAccessWithSecretKey(),
+  AdminMiddleware,
   upload.fields([
     { name: "profileImage", maxCount: 1 },
     { name: "video", maxCount: 1 },
@@ -30,7 +31,7 @@ route.post(
 //update fakeUser
 route.patch(
   "/updatefakeUser",
-  checkAccessWithSecretKey(),
+  AdminMiddleware,
   upload.fields([
     { name: "profileImage", maxCount: 1 },
     { name: "video", maxCount: 1 },
@@ -39,26 +40,26 @@ route.patch(
 );
 
 //delete fakeUser
-route.delete("/deletefakeUser", checkAccessWithSecretKey(), UserFakeController.deletefakeUser);
+route.delete("/deletefakeUser", AdminMiddleware, UserFakeController.deletefakeUser);
 
 //isLive handel
-route.put("/isLive", checkAccessWithSecretKey(), UserFakeController.isLive);
+route.put("/isLive", AdminMiddleware, UserFakeController.isLive);
 
-route.post("/fakeUserCutCoin", checkAccessWithSecretKey(), UserFakeController.fakeUserCutCoin);
+route.post("/fakeUserCutCoin", AdminMiddleware, UserFakeController.fakeUserCutCoin);
 
 //add User Fake Post
-route.post("/addFakePost", checkAccessWithSecretKey(), upload.fields([{ name: "postImage", maxCount: 1 }, { name: "video", maxCount: 1 }]), UserFakeController.addFakePost);
+route.post("/addFakePost", AdminMiddleware, upload.fields([{ name: "postImage", maxCount: 1 }, { name: "video", maxCount: 1 }]), UserFakeController.addFakePost);
 
 //get User Fake Post
 route.get("/userFakePost", checkAccessWithSecretKey(), UserFakeController.userFakePost);
 
 //update User Fake Post
-route.patch("/userFakeUpdatePost", checkAccessWithSecretKey(), upload.fields([{ name: "postImage", maxCount: 1 }, { name: "video", maxCount: 1 }]), UserFakeController.userFakeUpdatePost);
+route.patch("/userFakeUpdatePost", AdminMiddleware, upload.fields([{ name: "postImage", maxCount: 1 }, { name: "video", maxCount: 1 }]), UserFakeController.userFakeUpdatePost);
 
 //delete User Fake Post
-route.delete("/userFakeDeletePost", checkAccessWithSecretKey(), UserFakeController.userFakeDeletePost);
+route.delete("/userFakeDeletePost", AdminMiddleware, UserFakeController.userFakeDeletePost);
 
 //remove live video from fake user (leaves user intact)
-route.delete("/removeVideo", checkAccessWithSecretKey(), UserFakeController.removeFakeUserVideo);
+route.delete("/removeVideo", AdminMiddleware, UserFakeController.removeFakeUserVideo);
 
 module.exports = route;

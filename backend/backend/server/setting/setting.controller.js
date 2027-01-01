@@ -1,5 +1,25 @@
 const Setting = require("./setting.model");
 
+const SECRET_SETTING_FIELDS = [
+  "stripeSecretKey",
+  "razorSecretKey",
+  "agoraCertificate",
+  "googlePlayKey",
+  "privateKey",
+];
+
+function stripSettingSecrets(rawSetting) {
+  if (!rawSetting) return rawSetting;
+  const sanitized =
+    typeof rawSetting.toObject === "function"
+      ? rawSetting.toObject()
+      : { ...rawSetting };
+  for (const key of SECRET_SETTING_FIELDS) {
+    delete sanitized[key];
+  }
+  return sanitized;
+}
+
 //create setting
 exports.store = async (req, res) => {
   try {
@@ -26,7 +46,7 @@ exports.index = async (req, res) => {
     return res.status(200).json({
       status: true,
       message: "Success!!",
-      setting,
+      setting: stripSettingSecrets(setting),
     });
   } catch (error) {
     console.log(error);
@@ -61,7 +81,9 @@ exports.update = async (req, res) => {
     setting.redirectMessage = req.body.redirectMessage;
     setting.contactSupport = req.body.contactSupport ? req.body.contactSupport : setting.contactSupport;
     setting.howToWithdraw = req.body.howToWithdraw ? req.body.howToWithdraw : setting.howToWithdraw;
-    setting.privateKey = req.body.privateKey ? JSON.parse(req.body.privateKey?.trim()) : setting.privateKey;
+    setting.privateKey = req.body.privateKey
+      ? (typeof req.body.privateKey === "string" ? JSON.parse(req.body.privateKey.trim()) : req.body.privateKey)
+      : setting.privateKey;
     setting.adminCommission = req.body.adminCommission ? req.body.adminCommission : setting.adminCommission;
     setting.pkGiftUnlockPoints = req.body.pkGiftUnlockPoints ? req.body.pkGiftUnlockPoints : setting.pkGiftUnlockPoints;
 
@@ -72,7 +94,7 @@ exports.update = async (req, res) => {
     return res.status(200).json({
       status: true,
       message: "Success!!",
-      setting,
+      setting: stripSettingSecrets(setting),
     });
   } catch (error) {
     console.log(error);
@@ -135,7 +157,7 @@ exports.handleSwitch = async (req, res) => {
     return res.status(200).json({
       status: true,
       message: "Success!!",
-      setting,
+      setting: stripSettingSecrets(setting),
     });
   } catch (error) {
     console.log(error);

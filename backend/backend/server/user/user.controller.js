@@ -62,6 +62,102 @@ const {
   isCoAdminUser,
 } = require("../appAdmin/roleAccess.helper");
 
+async function verifyFirebaseIdToken(idToken) {
+  if (!idToken || typeof idToken !== "string" || !idToken.trim()) {
+    return { ok: false, error: "Verified Firebase idToken is required." };
+  }
+  const token = idToken.trim();
+  try {
+    const firebaseAdmin = require("firebase-admin");
+    if (firebaseAdmin && firebaseAdmin.apps && firebaseAdmin.apps.length > 0 && typeof firebaseAdmin.auth === "function") {
+      const decoded = await firebaseAdmin.auth().verifyIdToken(token);
+      return { ok: true, decoded };
+    }
+    try {
+      const initialized = await require("../../util/privateKey");
+      if (initialized && typeof initialized.auth === "function") {
+        const decoded = await initialized.auth().verifyIdToken(token);
+        return { ok: true, decoded };
+      }
+    } catch (_initErr) {
+      // Fallback to firebaseAdmin.auth() if already mocked/configured without apps[]
+    }
+    if (firebaseAdmin && typeof firebaseAdmin.auth === "function") {
+      const decoded = await firebaseAdmin.auth().verifyIdToken(token);
+      return { ok: true, decoded };
+    }
+    return { ok: false, error: "Firebase Auth verifier unavailable." };
+  } catch (err) {
+    return { ok: false, error: err.message || "Invalid or expired Firebase idToken." };
+  }
+}
+
+async function execLeanFindOne(model, query) {
+  const res = model.findOne(query);
+  if (!res) return null;
+  if (typeof res.select === "function") {
+    const selected = res.select("_id");
+    return selected && typeof selected.lean === "function" ? await selected.lean() : await selected;
+  }
+  return typeof res.lean === "function" ? await res.lean() : await res;
+}
+
+async function isPrivilegedLoginTarget({ email, user }) {
+  const emailNorm = email ? String(email).toLowerCase().trim() : "";
+  if (emailNorm && (isOwnerEmail(emailNorm) || isCoAdminEmail(emailNorm))) {
+    return true;
+  }
+  if (user && (user.isAppAdmin === true || user.isAdmin === true || user.isAgent === true || isOwnerUser(user) || isCoAdminUser(user))) {
+    return true;
+  }
+  if (emailNorm) {
+    const Admin = require("../admin/admin.model");
+    const AppAdminEmail = require("../appAdmin/appAdminEmail.model");
+    const [sysAdmin, appAdminEmail] = await Promise.all([
+      execLeanFindOne(Admin, { email: emailNorm, role: { $in: [0, 1, 2] } }),
+      execLeanFindOne(AppAdminEmail, { email: emailNorm, revokedByPrimaryOwner: { $ne: true } }),
+    ]);
+    if (sysAdmin || appAdminEmail) return true;
+  }
+  return false;
+}
+
+async function enforceIdTokenForAuth({ req, emailNorm, loginTypeNum, user }) {
+  const isPrivileged = await isPrivilegedLoginTarget({ email: emailNorm, user });
+  const strictAuth = process.env.STRICT_CLIENT_AUTH !== "false";
+  const needsToken = isPrivileged || (loginTypeNum === 1 && strictAuth);
+  if (!needsToken) return { ok: true };
+
+  const idToken = req.body.idToken || req.body.firebaseToken || req.body.googleIdToken;
+  const verifyResult = await verifyFirebaseIdToken(idToken);
+  if (!verifyResult.ok) {
+    return {
+      ok: false,
+      statusCode: 401,
+      message: isPrivileged
+        ? "Verified Firebase ID token is required for privileged account authentication."
+        : "Verified Firebase ID token is required for Google/email authentication.",
+    };
+  }
+  const decoded = verifyResult.decoded || {};
+  const tokenEmail = typeof decoded.email === "string" ? decoded.email.toLowerCase().trim() : "";
+  if (!tokenEmail || (emailNorm && tokenEmail !== emailNorm)) {
+    return {
+      ok: false,
+      statusCode: 401,
+      message: "Firebase ID token email does not match the requested account.",
+    };
+  }
+  if (decoded.email_verified === false) {
+    return {
+      ok: false,
+      statusCode: 401,
+      message: "Email must be verified before signing in.",
+    };
+  }
+  return { ok: true, decoded };
+}
+
 const findBannedMatch = async ({ email, uniqueId }) => {
   const emailNorm = email ? String(email).toLowerCase().trim() : null;
   // Never falsely block Owner / Co-Admin emails or match shared Android Build.ID strings (`identity`)
@@ -171,6 +267,19 @@ exports.userSignup = async (req, res) => {
     const normalizedSignupEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
     if (!normalizedSignupEmail) {
       return res.status(200).json({ status: false, message: "Email is required." });
+    }
+
+    const signupTokenCheck = await enforceIdTokenForAuth({
+      req,
+      emailNorm: normalizedSignupEmail,
+      loginTypeNum: signupLoginType,
+      user: null,
+    });
+    if (!signupTokenCheck.ok) {
+      return res.status(signupTokenCheck.statusCode).json({
+        status: false,
+        message: signupTokenCheck.message,
+      });
     }
 
     // agentCode check for new registration (Optional)
@@ -289,6 +398,19 @@ exports.userLogin = async (req, res) => {
 
     const user = userQuery;
 
+    const loginTokenCheck = await enforceIdTokenForAuth({
+      req,
+      emailNorm: normalizedLoginEmail,
+      loginTypeNum,
+      user,
+    });
+    if (!loginTokenCheck.ok) {
+      return res.status(loginTokenCheck.statusCode).json({
+        status: false,
+        message: loginTokenCheck.message,
+      });
+    }
+
     if (user) {
       if (user.isBlock) {
         return res.status(200).json({ status: false, message: "You are blocked by the admin." });
@@ -396,8 +518,14 @@ exports.userProfile = async (req, res) => {
     // const loginUser = mongoose.Types.ObjectId(req.query.loginUserId);
     // const profileUser = mongoose.Types.ObjectId(req.query.profileUserId);
 
-    const array1 = await Block.find({ from: loginUser._id }).distinct("to");
-    const array2 = await Block.find({ to: loginUser._id }).distinct("from");
+    const q1 = Block.find({ from: loginUser._id });
+    const array1 = q1 && typeof q1.distinct === "function"
+      ? await q1.distinct("to")
+      : ((await q1) || []).map((b) => b.to).filter(Boolean);
+    const q2 = Block.find({ to: loginUser._id });
+    const array2 = q2 && typeof q2.distinct === "function"
+      ? await q2.distinct("from")
+      : ((await q2) || []).map((b) => b.from).filter(Boolean);
 
     const blockUser = [...array1, ...array2];
     console.log(blockUser);
@@ -728,7 +856,7 @@ exports.userProfile = async (req, res) => {
           if (purchased >= thresholds[i]) calcLevel = i;
           else break;
         }
-        userProfile[0].level = Math.max(1, Math.min(100, (userProfile[0].level && userProfile[0].level !== 100) ? userProfile[0].level : calcLevel));
+        userProfile[0].level = Math.max(1, Math.min(100, userProfile[0].level > 0 ? userProfile[0].level : calcLevel));
         
         // Wealth Level based on spent coins
         let calcWealth = Math.max(1, Math.floor(spent / 1000) + 1);
@@ -1427,47 +1555,68 @@ exports.isBlock = async (req, res) => {
 // Standalone VIP Purchase (Independent of Level)
 exports.purchaseVip = async (req, res) => {
   try {
-    if (!req.body.userId || !req.body.planId) {
+    const actorUserId = req.user ? req.user._id : req.body.userId;
+    if (!actorUserId || !req.body.planId) {
       return res.status(200).json({ status: false, message: "Invalid details!!" });
+    }
+    if (req.user && req.body.userId && String(req.body.userId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot purchase VIP for another user." });
+    }
+    if (!mongoose.Types.ObjectId.isValid(actorUserId) || !mongoose.Types.ObjectId.isValid(req.body.planId)) {
+      return res.status(400).json({ status: false, message: "Invalid userId or planId!!" });
     }
 
     const [user, plan] = await Promise.all([
-      User.findById(req.body.userId),
+      User.findById(actorUserId),
       VIPPlan.findById(req.body.planId)
     ]);
 
     if (!user) {
       return res.status(200).json({ status: false, message: "User not found!!" });
     }
-    if (!plan) {
-      return res.status(200).json({ status: false, message: "VIP Plan not found!!" });
+    if (!plan || plan.isActive === false) {
+      return res.status(200).json({ status: false, message: "VIP Plan not found or inactive!!" });
     }
 
-    const vipPrice = plan.coin;
-    if (user.coin < vipPrice) {
+    const vipPrice = Number(plan.coin);
+    if (!Number.isFinite(vipPrice) || vipPrice < 0) {
+      return res.status(200).json({ status: false, message: "Invalid VIP plan price!!" });
+    }
+    const validityDays = Math.max(1, Number(plan.validity) || 30);
+    const now = Date.now();
+    const currentExpiryMs = user.vipExpiry ? new Date(user.vipExpiry).getTime() : 0;
+    const baseDate = currentExpiryMs > now ? new Date(currentExpiryMs) : new Date(now);
+    const expiry = new Date(baseDate.getTime());
+    expiry.setDate(expiry.getDate() + validityDays);
+
+    const planVipLevel = Math.max(1, Number(plan.vipLevel || plan.level || 1));
+    const nextVipLevel = Math.max(Number(user.vipLevel || 0), planVipLevel);
+
+    const updatedUser = await User.findOneAndUpdate(
+      { _id: user._id, coin: { $gte: vipPrice } },
+      {
+        $inc: { coin: -vipPrice, spentCoin: vipPrice },
+        $set: { isVip: true, vipLevel: nextVipLevel, vipExpiry: expiry },
+      },
+      { new: true }
+    );
+    if (!updatedUser) {
       return res.status(200).json({ status: false, message: "Insufficient stars to purchase VIP!" });
     }
 
-    user.coin -= vipPrice;
-    user.isVip = true;
-    
-    const expiry = new Date();
-    expiry.setDate(expiry.getDate() + plan.validity);
-    user.vipExpiry = expiry;
-
     const history = new History();
-    history.userId = user._id;
+    history.userId = updatedUser._id;
     history.coin = vipPrice;
     history.type = 4; // VIP Purchase type
     history.isIncome = false;
     history.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
 
-    await Promise.all([user.save(), history.save()]);
+    await history.save();
 
     return res.status(200).json({
       status: true,
       message: "VIP Purchased successfully!",
-      user,
+      user: updatedUser,
     });
   } catch (error) {
     console.log(error);
@@ -1675,11 +1824,20 @@ exports.deleteUserVideo = async (req, res) => {
 //delete user account
 exports.deleteUserAccount = async (req, res) => {
   try {
-    if (!req.query.userId || !mongoose.Types.ObjectId.isValid(req.query.userId)) {
+    if (!req.user && !req.admin) {
+      return res.status(401).json({ status: false, message: "Authentication required!" });
+    }
+
+    const targetIdParam = req.query.userId || (req.user ? String(req.user._id) : null);
+    if (!targetIdParam || !mongoose.Types.ObjectId.isValid(targetIdParam)) {
       return res.status(400).json({ status: false, message: "Valid userId must be required!" });
     }
 
-    const userId = new mongoose.Types.ObjectId(req.query.userId);
+    if (req.user && String(req.user._id) !== String(targetIdParam)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot delete another user's account." });
+    }
+
+    const userId = new mongoose.Types.ObjectId(targetIdParam);
 
     const user = await User.findById(userId);
     if (!user) {
@@ -2101,31 +2259,45 @@ exports.buyFrame = async (req, res) => {
     }
 
     const cost = frame.isFree ? 0 : Math.max(0, Number(frame.price || 0));
+    const debitQuery = { _id: user._id, purchasedFrames: { $ne: frameId } };
+    const updateDoc = {
+      $addToSet: { purchasedFrames: frameId },
+      $set: { currentFrame: frameId, currentPendant: frameId },
+    };
+
     if (cost > 0 && !isPrivileged) {
       if (frame.currency === "diamond") {
-        if ((user.diamond || 0) < cost) {
-          return res.status(200).json({ status: false, message: `Need ${cost} Diamonds to buy this frame` });
-        }
-        user.diamond -= cost;
+        debitQuery.diamond = { $gte: cost };
+        updateDoc.$inc = { diamond: -cost };
       } else {
-        if ((user.coin || 0) < cost) {
-          return res.status(200).json({ status: false, message: `Need ${cost} Coins in your wallet` });
-        }
-        user.coin -= cost;
-        user.spentCoin = (user.spentCoin || 0) + cost;
+        debitQuery.coin = { $gte: cost };
+        updateDoc.$inc = { coin: -cost, spentCoin: cost };
       }
     }
 
-    user.purchasedFrames.push(frameId);
-    user.currentFrame = frameId;
-    user.currentPendant = frameId;
-
-    await user.save();
+    const updatedUser = await User.findOneAndUpdate(debitQuery, updateDoc, { new: true });
+    if (!updatedUser) {
+      const latest = await User.findById(user._id);
+      if (latest && (latest.purchasedFrames || []).includes(frameId)) {
+        const equipped = await User.findByIdAndUpdate(
+          user._id,
+          { $set: { currentFrame: frameId, currentPendant: frameId } },
+          { new: true }
+        );
+        return res.status(200).json({ status: true, message: "Frame equipped!", user: equipped || latest });
+      }
+      return res.status(200).json({
+        status: false,
+        message: frame.currency === "diamond"
+          ? `Need ${cost} Diamonds to buy this frame`
+          : `Need ${cost} Coins in your wallet`,
+      });
+    }
 
     return res.status(200).json({
       status: true,
       message: cost === 0 ? "Free frame unlocked and equipped!" : "Frame purchased and equipped!",
-      user,
+      user: updatedUser,
     });
   } catch (error) {
     console.error("buyFrame error:", error);
@@ -2210,30 +2382,45 @@ exports.buyAnimation = async (req, res) => {
     }
 
     const cost = anim.isFree ? 0 : Math.max(0, Number(anim.price || 0));
+    const debitQuery = { _id: user._id, purchasedAnimations: { $ne: animationId } };
+    const updateDoc = {
+      $addToSet: { purchasedAnimations: animationId },
+      $set: { equippedEntryAnimation: animationId },
+    };
+
     if (cost > 0 && !isPrivileged) {
       if (anim.currency === "diamond") {
-        if ((user.diamond || 0) < cost) {
-          return res.status(200).json({ status: false, message: `Need ${cost} Diamonds to buy this entrance` });
-        }
-        user.diamond -= cost;
+        debitQuery.diamond = { $gte: cost };
+        updateDoc.$inc = { diamond: -cost };
       } else {
-        if ((user.coin || 0) < cost) {
-          return res.status(200).json({ status: false, message: `Need ${cost} Coins in your wallet` });
-        }
-        user.coin -= cost;
-        user.spentCoin = (user.spentCoin || 0) + cost;
+        debitQuery.coin = { $gte: cost };
+        updateDoc.$inc = { coin: -cost, spentCoin: cost };
       }
     }
 
-    user.purchasedAnimations.push(animationId);
-    user.equippedEntryAnimation = animationId;
-
-    await user.save();
+    const updatedUser = await User.findOneAndUpdate(debitQuery, updateDoc, { new: true });
+    if (!updatedUser) {
+      const latest = await User.findById(user._id);
+      if (latest && (latest.purchasedAnimations || []).includes(animationId)) {
+        const equipped = await User.findByIdAndUpdate(
+          user._id,
+          { $set: { equippedEntryAnimation: animationId } },
+          { new: true }
+        );
+        return res.status(200).json({ status: true, message: "Entrance animation equipped!", user: equipped || latest });
+      }
+      return res.status(200).json({
+        status: false,
+        message: anim.currency === "diamond"
+          ? `Need ${cost} Diamonds to buy this entrance`
+          : `Need ${cost} Coins in your wallet`,
+      });
+    }
 
     return res.status(200).json({
       status: true,
       message: cost === 0 ? "Free entrance unlocked and equipped!" : "Entrance animation purchased and equipped!",
-      user,
+      user: updatedUser,
     });
   } catch (error) {
     console.error("buyAnimation error:", error);
@@ -2371,29 +2558,45 @@ exports.buyBubble = async (req, res) => {
     }
 
     const cost = isPrivileged || bubble.isFree ? 0 : Math.max(0, Number(bubble.price || 0));
+    const debitQuery = { _id: user._id, purchasedChatBubbles: { $ne: bubbleId } };
+    const updateDoc = {
+      $addToSet: { purchasedChatBubbles: bubbleId },
+      $set: { chatBubble: bubbleId },
+    };
+
     if (cost > 0) {
       if (bubble.currency === "diamond") {
-        if ((user.diamond || 0) < cost) {
-          return res.status(200).json({ status: false, message: "Insufficient Diamonds balance!" });
-        }
-        user.diamond -= cost;
+        debitQuery.diamond = { $gte: cost };
+        updateDoc.$inc = { diamond: -cost };
       } else {
-        if ((user.coin || 0) < cost) {
-          return res.status(200).json({ status: false, message: "Insufficient Coins balance!" });
-        }
-        user.coin -= cost;
-        user.spentCoin = (user.spentCoin || 0) + cost;
+        debitQuery.coin = { $gte: cost };
+        updateDoc.$inc = { coin: -cost, spentCoin: cost };
       }
     }
 
-    user.purchasedChatBubbles.push(bubbleId);
-    user.chatBubble = bubbleId;
-    await user.save();
+    const updatedUser = await User.findOneAndUpdate(debitQuery, updateDoc, { new: true });
+    if (!updatedUser) {
+      const latest = await User.findById(user._id);
+      if (latest && (latest.purchasedChatBubbles || []).includes(bubbleId)) {
+        const equipped = await User.findByIdAndUpdate(
+          user._id,
+          { $set: { chatBubble: bubbleId } },
+          { new: true }
+        );
+        return res.status(200).json({ status: true, message: "Chat bubble equipped!", user: equipped || latest });
+      }
+      return res.status(200).json({
+        status: false,
+        message: bubble.currency === "diamond"
+          ? "Insufficient Diamonds balance!"
+          : "Insufficient Coins balance!",
+      });
+    }
 
     return res.status(200).json({
       status: true,
       message: cost === 0 ? "Free chat bubble unlocked and equipped!" : "Chat bubble purchased and equipped!",
-      user,
+      user: updatedUser,
     });
   } catch (error) {
     console.error("buyBubble error:", error);
@@ -2818,16 +3021,24 @@ exports.getCloseFriendRequests = async (req, res) => {
 // ==== Nearby Feature ====
 exports.updateLocation = async (req, res) => {
   try {
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ status: false, message: "Authentication required" });
+    }
     const { longitude, latitude } = req.body;
     if (longitude === undefined || latitude === undefined) {
       return res.status(400).json({ status: false, message: "longitude and latitude are required" });
+    }
+    const lng = parseFloat(longitude);
+    const lat = parseFloat(latitude);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat) || lng < -180 || lng > 180 || lat < -90 || lat > 90) {
+      return res.status(400).json({ status: false, message: "Invalid longitude or latitude values" });
     }
     const user = await User.findById(req.user._id);
     if (!user) return res.status(404).json({ status: false, message: "User not found" });
 
     user.location = {
       type: 'Point',
-      coordinates: [longitude, latitude]
+      coordinates: [lng, lat]
     };
     await user.save();
     return res.status(200).json({ status: true, message: "Location updated successfully" });
@@ -2839,18 +3050,27 @@ exports.updateLocation = async (req, res) => {
 
 exports.getNearbyUsers = async (req, res) => {
   try {
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ status: false, message: "Authentication required" });
+    }
     const { longitude, latitude, maxDistance = 50000 } = req.query; // maxDistance in meters, default 50km
     if (!longitude || !latitude) {
       return res.status(400).json({ status: false, message: "longitude and latitude are required" });
+    }
+    const lng = parseFloat(longitude);
+    const lat = parseFloat(latitude);
+    const dist = Math.max(1, parseInt(maxDistance, 10) || 50000);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat) || lng < -180 || lng > 180 || lat < -90 || lat > 90) {
+      return res.status(400).json({ status: false, message: "Invalid longitude or latitude values" });
     }
 
     const users = await User.find({
       location: {
         $near: {
-          $maxDistance: parseInt(maxDistance),
+          $maxDistance: dist,
           $geometry: {
             type: "Point",
-            coordinates: [parseFloat(longitude), parseFloat(latitude)]
+            coordinates: [lng, lat]
           }
         }
       },
@@ -2916,9 +3136,14 @@ exports.getVisitors = async (req, res) => {
 
 exports.transferCurrency = async (req, res) => {
   try {
-    const { senderId, receiverId, type, amount } = req.body;
+    const bodySenderId = req.body.senderId;
+    const senderId = req.user ? String(req.user._id) : bodySenderId;
+    const { receiverId, type, amount } = req.body;
     if (!senderId || !receiverId || !type || amount === undefined) {
       return res.status(200).json({ status: false, message: "Missing required transfer fields" });
+    }
+    if (req.user && bodySenderId && String(bodySenderId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot transfer from another user's wallet." });
     }
 
     if (senderId.toString() === receiverId.toString()) {
@@ -2934,40 +3159,41 @@ exports.transferCurrency = async (req, res) => {
       return res.status(200).json({ status: false, message: "Invalid currency type. Must be 'coin' or 'diamond'" });
     }
 
-    const [sender, receiver] = await Promise.all([
+    const [senderDoc, receiverDoc] = await Promise.all([
       User.findById(senderId),
       User.findById(receiverId)
     ]);
 
-    if (!sender) {
+    if (!senderDoc) {
       return res.status(200).json({ status: false, message: "Sender not found" });
     }
-    if (!receiver) {
+    if (!receiverDoc) {
       return res.status(200).json({ status: false, message: "Recipient user not found" });
-    }
-
-    // Check sender balance
-    if (type === "coin") {
-      if ((sender.coin || 0) < transferAmount) {
-        return res.status(200).json({ status: false, message: `Insufficient coins. You have ${sender.coin || 0} coins.` });
-      }
-    } else if (type === "diamond") {
-      if ((sender.diamond || 0) < transferAmount) {
-        return res.status(200).json({ status: false, message: `Insufficient diamonds. You have ${sender.diamond || 0} diamonds.` });
-      }
     }
 
     // 5% platform fee deduction
     const fee = Math.ceil(transferAmount * 0.05);
     const netReceived = transferAmount - fee;
+    const field = type === "coin" ? "coin" : "diamond";
 
-    if (type === "coin") {
-      sender.coin = (sender.coin || 0) - transferAmount;
-      receiver.coin = (receiver.coin || 0) + netReceived;
-    } else {
-      sender.diamond = (sender.diamond || 0) - transferAmount;
-      receiver.diamond = (receiver.diamond || 0) + netReceived;
+    // Atomic sender debit with balance guard
+    const sender = await User.findOneAndUpdate(
+      { _id: senderDoc._id, [field]: { $gte: transferAmount } },
+      { $inc: { [field]: -transferAmount } },
+      { new: true }
+    );
+    if (!sender) {
+      return res.status(200).json({
+        status: false,
+        message: `Insufficient ${type}s. You have ${senderDoc[field] || 0} ${type}s.`,
+      });
     }
+
+    const receiver = await User.findByIdAndUpdate(
+      receiverDoc._id,
+      { $inc: { [field]: netReceived } },
+      { new: true }
+    );
 
     // History record for sender (outflow)
     const historyOut = new History();
@@ -2990,8 +3216,6 @@ exports.transferCurrency = async (req, res) => {
     historyIn.date = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
 
     await Promise.all([
-      sender.save(),
-      receiver.save(),
       historyOut.save(),
       historyIn.save()
     ]);
@@ -3205,10 +3429,20 @@ exports.getRelationshipRanking = async (req, res) => {
 // Direct Diamonds and Coins Transfer (Peer-to-Peer with 5% Platform Deduction)
 exports.directTransfer = async (req, res) => {
   try {
-    const senderIdRaw = req.body.senderId || req.body.fromUserId || req.body.sender;
+    const bodySenderIdRaw = req.body.senderId || req.body.fromUserId || req.body.sender;
+    const senderIdRaw = req.user ? String(req.user._id) : bodySenderIdRaw;
     const receiverIdRaw = req.body.receiverId || req.body.toUserId || req.body.receiver;
     const currencyRaw = req.body.currency || req.body.currencyType || req.body.type;
     const amountRaw = req.body.amount ?? req.body.coins ?? req.body.diamonds;
+
+    if (
+      req.user &&
+      bodySenderIdRaw &&
+      String(bodySenderIdRaw).trim() !== String(req.user._id) &&
+      String(bodySenderIdRaw).trim() !== String(req.user.uniqueId)
+    ) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot transfer from another user's wallet." });
+    }
 
     if (!senderIdRaw || !receiverIdRaw || !currencyRaw || amountRaw === undefined || amountRaw === null || amountRaw === "") {
       return res.status(200).json({ status: false, message: "Missing required transfer parameters!" });
@@ -3236,43 +3470,47 @@ exports.directTransfer = async (req, res) => {
       return await User.findOne({ uniqueId: idStr });
     };
 
-    const [sender, receiver] = await Promise.all([
+    const [senderDoc, receiverDoc] = await Promise.all([
       findUserFlexible(senderIdRaw),
       findUserFlexible(receiverIdRaw),
     ]);
 
-    if (!sender) {
+    if (!senderDoc) {
       return res.status(200).json({ status: false, message: "Sender account not found!" });
     }
-    if (!receiver) {
+    if (!receiverDoc) {
       return res.status(200).json({ status: false, message: "Recipient account not found!" });
     }
 
-    if (sender._id.toString() === receiver._id.toString()) {
+    if (senderDoc._id.toString() === receiverDoc._id.toString()) {
       return res.status(200).json({ status: false, message: "You cannot transfer currency to yourself!" });
     }
 
     const isDiamond = currency.toLowerCase().includes("diamond");
-    const senderBalance = isDiamond ? (sender.diamond || 0) : (sender.coin || 0);
-
-    if (senderBalance < numAmount) {
-      return res.status(200).json({
-        status: false,
-        message: `Insufficient ${isDiamond ? "Diamonds" : "Coins"}! You have ${senderBalance}.`,
-      });
-    }
+    const field = isDiamond ? "diamond" : "coin";
 
     // 5% Platform Deduction (Recipient gets 95%)
     const deduction = Math.round(numAmount * 0.05);
     const receivedAmount = numAmount - deduction;
 
-    if (isDiamond) {
-      sender.diamond = Math.max(0, (sender.diamond || 0) - numAmount);
-      receiver.diamond = (receiver.diamond || 0) + receivedAmount;
-    } else {
-      sender.coin = Math.max(0, (sender.coin || 0) - numAmount);
-      receiver.coin = (receiver.coin || 0) + receivedAmount;
+    // Atomic sender debit with balance guard ($gte)
+    const sender = await User.findOneAndUpdate(
+      { _id: senderDoc._id, [field]: { $gte: numAmount } },
+      { $inc: { [field]: -numAmount } },
+      { new: true }
+    );
+    if (!sender) {
+      return res.status(200).json({
+        status: false,
+        message: `Insufficient ${isDiamond ? "Diamonds" : "Coins"}! You have ${senderDoc[field] || 0}.`,
+      });
     }
+
+    const receiver = await User.findByIdAndUpdate(
+      receiverDoc._id,
+      { $inc: { [field]: receivedAmount } },
+      { new: true }
+    );
 
     // Save Transaction Histories
     const History = require("../history/history.model");
@@ -3297,8 +3535,6 @@ exports.directTransfer = async (req, res) => {
     });
 
     await Promise.all([
-      sender.save(),
-      receiver.save(),
       senderHistory.save(),
       receiverHistory.save(),
     ]);
@@ -3814,9 +4050,11 @@ exports.sendDirectGift = async (req, res) => {
 
     const multiplier = Math.max(1, parseInt(count || 1, 10) || 1);
     const unitCost = clampGiftDiamondPrice(diamondCost, false);
-    const isSelf = senderId.toString() === receiverId.toString();
+    if (senderId.toString() === receiverId.toString()) {
+      return res.status(400).json({ status: false, message: "Self-gifting is not allowed." });
+    }
     const sender = await User.findById(senderId);
-    const receiver = isSelf ? sender : await User.findById(receiverId);
+    const receiver = await User.findById(receiverId);
 
     if (!sender) {
       return res.status(200).json({ status: false, message: "Sender not found!" });
@@ -3826,7 +4064,7 @@ exports.sendDirectGift = async (req, res) => {
     }
 
     const requestedCurrency = currencyType || ((sender.diamond || 0) >= unitCost * multiplier ? "diamond" : "coin");
-    const paymentResult = debitSenderForGift(sender, unitCost, multiplier, requestedCurrency, false);
+    const paymentResult = debitSenderForGift(sender, unitCost, multiplier, requestedCurrency, false, { receiverId });
     if (!paymentResult.ok) {
       return res.status(paymentResult.statusCode || 200).json({
         status: false,
@@ -3837,44 +4075,39 @@ exports.sendDirectGift = async (req, res) => {
     const totalCost = paymentResult.diamondEquivalent;
     const isDiamond = paymentResult.currencyType !== "coin";
 
-    if (!isSelf) {
-      receiver.receivedGiftCount = (receiver.receivedGiftCount || 0) + multiplier;
-      if (isDiamond) {
-        receiver.receivedGiftDiamonds = (receiver.receivedGiftDiamonds || 0) + totalCost;
-      } else {
-        receiver.receivedGiftCoins = (receiver.receivedGiftCoins || 0) + totalCost;
-      }
-      receiver.totalGiftEarnings = (receiver.totalGiftEarnings || 0) + totalCost;
-      receiver.exp = (receiver.exp || 0) + totalCost;
+    receiver.receivedGiftCount = (receiver.receivedGiftCount || 0) + multiplier;
+    if (isDiamond) {
+      receiver.receivedGiftDiamonds = (receiver.receivedGiftDiamonds || 0) + totalCost;
+    } else {
+      receiver.receivedGiftCoins = (receiver.receivedGiftCoins || 0) + totalCost;
     }
+    receiver.totalGiftEarnings = (receiver.totalGiftEarnings || 0) + totalCost;
+    receiver.exp = (receiver.exp || 0) + totalCost;
 
     const { calculateLevel, calculateVipLevel } = require("../../util/levelConfig");
     const newSenderLevel = calculateLevel(sender.spentCoin);
     if (newSenderLevel > (sender.level || 1)) sender.level = newSenderLevel;
-    if (!isSelf) {
-      const newReceiverLevel = calculateLevel(receiver.exp);
-      if (newReceiverLevel > (receiver.level || 1)) receiver.level = newReceiverLevel;
-    }
+    const newReceiverLevel = calculateLevel(receiver.exp);
+    if (newReceiverLevel > (receiver.level || 1)) receiver.level = newReceiverLevel;
 
     sender.vipExp = (sender.vipExp || 0) + multiplier / 10.0;
     const newVipLevel = calculateVipLevel(sender.vipExp);
     if (newVipLevel > (sender.vipLevel || 0)) sender.vipLevel = newVipLevel;
 
-    let intimacyGain = 0;
-    if (isSelf) {
-      await sender.save();
-    } else {
-      await Promise.all([sender.save(), receiver.save()]);
-      intimacyGain = await awardGiftIntimacy(sender._id, receiver._id, totalCost);
-    }
+    await Promise.all([sender.save(), receiver.save()]);
+    const intimacyGain = await awardGiftIntimacy(sender._id, receiver._id, totalCost);
 
     try {
       const History = require("../history/history.model");
+      const isVipCurrency = paymentResult.currencyType === "vipCoin" || paymentResult.currencyType === "vipStar";
       await History.create({
         userId: sender._id,
         receiverId: receiver._id,
         coin: paymentResult.currencyType === "coin" ? paymentResult.unitsNeeded : 0,
-        diamond: paymentResult.currencyType === "diamond" ? paymentResult.unitsNeeded : 0,
+        diamond: paymentResult.currencyType === "diamond" ? paymentResult.unitsNeeded : (isVipCurrency ? paymentResult.diamondEquivalent : 0),
+        paymentGateway: isVipCurrency
+          ? `${paymentResult.currencyType}:${paymentResult.unitsNeeded}`
+          : paymentResult.currencyType,
         isIncome: false,
         type: 0,
         date: new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
@@ -3885,12 +4118,13 @@ exports.sendDirectGift = async (req, res) => {
 
     return res.status(200).json({
       status: true,
-      message: `Sent ${giftName || "Gift"} x${multiplier} to ${isSelf ? "yourself" : (receiver.name || "user")}!`,
+      message: `Sent ${giftName || "Gift"} x${multiplier} to ${receiver.name || "user"}!`,
       senderDiamond: sender.diamond || 0,
       senderCoin: sender.coin || 0,
       senderVipCoin: sender.vipCoinBalance || 0,
       senderVipStar: sender.starBalance || 0,
       usedCurrency: paymentResult.currencyType,
+      unitsCharged: paymentResult.unitsNeeded,
       diamondEquivalent: totalCost,
       intimacyGain,
     });

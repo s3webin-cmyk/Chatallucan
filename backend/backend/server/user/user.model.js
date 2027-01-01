@@ -64,7 +64,7 @@ const userSchema = new mongoose.Schema(
         default: null,
       },
     },
-    agentId: { type: mongoose.Schema.Types.ObjectId, ref: "Admin", default: null },
+    agentId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     adminId: { type: mongoose.Schema.Types.ObjectId, ref: "Admin", default: null },
     isApproved: { type: Boolean, default: true },
     totalViews: { type: Number, default: 0 }, // Combined view count across all videos

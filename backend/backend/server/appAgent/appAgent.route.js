@@ -2,10 +2,10 @@ const express = require("express");
 const route = express.Router();
 
 const AppAgentController = require("./appAgent.controller");
-const checkAccessWithSecretKey = require("../../checkAccess");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
-// Protect with secret key
-route.use(checkAccessWithSecretKey());
+// Strictly require valid JWT by default (legacy secretKey fallback only when STRICT_CLIENT_AUTH === "false")
+route.use(verifyUserOrSecretKey);
 
 // Verification & Status
 route.get("/checkAgent", AppAgentController.checkAgentStatus);

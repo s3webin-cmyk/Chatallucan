@@ -33,6 +33,9 @@ module.exports = async (req, res, next) => {
     if (!admin) {
       return res.status(403).json({ status: false, message: "Oops ! Admin doesn't exist!!!!" });
     }
+    if (admin.isBlock === true) {
+      return res.status(403).json({ status: false, message: "Admin account is blocked." });
+    }
     req.admin = admin;
     next();
   } catch (error) {

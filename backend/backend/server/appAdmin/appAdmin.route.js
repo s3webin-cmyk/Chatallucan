@@ -1,11 +1,58 @@
 const express = require("express");
+const jwt = require("jsonwebtoken");
 const route = express.Router();
 
 const AppAdminController = require("./appAdmin.controller");
-const checkAccessWithSecretKey = require("../../checkAccess");
+const config = require("../../config");
+const User = require("../user/user.model");
+const Admin = require("../admin/admin.model");
+const { extractBearerToken } = require("../../middleware/auth");
 
-// Protect all these routes with the secret key middleware
-route.use(checkAccessWithSecretKey());
+// Strictly require valid JWT by default (binding req.admin / req.user without
+// rejecting req.body.userId because /user/:action passes targetUserId as userId).
+// Only allow legacy secretKey fallback when STRICT_CLIENT_AUTH === "false".
+const requireAppAdminAuth = async (req, res, next) => {
+  try {
+    const token = extractBearerToken(req);
+    if (token) {
+      let decodeToken;
+      try {
+        decodeToken = jwt.verify(token, config.JWT_SECRET);
+      } catch (jwtErr) {
+        return res.status(401).json({ status: false, message: "Invalid or expired token." });
+      }
+      if (!decodeToken || !decodeToken._id) {
+        return res.status(401).json({ status: false, message: "Invalid token payload." });
+      }
+      const admin = await Admin.findById(decodeToken._id);
+      if (admin) {
+        if (admin.isBlock === true) {
+          return res.status(403).json({ status: false, message: "Admin account is blocked." });
+        }
+        req.admin = admin;
+        return next();
+      }
+      const user = await User.findById(decodeToken._id);
+      if (!user || user.isDeleted || user.isBlock) {
+        return res.status(403).json({ status: false, message: "User not authorized." });
+      }
+      req.user = user;
+      return next();
+    }
+
+    if (process.env.STRICT_CLIENT_AUTH === "false") {
+      const key = req.headers.key || req.query.key || (req.body && req.body.key);
+      if (key && key == config.secretKey) {
+        return next();
+      }
+    }
+    return res.status(401).json({ status: false, error: "Unauthorized access" });
+  } catch (error) {
+    return res.status(500).json({ status: false, error: error.message || "Internal Server Error!!" });
+  }
+};
+
+route.use(requireAppAdminAuth);
 
 // Verification & Info
 route.get("/checkAdmin", AppAdminController.checkAdminStatus);

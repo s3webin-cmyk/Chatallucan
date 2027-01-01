@@ -5,12 +5,13 @@ const storage = require("../../util/multer");
 const upload = multer({ storage });
 
 const VerificationController = require("./verification.controller");
-const checkAccessWithSecretKey = require("../../checkAccess");
+const AdminMiddleware = require("../middleware/admin.middleware");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 // [App] Create Verification Request
 route.post(
     "/",
-    checkAccessWithSecretKey(),
+    verifyUserOrSecretKey,
     upload.fields([
         { name: "documentImage", maxCount: 1 },
         { name: "selfieImage", maxCount: 1 },
@@ -19,12 +20,12 @@ route.post(
 );
 
 // [Admin] Get All Verification Requests
-route.get("/", checkAccessWithSecretKey(), VerificationController.getRequests);
+route.get("/", AdminMiddleware, VerificationController.getRequests);
 
 // [Admin] Update Status
-route.patch("/", checkAccessWithSecretKey(), VerificationController.updateStatus);
+route.patch("/", AdminMiddleware, VerificationController.updateStatus);
 
 // [Admin] Delete Verification Request
-route.delete("/", checkAccessWithSecretKey(), VerificationController.deleteRequest);
+route.delete("/", AdminMiddleware, VerificationController.deleteRequest);
 
 module.exports = route;

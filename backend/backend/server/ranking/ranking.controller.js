@@ -13,13 +13,13 @@ exports.getRankings = async (req, res) => {
     let list = [];
 
     if (type === "gifter") {
-      list = await User.find({ isFake: false, isDeleted: { $ne: true } })
+      list = await User.find({ isFake: false, isDeleted: { $ne: true }, isBlock: { $ne: true } })
         .sort({ spentCoin: -1 })
         .limit(50)
         .select("name profileImage spentCoin uniqueId level isVip bio")
         .lean();
     } else if (type === "receiver") {
-      const rawReceivers = await User.find({ isFake: false, isDeleted: { $ne: true } })
+      const rawReceivers = await User.find({ isFake: false, isDeleted: { $ne: true }, isBlock: { $ne: true } })
         .sort({ receivedGiftDiamonds: -1, totalGiftEarnings: -1 })
         .limit(50)
         .select("name profileImage receivedGiftDiamonds totalGiftEarnings uniqueId level isVip bio")

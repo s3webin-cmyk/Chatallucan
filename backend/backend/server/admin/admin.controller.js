@@ -23,6 +23,14 @@ const { deleteFile } = require("../../util/deleteFile");
 const Login = require("../login/login.model");
 const StockRequest = require("./stockRequest.model");
 const moment = require("moment");
+const mongoose = require("mongoose");
+
+function sanitizeAdmin(adminDoc) {
+  if (!adminDoc) return adminDoc;
+  const obj = typeof adminDoc.toObject === "function" ? adminDoc.toObject() : { ...adminDoc };
+  delete obj.password;
+  return obj;
+}
 function _0x474f(_0x57b85d, _0x384e48) {
   const _0x58ab1d = _0x43e2();
   return (
@@ -233,7 +241,7 @@ exports.agentSignup = async (req, res) => {
     return res.status(200).json({
       status: true,
       message: "Agent Registered Successfully!!",
-      admin,
+      admin: sanitizeAdmin(admin),
     });
   } catch (error) {
     console.log(error);
@@ -259,6 +267,13 @@ exports.login = async (req, res) => {
       return res.status(200).json({
         status: false,
         message: "Oops! Password doesn't match.",
+      });
+    }
+
+    if (admin.isBlock === true) {
+      return res.status(403).json({
+        status: false,
+        message: "Your admin/agent account has been blocked.",
       });
     }
 
@@ -329,6 +344,9 @@ exports.refreshToken = async (req, res) => {
     const admin = req.admin;
     if (!admin) {
       return res.status(401).json({ status: false, message: "Admin session not found." });
+    }
+    if (admin.isBlock === true) {
+      return res.status(403).json({ status: false, message: "Admin account is blocked." });
     }
     const payload = {
       _id: admin._id,
@@ -627,42 +645,37 @@ exports.forgotPassword = async (req, res) => {
 //Set Admin Password
 exports.setPassword = async (req, res, next) => {
   try {
-    if (req.body.newPass || req.body.confirmPass) {
-      Admin.findOne({ _id: req.params.adminId }).exec(async (err, admin) => {
-        if (err) return res.status(200).json({ status: false, message: err.message });
-        else {
-          if (req.body.newPass !== req.body.confirmPass) {
-            return res.status(200).json({
-              status: false,
-              message: "Oops ! New Password and Confirm Password doesn't match",
-            });
-          }
-          bcrypt.hash(req.body.newPass, 10, (err, hash) => {
-            if (err)
-              return res.status(200).json({
-                status: false,
-                message: err.message,
-              });
-            else {
-              Admin.update({ _id: req.params.adminId }, { $set: { password: hash } }).exec((error, updated) => {
-                if (error)
-                  return res.status(200).json({
-                    status: false,
-                    message: error.message,
-                  });
-                else
-                  res.status(200).json({
-                    status: true,
-                    message: "Password Reset Successfully",
-                  });
-              });
-            }
-          });
-        }
+    const targetAdminId = req.params.adminId;
+    if (!req.admin || (Number(req.admin.role) !== 0 && String(targetAdminId) !== String(req.admin._id))) {
+      return res.status(403).json({
+        status: false,
+        message: "Forbidden: only SuperAdmin or account owner can reset this password.",
       });
-    } else {
+    }
+    if (!targetAdminId || !mongoose.Types.ObjectId.isValid(targetAdminId)) {
+      return res.status(400).json({ status: false, message: "Valid adminId is required!" });
+    }
+    if (!req.body.newPass || !req.body.confirmPass) {
       return res.status(200).send({ status: false, message: "Invalid details!" });
     }
+    if (req.body.newPass !== req.body.confirmPass) {
+      return res.status(200).json({
+        status: false,
+        message: "Oops ! New Password and Confirm Password doesn't match",
+      });
+    }
+
+    const admin = await Admin.findOne({ _id: targetAdminId });
+    if (!admin) {
+      return res.status(404).json({ status: false, message: "Admin not found!" });
+    }
+
+    const hash = await bcrypt.hash(req.body.newPass, 10);
+    await Admin.updateOne({ _id: targetAdminId }, { $set: { password: hash } });
+    return res.status(200).json({
+      status: true,
+      message: "Password Reset Successfully",
+    });
   } catch (error) {
     console.log(error);
     return res.status(500).json({ status: false, error: error.message || "server error" });
@@ -703,7 +716,7 @@ exports.adminBlock = async (req, res) => {
 
     // Role check: Super Admin can block anyone, Admin can only block Agents they created
     if (req.admin.role === 1) {
-      if (admin.role !== 2 || admin.adminId.toString() !== req.admin._id.toString()) {
+      if (admin.role !== 2 || admin.adminId?.toString() !== req.admin._id.toString()) {
         return res.status(403).json({ status: false, message: "You can only block Agents created by you!" });
       }
     } else if (req.admin.role !== 0) {
@@ -731,7 +744,7 @@ exports.adminDelete = async (req, res) => {
 
     // Role check: Super Admin can delete anyone, Admin can only delete Agents they created
     if (req.admin.role === 1) {
-      if (admin.role !== 2 || admin.adminId.toString() !== req.admin._id.toString()) {
+      if (admin.role !== 2 || admin.adminId?.toString() !== req.admin._id.toString()) {
         return res.status(403).json({ status: false, message: "You can only delete Agents created by you!" });
       }
     } else if (req.admin.role !== 0) {
@@ -758,7 +771,7 @@ exports.adminUpdate = async (req, res) => {
 
     // Role check: Super Admin can update anyone, Admin can only update Agents they created
     if (req.admin.role === 1) {
-      if (admin.role !== 2 || admin.adminId.toString() !== req.admin._id.toString()) {
+      if (admin.role !== 2 || admin.adminId?.toString() !== req.admin._id.toString()) {
         return res.status(403).json({ status: false, message: "You can only update Agents created by you!" });
       }
     } else if (req.admin.role !== 0) {
@@ -850,33 +863,29 @@ exports.approveStockRequest = async (req, res) => {
     }
 
     const { requestId, status } = req.body; // 1: Approve, 2: Decline
-    if (!requestId || ![1, 2].includes(status)) {
+    if (!requestId || !mongoose.Types.ObjectId.isValid(requestId) || ![1, 2].includes(Number(status))) {
       return res.status(200).json({ status: false, message: "Invalid details!" });
     }
+    const nextStatus = Number(status);
 
-    const request = await StockRequest.findById(requestId);
+    const request = await StockRequest.findOneAndUpdate(
+      { _id: requestId, status: 0 },
+      { $set: { status: nextStatus } },
+      { new: true }
+    );
     if (!request) {
-      return res.status(200).json({ status: false, message: "Request not found!" });
+      return res.status(200).json({ status: false, message: "Request not found or already processed!" });
     }
 
-    if (request.status !== 0) {
-      return res.status(200).json({ status: false, message: "Request already processed!" });
+    if (nextStatus === 1) {
+      await Admin.findByIdAndUpdate(request.agentId, {
+        $inc: { availableStock: request.coin },
+      });
     }
-
-    request.status = status;
-    if (status === 1) {
-      const agent = await Admin.findById(request.agentId);
-      if (agent) {
-        agent.availableStock += request.coin;
-        await agent.save();
-      }
-    }
-
-    await request.save();
 
     return res.status(200).json({
       status: true,
-      message: status === 1 ? "Stock approved and added to agent." : "Stock request declined.",
+      message: nextStatus === 1 ? "Stock approved and added to agent." : "Stock request declined.",
       request,
     });
   } catch (error) {

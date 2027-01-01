@@ -4,17 +4,27 @@ const AppAdminLog = require("../appAdmin/appAdminLog.model");
 const LiveStreamingHistory = require("../liveStreamingHistory/liveStreamingHistory.model");
 const { transferOwnedRewards } = require("../appAdmin/roleAccess.helper");
 
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function resolveActorAgentId(req, fallbackId) {
+  if (req.user && req.user._id) return req.user._id;
+  if (req.admin && req.admin._id) return req.admin._id;
+  return fallbackId;
+}
+
 // Helper to verify if requester is a designated Agent / Agency Transfer ID
 const verifyAppAgent = async (agentId) => {
   if (!agentId) return null;
   const agent = await User.findById(agentId);
-  if (!agent) return null;
+  if (!agent || agent.isBlock || agent.isDeleted) return null;
 
   if (agent.isAgent === true) return agent;
 
   if (agent.email) {
     const emailNorm = agent.email.toLowerCase().trim();
-    const sysAgent = await Admin.findOne({ email: emailNorm, role: 2 });
+    const sysAgent = await Admin.findOne({ email: emailNorm, role: 2, isBlock: { $ne: true } });
     if (sysAgent) {
       agent.isAgent = true;
       await agent.save();
@@ -28,7 +38,7 @@ const verifyAppAgent = async (agentId) => {
 // Check Agent Status + Own Transferable Balance
 exports.checkAgentStatus = async (req, res) => {
   try {
-    const { userId } = req.query;
+    const userId = resolveActorAgentId(req, req.query.userId);
     const agent = await verifyAppAgent(userId);
     if (!agent) {
       return res.status(200).json({ status: true, isAgent: false });
@@ -64,7 +74,8 @@ exports.checkAgentStatus = async (req, res) => {
 // Search users for Diamond & Reward transfer ONLY
 exports.searchUsersForTransfer = async (req, res) => {
   try {
-    const { agentId, search } = req.query;
+    const { search } = req.query;
+    const agentId = resolveActorAgentId(req, req.query.agentId);
     const agent = await verifyAppAgent(agentId);
     if (!agent) {
       return res.status(403).json({ status: false, message: "Unauthorized. Agency access required." });
@@ -73,9 +84,10 @@ exports.searchUsersForTransfer = async (req, res) => {
     let query = { _id: { $ne: agent._id } };
     if (search && String(search).trim().length > 0) {
       const term = String(search).trim();
+      const escapedTerm = escapeRegExp(term);
       const orConds = [
-        { name: { $regex: term, $options: "i" } },
-        { email: { $regex: term, $options: "i" } },
+        { name: { $regex: escapedTerm, $options: "i" } },
+        { email: { $regex: escapedTerm, $options: "i" } },
       ];
       if (!isNaN(term)) {
         orConds.push({ uniqueId: Number(term) });
@@ -109,7 +121,8 @@ exports.searchUsersForTransfer = async (req, res) => {
 // Transfer Diamonds or Owned Rewards strictly from this Agency ID's own balance
 exports.transferToUser = async (req, res) => {
   try {
-    const { agentId, targetUserId, diamondAmount, coinAmount, rewardType, rewardId, reason } = req.body;
+    const { targetUserId, diamondAmount, coinAmount, rewardType, rewardId, reason } = req.body;
+    const agentId = resolveActorAgentId(req, req.body.agentId);
     const agent = await verifyAppAgent(agentId);
     if (!agent) {
       return res.status(403).json({ status: false, message: "Unauthorized. Agency access required." });
@@ -135,7 +148,7 @@ exports.transferToUser = async (req, res) => {
 
 exports.getTransferHistory = async (req, res) => {
   try {
-    const { agentId } = req.query;
+    const agentId = resolveActorAgentId(req, req.query.agentId);
     const agent = await verifyAppAgent(agentId);
     if (!agent) {
       return res.status(403).json({ status: false, message: "Unauthorized. Agency access required." });
@@ -158,7 +171,8 @@ exports.getTransferHistory = async (req, res) => {
 
 exports.getMyUsers = async (req, res) => {
   try {
-    const { agentId, search } = req.query;
+    const { search } = req.query;
+    const agentId = resolveActorAgentId(req, req.query.agentId);
     const agent = await verifyAppAgent(agentId);
     if (!agent) {
       return res.status(403).json({ status: false, message: "Unauthorized. Agency access required." });
@@ -166,9 +180,10 @@ exports.getMyUsers = async (req, res) => {
 
     let query = { agentId: agent._id };
     if (search) {
+      const escapedSearch = escapeRegExp(String(search).trim());
       query.$or = [
-        { name: { $regex: search, $options: "i" } },
-        { email: { $regex: search, $options: "i" } },
+        { name: { $regex: escapedSearch, $options: "i" } },
+        { email: { $regex: escapedSearch, $options: "i" } },
       ];
       if (!isNaN(search)) {
         query.$or.push({ uniqueId: Number(search) });
@@ -188,7 +203,7 @@ exports.getMyUsers = async (req, res) => {
 
 exports.getLiveMonitoring = async (req, res) => {
   try {
-    const { agentId } = req.query;
+    const agentId = resolveActorAgentId(req, req.query.agentId);
     const agent = await verifyAppAgent(agentId);
     if (!agent) {
       return res.status(403).json({ status: false, message: "Unauthorized. Agency access required." });

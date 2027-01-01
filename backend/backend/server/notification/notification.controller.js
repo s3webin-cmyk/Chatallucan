@@ -11,14 +11,21 @@ const admin = require("../../util/privateKey");
 //add field in user model
 exports.updateFCM = async (req, res) => {
   try {
-    if (!req.query.fcm_token || !req.query.userId) {
+    const targetUserId = req.user ? String(req.user._id) : req.query.userId;
+    if (!req.query.fcm_token || !targetUserId) {
       return res.status(200).json({
         status: false,
         message: "Invalid Details!",
       });
     }
+    if (req.user && req.query.userId && String(req.query.userId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot update another user's FCM token." });
+    }
+    if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+      return res.status(400).json({ status: false, message: "Invalid userId!" });
+    }
 
-    const user = await User.findById(req.query.userId);
+    const user = await User.findById(targetUserId);
     if (!user) {
       return res.status(200).json({ status: false, message: "User not found" });
     }
@@ -39,11 +46,18 @@ exports.updateFCM = async (req, res) => {
 //clearAll
 exports.clearAll = async (req, res) => {
   try {
-    if (!req.query.userId) {
+    const targetUserId = req.user ? String(req.user._id) : req.query.userId;
+    if (!targetUserId) {
       return res.status(200).json({ status: false, message: "Invalid Details!" });
     }
+    if (req.user && req.query.userId && String(req.query.userId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot clear another user's notifications." });
+    }
+    if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+      return res.status(400).json({ status: false, message: "Invalid userId!" });
+    }
 
-    const userId = new mongoose.Types.ObjectId(req.query.userId);
+    const userId = new mongoose.Types.ObjectId(targetUserId);
 
     const [user, data] = await Promise.all([User.findById(userId), Notification.deleteMany({ receiverId: userId })]);
 
@@ -64,10 +78,17 @@ exports.clearAll = async (req, res) => {
 // Mark Notifications as Read
 exports.markRead = async (req, res) => {
   try {
-    if (!req.query.userId) {
+    const targetUserId = req.user ? String(req.user._id) : req.query.userId;
+    if (!targetUserId) {
       return res.status(200).json({ status: false, message: "Invalid Details!" });
     }
-    const userId = new mongoose.Types.ObjectId(req.query.userId);
+    if (req.user && req.query.userId && String(req.query.userId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot modify another user's notifications." });
+    }
+    if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+      return res.status(400).json({ status: false, message: "Invalid userId!" });
+    }
+    const userId = new mongoose.Types.ObjectId(targetUserId);
     await Notification.updateMany({ receiverId: userId }, { isRead: true });
     return res.status(200).json({ status: true, message: "Success" });
   } catch (error) {
@@ -82,11 +103,18 @@ exports.markRead = async (req, res) => {
 // View
 exports.viewUserNotification = async (req, res) => {
   try {
-    if (!req.query.userId) {
+    const targetUserId = req.user ? String(req.user._id) : req.query.userId;
+    if (!targetUserId) {
       return res.status(200).json({ status: false, message: "Invalid Details!" });
     }
+    if (req.user && req.query.userId && String(req.query.userId) !== String(req.user._id)) {
+      return res.status(403).json({ status: false, message: "Forbidden: cannot view another user's notifications." });
+    }
+    if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+      return res.status(400).json({ status: false, message: "Invalid userId!" });
+    }
 
-    const userId = new mongoose.Types.ObjectId(req.query.userId);
+    const userId = new mongoose.Types.ObjectId(targetUserId);
 
     const [user, notification] = await Promise.all([
       User.findById(userId),

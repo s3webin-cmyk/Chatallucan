@@ -239,6 +239,10 @@ exports.getMyFamily = async (req, res) => {
   }
 };
 
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 // Get All Families (with Filters: hot, new, country)
 exports.getFamilies = async (req, res) => {
   try {
@@ -246,20 +250,60 @@ exports.getFamilies = async (req, res) => {
     let query = {};
 
     if (country && country !== "All" && country !== "Global") {
-      query.country = new RegExp(`^${country}$`, "i");
+      query.country = new RegExp(`^${escapeRegExp(country)}$`, "i");
     }
 
-    let sort = { totalStars: -1, createdAt: -1 };
-    if (type === "new") {
-      sort = { createdAt: -1 };
-    } else if (type === "hot") {
-      sort = { "members.length": -1, totalStars: -1 };
+    let families;
+    if (type === "hot") {
+      families = await Family.aggregate([
+        { $match: query },
+        {
+          $addFields: {
+            memberCount: { $size: { $ifNull: ["$members", []] } },
+          },
+        },
+        { $sort: { memberCount: -1, totalStars: -1, createdAt: -1 } },
+        { $limit: 50 },
+        {
+          $lookup: {
+            from: "users",
+            localField: "ownerId",
+            foreignField: "_id",
+            as: "ownerDoc",
+          },
+        },
+        {
+          $unwind: {
+            path: "$ownerDoc",
+            preserveNullAndEmptyArrays: true,
+          },
+        },
+        {
+          $addFields: {
+            ownerId: {
+              $cond: [
+                { $ifNull: ["$ownerDoc", false] },
+                {
+                  _id: "$ownerDoc._id",
+                  name: "$ownerDoc.name",
+                  profileImage: "$ownerDoc.profileImage",
+                  image: "$ownerDoc.image",
+                  uniqueId: "$ownerDoc.uniqueId",
+                },
+                null,
+              ],
+            },
+          },
+        },
+        { $project: { ownerDoc: 0 } },
+      ]);
+    } else {
+      const sort = type === "new" ? { createdAt: -1 } : { totalStars: -1, createdAt: -1 };
+      families = await Family.find(query)
+        .populate("ownerId", "name profileImage image uniqueId")
+        .sort(sort)
+        .limit(50);
     }
-
-    const families = await Family.find(query)
-      .populate("ownerId", "name profileImage image uniqueId")
-      .sort(sort)
-      .limit(50);
 
     const formatted = families.map((f) => ({
       _id: f._id,
@@ -331,6 +375,7 @@ exports.joinFamily = async (req, res) => {
           (m) => m.userId && m.userId.toString() !== user._id.toString()
         );
         if (existingFamily.members.length === 0) {
+          await LiveUser.deleteMany({ familyId: existingFamily._id, isFamilyRoom: true });
           await Family.findByIdAndDelete(existingFamily._id);
         } else {
           if (existingFamily.ownerId && existingFamily.ownerId.toString() === user._id.toString()) {
@@ -420,8 +465,8 @@ exports.leaveFamily = async (req, res) => {
 exports.getFamilyDetails = async (req, res) => {
   try {
     const familyId = req.query.familyId || req.params.familyId;
-    if (!familyId) {
-      return res.status(200).json({ status: false, message: "familyId is required!" });
+    if (!familyId || !mongoose.Types.ObjectId.isValid(familyId)) {
+      return res.status(400).json({ status: false, message: "Valid familyId is required!" });
     }
     const family = await Family.findById(familyId)
       .populate("ownerId", "name profileImage uniqueId image level")
@@ -437,6 +482,85 @@ exports.getFamilyDetails = async (req, res) => {
 
     return res.status(200).json({ status: true, family: familyObj });
   } catch (error) {
+    return res.status(500).json({ status: false, message: error.message || "Internal Server Error!" });
+  }
+};
+
+// Kick a member from a family (owner or co-leader only; cannot kick owner)
+exports.kickMember = async (req, res) => {
+  try {
+    const { familyId, memberId, userId } = req.body || {};
+    const actorId = req.user?._id || userId;
+
+    if (!familyId || !memberId || !actorId) {
+      return res.status(400).json({ status: false, message: "familyId, memberId, and actor userId are required!" });
+    }
+    if (
+      !mongoose.Types.ObjectId.isValid(familyId) ||
+      !mongoose.Types.ObjectId.isValid(memberId) ||
+      !mongoose.Types.ObjectId.isValid(actorId)
+    ) {
+      return res.status(400).json({ status: false, message: "Invalid familyId, memberId, or userId!" });
+    }
+
+    const family = await Family.findById(familyId);
+    if (!family) {
+      return res.status(404).json({ status: false, message: "Family not found!" });
+    }
+
+    const actorIdStr = actorId.toString();
+    const memberIdStr = memberId.toString();
+    const ownerIdStr = family.ownerId ? family.ownerId.toString() : "";
+
+    const isOwner = ownerIdStr === actorIdStr;
+    const actorMember = (family.members || []).find(
+      (m) => m.userId && m.userId.toString() === actorIdStr
+    );
+    const actorRole = actorMember ? String(actorMember.role || "").toLowerCase() : "";
+    const isCoLeader =
+      actorRole === "owner" ||
+      actorRole === "admin" ||
+      actorRole === "co-leader" ||
+      actorRole === "coleader";
+
+    if (!isOwner && !isCoLeader) {
+      return res.status(403).json({
+        status: false,
+        message: "Only the family owner or co-leader can kick members!",
+      });
+    }
+
+    const targetMember = (family.members || []).find(
+      (m) => m.userId && m.userId.toString() === memberIdStr
+    );
+    if (!targetMember) {
+      return res.status(404).json({ status: false, message: "Member not found in this family!" });
+    }
+
+    if (
+      ownerIdStr === memberIdStr ||
+      String(targetMember.role || "").toLowerCase() === "owner"
+    ) {
+      return res.status(403).json({ status: false, message: "Cannot kick the family owner!" });
+    }
+
+    family.members = (family.members || []).filter(
+      (m) => m.userId && m.userId.toString() !== memberIdStr
+    );
+
+    await Promise.all([
+      family.save(),
+      User.updateOne({ _id: memberId }, { $set: { familyId: null } }),
+    ]);
+
+    return res.status(200).json({
+      status: true,
+      message: "Member kicked from family successfully!",
+      familyId: family._id,
+      memberId,
+    });
+  } catch (error) {
+    console.error("kickMember error:", error);
     return res.status(500).json({ status: false, message: error.message || "Internal Server Error!" });
   }
 };

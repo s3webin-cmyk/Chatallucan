@@ -3,7 +3,8 @@ const route = express.Router();
 
 const notificationGiftController = require("./notification.controller");
 
-const checkAccessWithSecretKey = require("../../checkAccess");
+const AdminMiddleware = require("../middleware/admin.middleware");
+const { verifyUserOrSecretKey } = require("../../middleware/auth");
 
 const multer = require("multer");
 const storage = require("../../util/multer");
@@ -11,14 +12,14 @@ const upload = multer({
   storage,
 });
 
-route.patch("/updateFCM", checkAccessWithSecretKey(), notificationGiftController.updateFCM);
+route.patch("/updateFCM", verifyUserOrSecretKey, notificationGiftController.updateFCM);
 
-route.patch("/markRead", checkAccessWithSecretKey(), notificationGiftController.markRead);
+route.patch("/markRead", verifyUserOrSecretKey, notificationGiftController.markRead);
 
-route.get("/", checkAccessWithSecretKey(), notificationGiftController.viewUserNotification);
+route.get("/", verifyUserOrSecretKey, notificationGiftController.viewUserNotification);
 
-route.delete("/", checkAccessWithSecretKey(), notificationGiftController.clearAll);
+route.delete("/", verifyUserOrSecretKey, notificationGiftController.clearAll);
 
-route.post("/", checkAccessWithSecretKey(), upload.single("image"), notificationGiftController.sendNotification);
+route.post("/", AdminMiddleware, upload.single("image"), notificationGiftController.sendNotification);
 
 module.exports = route;
