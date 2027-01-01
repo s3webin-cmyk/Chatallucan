@@ -43,8 +43,9 @@ class HomeController extends GetxController {
     try {
       var data = await NotificationServices().notificationServics();
       if (data != null && data.status == true) {
+        final list = data.notification ?? const [];
         unreadNotificationCount.value =
-            data.notification!.where((element) => element.isRead == false).length;
+            list.where((element) => element.isRead == false).length;
       }
     } catch (e) {
       dev.log("HomeController: Error fetching notification count: $e");
@@ -58,10 +59,13 @@ class HomeController extends GetxController {
         bannerList = bannerData.banner;
         images.clear();
         bannerUri.clear();
-        bannerList!.forEach((element) {
-          images.add(element.image!);
-          bannerUri.add(element.url!);
-        });
+        for (final element in bannerData.banner!) {
+          final img = element.image?.toString() ?? "";
+          if (img.isNotEmpty) {
+            images.add(img);
+            bannerUri.add(element.url?.toString() ?? "");
+          }
+        }
       }
     } catch (e) {
       dev.log("HomeController: Error fetching banners: $e");

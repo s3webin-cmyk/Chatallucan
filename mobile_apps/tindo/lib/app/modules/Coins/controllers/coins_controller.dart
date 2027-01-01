@@ -23,6 +23,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 class CoinsController extends GetxController with GetSingleTickerProviderStateMixin {
   late TabController tabController;
+  bool _tabControllerInitialized = false;
   
   var isLoading = false.obs;
   var walletStats = Rxn<WalletStatsModel>();
@@ -61,6 +62,7 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
   @override
   void onInit() {
     tabController = TabController(length: 2, vsync: this);
+    _tabControllerInitialized = true;
     fetchWalletStats();
     fetchVerifiedAgents();
     fetchCoinPlans();
@@ -94,18 +96,26 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
 
   @override
   void onClose() {
+    if (_tabControllerInitialized) {
+      tabController.dispose();
+    }
     razorpay.clear();
     super.onClose();
   }
 
   void _handleRazorSuccess(PaymentSuccessResponse response) async {
     isLoading.value = true;
-    SuccessPurchaseModel? data = await SuccessPurchasService()
-        .successPurchas(coinPlanId: selectedPlanId.value, paymentGateway: "RAZORPAY");
+    SuccessPurchaseModel? data = await SuccessPurchasService().successPurchas(
+      coinPlanId: selectedPlanId.value,
+      paymentGateway: "RAZORPAY",
+      paymentId: response.paymentId,
+      orderId: response.orderId,
+      signature: response.signature,
+    );
     isLoading.value = false;
     
     if (data?.status == true) {
-      stars.value += data!.history!.coin!.toInt();
+      stars.value += data?.history?.coin?.toInt() ?? 0;
       Fluttertoast.showToast(msg: "Payment Successful!");
       Get.back(); // Close payment sheet
     }
@@ -113,6 +123,33 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
 
   void _handleRazorError(PaymentFailureResponse response) {
     Fluttertoast.showToast(msg: "Payment Failed: ${response.message}");
+  }
+
+  static int parseSafeInt(dynamic value, {int fallback = 0}) {
+    if (value == null) return fallback;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return num.tryParse(value.toString().trim())?.toInt() ?? fallback;
+  }
+
+  void applyWalletStatsResponse(dynamic rawJson) {
+    if (rawJson is! Map) return;
+    final map = Map<String, dynamic>.from(rawJson);
+    final data = WalletStatsModel.fromJson(map);
+    if (data.status == true) {
+      walletStats.value = data;
+      final dataMap = map["data"] is Map ? Map<String, dynamic>.from(map["data"]) : const <String, dynamic>{};
+      stars.value = data.data?.stars ?? 0;
+      diamonds.value = data.data?.coins ?? 0;
+      vipStars.value = parseSafeInt(dataMap["starBalance"]);
+      vipCoins.value = parseSafeInt(dataMap["vipCoinBalance"]);
+      userVipStars.value = vipStars.value;
+      userVipCoins.value = vipCoins.value;
+      final vipLv = parseSafeInt(dataMap["vipLevel"], fallback: userVipLevel.value);
+      hideDiamondsForVip1.value = dataMap["hideDiamondsForVip1"] == true || vipLv == 1;
+      directPlans.assignAll(data.data?.directPlans ?? []);
+      agentPackages.assignAll(data.data?.agentPackages ?? []);
+    }
   }
 
   Future<void> fetchWalletStats() async {
@@ -124,20 +161,7 @@ class CoinsController extends GetxController with GetSingleTickerProviderStateMi
       if (response.statusCode == 200) {
         try {
            final rawJson = jsonDecode(response.body);
-           var data = WalletStatsModel.fromJson(rawJson);
-           if (data.status == true) {
-             walletStats.value = data;
-             stars.value = data.data?.stars ?? 0;
-             diamonds.value = data.data?.coins ?? 0;
-             vipStars.value = (rawJson["data"]?["starBalance"] ?? 0) as int;
-             vipCoins.value = (rawJson["data"]?["vipCoinBalance"] ?? 0) as int;
-             userVipStars.value = vipStars.value;
-             userVipCoins.value = vipCoins.value;
-             final vipLv = (rawJson["data"]?["vipLevel"] ?? userVipLevel.value) as int;
-             hideDiamondsForVip1.value = rawJson["data"]?["hideDiamondsForVip1"] == true || vipLv == 1;
-             directPlans.assignAll(data.data?.directPlans ?? []);
-             agentPackages.assignAll(data.data?.agentPackages ?? []);
-           }
+           applyWalletStatsResponse(rawJson);
         } catch (e) {
           log("Error parsing wallet stats: $e");
         }

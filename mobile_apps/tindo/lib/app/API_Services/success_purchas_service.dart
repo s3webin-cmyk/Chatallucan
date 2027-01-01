@@ -9,14 +9,18 @@ import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'app_url.dart';
 
 class SuccessPurchasService extends GetxService {
-   successPurchas({String? coinPlanId, String? paymentGateway, int? customCoin, double? amount}) async {
-    final url = Uri.parse(Constant.BASE_URL + Constant.successPurchaseUri);
-
-    final headers = {
-      'key': Constant.SECRET_KEY,
-      "Content-Type": "application/json; charset=UTF-8",
-    };
-
+   static Map<String, dynamic> buildPurchaseBody({
+    String? coinPlanId,
+    String? paymentGateway,
+    int? customCoin,
+    double? amount,
+    String? paymentIntentId,
+    String? paymentId,
+    String? orderId,
+    String? signature,
+    String? purchaseToken,
+    String? productId,
+  }) {
     final Map<String, dynamic> bodyMap = {
       'userId': userID,
       "paymentGateway": paymentGateway ?? "RAZORPAY",
@@ -30,6 +34,58 @@ class SuccessPurchasService extends GetxService {
     if (amount != null && amount > 0) {
       bodyMap["amount"] = amount;
     }
+    if (paymentIntentId != null && paymentIntentId.isNotEmpty) {
+      bodyMap["paymentIntentId"] = paymentIntentId;
+    }
+    if (paymentId != null && paymentId.isNotEmpty) {
+      bodyMap["paymentId"] = paymentId;
+    }
+    if (orderId != null && orderId.isNotEmpty) {
+      bodyMap["orderId"] = orderId;
+    }
+    if (signature != null && signature.isNotEmpty) {
+      bodyMap["signature"] = signature;
+    }
+    if (purchaseToken != null && purchaseToken.isNotEmpty) {
+      bodyMap["purchaseToken"] = purchaseToken;
+    }
+    if (productId != null && productId.isNotEmpty) {
+      bodyMap["productId"] = productId;
+    }
+    return bodyMap;
+  }
+
+   successPurchas({
+    String? coinPlanId,
+    String? paymentGateway,
+    int? customCoin,
+    double? amount,
+    String? paymentIntentId,
+    String? paymentId,
+    String? orderId,
+    String? signature,
+    String? purchaseToken,
+    String? productId,
+  }) async {
+    final url = Uri.parse(Constant.BASE_URL + Constant.successPurchaseUri);
+
+    final headers = {
+      'key': Constant.SECRET_KEY,
+      "Content-Type": "application/json; charset=UTF-8",
+    };
+
+    final bodyMap = buildPurchaseBody(
+      coinPlanId: coinPlanId,
+      paymentGateway: paymentGateway,
+      customCoin: customCoin,
+      amount: amount,
+      paymentIntentId: paymentIntentId,
+      paymentId: paymentId,
+      orderId: orderId,
+      signature: signature,
+      purchaseToken: purchaseToken,
+      productId: productId,
+    );
 
     final response = await http.post(url, headers: headers, body: jsonEncode(bodyMap));
 

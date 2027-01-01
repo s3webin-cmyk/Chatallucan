@@ -22,11 +22,18 @@ class _CreateFamilyViewState extends State<CreateFamilyView> {
 
   Future<void> _pickImage() async {
     final pickedFile = await _picker.pickImage(source: ImageSource.gallery);
-    if (pickedFile != null) {
+    if (pickedFile != null && mounted) {
       setState(() {
         _imageFile = File(pickedFile.path);
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _bioController.dispose();
+    super.dispose();
   }
 
   @override
@@ -93,7 +100,12 @@ class _CreateFamilyViewState extends State<CreateFamilyView> {
               children: [
                  Icon(Icons.info_outline, color: Colors.white24, size: 16),
                  SizedBox(width: 8),
-                 Text("Creation fee: 3000 Stars will be deducted.", style: TextStyle(color: Colors.white24, fontSize: 12)),
+                 Flexible(
+                   child: Text(
+                     "Creation fee: 30 Diamonds will be deducted.",
+                     style: TextStyle(color: Colors.white24, fontSize: 12),
+                   ),
+                 ),
               ],
             ),
             const SizedBox(height: 20),

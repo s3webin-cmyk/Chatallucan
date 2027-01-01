@@ -98,7 +98,7 @@ class SecondUserProfileController extends GetxController {
     required String postimage,
   }) async {
     var data = await ReportServices().postReportServices(postID: postID, report: report.value, image: postimage, reportType: "1");
-    if (data!.status == true) {
+    if (data?.status == true) {
       Fluttertoast.showToast(
           msg: "Send Report",
           toastLength: Toast.LENGTH_SHORT,
@@ -113,10 +113,13 @@ class SecondUserProfileController extends GetxController {
 
   Future blockRequest({required String blockUser}) async {
     var data = await BlockRequestServices().blockRequestServices(blockUser);
-    if (data!.status == true) {
+    if (data?.status == true) {
       Get.back();
+      final targetName = (postData is Map && postData["userProfile"] is Map)
+          ? (postData["userProfile"]["name"]?.toString() ?? "User")
+          : "User";
       Fluttertoast.showToast(
-          msg: "${postData["userProfile"]["name"].toString()} is Block",
+          msg: "$targetName is Block",
           toastLength: Toast.LENGTH_SHORT,
           gravity: ToastGravity.CENTER,
           timeInSecForIosWeb: 1,
@@ -156,9 +159,9 @@ class SecondUserProfileController extends GetxController {
   Future chatTopic({required String userID2}) async {
     var data = await CreateChatTopicServices().createChatTopic(userId2: userID2);
     chatTopicModel = data;
-    if (data!.status == true) {
+    if (data?.status == true) {
       // isLoading.value = false;
-      log("==================================${chatTopicModel!.chatTopic!.id.toString()}");
+      log("==================================${chatTopicModel?.chatTopic?.id?.toString()}");
     }
   }
 
@@ -168,14 +171,17 @@ class SecondUserProfileController extends GetxController {
   // }
 
   Future followRequest() async {
+    final targetId = (postData is Map && postData["userProfile"] is Map)
+        ? (postData["userProfile"]["_id"]?.toString() ?? "")
+        : "";
+    if (targetId.isEmpty) return;
+
     if (isfollow.value) {
       isfollow.value = false;
     } else {
       isfollow.value = true;
     }
-    await FollowRequestServices().followRequestServices(
-      postData["userProfile"]["_id"].toString(),
-    );
+    await FollowRequestServices().followRequestServices(targetId);
     update();
   }
 }

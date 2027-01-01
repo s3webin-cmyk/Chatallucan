@@ -23,10 +23,15 @@ class UserProfileController extends GetxController {
     log("message:::::::::::");
     profileData =
         await UserProfileServices().userProfileServices(userID, userID);
-    if (profileData == null) {
+    applyProfileData(profileData);
+  }
+
+  void applyProfileData(dynamic data) {
+    if (data == null || data is! Map) {
       isLoding.value = false;
       return;
     }
+    profileData = data;
     getUserProfileModel = GetUserProfileModel.fromJson(profileData);
 
     if (getUserProfileModel?.userProfile?.userPost?.isEmpty ?? true) {
@@ -34,34 +39,27 @@ class UserProfileController extends GetxController {
     } else {
       isPostNull.value = false;
     }
-    if (profileData != null && profileData["status"] == true) {
+    final userProfileMap = profileData["userProfile"];
+    if (profileData["status"] == true && userProfileMap is Map) {
       isLoding.value = false;
-      if (profileData["userProfile"]["coin"] is int) {
-        userCoins.value = profileData["userProfile"]["coin"];
-      } else {
-        userCoins.value = double.parse(profileData["userProfile"]["coin"].toString()).toInt();
-      }
+      userCoins.value = num.tryParse("${userProfileMap["coin"] ?? 0}")?.toInt() ?? 0;
 
-      if (profileData["userProfile"]["diamond"] != null) {
-        if (profileData["userProfile"]["diamond"] is int) {
-          userDiamond.value = profileData["userProfile"]["diamond"];
-        } else {
-          userDiamond.value = double.parse(profileData["userProfile"]["diamond"].toString()).toInt();
-        }
+      if (userProfileMap["diamond"] != null) {
+        userDiamond.value = num.tryParse("${userProfileMap["diamond"]}")?.toInt() ?? userDiamond.value;
       }
-      userVipCoins.value = int.tryParse((profileData["userProfile"]["vipCoinBalance"] ?? 0).toString()) ?? 0;
-      userVipStars.value = int.tryParse((profileData["userProfile"]["starBalance"] ?? 0).toString()) ?? 0;
+      userVipCoins.value = num.tryParse("${userProfileMap["vipCoinBalance"] ?? 0}")?.toInt() ?? 0;
+      userVipStars.value = num.tryParse("${userProfileMap["starBalance"] ?? 0}")?.toInt() ?? 0;
 
-      isVerified.value = parseSafeBool(profileData["userProfile"]["isVerified"]);
-      userTotalViews.value = (profileData["userProfile"]["totalViews"] ?? 0).toInt();
-      userLevel.value = (profileData["userProfile"]["level"] ?? 1).toInt();
-      userSpentCoin.value = (profileData["userProfile"]["spentCoin"] ?? 0).toInt();
-      userPurchasedCoin.value = (profileData["userProfile"]["purchasedCoin"] ?? 0).toInt();
-      isVip.value = parseSafeBool(profileData["userProfile"]["isVip"]);
-      userVipLevel.value = (profileData["userProfile"]["vipLevel"] ?? 0).toInt();
-      userVipExp.value = double.parse((profileData["userProfile"]["vipExp"] ?? 0.0).toString());
-      currentPendant.value = profileData["userProfile"]["currentPendant"] ?? "";
-      String rawFrame = (profileData["userProfile"]["currentFrame"] ?? "").toString();
+      isVerified.value = parseSafeBool(userProfileMap["isVerified"]);
+      userTotalViews.value = num.tryParse("${userProfileMap["totalViews"] ?? 0}")?.toInt() ?? 0;
+      userLevel.value = num.tryParse("${userProfileMap["level"] ?? 1}")?.toInt() ?? 1;
+      userSpentCoin.value = num.tryParse("${userProfileMap["spentCoin"] ?? 0}")?.toInt() ?? 0;
+      userPurchasedCoin.value = num.tryParse("${userProfileMap["purchasedCoin"] ?? 0}")?.toInt() ?? 0;
+      isVip.value = parseSafeBool(userProfileMap["isVip"]);
+      userVipLevel.value = num.tryParse("${userProfileMap["vipLevel"] ?? 0}")?.toInt() ?? 0;
+      userVipExp.value = num.tryParse("${userProfileMap["vipExp"] ?? 0.0}")?.toDouble() ?? 0.0;
+      currentPendant.value = (userProfileMap["currentPendant"] ?? "").toString();
+      String rawFrame = (userProfileMap["currentFrame"] ?? "").toString();
       if (rawFrame.isEmpty && userVipLevel.value > 0) {
         rawFrame = "vip_badge_${userVipLevel.value}";
       }
@@ -69,46 +67,48 @@ class UserProfileController extends GetxController {
       getstorage.write("userVipLevel", userVipLevel.value);
       getstorage.write("currentPendant", currentPendant.value);
       getstorage.write("currentFrame", rawFrame);
-      getstorage.write("chatBubble", (profileData["userProfile"]["chatBubble"] ?? "").toString());
-      getstorage.write("equippedEntryAnimation", (profileData["userProfile"]["equippedEntryAnimation"] ?? "").toString());
+      getstorage.write("chatBubble", (userProfileMap["chatBubble"] ?? "").toString());
+      getstorage.write("equippedEntryAnimation", (userProfileMap["equippedEntryAnimation"] ?? "").toString());
 
-      bool adminStatus = parseSafeBool(profileData["userProfile"]["isAppAdmin"]) ||
-          parseSafeBool(profileData["userProfile"]["isAdmin"]);
+      bool adminStatus = parseSafeBool(userProfileMap["isAppAdmin"]) ||
+          parseSafeBool(userProfileMap["isAdmin"]);
       isAppAdmin.value = adminStatus;
       getstorage.write("isAppAdmin", adminStatus);
 
-      bool agentStatus = parseSafeBool(profileData["userProfile"]["isAgent"]);
+      bool agentStatus = parseSafeBool(userProfileMap["isAgent"]);
       isAppAgent.value = agentStatus;
       getstorage.write("isAppAgent", agentStatus);
 
-      if (profileData["userProfile"]["profileImage"] != null) {
-        String pImg = profileData["userProfile"]["profileImage"].toString();
+      if (userProfileMap["profileImage"] != null) {
+        String pImg = userProfileMap["profileImage"].toString();
         getstorage.write("UserProfile", pImg);
         userProfile.value = "$pImg?t=${DateTime.now().millisecondsSinceEpoch}";
         userProfile.refresh();
       }
-      if (profileData["userProfile"]["name"] != null) {
-        userName = profileData["userProfile"]["name"].toString();
+      if (userProfileMap["name"] != null) {
+        userName = userProfileMap["name"].toString();
         getstorage.write("UserName", userName);
       }
-      if (profileData["userProfile"]["email"] != null) {
-        getstorage.write("UserEmail", profileData["userProfile"]["email"].toString());
+      if (userProfileMap["email"] != null) {
+        getstorage.write("UserEmail", userProfileMap["email"].toString());
       }
-      if (profileData["userProfile"]["bio"] != null) {
-        userBio = profileData["userProfile"]["bio"].toString();
+      if (userProfileMap["bio"] != null) {
+        userBio = userProfileMap["bio"].toString();
         getstorage.write("UserBio", userBio);
       }
-      if (profileData["userProfile"]["gender"] != null) {
-        userGender = profileData["userProfile"]["gender"].toString();
+      if (userProfileMap["gender"] != null) {
+        userGender = userProfileMap["gender"].toString();
         getstorage.write("Gender", userGender);
       }
-      if (profileData["userProfile"]["dob"] != null) {
-        userDOB = profileData["userProfile"]["dob"].toString();
+      if (userProfileMap["dob"] != null) {
+        userDOB = userProfileMap["dob"].toString();
         getstorage.write("UserDOB", userDOB);
       }
 
       update();
       log("=====${profileData["status"]}");
+    } else {
+      isLoding.value = false;
     }
   }
 }
