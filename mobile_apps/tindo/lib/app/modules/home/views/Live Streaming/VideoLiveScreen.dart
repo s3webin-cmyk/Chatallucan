@@ -678,6 +678,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
     }
     _videoController = VideoPlayerController.networkUrl(Uri.parse(url))
       ..initialize().then((_) {
+        if (!mounted) return;
         setState(() {});
         _videoController!.play();
         isVideoPlaying = true;

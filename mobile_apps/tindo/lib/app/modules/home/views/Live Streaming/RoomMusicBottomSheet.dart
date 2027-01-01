@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -26,6 +27,9 @@ class RoomMusicController extends GetxController {
   String? _activeRoomId;
   dynamic _activeSocket;
   bool _usingAgoraMixing = false;
+  StreamSubscription? _playerStateSub;
+  StreamSubscription? _positionSub;
+  StreamSubscription? _durationSub;
 
   void attachRoomContext({RtcEngine? engine, String? liveRoomId, dynamic socket}) {
     _agoraEngine = engine;
@@ -67,8 +71,17 @@ class RoomMusicController extends GetxController {
     _initAudioListeners();
   }
 
+  @override
+  void onClose() {
+    _playerStateSub?.cancel();
+    _positionSub?.cancel();
+    _durationSub?.cancel();
+    audioPlayer.dispose();
+    super.onClose();
+  }
+
   void _initAudioListeners() {
-    audioPlayer.playerStateStream.listen((state) {
+    _playerStateSub = audioPlayer.playerStateStream.listen((state) {
       isPlaying.value = state.playing && state.processingState != ProcessingState.completed;
       if (state.processingState == ProcessingState.completed) {
         if (!isLooping.value) {
@@ -77,11 +90,11 @@ class RoomMusicController extends GetxController {
       }
     });
 
-    audioPlayer.positionStream.listen((pos) {
+    _positionSub = audioPlayer.positionStream.listen((pos) {
       currentPosition.value = pos;
     });
 
-    audioPlayer.durationStream.listen((dur) {
+    _durationSub = audioPlayer.durationStream.listen((dur) {
       if (dur != null) {
         totalDuration.value = dur;
       }

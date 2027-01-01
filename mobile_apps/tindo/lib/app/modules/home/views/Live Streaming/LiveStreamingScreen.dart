@@ -1174,6 +1174,7 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
                           onTap: () async {
                             await liveStreamingController
                                 .claimStreamingReward(widget.mongoId);
+                            if (!mounted) return;
                             setState(() {
                               _rewardClaimed = true;
                               _canClaimReward = false;

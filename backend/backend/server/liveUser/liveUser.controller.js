@@ -2653,6 +2653,14 @@ exports.uploadVideo = async (req, res) => {
   }
 };
 
+function cleanupUploadedFile(file) {
+  if (!file || !file.path) return;
+  try {
+    const fs = require("fs");
+    if (fs.existsSync(file.path)) fs.unlinkSync(file.path);
+  } catch (_) {}
+}
+
 exports.uploadSkin = async (req, res) => {
   try {
     if (!req.file) {
@@ -2661,6 +2669,7 @@ exports.uploadSkin = async (req, res) => {
     const isAdmin = Boolean(req.admin || (req.user && (req.user.isAppAdmin || req.user.isAdmin)));
     const reqBodyUserId = req.body && req.body.userId ? String(req.body.userId).trim() : "";
     if (req.user && !isAdmin && reqBodyUserId && reqBodyUserId !== String(req.user._id)) {
+      cleanupUploadedFile(req.file);
       return res.status(403).json({ status: false, message: "Forbidden: cannot upload skin for another user." });
     }
     const userId = (req.user?._id || reqBodyUserId || req.query?.userId || "").toString().trim();
@@ -2673,6 +2682,7 @@ exports.uploadSkin = async (req, res) => {
         const limit = isPrivilegeAdmin ? -1 : getRoomThemePictureLimit(vipLv, rLv);
         const currentCount = Array.isArray(user.roomSkinsGallery) ? user.roomSkinsGallery.length : 0;
         if (!isPrivilegeAdmin && limit === 0) {
+          cleanupUploadedFile(req.file);
           return res.status(200).json({
             status: false,
             requiresVip: true,
@@ -2680,6 +2690,7 @@ exports.uploadSkin = async (req, res) => {
           });
         }
         if (!isPrivilegeAdmin && limit > 0 && currentCount >= limit) {
+          cleanupUploadedFile(req.file);
           return res.status(200).json({
             status: false,
             limitReached: true,

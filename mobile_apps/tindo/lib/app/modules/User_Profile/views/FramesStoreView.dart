@@ -404,10 +404,12 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
           snackPosition: SnackPosition.TOP,
         );
         userProfileController.profileget();
-        setState(() {
-          selectedFrameId = frame.id;
-          previewFrameId = frame.id;
-        });
+        if (mounted) {
+          setState(() {
+            selectedFrameId = frame.id;
+            previewFrameId = frame.id;
+          });
+        }
       } else {
         Get.snackbar(
           "Purchase Failed",
@@ -421,7 +423,7 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
     } catch (e) {
       Get.snackbar("Connection Error", "Could not reach server.", backgroundColor: Colors.red.shade900, colorText: Colors.white);
     } finally {
-      setState(() => processingId = null);
+      if (mounted) setState(() => processingId = null);
     }
   }
 
@@ -441,17 +443,19 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
       if (data["status"] == true) {
         Get.snackbar("Frame Equipped!", "${frame.name} is now active.", backgroundColor: Colors.blue.shade800, colorText: Colors.white);
         userProfileController.profileget();
-        setState(() {
-          selectedFrameId = frame.id;
-          previewFrameId = frame.id;
-        });
+        if (mounted) {
+          setState(() {
+            selectedFrameId = frame.id;
+            previewFrameId = frame.id;
+          });
+        }
       } else {
         Get.snackbar("Error", data["message"] ?? "Could not equip frame", backgroundColor: Colors.red.shade900, colorText: Colors.white);
       }
     } catch (e) {
       Get.snackbar("Error", "Server error", backgroundColor: Colors.red, colorText: Colors.white);
     } finally {
-      setState(() => processingId = null);
+      if (mounted) setState(() => processingId = null);
     }
   }
 
@@ -477,14 +481,14 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
           duration: const Duration(seconds: 3),
         );
         userProfileController.profileget();
-        setState(() => selectedAnimationId = anim.id);
+        if (mounted) setState(() => selectedAnimationId = anim.id);
       } else {
         Get.snackbar("Purchase Failed", data["message"] ?? "Insufficient coins", backgroundColor: const Color(0xFF7C1A1A), colorText: Colors.white);
       }
     } catch (e) {
       Get.snackbar("Connection Error", "Could not reach server.", backgroundColor: Colors.red.shade900, colorText: Colors.white);
     } finally {
-      setState(() => processingId = null);
+      if (mounted) setState(() => processingId = null);
     }
   }
 
@@ -504,10 +508,10 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
       if (data["status"] == true) {
         Get.snackbar("Entrance Active!", "${anim.name} will show when you enter rooms.", backgroundColor: Colors.blue.shade800, colorText: Colors.white);
         userProfileController.profileget();
-        setState(() => selectedAnimationId = anim.id);
+        if (mounted) setState(() => selectedAnimationId = anim.id);
       }
     } catch (_) {}
-    setState(() => processingId = null);
+    if (mounted) setState(() => processingId = null);
   }
 
   @override
@@ -1040,7 +1044,7 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
           userProfileController.profileData["userProfile"]["chatBubble"] = bId;
         }
         userProfileController.profileget();
-        setState(() => selectedBubbleId = bId);
+        if (mounted) setState(() => selectedBubbleId = bId);
         Get.snackbar("Chat Bubble Equipped!", data["message"] ?? "${bubble["name"]} active in all chats!", backgroundColor: Colors.green.shade700, colorText: Colors.white);
       } else {
         Get.snackbar("Purchase Failed", data["message"] ?? "Insufficient coins or requirement not met", backgroundColor: const Color(0xFF7C1A1A), colorText: Colors.white);
@@ -1067,7 +1071,7 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
           userProfileController.profileData["userProfile"]["chatBubble"] = bubbleId;
         }
         userProfileController.profileget();
-        setState(() => selectedBubbleId = bubbleId.isEmpty ? null : bubbleId);
+        if (mounted) setState(() => selectedBubbleId = bubbleId.isEmpty ? null : bubbleId);
         Get.snackbar("Chat Bubble Updated!", "$name is now applied to your live & DM chats!", backgroundColor: Colors.blue.shade800, colorText: Colors.white);
       } else {
         Get.snackbar("Error", data["message"] ?? "Could not equip chat bubble", backgroundColor: Colors.red.shade900, colorText: Colors.white);

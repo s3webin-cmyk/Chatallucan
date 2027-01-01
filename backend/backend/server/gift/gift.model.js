@@ -14,7 +14,7 @@ const giftSchema = new mongoose.Schema(
     animation: { type: String, default: "" },
     animationType: {
       type: String,
-      enum: ["none", "gif", "lottie", "video", "image"],
+      enum: ["none", "gif", "lottie", "video", "image", "svga"],
       default: "none",
     },
     animationStyle: {

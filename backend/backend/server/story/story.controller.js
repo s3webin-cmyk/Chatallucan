@@ -6,6 +6,7 @@ const { baseURL } = require("../../config");
 const mongoose = require("mongoose");
 const fs = require("fs");
 const path = require("path");
+const { isSafeClientMediaUrl } = require("../../util/mediaUrl");
 const storageRoot = path.resolve(__dirname, "../../storage");
 
 function safeUnlinkStoryFile(fileUrl) {
@@ -47,6 +48,9 @@ exports.createStory = async (req, res) => {
         }
         if (req.body.musicTitle) {
             story.musicTitle = req.body.musicTitle;
+        }
+        if (req.body.musicUrl && !isSafeClientMediaUrl(req.body.musicUrl, storageRoot)) {
+            return res.status(400).json({ status: false, message: "Invalid musicUrl" });
         }
         if (req.body.musicUrl) {
             story.musicUrl = req.body.musicUrl;
