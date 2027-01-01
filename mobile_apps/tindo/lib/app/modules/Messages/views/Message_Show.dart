@@ -73,19 +73,9 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
     // RESET CONTROLLER STATE FIRST
     messageShowController.clearState();
     messageShowController.onFileUploaded = (int messageType, String mediaUrl, String? serverMsgId) {
-      final clientMsgId = "${widget.senderId}_${DateTime.now().microsecondsSinceEpoch}";
       if (serverMsgId != null && serverMsgId.isNotEmpty) {
         _seenMessageKeys.add("id:$serverMsgId");
       }
-      _seenMessageKeys.add("c:$clientMsgId");
-      (_chatSocket ?? socket).emit("chat", {
-        "topicId": widget.chatRoomId,
-        "senderId": widget.senderId,
-        "receiverId": widget.userId2,
-        "message": mediaUrl,
-        "messageType": messageType,
-        "clientMsgId": clientMsgId,
-      });
       _appendDateMarker(DateFormat.yMd().format(DateTime.now()), "");
       setMessage(
         date: DateFormat.jm().format(DateTime.now()),
@@ -1261,6 +1251,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                           }()),
                           "messageType": 1,
                           "coin": totalCost,
+                          "count": messageShowController.dropdownvalue.value,
                         });
                         
                         Get.back();

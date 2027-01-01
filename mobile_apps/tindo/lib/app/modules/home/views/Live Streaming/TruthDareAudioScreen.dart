@@ -521,36 +521,16 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
 
   Future<void> _claimDareReward() async {
     try {
-      final token = (getstorage.read("authToken") ?? "").toString().trim();
-      final response = await http.post(
-        Uri.parse("${Constant.BASE_URL}reward/claimPKReward"),
-        headers: {
-          "key": Constant.SECRET_KEY,
-          "Content-Type": "application/json",
-          if (token.isNotEmpty) "Authorization": "Bearer $token",
-        },
-        body: jsonEncode({
-          "userId": userID,
-          "tierName": "TruthDare",
-          "diamonds": 50,
-          "rewardName": "Truth & Dare Victory",
-          "rewardType": "diamonds",
-        }),
-      );
-      final data = jsonDecode(response.body);
-      if (data['status'] == true) {
-        userDiamond.value = (userDiamond.value) + 50;
-        _mySocket?.emit("truthDareCompleteDare", {
-          "liveRoom": widget.liveRoomId,
-          "userId": userID,
-          "userName": userName,
-          "diamonds": 50,
-        });
-        _showGiftAnimation("Images/IconsImage/gift.png");
-        Fluttertoast.showToast(msg: "Dare Completed! +50 Diamonds credited to your wallet! 💎");
-      }
+      _mySocket?.emit("truthDareCompleteDare", {
+        "liveRoom": widget.liveRoomId,
+        "userId": userID,
+        "userName": userName,
+        "diamonds": 0,
+      });
+      _showGiftAnimation("Images/IconsImage/gift.png");
+      Fluttertoast.showToast(msg: "Dare Completed! 🎉");
     } catch (e) {
-      log("Error claiming dare reward: $e");
+      log("Error completing dare: $e");
     }
   }
 

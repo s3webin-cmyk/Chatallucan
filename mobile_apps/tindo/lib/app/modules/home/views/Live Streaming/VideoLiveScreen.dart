@@ -1363,7 +1363,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                   if (video != null) {
                     Fluttertoast.showToast(msg: "Uploading Video...");
                     var request = http.MultipartRequest("POST", Uri.parse("${Constant.BASE_URL}liveUser/uploadVideo"));
-                    request.files.add(await http.MultipartFile.fromPath("video", video.path));
+                    request.files.add(await http.MultipartFile.fromPath("videoFile", video.path));
                     final token = (getstorage.read("authToken") ?? "").toString().trim();
                     request.headers.addAll({
                       "key": Constant.SECRET_KEY,

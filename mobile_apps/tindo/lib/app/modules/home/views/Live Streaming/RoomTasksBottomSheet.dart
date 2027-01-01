@@ -70,7 +70,7 @@ class _RoomTasksBottomSheetState extends State<RoomTasksBottomSheet> {
     try {
       String? currentUserId = prefs.getString("userid");
       if (currentUserId != null && currentUserId.isNotEmpty) {
-        var url = Uri.parse("${Constant.BASE_URL}/roomTask/daily?userId=$currentUserId");
+        var url = Uri.parse("${Constant.BASE_URL}roomTask/daily?userId=$currentUserId");
         var response = await http.get(url, headers: _authHeaders(json: true));
         if (response.statusCode == 200) {
           var resData = json.decode(response.body);
@@ -268,7 +268,7 @@ class _RoomTasksBottomSheetState extends State<RoomTasksBottomSheet> {
       SharedPreferences preferences = await SharedPreferences.getInstance();
       String? currentUserId = preferences.getString("userid");
       if (currentUserId != null && currentUserId.isNotEmpty) {
-        var url = Uri.parse("${Constant.BASE_URL}/roomTask/update");
+        var url = Uri.parse("${Constant.BASE_URL}roomTask/update");
         await http.post(
           url,
           headers: _authHeaders(json: true),
@@ -301,29 +301,10 @@ class _RoomTasksBottomSheetState extends State<RoomTasksBottomSheet> {
 
     if (task["claimed"] == true) return;
 
-    final frameId = task["frameId"] ?? "frame_royal_gold";
     final rewardName = task["reward"] ?? "Achievement Frame";
 
-    try {
-      SharedPreferences preferences = await SharedPreferences.getInstance();
-      String? currentUserId = preferences.getString("userid");
-      if (currentUserId != null && currentUserId.isNotEmpty) {
-        var url = Uri.parse("${Constant.BASE_URL}user/claimAchievementReward");
-        await http.post(
-          url,
-          body: jsonEncode({
-            "userId": currentUserId,
-            "rewardType": task["rewardType"] ?? "frame",
-            "frameId": frameId,
-            "rewardName": rewardName,
-          }),
-          headers: _authHeaders(json: true),
-        );
-      }
-    } catch (_) {}
-
     Fluttertoast.showToast(
-      msg: "🎉 Unlocked $rewardName! Equipped to your profile.",
+      msg: "🎉 Claimed $rewardName!",
       toastLength: Toast.LENGTH_LONG,
     );
 

@@ -31,6 +31,7 @@ class _GiftPkOverlayState extends State<GiftPkOverlay> with SingleTickerProvider
   int _score2 = 0;
   int _remainingSeconds = 60;
   Timer? _countdownTimer;
+  final List<Map<String, int>> _pendingSupportQueue = [];
 
   Map<String, dynamic> _user1 = {
     "name": "Player 1",
@@ -101,15 +102,18 @@ class _GiftPkOverlayState extends State<GiftPkOverlay> with SingleTickerProvider
   dynamic _onPkScoreUpdated;
   dynamic _onPkStarted;
   dynamic _onPkEnded;
+  dynamic _onActionDenied;
 
   void _listenSocket() {
     _onPkScoreUpdated = (data) {
       if (data is Map && mounted) {
+        _pendingSupportQueue.clear();
         _applyPkState(Map<String, dynamic>.from(data));
       }
     };
     _onPkStarted = (data) {
       if (data is Map && mounted) {
+        _pendingSupportQueue.clear();
         _applyPkState(Map<String, dynamic>.from(data));
         _startTimer();
       }
@@ -135,6 +139,28 @@ class _GiftPkOverlayState extends State<GiftPkOverlay> with SingleTickerProvider
       }
     };
 
+    _onActionDenied = (data) {
+      if (!mounted) return;
+      if (data is Map && data["action"] == "supportPK") {
+        setState(() {
+          if (_pendingSupportQueue.isNotEmpty) {
+            final last = _pendingSupportQueue.removeLast();
+            final amount = last["amount"] ?? 10;
+            if (last["contender"] == 1) {
+              _score1 = (_score1 - amount).clamp(0, 1 << 30);
+            } else {
+              _score2 = (_score2 - amount).clamp(0, 1 << 30);
+            }
+          }
+        });
+        Fluttertoast.showToast(
+          msg: data["message"]?.toString() ?? "Support action denied.",
+          backgroundColor: Colors.redAccent,
+          textColor: Colors.white,
+        );
+      }
+    };
+
     liveSocket.off("pkScoreUpdated", _onPkScoreUpdated);
     liveSocket.on("pkScoreUpdated", _onPkScoreUpdated);
 
@@ -143,6 +169,9 @@ class _GiftPkOverlayState extends State<GiftPkOverlay> with SingleTickerProvider
 
     liveSocket.off("pkEnded", _onPkEnded);
     liveSocket.on("pkEnded", _onPkEnded);
+
+    liveSocket.off("actionDenied", _onActionDenied);
+    liveSocket.on("actionDenied", _onActionDenied);
   }
 
   @override
@@ -152,28 +181,26 @@ class _GiftPkOverlayState extends State<GiftPkOverlay> with SingleTickerProvider
       liveSocket.off("pkScoreUpdated", _onPkScoreUpdated);
       liveSocket.off("pkStarted", _onPkStarted);
       liveSocket.off("pkEnded", _onPkEnded);
+      liveSocket.off("actionDenied", _onActionDenied);
     } catch (_) {}
     super.dispose();
   }
 
   void _sendSupport(int contender) {
+    const int amount = 10;
+    _pendingSupportQueue.add({"contender": contender, "amount": amount});
     liveSocket.emit("supportPK", {
       "liveStreamingId": widget.liveStreamingId,
       "contender": contender,
-      "amount": 10,
+      "amount": amount,
     });
     setState(() {
-      if (contender == 1) _score1 += 10;
-      else _score2 += 10;
+      if (contender == 1) _score1 += amount;
+      else _score2 += amount;
     });
     if (widget.onSupportClicked != null) {
       widget.onSupportClicked!();
     }
-    Fluttertoast.showToast(
-      msg: "Supported with +10 PK Points!",
-      backgroundColor: const Color(0xFF00E5FF),
-      textColor: Colors.black,
-    );
   }
 
   @override

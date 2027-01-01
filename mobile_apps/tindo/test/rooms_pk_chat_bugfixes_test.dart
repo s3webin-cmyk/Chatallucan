@@ -454,4 +454,112 @@ void main() {
       );
     });
   });
+
+  group('Audit Bugfixes #14-#18, #22-#24, #31-#32', () {
+    test('#14 VideoLiveScreen uses videoFile multipart field and attaches Bearer authToken', () {
+      final src = _readSource('lib/app/modules/home/views/Live Streaming/VideoLiveScreen.dart');
+      expect(src, contains('http.MultipartFile.fromPath("videoFile", video.path)'));
+      expect(src, isNot(contains('http.MultipartFile.fromPath("video", video.path)')));
+      expect(src, contains('"Authorization": "Bearer \$token"'));
+    });
+
+    test('#15 AudioLiveScreen awaits pkBattle/challenge, parses battleId/battle._id/data._id, sends targetId', () {
+      final src = _readSource('lib/app/modules/home/views/Live Streaming/AudioLiveScreen.dart');
+      expect(src, contains("await http.post("));
+      expect(src, contains("data['battleId'] ?? data['battle']?['_id'] ?? data['data']?['_id']"));
+      expect(src, contains("'targetId': challengeeId"));
+      expect(src, isNot(contains("'challengeeId': challengeeId")));
+      expect(src, contains("data['targetId'] ?? data['challengeeId']"));
+    });
+
+    test('#16 LiveStreamingScreen queries liveUser/liveHostList and handles non-200 safely', () {
+      final src = _readSource('lib/app/modules/home/views/Live Streaming/LiveStreamingScreen.dart');
+      expect(src, contains("liveUser/liveHostList"));
+      expect(src, isNot(contains("Uri.parse('\${Constant.BASE_URL}liveUser')")));
+      expect(src, contains('if (r.statusCode != 200) return <dynamic>[];'));
+    });
+
+    test('#17 RoomConfigBottomSheet attaches userId and Bearer authToken on uploadSkin & deleteSkin', () {
+      final src = _readSource('lib/app/modules/My_App/views/RoomConfigBottomSheet.dart');
+      expect(src, contains('request.fields["userId"] = effectiveUserId'));
+      expect(src, contains('"userId": effectiveUserId'));
+      expect(src, contains('"Authorization": "Bearer \$token"'));
+    });
+
+    test('#18 RoomTasksBottomSheet fixes double-slash URLs and removes 404 claimAchievementReward', () {
+      final src = _readSource('lib/app/modules/home/views/Live Streaming/RoomTasksBottomSheet.dart');
+      expect(src, contains('\${Constant.BASE_URL}roomTask/daily'));
+      expect(src, contains('\${Constant.BASE_URL}roomTask/update'));
+      expect(src, isNot(contains('\${Constant.BASE_URL}/roomTask/')));
+      expect(src, isNot(contains('claimAchievementReward')));
+      expect(src, contains('"Authorization": "Bearer \$token"'));
+    });
+
+    test('#22 Message_Show includes count in DM gift chat socket payload', () {
+      final src = _readSource('lib/app/modules/Messages/views/Message_Show.dart');
+      expect(src, contains('"count": messageShowController.dropdownvalue.value'));
+    });
+
+    test('#23 sendchatfile_services & Message_Show prevent 3x duplicate DB saves and handle video (messageType 3)', () {
+      final svcSrc = _readSource('lib/app/API_Services/sendchatfile_services.dart');
+      expect(svcSrc, contains('messageType == "3"'));
+      expect(svcSrc, contains("fromPath('video', sendData.path)"));
+      expect(svcSrc, isNot(contains('socket.emit("chat"')));
+
+      final msgSrc = _readSource('lib/app/modules/Messages/views/Message_Show.dart');
+      final onFileStart = msgSrc.indexOf('messageShowController.onFileUploaded =');
+      final onFileEnd = msgSrc.indexOf('connect();', onFileStart);
+      expect(onFileStart, greaterThan(-1));
+      expect(onFileEnd, greaterThan(onFileStart));
+      expect(msgSrc.substring(onFileStart, onFileEnd), isNot(contains('.emit("chat"')));
+    });
+
+    test('#24 ChatSettingsScreen aligns _followUser and _reportUser query params/body with backend', () {
+      final src = _readSource('lib/app/modules/Messages/views/ChatSettingsScreen.dart');
+      expect(src, contains('"userFromId": userID'));
+      expect(src, contains('"userToId": widget.receiverId'));
+      expect(src, contains('"reportType": "1"'));
+      expect(src, contains('"profileId": widget.receiverId'));
+      expect(src, contains('"report": "Reported from chat settings"'));
+      expect(src, contains('"image": widget.image.isNotEmpty ? widget.image : "report"'));
+      expect(src, contains('"Authorization": "Bearer \$token"'));
+    });
+
+    test('#31 GiftPkOverlay handles actionDenied rollback and cleans up listener', () {
+      final src = _readSource('lib/app/modules/home/views/Live Streaming/GiftPkOverlay.dart');
+      expect(src, contains('liveSocket.on("actionDenied", _onActionDenied)'));
+      expect(src, contains('liveSocket.off("actionDenied", _onActionDenied)'));
+      expect(src, contains('data["action"] == "supportPK"'));
+      expect(src, contains('_pendingSupportQueue.removeLast()'));
+    });
+
+    testWidgets('#31 GiftPkOverlay renders initial PK scores cleanly', (tester) async {
+      await tester.pumpWidget(
+        const GetMaterialApp(
+          home: Scaffold(
+            body: GiftPkOverlay(
+              liveStreamingId: 'room_1',
+              initialPkState: {
+                'isActive': true,
+                'score1': 30,
+                'score2': 20,
+                'remainingTime': 45,
+                'user1': {'name': 'HostA', 'profileImage': '', 'userId': 'u1'},
+                'user2': {'name': 'HostB', 'profileImage': '', 'userId': 'u2'},
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('30'), findsOneWidget);
+      expect(find.text('20'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('#32 TruthDareAudioScreen no longer calls disabled reward/claimPKReward', () {
+      final src = _readSource('lib/app/modules/home/views/Live Streaming/TruthDareAudioScreen.dart');
+      expect(src, isNot(contains('reward/claimPKReward')));
+    });
+  });
 }

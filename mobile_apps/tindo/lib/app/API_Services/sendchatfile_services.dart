@@ -24,11 +24,17 @@ class SendChatFileServices extends GetxService {
       var uri = Uri.parse(Constant.BASE_URL + Constant.sendChatFileUrl);
       log("====uri  =$uri");
       var request = http.MultipartRequest("POST", uri);
-      var addImage;
+      http.MultipartFile? addImage;
       if (messageType == "2") {
         addImage = await http.MultipartFile.fromPath('image', sendData.path);
+      } else if (messageType == "3") {
+        addImage = await http.MultipartFile.fromPath('video', sendData.path);
       } else if (messageType == "4") {
         addImage = await http.MultipartFile.fromPath('audio', sendData.path);
+      }
+      if (addImage == null) {
+        log("Unsupported messageType for file upload: $messageType");
+        return null;
       }
       request.files.add(addImage);
       request.headers.addAll(AuthHeaders.headers(json: true));
@@ -43,26 +49,6 @@ class SendChatFileServices extends GetxService {
       var res = await http.Response.fromStream(res1);
 
       if (res.statusCode == 200) {
-        var data = jsonDecode(res.body);
-        if (data["status"] == true) {
-          if (data["chat"]["messageType"] == 2) {
-            socket.emit("chat", {
-              "topicId": data["chat"]["topicId"],
-              "senderId": senderId,
-              "message": data["chat"]["image"],
-              "messageType": data["chat"]["messageType"],
-              "date": data["chat"]["date"],
-            });
-          } else if (data["chat"]["messageType"] == 4) {
-            socket.emit("chat", {
-              "topicId": data["chat"]["topicId"],
-              "senderId": senderId,
-              "message": data["chat"]["audio"],
-              "messageType": data["chat"]["messageType"],
-              "date": data["chat"]["date"],
-            });
-          }
-        }
         return SendChatFileModel.fromJson(jsonDecode(res.body));
       } else {
         log("*******${res.statusCode}");
