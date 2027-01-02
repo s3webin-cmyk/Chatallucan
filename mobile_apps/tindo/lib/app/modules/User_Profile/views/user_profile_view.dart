@@ -22,6 +22,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:just_audio/just_audio.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -193,6 +194,126 @@ class _UserProfileViewState extends State<UserProfileView> with SingleTickerProv
                 ],
               ),
               const SizedBox(height: 15),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pickAndUploadProfilePhoto(ImageSource source) async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: source == ImageSource.camera ? 85 : null,
+        maxWidth: source == ImageSource.camera ? 1080 : null,
+        maxHeight: source == ImageSource.camera ? 1080 : null,
+      );
+      if (picked == null) return;
+      await userProfileController.updateProfilePhoto(File(picked.path));
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Could not pick photo: $e");
+    }
+  }
+
+  Future<void> _pickAndUploadAnimatedGif() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['gif', 'webp', 'png', 'jpg', 'jpeg'],
+      );
+      if (result == null || result.files.isEmpty || result.files.first.path == null) return;
+      await userProfileController.updateProfilePhoto(File(result.files.first.path!));
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Could not pick file: $e");
+    }
+  }
+
+  void _showChangeProfilePhotoSheet(dynamic profile) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                height: 4,
+                width: 40,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(50),
+                  color: Colors.grey.shade300,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                "Change Profile Photo",
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black87),
+              ),
+              const SizedBox(height: 14),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: Colors.purple.shade50, shape: BoxShape.circle),
+                  child: const Icon(Icons.camera_alt_rounded, color: Colors.purple),
+                ),
+                title: const Text("Take a photo", style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black87)),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _pickAndUploadProfilePhoto(ImageSource.camera);
+                },
+              ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: Colors.blue.shade50, shape: BoxShape.circle),
+                  child: const Icon(Icons.photo_library_rounded, color: Colors.blue),
+                ),
+                title: const Text("Choose from gallery", style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black87)),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _pickAndUploadProfilePhoto(ImageSource.gallery);
+                },
+              ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: Colors.pink.shade50, shape: BoxShape.circle),
+                  child: const Icon(Icons.gif_box_rounded, color: Colors.pinkAccent),
+                ),
+                title: const Text("Choose Animated GIF / Photo", style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black87)),
+                subtitle: const Text("Preserves animated GIF DP loops", style: TextStyle(fontSize: 11, color: Colors.black54)),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _pickAndUploadAnimatedGif();
+                },
+              ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: Colors.amber.shade50, shape: BoxShape.circle),
+                  child: const Icon(Icons.auto_awesome, color: Colors.amber),
+                ),
+                title: const Text("Frames & Entrance Effects", style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black87)),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  AvatarFramePickerSheet.show(
+                    context,
+                    initialFrame: (profile != null ? (profile["currentFrame"] ?? "") : ""),
+                    userImage: _resolveImageStatic(userProfile.value.isNotEmpty ? userProfile.value : (profile != null ? (profile["profileImage"] ?? "") : "")),
+                    onFrameEquipped: (newFrame) {
+                      setState(() {});
+                    },
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
             ],
           ),
         );
@@ -439,18 +560,9 @@ class _UserProfileViewState extends State<UserProfileView> with SingleTickerProv
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Avatar Circle with VIP Frame layer & Official Ribbon
+                          // Avatar Circle with VIP Frame layer & Official Ribbon — tap to change DP
                           GestureDetector(
-                            onTap: () {
-                              AvatarFramePickerSheet.show(
-                                context,
-                                initialFrame: (profile != null ? (profile["currentFrame"] ?? "") : ""),
-                                userImage: _resolveImageStatic(userProfile.value.isNotEmpty ? userProfile.value : (profile != null ? (profile["profileImage"] ?? "") : "")),
-                                onFrameEquipped: (newFrame) {
-                                  setState(() {});
-                                },
-                              );
-                            },
+                            onTap: () => _showChangeProfilePhotoSheet(profile),
                             child: Stack(
                               alignment: Alignment.topCenter,
                               clipBehavior: Clip.none,
@@ -468,6 +580,19 @@ class _UserProfileViewState extends State<UserProfileView> with SingleTickerProv
                                     top: -6,
                                     child: OfficialAvatarRibbon(),
                                   ),
+                                Positioned(
+                                  bottom: 0,
+                                  right: 0,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF7C4DFF),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: Colors.white, width: 1.5),
+                                    ),
+                                    child: const Icon(Icons.camera_alt, color: Colors.white, size: 12),
+                                  ),
+                                ),
                               ],
                             ),
                           ),

@@ -6,22 +6,27 @@ import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/custom/AvatarFrameWidget.dart';
+import 'package:chat_all_u_can/app/custom/Avatar3DDressupWidget.dart';
 import 'package:chat_all_u_can/app/custom/ChatBubbleStyle.dart';
+import 'package:chat_all_u_can/app/custom/app_media_widgets.dart';
 import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/controllers/user_profile_controller.dart';
+import 'DressupStoreBottomSheet.dart';
 
 class BackpackView extends StatefulWidget {
   final String? initialFrame;
   final String? userImage;
   final Function(String frameId)? onFrameEquipped;
+  final int initialTab;
 
   const BackpackView({
     Key? key,
     this.initialFrame,
     this.userImage,
     this.onFrameEquipped,
+    this.initialTab = 0,
   }) : super(key: key);
 
   @override
@@ -31,12 +36,24 @@ class BackpackView extends StatefulWidget {
 class _BackpackViewState extends State<BackpackView> {
   String _selectedFrameId = 'frame_royal_gold';
   String _selectedBubbleId = '';
-  int _activeBackpackTab = 0; // 0 = Frames, 1 = Chat Bubbles
+  String _selectedAnimId = '';
+  String _currentDressup = 'casual_tank';
+  int _activeBackpackTab = 0; // 0 = Frames, 1 = Chat Bubbles, 2 = Entrance Effects, 3 = Dress Up
   String _resolvedImage = '';
   bool _isLoading = false;
   bool _showOwnedOnly = false;
   List<String> _unlockedFrames = [];
   List<String> _unlockedBubbles = ['bubble_cyber'];
+  List<String> _unlockedAnimations = [];
+  List<String> _unlockedDressups = ['casual_tank'];
+  List<dynamic> _dressupCatalog = [];
+  List<Map<String, dynamic>> _storeAnimations = [
+    {"id": "anim_golden_phoenix", "name": "Golden Phoenix Entrance", "description": "Majestic golden fire phoenix soaring through the live room", "price": 0, "isFree": true, "currency": "coin", "minLevel": 1, "vipRequirement": 0},
+    {"id": "anim_cyber_supercar", "name": "Cyber Neon Supercar", "description": "High-speed neon supercar driving into chat with tire smoke", "price": 5000, "isFree": false, "currency": "coin", "minLevel": 1, "vipRequirement": 0},
+    {"id": "anim_dragon_storm", "name": "Thunder Dragon Storm", "description": "Lightning tempest with mythical dragon roaring entrance", "price": 15000, "isFree": false, "currency": "coin", "minLevel": 3, "vipRequirement": 0},
+    {"id": "anim_royal_carriage", "name": "Diamond Royal Carriage", "description": "Enchanted diamond royal carriage with fireworks", "price": 10000, "isFree": false, "currency": "coin", "minLevel": 1, "vipRequirement": 1},
+    {"id": "anim_galaxy_spaceship", "name": "Galactic Cruiser Mothership", "description": "Cosmic hyperspace warp-jump entrance effect", "price": 25000, "isFree": false, "currency": "coin", "minLevel": 5, "vipRequirement": 2},
+  ];
   List<Map<String, dynamic>> _storeBubbles = [
     {"id": "bubble_cyber", "name": "Cyber Neon Bubble", "price": 0, "isFree": true, "currency": "coin", "vipRequirement": 0},
     {"id": "bubble_emerald", "name": "Emerald Velvet Bubble", "price": 1200, "isFree": false, "currency": "coin", "vipRequirement": 0},
@@ -51,10 +68,12 @@ class _BackpackViewState extends State<BackpackView> {
   @override
   void initState() {
     super.initState();
+    _activeBackpackTab = widget.initialTab;
     _selectedFrameId = (widget.initialFrame != null && widget.initialFrame!.isNotEmpty)
         ? widget.initialFrame!
         : (getstorage.read("currentFrame")?.toString() ?? '');
     _selectedBubbleId = (getstorage.read("chatBubble") ?? "").toString();
+    _selectedAnimId = (getstorage.read("equippedEntryAnimation") ?? "").toString();
     _resolvedImage = widget.userImage ?? userProfile.value;
     _seedLocalVipFrames();
     _fetchUserFrames();
@@ -95,7 +114,30 @@ class _BackpackViewState extends State<BackpackView> {
         }
       }
     } catch (_) {}
+    try {
+      final aRes = await http.get(Uri.parse("${Constant.BASE_URL}user/animations"), headers: AuthHeaders.headers());
+      if (aRes.statusCode == 200) {
+        final aJson = jsonDecode(aRes.body);
+        if (aJson["status"] == true && aJson["animations"] is List && (aJson["animations"] as List).isNotEmpty) {
+          final parsed = (aJson["animations"] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          if (mounted) setState(() => _storeAnimations = parsed);
+        }
+      }
+    } catch (_) {}
     if (userID.isEmpty) return;
+    try {
+      final dRes = await http.get(Uri.parse("${Constant.BASE_URL}user/dressups?userId=$userID"), headers: AuthHeaders.headers());
+      if (dRes.statusCode == 200) {
+        final dJson = jsonDecode(dRes.body);
+        if (dJson["status"] == true && mounted) {
+          setState(() {
+            _dressupCatalog = dJson["catalog"] ?? [];
+            _unlockedDressups = List<String>.from(dJson["unlockedDressups"] ?? ["casual_tank"]);
+            _currentDressup = (dJson["currentDressup"] ?? "casual_tank").toString();
+          });
+        }
+      }
+    } catch (_) {}
     try {
       final profileUri = Uri.parse("${Constant.BASE_URL}${Constant.userProfileUrl}").replace(
         queryParameters: {"loginUserId": userID, "profileUserId": userID},
@@ -112,6 +154,10 @@ class _BackpackViewState extends State<BackpackView> {
           setState(() {
             _unlockedFrames = List<String>.from(u["purchasedFrames"] ?? []);
             _unlockedBubbles = List<String>.from(u["purchasedChatBubbles"] ?? []);
+            _unlockedAnimations = List<String>.from(u["purchasedAnimations"] ?? []);
+            if (u["unlockedDressups"] is List) {
+              _unlockedDressups = List<String>.from(u["unlockedDressups"]);
+            }
             if (!_unlockedBubbles.contains('bubble_cyber')) {
               _unlockedBubbles.add('bubble_cyber');
             }
@@ -122,6 +168,13 @@ class _BackpackViewState extends State<BackpackView> {
             if (u["chatBubble"] != null) {
               _selectedBubbleId = u["chatBubble"].toString();
               getstorage.write("chatBubble", _selectedBubbleId);
+            }
+            if (u["equippedEntryAnimation"] != null && u["equippedEntryAnimation"].toString().isNotEmpty) {
+              _selectedAnimId = u["equippedEntryAnimation"].toString();
+              getstorage.write("equippedEntryAnimation", _selectedAnimId);
+            }
+            if (u["currentDressup"] != null && u["currentDressup"].toString().isNotEmpty) {
+              _currentDressup = u["currentDressup"].toString();
             }
             if ((_resolvedImage.isEmpty) && u["profileImage"] != null) {
               _resolvedImage = u["profileImage"].toString();
@@ -340,7 +393,11 @@ class _BackpackViewState extends State<BackpackView> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        "Avatar Frames: ${allFrames.length}  •  Owned: ${_unlockedFrames.length}",
+                        _activeBackpackTab == 2
+                            ? "Entrance Effects: ${_storeAnimations.length}  •  Owned: ${_unlockedAnimations.length}"
+                            : _activeBackpackTab == 3
+                                ? "Dress Up Outfits: ${_dressupCatalog.length}  •  Owned: ${_unlockedDressups.length}"
+                                : "Avatar Frames: ${allFrames.length}  •  Owned: ${_unlockedFrames.length}",
                         style: const TextStyle(color: Color(0xFFFFD700), fontSize: 11, fontWeight: FontWeight.bold),
                       ),
                     ],
@@ -350,7 +407,7 @@ class _BackpackViewState extends State<BackpackView> {
             ),
           ),
 
-          // Filter Chips (Frames / Chat Bubbles + All / Owned)
+          // Filter Chips (Frames / Chat Bubbles / Entrance Effects / Dress Up + All / Owned)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             child: SingleChildScrollView(
@@ -373,6 +430,24 @@ class _BackpackViewState extends State<BackpackView> {
                     backgroundColor: const Color(0xFF1E1A34),
                     labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                     onSelected: (_) => setState(() => _activeBackpackTab = 1),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text("✨ Entrance", style: TextStyle(fontSize: 12)),
+                    selected: _activeBackpackTab == 2,
+                    selectedColor: const Color(0xFF7B3AF5),
+                    backgroundColor: const Color(0xFF1E1A34),
+                    labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    onSelected: (_) => setState(() => _activeBackpackTab = 2),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text("👗 Dress Up", style: TextStyle(fontSize: 12)),
+                    selected: _activeBackpackTab == 3,
+                    selectedColor: const Color(0xFF7B3AF5),
+                    backgroundColor: const Color(0xFF1E1A34),
+                    labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    onSelected: (_) => setState(() => _activeBackpackTab = 3),
                   ),
                   const SizedBox(width: 12),
                   ChoiceChip(
@@ -399,11 +474,15 @@ class _BackpackViewState extends State<BackpackView> {
 
           const Divider(height: 1, color: Colors.white12),
 
-          // Inventory Grid / Chat Bubbles
+          // Inventory Grid / Chat Bubbles / Entrance Effects / Dress Up
           Expanded(
             child: _activeBackpackTab == 1
                 ? _buildBubblesGrid()
-                : visibleFrames.isEmpty
+                : _activeBackpackTab == 2
+                    ? _buildEntranceEffectsList()
+                    : _activeBackpackTab == 3
+                        ? _buildDressupGrid()
+                        : visibleFrames.isEmpty
                 ? Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -650,6 +729,345 @@ class _BackpackViewState extends State<BackpackView> {
           ),
         );
       },
+    );
+  }
+
+  Future<void> _equipOrBuyAnimation(Map<String, dynamic> anim) async {
+    final String animId = (anim["id"] ?? "").toString();
+    final bool isOwned = _unlockedAnimations.contains(animId);
+    final int price = int.tryParse((anim["price"] ?? 0).toString()) ?? 0;
+    final int minLvl = int.tryParse((anim["minLevel"] ?? 1).toString()) ?? 1;
+    final int vipReq = int.tryParse((anim["vipRequirement"] ?? 0).toString()) ?? 0;
+    final bool isFree = anim["isFree"] == true || (price == 0 && minLvl <= 1 && vipReq == 0);
+
+    setState(() => _isLoading = true);
+    try {
+      final endpoint = (isOwned || isFree) ? "user/setAnimation" : "user/buyAnimation";
+      final res = await http.post(
+        Uri.parse("${Constant.BASE_URL}$endpoint"),
+        headers: AuthHeaders.headers(json: true),
+        body: jsonEncode({"userId": userID, "animationId": animId}),
+      );
+      final data = jsonDecode(res.body);
+      if (!mounted) return;
+      if (data["status"] == true) {
+        getstorage.write("equippedEntryAnimation", animId);
+        _refreshProfileController();
+        Fluttertoast.showToast(msg: data["message"] ?? "✨ Entrance Effect equipped!");
+        setState(() {
+          _selectedAnimId = animId;
+          if (!_unlockedAnimations.contains(animId)) _unlockedAnimations.add(animId);
+        });
+      } else {
+        Fluttertoast.showToast(msg: data["message"] ?? "Requirements not met");
+      }
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Error updating entrance effect: $e");
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  IconData _iconForAnim(String id) {
+    if (id.contains("car")) return Icons.directions_car;
+    if (id.contains("dragon") || id.contains("thunder")) return Icons.flash_on;
+    if (id.contains("carriage") || id.contains("royal")) return Icons.star;
+    if (id.contains("space") || id.contains("galaxy") || id.contains("rocket")) return Icons.rocket_launch;
+    return Icons.local_fire_department;
+  }
+
+  Widget _buildEntranceEffectsList() {
+    const palette = [Colors.amber, Colors.cyanAccent, Colors.deepOrangeAccent, Colors.purpleAccent, Colors.blueAccent];
+    final visible = _showOwnedOnly
+        ? _storeAnimations.where((a) => _unlockedAnimations.contains((a["id"] ?? "").toString())).toList()
+        : _storeAnimations;
+
+    if (visible.isEmpty) {
+      return Center(
+        child: Text(
+          "No owned entrance effects yet",
+          style: TextStyle(color: ThemeColor.white.withOpacity(0.6), fontSize: 15),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(14),
+      itemCount: visible.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (ctx, i) {
+        final anim = visible[i];
+        final id = (anim["id"] ?? "").toString();
+        final name = (anim["name"] ?? "Entrance Effect").toString();
+        final desc = (anim["description"] ?? "").toString();
+        final int price = int.tryParse((anim["price"] ?? 0).toString()) ?? 0;
+        final int minLvl = int.tryParse((anim["minLevel"] ?? 1).toString()) ?? 1;
+        final int vipReq = int.tryParse((anim["vipRequirement"] ?? 0).toString()) ?? 0;
+        final bool isFree = anim["isFree"] == true || (price == 0 && minLvl <= 1 && vipReq == 0);
+        final String currency = (anim["currency"] ?? "coin").toString();
+        final bool isSelected = _selectedAnimId == id;
+        final bool isOwned = _unlockedAnimations.contains(id);
+        final Color color = palette[i % palette.length];
+
+        String reqText = isFree ? "FREE" : (price > 0 ? "$price ${currency == 'diamond' ? '💎' : 'Coins'}" : "");
+        if (minLvl > 1) reqText = reqText.isEmpty ? "Lv.$minLvl+" : "$reqText • Lv.$minLvl+";
+        if (vipReq > 0) reqText = reqText.isEmpty ? "VIP $vipReq+" : "$reqText • VIP $vipReq+";
+
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isSelected ? const Color(0xFF382D60) : const Color(0xFF1E1A34),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isSelected ? color : Colors.white12,
+              width: isSelected ? 1.8 : 1.0,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.2),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(_iconForAnim(id), color: color, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: TextStyle(
+                        color: isSelected ? color : Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    if (desc.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(desc, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                    ],
+                    if (reqText.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        reqText,
+                        style: TextStyle(
+                          color: isFree ? Colors.greenAccent : Colors.amberAccent,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton(
+                onPressed: () => _equipOrBuyAnimation(anim),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isSelected
+                      ? Colors.green
+                      : (isOwned || isFree ? color.withOpacity(0.85) : const Color(0xFF7B3AF5)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: Text(
+                  isSelected ? "Active" : (isOwned ? "Equip" : (isFree ? "Free" : "Buy")),
+                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _equipOrBuyDressup(Map<String, dynamic> item, {bool claimFree = false}) async {
+    final String itemId = (item['id'] ?? '').toString();
+    final bool isOwned = _unlockedDressups.contains(itemId);
+    final String endpoint = claimFree
+        ? "user/claimDressup"
+        : (isOwned ? "user/equipDressup" : "user/buyDressup");
+
+    setState(() => _isLoading = true);
+    try {
+      final res = await http.post(
+        Uri.parse("${Constant.BASE_URL}$endpoint"),
+        headers: AuthHeaders.headers(json: true),
+        body: jsonEncode({"userId": userID, "dressupId": itemId}),
+      );
+      final data = jsonDecode(res.body);
+      if (!mounted) return;
+      if (data['status'] == true) {
+        setState(() {
+          if (!_unlockedDressups.contains(itemId)) _unlockedDressups.add(itemId);
+          _currentDressup = itemId;
+        });
+        _refreshProfileController();
+        Fluttertoast.showToast(msg: data['message'] ?? "Avatar outfit equipped!");
+      } else {
+        Fluttertoast.showToast(msg: data['message'] ?? "Action failed");
+      }
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Error updating outfit: $e");
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Widget _buildDressupGrid() {
+    final filtered = _showOwnedOnly
+        ? _dressupCatalog.where((item) => _unlockedDressups.contains((item['id'] ?? '').toString())).toList()
+        : _dressupCatalog;
+
+    if (filtered.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.checkroom_rounded, color: ThemeColor.white.withOpacity(0.25), size: 64),
+              const SizedBox(height: 12),
+              Text(
+                _showOwnedOnly ? "No owned outfits yet" : "Open Wardrobe Store to browse outfits",
+                textAlign: TextAlign.center,
+                style: TextStyle(color: ThemeColor.white.withOpacity(0.7), fontSize: 14),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton.icon(
+                onPressed: () {
+                  DressupStoreBottomSheet.show(
+                    context,
+                    onEquipped: () {
+                      _fetchUserFrames();
+                      _refreshProfileController();
+                    },
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF7B3AF5),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.storefront, color: Colors.white, size: 18),
+                label: const Text("Open Wardrobe Store", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        Expanded(
+          child: GridView.builder(
+            padding: const EdgeInsets.all(14),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisExtent: 215,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+            ),
+            itemCount: filtered.length,
+            itemBuilder: (context, index) {
+              final item = Map<String, dynamic>.from(filtered[index] as Map);
+              final id = (item['id'] ?? '').toString();
+              final isCurrent = _currentDressup == id;
+              final isOwned = _unlockedDressups.contains(id);
+              final bool isEligible = item['isClaimEligible'] == true;
+              final String imgSrc = (userGender.toLowerCase().trim() == "female" &&
+                      (item['femaleImageUrl'] ?? '').toString().trim().isNotEmpty)
+                  ? item['femaleImageUrl'].toString()
+                  : ((item['imageUrl'] ?? '').toString().trim().isNotEmpty
+                      ? item['imageUrl'].toString()
+                      : Avatar3DDressupWidget.resolveSourceForOutfit(id, userGender));
+
+              return Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: isCurrent ? const Color(0xFF382D60) : const Color(0xFF1E1A34),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: isCurrent ? Colors.greenAccent : Colors.white12,
+                    width: isCurrent ? 1.8 : 1.0,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: AppMediaImage(imgSrc, fit: BoxFit.contain),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      (item['name'] ?? 'Outfit').toString(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    if (isCurrent)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.greenAccent.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          "EQUIPPED",
+                          style: TextStyle(color: Colors.greenAccent, fontSize: 10, fontWeight: FontWeight.bold),
+                        ),
+                      )
+                    else if (isOwned)
+                      ElevatedButton(
+                        onPressed: () => _equipOrBuyDressup(item),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF7C4DFF),
+                          minimumSize: const Size(64, 28),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        child: const Text("Equip", style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                      )
+                    else if (isEligible)
+                      ElevatedButton(
+                        onPressed: () => _equipOrBuyDressup(item, claimFree: true),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF00C853),
+                          minimumSize: const Size(64, 28),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        child: const Text("🎁 Claim Free", style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                      )
+                    else
+                      ElevatedButton(
+                        onPressed: () => _equipOrBuyDressup(item),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.amber[800],
+                          minimumSize: const Size(64, 28),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        child: Text(
+                          (item['price'] ?? 0) == 0 ? "Free Event" : "Buy ${item['price']} 🪙",
+                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
