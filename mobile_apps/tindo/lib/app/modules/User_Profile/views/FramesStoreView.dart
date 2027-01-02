@@ -8,6 +8,7 @@ import 'package:chat_all_u_can/app/routes/app_pages.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../../API_Services/app_url.dart';
+import '../../../API_Services/auth_headers.dart';
 
 enum ItemCategory { purchasable, roomTasks, vip, pkBattle, challenge }
 
@@ -226,9 +227,9 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
 
   Future<void> _fetchLiveStoreCatalog() async {
     try {
-      final fRes = await http.get(Uri.parse("${Constant.BASE_URL}user/frames"), headers: {"key": Constant.SECRET_KEY});
-      final aRes = await http.get(Uri.parse("${Constant.BASE_URL}user/animations"), headers: {"key": Constant.SECRET_KEY});
-      final bRes = await http.get(Uri.parse("${Constant.BASE_URL}user/storeBubbles"), headers: {"key": Constant.SECRET_KEY});
+      final fRes = await http.get(Uri.parse("${Constant.BASE_URL}user/frames"), headers: AuthHeaders.headers());
+      final aRes = await http.get(Uri.parse("${Constant.BASE_URL}user/animations"), headers: AuthHeaders.headers());
+      final bRes = await http.get(Uri.parse("${Constant.BASE_URL}user/storeBubbles"), headers: AuthHeaders.headers());
 
       if (bRes.statusCode == 200) {
         final bJson = jsonDecode(bRes.body);
@@ -386,7 +387,7 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}user/buyFrame"),
-        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "userId": userID,
           "frameId": frame.id,
@@ -432,7 +433,7 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}user/setFrame"),
-        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "userId": userID,
           "frameId": frame.id,
@@ -464,7 +465,7 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}user/buyAnimation"),
-        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "userId": userID,
           "animationId": anim.id,
@@ -497,7 +498,7 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}user/setAnimation"),
-        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "userId": userID,
           "animationId": anim.id,
@@ -1034,7 +1035,7 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}user/buyBubble"),
-        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({"userId": userID, "bubbleId": bId}),
       );
       final data = jsonDecode(response.body);
@@ -1061,7 +1062,7 @@ class _FramesStoreViewState extends State<FramesStoreView> with SingleTickerProv
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}user/setBubble"),
-        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({"userId": userID, "bubbleId": bubbleId}),
       );
       final data = jsonDecode(response.body);

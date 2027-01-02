@@ -610,7 +610,7 @@ class _BackpackViewState extends State<BackpackView> {
           : (isUnlocked || bubble["isFree"] == true ? "user/setBubble" : "user/buyBubble");
       final res = await http.post(
         Uri.parse("${Constant.BASE_URL}$endpoint"),
-        headers: {"Content-Type": "application/json", "key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({"userId": userID, "bubbleId": isSelected ? "" : bId}),
       );
       final data = jsonDecode(res.body);
