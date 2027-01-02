@@ -21,6 +21,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
 import 'package:chat_all_u_can/app/services/remote_asset_service.dart';
 import 'package:chat_all_u_can/app/custom/seat_request_dialog.dart';
+import 'GiftAnimationOverlay.dart';
 
 import 'package:get/get.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
@@ -105,6 +106,8 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
   bool _leaveSent = false;
   final _users = <int>[];
   bool isGiftShowing = false;
+  Widget? _activeGiftAnimation;
+  int _pendingGiftCoinDeduction = 0;
   String gift = "";
   String count = "";
   String senderUserName = "";
@@ -242,6 +245,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       "kickUser",
       "reaction",
       "gift",
+      "liveGift",
       "giftRejected",
       "requestSeat",
       "seatUpdate",
@@ -255,26 +259,36 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
     }
 
     s.on("giftRejected", (data) {
-      if (!mounted || data is! Map) return;
-      if (data["coin"] != null) {
-        userCoins.value = num.tryParse(data["coin"].toString())?.toInt() ?? userCoins.value;
+      if (!mounted) return;
+      if (data is Map) {
+        if (data["coin"] != null) {
+          userCoins.value = num.tryParse(data["coin"].toString())?.toInt() ?? userCoins.value;
+          getstorage.write("UserCoins", userCoins.value);
+        } else if (_pendingGiftCoinDeduction > 0) {
+          userCoins.value += _pendingGiftCoinDeduction;
+          getstorage.write("UserCoins", userCoins.value);
+        }
+        _pendingGiftCoinDeduction = 0;
+        if (data["diamond"] != null) {
+          userDiamond.value = num.tryParse(data["diamond"].toString())?.toInt() ?? userDiamond.value;
+          getstorage.write("UserDiamond", userDiamond.value);
+        }
+        if (data["vipCoinBalance"] != null) {
+          userVipCoins.value = num.tryParse(data["vipCoinBalance"].toString())?.toInt() ?? userVipCoins.value;
+        }
+        if (data["starBalance"] != null) {
+          userVipStars.value = num.tryParse(data["starBalance"].toString())?.toInt() ?? userVipStars.value;
+        }
+        Fluttertoast.showToast(
+          msg: (data["message"] ?? "Gift could not be sent").toString(),
+          backgroundColor: Colors.redAccent,
+          textColor: Colors.white,
+        );
+      } else if (_pendingGiftCoinDeduction > 0) {
+        userCoins.value += _pendingGiftCoinDeduction;
         getstorage.write("UserCoins", userCoins.value);
+        _pendingGiftCoinDeduction = 0;
       }
-      if (data["diamond"] != null) {
-        userDiamond.value = num.tryParse(data["diamond"].toString())?.toInt() ?? userDiamond.value;
-        getstorage.write("UserDiamond", userDiamond.value);
-      }
-      if (data["vipCoinBalance"] != null) {
-        userVipCoins.value = num.tryParse(data["vipCoinBalance"].toString())?.toInt() ?? userVipCoins.value;
-      }
-      if (data["starBalance"] != null) {
-        userVipStars.value = num.tryParse(data["starBalance"].toString())?.toInt() ?? userVipStars.value;
-      }
-      Fluttertoast.showToast(
-        msg: (data["message"] ?? "Gift could not be sent").toString(),
-        backgroundColor: Colors.redAccent,
-        textColor: Colors.white,
-      );
     });
 
     s.onConnect((data1) {
@@ -403,14 +417,46 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
       }
     });
 
-    s.on("gift", (data) {
-      if (!mounted || data is! List || data.length < 3) return;
-      final giftPayload = data[0] is Map ? data[0] as Map : const {};
-      final receiverPayload = data[2] is Map ? data[2] as Map : const {};
+    void handleIncomingGift(dynamic data) {
+      if (!mounted) return;
+      if (data is List && data.isNotEmpty && data[0] == null) {
+        if (_pendingGiftCoinDeduction > 0) {
+          userCoins.value += _pendingGiftCoinDeduction;
+          getstorage.write("UserCoins", userCoins.value);
+          _pendingGiftCoinDeduction = 0;
+        }
+        final errMsg = (data.length > 1 ? data[1] : "Gift could not be sent").toString();
+        Fluttertoast.showToast(msg: errMsg, backgroundColor: Colors.redAccent, textColor: Colors.white);
+        return;
+      }
+      Map<String, dynamic> giftPayload = {};
+      Map<String, dynamic> senderPayload = {};
+      Map<String, dynamic> receiverPayload = {};
+      if (data is List && data.isNotEmpty) {
+        if (data[0] is Map) giftPayload = Map<String, dynamic>.from(data[0] as Map);
+        if (data.length > 1 && data[1] is Map) senderPayload = Map<String, dynamic>.from(data[1] as Map);
+        if (data.length > 2 && data[2] is Map) receiverPayload = Map<String, dynamic>.from(data[2] as Map);
+      } else if (data is Map) {
+        giftPayload = Map<String, dynamic>.from(data);
+      }
+      if (giftPayload.isEmpty && senderPayload.isEmpty) return;
+
       final giftObj = giftPayload["gift"] is Map ? giftPayload["gift"] as Map : const {};
       final int coin = int.tryParse((giftPayload["coin"] ?? 0).toString()) ?? 0;
       final int parsedCount = int.tryParse((giftPayload["count"] ?? 1).toString()) ?? 1;
-      final String img = (giftObj["image"] ?? "").toString();
+      final String img = (giftObj["image"] ?? giftPayload["giftImage"] ?? "").toString();
+      final String sId = (giftPayload["senderUserId"] ?? senderPayload["_id"] ?? "").toString();
+      final String sName = (giftPayload["senderUserName"] ?? senderPayload["name"] ?? "User").toString();
+      final String sImage = (giftPayload["senderUserImage"] ?? senderPayload["profileImage"] ?? "").toString();
+      final String rName = (giftPayload["receiverUserName"] ?? receiverPayload["name"] ?? "Host").toString();
+      final String gName = (giftObj["name"] ?? "Gift").toString();
+      final String gAnim = (giftObj["animation"] ?? "").toString();
+      final String gAnimType = (giftObj["animationType"] ?? "none").toString();
+      final String gAnimStyle = (giftObj["animationStyle"] ?? "pulse_aura").toString();
+
+      if (sId == userID) {
+        _pendingGiftCoinDeduction = 0;
+      }
 
       setState(() {
         thisLiveCoin = thisLiveCoin + coin;
@@ -418,26 +464,37 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
           userCoins.value = num.tryParse("${receiverPayload["coin"]}")?.toInt() ?? userCoins.value;
         }
         count = parsedCount.toString();
-        senderUserName = (giftPayload["senderUserName"] ?? "User").toString();
-        gift = img.isNotEmpty ? "${Constant.BASE_URL}$img" : "";
-        isGiftShowing = true;
+        senderUserName = sName;
+        gift = img.isNotEmpty ? Constant.resolveImage(img) : "";
+
+        _activeGiftAnimation = GiftAnimationOverlay(
+          senderName: sName,
+          senderImage: sImage,
+          recipientName: rName,
+          giftName: gName,
+          giftImage: img,
+          animationUrl: gAnim,
+          animationType: gAnimType,
+          animationStyle: gAnimStyle,
+          isAsset: img.startsWith("Images/") || img.startsWith("assets/"),
+          multiplier: parsedCount,
+          onDismiss: () {
+            if (mounted) setState(() => _activeGiftAnimation = null);
+          },
+        );
 
         final int totalDiamonds = parsedCount * coin;
         dummyCommentList.add(HostComment(
             image: img,
             user: senderUserName,
             message: "Sent $count gift - $totalDiamonds coins received 💎",
-            userID: (giftPayload["senderUserId"] ?? "").toString(),
+            userID: sId,
             totalViews: 0));
       });
-      Future.delayed(const Duration(seconds: 5)).then((value) {
-        if (mounted) {
-          setState(() {
-            isGiftShowing = false;
-          });
-        }
-      });
-    });
+    }
+
+    s.on("gift", handleIncomingGift);
+    s.on("liveGift", handleIncomingGift);
 
     s.on("requestSeat", (data) {
       log("Seat Request Received (VideoLiveScreen): $data");
@@ -1003,6 +1060,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
             ),
           ),
 
+          if (_activeGiftAnimation != null) _activeGiftAnimation!,
           if (isGiftShowing) renderGiftOverlay(),
           // Reaction Overlay Layer
           ..._reactions,
@@ -1672,6 +1730,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                         "coin": price,
                         "count": 1,
                       });
+                      _pendingGiftCoinDeduction = price;
                       userCoins.value = (userCoins.value - price).toInt();
                       getstorage.write("UserCoins", userCoins.value);
                       Get.back(); // close dialog
