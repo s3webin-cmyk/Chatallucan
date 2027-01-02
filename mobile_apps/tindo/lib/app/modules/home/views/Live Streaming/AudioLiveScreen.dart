@@ -366,6 +366,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
   final Set<String> _pendingSeatRequestUsers = {};
   String _engineErrorMsg = "";
   final _users = <int>[];
+  Set<String> _speakingUserIds = {};
+  Set<int> _speakingAgoraUids = {};
+  Timer? _speakingClearTimer;
   bool isGiftShowing = false;
   String gift = "";
   String count = "";
@@ -846,12 +849,26 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
     );
   }
 
+  bool _isSeatSpeaking(dynamic seat) {
+    if (seat == null || seat['userId'] == null) return false;
+    if (seat['isMuted'] == true) return false;
+    final uidStr = seat['userId'].toString().trim();
+    if (uidStr.isNotEmpty && _speakingUserIds.contains(uidStr)) return true;
+    final agoraUid = int.tryParse((seat['agoraUID'] ?? '').toString());
+    if (agoraUid != null && agoraUid != 0 && _speakingAgoraUids.contains(agoraUid)) {
+      return true;
+    }
+    return false;
+  }
+
   Widget _buildRedChairSeat(int index, {double cellWidth = 54.0}) {
     var seat = seats.length > index ? seats[index] : null;
     bool isLocked = seat != null ? parseSafeBool(seat["isLocked"]) : false;
     bool isEmpty = seat == null || seat["userId"] == null || seat["userId"].toString().isEmpty || seat["userId"].toString() == "null";
     bool isMe = seat != null && seat["userId"] == userID;
     bool isHost = _isHostOrRoomAdmin;
+    bool isSpeaking = !isEmpty && _isSeatSpeaking(seat);
+    bool isSeatMuted = seat != null && seat["isMuted"] == true;
     final double chairW = (cellWidth * 0.78).clamp(32.0, 46.0);
     final double chairH = (chairW * 1.13).clamp(36.0, 52.0);
     final double innerW = (chairW * 0.65).clamp(22.0, 30.0);
@@ -999,16 +1016,25 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                 ],
               ),
               boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.5),
-                  spreadRadius: 1,
-                  blurRadius: 4,
-                  offset: const Offset(0, 2),
-                ),
+                if (isSpeaking)
+                  BoxShadow(
+                    color: const Color(0xFF2979FF).withOpacity(0.7),
+                    spreadRadius: 2,
+                    blurRadius: 10,
+                  )
+                else
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.5),
+                    spreadRadius: 1,
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
               ],
               border: Border.all(
-                color: isLocked ? Colors.amber : const Color(0xFFFF4444),
-                width: isLocked ? 1.5 : 1,
+                color: isSpeaking
+                    ? const Color(0xFF2979FF)
+                    : (isLocked ? Colors.amber : const Color(0xFFFF4444)),
+                width: isSpeaking ? 2.0 : (isLocked ? 1.5 : 1),
               ),
             ),
             child: Stack(
@@ -1064,6 +1090,37 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                     ),
                   ),
                 ),
+                if (!isEmpty && isSeatMuted)
+                  Positioned(
+                    bottom: 2,
+                    right: 2,
+                    child: Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+                      child: const Icon(Icons.mic_off, color: Colors.white, size: 10),
+                    ),
+                  )
+                else if (isSpeaking)
+                  Positioned(
+                    bottom: 2,
+                    right: 2,
+                    child: Container(
+                      padding: const EdgeInsets.all(2.5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2979FF),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF2979FF).withOpacity(0.75),
+                            blurRadius: 6,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      ),
+                      child: const Icon(Icons.mic, color: Colors.white, size: 10),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1072,7 +1129,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             width: labelW,
             child: Text(
               isEmpty ? "◂ ${index + 1} ▸" : (seat?["name"] ?? "◂ ${index + 1} ▸"),
-              style: const TextStyle(color: Colors.white70, fontSize: 8.5, fontWeight: FontWeight.bold),
+              style: const TextStyle(color: Colors.white70, fontSize: 9.5, fontWeight: FontWeight.bold),
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1081,17 +1138,19 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
           if (!isEmpty)
             SizedBox(
               width: labelW,
-              child: Text(
-                () {
-                  final uq = (seat?["uniqueId"] ?? "").toString().trim();
-                  final uid = (seat?["userId"] ?? "").toString().trim();
-                  if (uq.isEmpty && uid.isEmpty) return "";
-                  return "ID:${formatNumericId(uid, preferredNumeric: uq)}";
-                }(),
-                style: const TextStyle(color: Colors.amberAccent, fontSize: 7.5, fontWeight: FontWeight.w600),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  () {
+                    final uq = (seat?["uniqueId"] ?? "").toString().trim();
+                    final uid = (seat?["userId"] ?? "").toString().trim();
+                    if (uq.isEmpty && uid.isEmpty) return "";
+                    return "ID:${formatNumericId(uid, preferredNumeric: uq)}";
+                  }(),
+                  style: const TextStyle(color: Colors.amberAccent, fontSize: 10.0, fontWeight: FontWeight.w700),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                ),
               ),
             ),
         ],
@@ -3369,6 +3428,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         await _engine.enableAudio();
         await _engine.enableLocalAudio(true);
         await _engine.disableVideo();
+        await _engine.enableAudioVolumeIndication(
+          interval: 250,
+          smooth: 3,
+          reportVad: true,
+        );
         await _engine.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
         await _engine.setClientRole(role: widget.clientRole);
         await enableAgoraSpeakerphone(_engine);
@@ -3449,6 +3513,64 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         if (mounted) {
           setState(() {
             _users.remove(uid);
+            _speakingAgoraUids.remove(uid);
+          });
+        }
+      },
+      onAudioVolumeIndication: (connection, speakers, speakerNumber, totalVolume) {
+        if (!mounted) return;
+        const int speakingThreshold = 15;
+        final Set<String> nextUsers = {};
+        final Set<int> nextAgoraUids = {};
+
+        for (final speaker in speakers) {
+          final int vol = speaker.volume ?? 0;
+          final int? sUid = speaker.uid;
+          if (vol <= speakingThreshold || sUid == null) continue;
+
+          if (sUid == 0) {
+            if (!isMicMuted && !muted && userID.isNotEmpty) {
+              nextUsers.add(userID);
+            }
+          } else {
+            nextAgoraUids.add(sUid);
+            final String uidStr = sUid.toString();
+            for (final seat in seats) {
+              if (seat is Map && seat['userId'] != null) {
+                final String seatUid = seat['userId'].toString().trim();
+                final int? seatAgoraUid = int.tryParse((seat['agoraUID'] ?? '').toString());
+                if ((seatAgoraUid != null && seatAgoraUid == sUid) || seatUid == uidStr) {
+                  nextUsers.add(seatUid);
+                }
+              }
+            }
+            if (widget.liveHostId.isNotEmpty && widget.liveHostId == uidStr) {
+              nextUsers.add(widget.liveHostId);
+            }
+          }
+        }
+
+        _speakingClearTimer?.cancel();
+        if (nextUsers.isNotEmpty || nextAgoraUids.isNotEmpty) {
+          _speakingClearTimer = Timer(const Duration(milliseconds: 800), () {
+            if (mounted && (_speakingUserIds.isNotEmpty || _speakingAgoraUids.isNotEmpty)) {
+              setState(() {
+                _speakingUserIds = {};
+                _speakingAgoraUids = {};
+              });
+            }
+          });
+        }
+
+        final bool changed = nextUsers.length != _speakingUserIds.length ||
+            !nextUsers.containsAll(_speakingUserIds) ||
+            nextAgoraUids.length != _speakingAgoraUids.length ||
+            !nextAgoraUids.containsAll(_speakingAgoraUids);
+
+        if (changed) {
+          setState(() {
+            _speakingUserIds = nextUsers;
+            _speakingAgoraUids = nextAgoraUids;
           });
         }
       },
@@ -3457,6 +3579,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
 
   @override
   void dispose() {
+    _speakingClearTimer?.cancel();
     _stayTimer?.cancel();
     _intimacyTimer?.cancel();
     _pkTimer?.cancel();
@@ -3747,9 +3870,11 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                                                 "ID:${formatNumericId(widget.liveRoomId.isNotEmpty ? widget.liveRoomId : widget.mongoID, preferredNumeric: _roomNumber)}",
                                                 style: const TextStyle(
                                                   color: Colors.white,
-                                                  fontWeight: FontWeight.w600,
-                                                  fontSize: 9,
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 11.5,
+                                                  shadows: [Shadow(color: Colors.black45, blurRadius: 2, offset: Offset(0.5, 0.5))],
                                                 ),
+                                                maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                               ),
                                             ],
@@ -4397,7 +4522,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                       final double cellW = (availW / 5).floorToDouble();
                       final double maxAllowedSize = activeMicCount >= 16 ? 46.0 : (activeMicCount >= 12 ? 50.0 : 54.0);
                       final double dynamicSeatSize = (cellW * 0.72).clamp(32.0, maxAllowedSize);
-                      final double maxGridH = (screenH * (activeMicCount > 10 ? 0.34 : 0.28)).clamp(182.0, 290.0);
+                      final double maxGridH = (screenH * (activeMicCount > 10 ? 0.34 : 0.28)).clamp(200.0, 310.0);
                       return ConstrainedBox(
                         constraints: BoxConstraints(maxHeight: maxGridH),
                         child: SingleChildScrollView(
@@ -4874,6 +4999,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
         fontSize: seatFontSize,
         maxCellWidth: maxCellWidth,
         activeEmoji: _seatActiveEmoji[0],
+        isSpeaking: _isSeatSpeaking(hostSeatData),
       );
     }
     var seatData = seats.length > index
@@ -4905,6 +5031,7 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
       fontSize: seatFontSize,
       maxCellWidth: maxCellWidth,
       activeEmoji: _seatActiveEmoji[index],
+      isSpeaking: _isSeatSpeaking(seatData),
     );
   }
 
@@ -5583,6 +5710,9 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
             _bottomControl(isMicMuted ? Icons.mic_off : Icons.mic, () {
               setState(() {
                 isMicMuted = !isMicMuted;
+                if (isMicMuted && userID.isNotEmpty) {
+                  _speakingUserIds.remove(userID);
+                }
               });
               try {
                 _usableEngine?.muteLocalAudioStream(isMicMuted);
@@ -6782,6 +6912,7 @@ class SeatWidget extends StatelessWidget {
   final double fontSize;
   final double? maxCellWidth;
   final String? activeEmoji;
+  final bool isSpeaking;
 
   const SeatWidget({
     super.key,
@@ -6800,6 +6931,7 @@ class SeatWidget extends StatelessWidget {
     this.fontSize = 9.0,
     this.maxCellWidth,
     this.activeEmoji,
+    this.isSpeaking = false,
   });
 
   @override
@@ -7016,21 +7148,37 @@ class SeatWidget extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 if (!isEmpty)
-                  AvatarFrameWidget(
-                    imageUrl: (seat['profileImage'] != null && seat['profileImage'].toString().isNotEmpty)
-                        ? Constant.resolveImage(seat['profileImage'].toString())
+                  Container(
+                    padding: isSpeaking && seat['isMuted'] != true ? const EdgeInsets.all(2) : EdgeInsets.zero,
+                    decoration: isSpeaking && seat['isMuted'] != true
+                        ? BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: const Color(0xFF2979FF), width: 2.5),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF2979FF).withOpacity(0.65),
+                                blurRadius: 10,
+                                spreadRadius: 2,
+                              ),
+                            ],
+                          )
                         : null,
-                    size: size * 0.78,
-                    frameScale: 1.38,
-                    frameId: (seat['currentFrame'] != null)
-                        ? seat['currentFrame']
-                        : (seat['frame'] ?? (isMe ? getstorage.read("currentFrame") : null)),
-                    vipLevel: seat['vipLevel'] is int ? seat['vipLevel'] : (isMe ? userVipLevel.value : null),
-                    placeholder: Container(
-                      width: size * 0.78,
-                      height: size * 0.78,
-                      color: const Color(0xFF151525),
-                      child: const Icon(Icons.person, color: ThemeColor.white54, size: 22),
+                    child: AvatarFrameWidget(
+                      imageUrl: (seat['profileImage'] != null && seat['profileImage'].toString().isNotEmpty)
+                          ? Constant.resolveImage(seat['profileImage'].toString())
+                          : null,
+                      size: size * 0.78,
+                      frameScale: 1.38,
+                      frameId: (seat['currentFrame'] != null)
+                          ? seat['currentFrame']
+                          : (seat['frame'] ?? (isMe ? getstorage.read("currentFrame") : null)),
+                      vipLevel: seat['vipLevel'] is int ? seat['vipLevel'] : (isMe ? userVipLevel.value : null),
+                      placeholder: Container(
+                        width: size * 0.78,
+                        height: size * 0.78,
+                        color: const Color(0xFF151525),
+                        child: const Icon(Icons.person, color: ThemeColor.white54, size: 22),
+                      ),
                     ),
                   )
                 else
@@ -7091,6 +7239,28 @@ class SeatWidget extends StatelessWidget {
                       child: const Icon(Icons.mic_off,
                           color: Colors.white, size: 10),
                     ),
+                  )
+                else if (!isEmpty && isSpeaking)
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: Container(
+                      padding: const EdgeInsets.all(2.5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2979FF),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF2979FF).withOpacity(0.75),
+                            blurRadius: 6,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      ),
+                      child: const Icon(Icons.mic,
+                          color: Colors.white, size: 10),
+                    ),
                   ),
                 if (activeEmoji != null && activeEmoji!.isNotEmpty)
                   Positioned.fill(
@@ -7124,8 +7294,8 @@ class SeatWidget extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           SizedBox(
-            height: 24,
-            width: (maxCellWidth != null ? (maxCellWidth! - 2) : (size + 8)).clamp(34.0, 74.0),
+            height: 30,
+            width: (maxCellWidth != null ? maxCellWidth! : (size + 18)).clamp(48.0, 96.0),
             child: !isEmpty
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
@@ -7134,29 +7304,31 @@ class SeatWidget extends StatelessWidget {
                         seat['name'] ?? "User",
                         style: TextStyle(
                             color: ThemeColor.white,
-                            fontSize: fontSize,
+                            fontSize: (fontSize + 0.5).clamp(9.0, 11.0),
                             height: 1.15,
                             fontWeight: FontWeight.w500),
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      Text(
-                        () {
-                          final uq = (seat['uniqueId'] ?? "").toString().trim();
-                          if (uq.isNotEmpty && uq != "null") return "ID:$uq";
-                          final uid = (seat['userId'] ?? "").toString().trim();
-                          return uid.isNotEmpty ? "ID:${uid.length > 7 ? uid.substring(0, 7) : uid}" : "";
-                        }(),
-                        style: TextStyle(
-                          color: Colors.amberAccent,
-                          fontSize: (fontSize - 1.5).clamp(6.5, 9.0),
-                          height: 1.15,
-                          fontWeight: FontWeight.w600,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          () {
+                            final uq = (seat['uniqueId'] ?? "").toString().trim();
+                            final uid = (seat['userId'] ?? "").toString().trim();
+                            if (uq.isEmpty && uid.isEmpty) return "";
+                            return "ID:${formatNumericId(uid, preferredNumeric: uq)}";
+                          }(),
+                          style: TextStyle(
+                            color: Colors.amberAccent,
+                            fontSize: (fontSize + 1.0).clamp(9.5, 11.5),
+                            height: 1.15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
                         ),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   )
