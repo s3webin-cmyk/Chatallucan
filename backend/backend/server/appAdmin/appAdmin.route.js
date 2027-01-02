@@ -75,8 +75,10 @@ route.post("/assignUserToAgent", AppAdminController.assignUserToAgent);
 route.post("/assignVipFrame", AppAdminController.assignVipFrame);
 route.post("/approveCoins", AppAdminController.approveCoins);
 
-// Admin Email Management (Owner Only)
+// Admin Email & Permissions Management (Owner / Admins with canManageAdmins)
 route.post("/addAdminEmail", AppAdminController.addAdminEmail);
+route.post("/updateAdminPermissions", AppAdminController.updateAdminPermissions);
+route.put("/updateAdminPermissions", AppAdminController.updateAdminPermissions);
 route.post("/removeAdminEmail", AppAdminController.removeAdminEmail);
 
 // Official Badge & Dressup
