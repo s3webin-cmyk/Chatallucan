@@ -24,6 +24,7 @@ import 'dart:ui' as ui;
 import 'GraphicalGameIcon.dart';
 import 'LuxuryGiftSheet.dart';
 import 'LuxuryEmojiSheet.dart';
+import 'GiftAnimationOverlay.dart';
 import 'AudioLiveScreen.dart';
 import 'VideoRoomScreen.dart';
 import 'RoomModeBottomSheet.dart';
@@ -99,6 +100,12 @@ class TruthDareAudioScreen extends StatefulWidget {
             ? (giftNested['image'] ?? '')
             : (giftMap['giftImage'] ?? giftMap['image'] ?? ''))
         .toString();
+    final String giftName = (giftNested is Map ? (giftNested['name'] ?? 'Gift') : 'Gift').toString();
+    final String animationUrl = (giftNested is Map ? (giftNested['animation'] ?? '') : '').toString();
+    final String animationType = (giftNested is Map ? (giftNested['animationType'] ?? 'none') : 'none').toString();
+    final String animationStyle = (giftNested is Map ? (giftNested['animationStyle'] ?? 'pulse_aura') : 'pulse_aura').toString();
+    final String senderImage = (giftMap['senderUserImage'] ?? senderMap['profileImage'] ?? '').toString();
+    final String recipientName = (giftMap['receiverUserName'] ?? 'Player').toString();
 
     return {
       'coin': coin,
@@ -106,7 +113,13 @@ class TruthDareAudioScreen extends StatefulWidget {
       'totalDiamonds': coin * count,
       'senderUserName': senderUserName,
       'senderUserId': senderUserId,
+      'senderImage': senderImage,
+      'recipientName': recipientName,
+      'giftName': giftName,
       'giftImage': giftImage.isNotEmpty ? giftImage : 'Images/IconsImage/gift.png',
+      'animationUrl': animationUrl,
+      'animationType': animationType,
+      'animationStyle': animationStyle,
     };
   }
 
@@ -253,32 +266,43 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       "kickUser",
       "reaction",
       "gift",
+      "liveGift",
       "giftRejected",
     ]) {
       s.off(ev);
     }
 
     s.on("giftRejected", (data) {
-      if (!mounted || data is! Map) return;
-      if (data["coin"] != null) {
-        userCoins.value = num.tryParse(data["coin"].toString())?.toInt() ?? userCoins.value;
+      if (!mounted) return;
+      if (data is Map) {
+        if (data["coin"] != null) {
+          userCoins.value = num.tryParse(data["coin"].toString())?.toInt() ?? userCoins.value;
+          getstorage.write("UserCoins", userCoins.value);
+        } else if (_pendingGiftCoinDeduction > 0) {
+          userCoins.value += _pendingGiftCoinDeduction;
+          getstorage.write("UserCoins", userCoins.value);
+        }
+        _pendingGiftCoinDeduction = 0;
+        if (data["diamond"] != null) {
+          userDiamond.value = num.tryParse(data["diamond"].toString())?.toInt() ?? userDiamond.value;
+          getstorage.write("UserDiamond", userDiamond.value);
+        }
+        if (data["vipCoinBalance"] != null) {
+          userVipCoins.value = num.tryParse(data["vipCoinBalance"].toString())?.toInt() ?? userVipCoins.value;
+        }
+        if (data["starBalance"] != null) {
+          userVipStars.value = num.tryParse(data["starBalance"].toString())?.toInt() ?? userVipStars.value;
+        }
+        Fluttertoast.showToast(
+          msg: (data["message"] ?? "Gift could not be sent").toString(),
+          backgroundColor: Colors.redAccent,
+          textColor: Colors.white,
+        );
+      } else if (_pendingGiftCoinDeduction > 0) {
+        userCoins.value += _pendingGiftCoinDeduction;
         getstorage.write("UserCoins", userCoins.value);
+        _pendingGiftCoinDeduction = 0;
       }
-      if (data["diamond"] != null) {
-        userDiamond.value = num.tryParse(data["diamond"].toString())?.toInt() ?? userDiamond.value;
-        getstorage.write("UserDiamond", userDiamond.value);
-      }
-      if (data["vipCoinBalance"] != null) {
-        userVipCoins.value = num.tryParse(data["vipCoinBalance"].toString())?.toInt() ?? userVipCoins.value;
-      }
-      if (data["starBalance"] != null) {
-        userVipStars.value = num.tryParse(data["starBalance"].toString())?.toInt() ?? userVipStars.value;
-      }
-      Fluttertoast.showToast(
-        msg: (data["message"] ?? "Gift could not be sent").toString(),
-        backgroundColor: Colors.redAccent,
-        textColor: Colors.white,
-      );
     });
 
     s.onConnect((_) {
@@ -398,8 +422,18 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       }
     });
 
-    s.on("gift", (data) {
+    void handleIncomingGift(dynamic data) {
       if (!mounted) return;
+      if (data is List && data.isNotEmpty && data[0] == null) {
+        if (_pendingGiftCoinDeduction > 0) {
+          userCoins.value += _pendingGiftCoinDeduction;
+          getstorage.write("UserCoins", userCoins.value);
+          _pendingGiftCoinDeduction = 0;
+        }
+        final errMsg = (data.length > 1 ? data[1] : "Gift could not be sent").toString();
+        Fluttertoast.showToast(msg: errMsg, backgroundColor: Colors.redAccent, textColor: Colors.white);
+        return;
+      }
       final parsed = TruthDareAudioScreen.parseTruthDareGiftPayload(data);
       if (parsed == null) return;
       final int totalDiamonds = parsed['totalDiamonds'] as int;
@@ -407,6 +441,17 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       final String senderUserName = parsed['senderUserName'] as String;
       final String senderUserId = parsed['senderUserId'] as String;
       final String giftImage = parsed['giftImage'] as String;
+      final String senderImage = (parsed['senderImage'] ?? '').toString();
+      final String recipientName = (parsed['recipientName'] ?? 'Player').toString();
+      final String giftName = (parsed['giftName'] ?? 'Gift').toString();
+      final String animUrl = (parsed['animationUrl'] ?? '').toString();
+      final String animType = (parsed['animationType'] ?? 'none').toString();
+      final String animStyle = (parsed['animationStyle'] ?? 'pulse_aura').toString();
+
+      if (senderUserId == userID) {
+        _pendingGiftCoinDeduction = 0;
+      }
+
       setState(() {
         dummyCommentList.add(HostComment(
           image: giftImage,
@@ -417,15 +462,34 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
           userID: senderUserId,
           totalViews: 0,
         ));
+        _activeGiftAnimation = GiftAnimationOverlay(
+          senderName: senderUserName,
+          senderImage: senderImage,
+          recipientName: recipientName,
+          giftName: giftName,
+          giftImage: giftImage,
+          animationUrl: animUrl,
+          animationType: animType,
+          animationStyle: animStyle,
+          isAsset: giftImage.startsWith("Images/") || giftImage.startsWith("assets/"),
+          multiplier: count,
+          onDismiss: () {
+            if (mounted) setState(() => _activeGiftAnimation = null);
+          },
+        );
       });
-      _showGiftAnimation(giftImage);
-    });
+    }
+
+    s.on("gift", handleIncomingGift);
+    s.on("liveGift", handleIncomingGift);
 
     s.connect();
   }
 
   final List<Widget> _reactions = [];
   final List<Widget> _giftAnimations = [];
+  Widget? _activeGiftAnimation;
+  int _pendingGiftCoinDeduction = 0;
 
   void _showReaction(String emoji) {
     if (!mounted) return;
@@ -990,6 +1054,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                 // Emojis and Gift animations over everything
                 ..._reactions,
                 ..._giftAnimations,
+                if (_activeGiftAnimation != null) _activeGiftAnimation!,
                 
                 // Chat List Overlay
                 Obx(() => dummyCommentList.isNotEmpty
@@ -1735,10 +1800,23 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
       },
     });
 
-    final String displayAnim = (gift.animation.isNotEmpty && gift.animationType != "lottie" && gift.animationType != "video")
-        ? gift.animation
-        : gift.image;
-    _showGiftAnimation(displayAnim);
+    setState(() {
+      _activeGiftAnimation = GiftAnimationOverlay(
+        senderName: userName,
+        senderImage: userProfile.value,
+        recipientName: recipientName,
+        giftName: gift.name,
+        giftImage: gift.image,
+        animationUrl: gift.animation,
+        animationType: gift.animationType,
+        animationStyle: gift.animationStyle,
+        isAsset: gift.isAsset,
+        multiplier: multiplier,
+        onDismiss: () {
+          if (mounted) setState(() => _activeGiftAnimation = null);
+        },
+      );
+    });
     Fluttertoast.showToast(msg: "Sent ${gift.name} (x$multiplier) to $recipientName! 💎");
   }
 
@@ -2067,6 +2145,7 @@ class _TruthDareAudioScreenState extends State<TruthDareAudioScreen> with Ticker
                                   "coin": price,
                                   "count": 1,
                                 });
+                                _pendingGiftCoinDeduction = price;
                                 userCoins.value -= price;
                                 getstorage.write("UserCoins", userCoins.value);
 

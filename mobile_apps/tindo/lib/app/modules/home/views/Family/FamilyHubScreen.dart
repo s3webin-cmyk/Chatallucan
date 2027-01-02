@@ -8,6 +8,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/second_user_profile.dart';
 import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/AudioLiveScreen.dart';
@@ -81,7 +82,7 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
     try {
       final res = await http.get(
         Uri.parse("${Constant.BASE_URL}family/my?userId=$userID"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -106,7 +107,7 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
       final countryParam = _selectedCountry == "All" ? "" : "&country=$_selectedCountry";
       final res = await http.get(
         Uri.parse("${Constant.BASE_URL}family/all?type=$typeParam$countryParam"),
-        headers: {"key": Constant.SECRET_KEY},
+        headers: AuthHeaders.headers(),
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -126,7 +127,7 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
     try {
       final res = await http.post(
         Uri.parse("${Constant.BASE_URL}family/join"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "userId": userID,
           "familyId": familyId,
@@ -209,7 +210,7 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
     try {
       final res = await http.post(
         Uri.parse("${Constant.BASE_URL}family/leave"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({"userId": userID, "familyId": _myFamily?["_id"]}),
       );
       final data = jsonDecode(res.body);
@@ -225,7 +226,7 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
       FutureBuilder<http.Response>(
         future: http.get(
           Uri.parse("${Constant.BASE_URL}family/details?familyId=$familyId"),
-          headers: {"key": Constant.SECRET_KEY},
+          headers: AuthHeaders.headers(),
         ),
         builder: (context, snapshot) {
           if (!snapshot.hasData) {
@@ -278,7 +279,7 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
     try {
       final res = await http.post(
         Uri.parse("${Constant.BASE_URL}family/toggleRoomAccess"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "userId": userID,
           "familyId": famId,
@@ -309,7 +310,7 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
       try {
         final res = await http.get(
           Uri.parse("${Constant.BASE_URL}family/details?familyId=$famId"),
-          headers: {"key": Constant.SECRET_KEY},
+          headers: AuthHeaders.headers(),
         );
         if (res.statusCode == 200) {
           final parsed = jsonDecode(res.body);
@@ -370,7 +371,7 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
     try {
       final res = await http.post(
         Uri.parse("${Constant.BASE_URL}family/toggleRoomAccess"),
-        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        headers: AuthHeaders.headers(json: true),
         body: jsonEncode({
           "userId": userID,
           "familyId": famId,
