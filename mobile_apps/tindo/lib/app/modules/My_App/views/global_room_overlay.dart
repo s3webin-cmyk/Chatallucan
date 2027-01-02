@@ -20,6 +20,21 @@ class GlobalRoomOverlay extends StatelessWidget {
     }
   }
 
+  Widget _buildFallbackAvatar() {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF4A148C), Color(0xFF2E1A47)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: const Center(
+        child: Icon(Icons.mic_rounded, color: Colors.white70, size: 28),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Obx(() {
@@ -27,6 +42,10 @@ class GlobalRoomOverlay extends StatelessWidget {
       if (globalRoomManager.activeRoom.value == null || !globalRoomManager.isMinimized.value) {
         return const SizedBox.shrink();
       }
+
+      final rawRoomImg = globalRoomManager.roomImage.value.trim();
+      final rawHostImg = globalRoomManager.hostImage.value.trim();
+      final resolvedUrl = _resolveImageStatic(rawRoomImg.isNotEmpty ? rawRoomImg : rawHostImg);
 
       return Align(
         alignment: Alignment.bottomLeft,
@@ -56,15 +75,16 @@ class GlobalRoomOverlay extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      // Broadcaster video / avatar image filling tile
-                      CachedNetworkImage(
-                        imageUrl: _resolveImageStatic(globalRoomManager.hostImage.value),
-                        fit: BoxFit.cover,
-                        errorWidget: (context, url, error) => Container(
-                          color: const Color(0xFF2E1A47),
-                          child: const Icon(Icons.live_tv_rounded, color: Colors.white70, size: 28),
-                        ),
-                      ),
+                      // Broadcaster / Room DP image filling tile
+                      if (resolvedUrl.isNotEmpty)
+                        CachedNetworkImage(
+                          imageUrl: resolvedUrl,
+                          fit: BoxFit.cover,
+                          placeholder: (context, url) => _buildFallbackAvatar(),
+                          errorWidget: (context, url, error) => _buildFallbackAvatar(),
+                        )
+                      else
+                        _buildFallbackAvatar(),
                       // Subtle bottom gradient for equalizer readability
                       Positioned(
                         left: 0,

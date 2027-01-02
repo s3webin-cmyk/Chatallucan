@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
@@ -21,7 +22,7 @@ import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/LiveRoomSwi
 import 'package:chat_all_u_can/app/custom/AgeVerificationDialog.dart';
 import 'package:chat_all_u_can/app/custom/room_permission_helper.dart';
 import 'package:chat_all_u_can/app/custom/refer_earn_event_card.dart';
-import 'package:chat_all_u_can/app/modules/My_App/views/RoomConfigBottomSheet.dart';
+import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
 
 class PartyView extends StatefulWidget {
   const PartyView({Key? key}) : super(key: key);
@@ -30,19 +31,31 @@ class PartyView extends StatefulWidget {
   State<PartyView> createState() => _PartyViewState();
 }
 
-class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMixin {
+class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late TabController _tabController;
   final PartyController partyController = Get.put(PartyController());
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Default to Explore (index 0)
     _tabController = TabController(length: 5, vsync: this, initialIndex: 0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      partyController.fetchPartyData();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      partyController.fetchPartyData();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tabController.dispose();
     super.dispose();
   }
@@ -62,8 +75,14 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark.copyWith(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: Colors.white,
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(60),
         child: SafeArea(
@@ -132,6 +151,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
           _buildEventTabView(),
           _buildDiscoverTabView(),
         ],
+      ),
       ),
     );
   }
@@ -683,184 +703,7 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 1. Two Stacked Banners: Start Audio Room & Start Video Chat
-                Column(
-                  children: [
-                    // Banner 1: Start Audio Room
-                    GestureDetector(
-                      onTap: () {
-                        Get.bottomSheet(
-                          RoomConfigBottomSheet(userID: userID, isAudioMode: true, isFromCreateRoom: false),
-                          isScrollControlled: true,
-                        );
-                      },
-                      child: Container(
-                        height: 76,
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF7C4DFF), Color(0xFF651FFF), Color(0xFF311B92)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF7C4DFF).withOpacity(0.3),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.2),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: const Center(
-                                child: Icon(Icons.mic_rounded, color: Colors.white, size: 28),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: const [
-                                  Text(
-                                    "Start Audio Room",
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    "Live voice party & fun with friends",
-                                    style: TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: const Text(
-                                "Start >",
-                                style: TextStyle(
-                                  color: Color(0xFF651FFF),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Banner 2: Start Video Chat
-                    GestureDetector(
-                      onTap: () {
-                        Get.bottomSheet(
-                          RoomConfigBottomSheet(userID: userID, isAudioMode: false, isVideoMode: false, isFromCreateRoom: false),
-                          isScrollControlled: true,
-                        );
-                      },
-                      child: Container(
-                        height: 76,
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF00B0FF), Color(0xFF0091EA), Color(0xFF0D47A1)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF00B0FF).withOpacity(0.3),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.2),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: const Center(
-                                child: Icon(Icons.video_camera_front_rounded, color: Colors.white, size: 28),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: const [
-                                  Text(
-                                    "Start Video Chat",
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    "Face-to-face video stream & games",
-                                    style: TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: const Text(
-                                "Start >",
-                                style: TextStyle(
-                                  color: Color(0xFF0091EA),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-
-                // 2. Three 3D Cards (Ranking, Game, Family)
+                // 1. Three 3D Cards (Ranking, Game, Family)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -1166,6 +1009,11 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
         : ((rawRt.isNotEmpty && rawRt.toLowerCase() != hostNameLower) ? rawRt : null);
     final String? effectiveRoomNumber = user['roomNumber']?.toString();
 
+    globalRoomManager.setRoomImage(
+      user['roomImage']?.toString(),
+      hostImg: (user['image'] ?? user['profileImage'] ?? user['coverImage'] ?? user['avatar'])?.toString(),
+    );
+
     if (isAudio) {
       await Get.to(() => AudioLiveScreen(
         token: user['token'] ?? "",
@@ -1313,7 +1161,10 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
     }
 
     int viewCount = 1;
-    if (user['view'] != null) {
+    if (user['view'] is List) {
+      final activeViews = (user['view'] as List).where((v) => v is Map && v['isAdd'] == true).length;
+      viewCount = activeViews > 0 ? activeViews : (user['view'] as List).length;
+    } else if (user['view'] != null) {
       viewCount = int.tryParse(user['view'].toString()) ?? 1;
     } else if (user['totalViews'] != null) {
       viewCount = int.tryParse(user['totalViews'].toString()) ?? 1;
@@ -1322,8 +1173,13 @@ class _PartyViewState extends State<PartyView> with SingleTickerProviderStateMix
     }
     if (viewCount <= 0) viewCount = 1;
 
-    String imageUrl = (user['roomImage'] != null && user['roomImage'].toString().trim().isNotEmpty)
-        ? _resolveImageStatic(user['roomImage'])
+    final rawThumb = (user['roomImage'] != null && user['roomImage'].toString().trim().isNotEmpty)
+        ? user['roomImage']
+        : ((user['coverImage'] != null && user['coverImage'].toString().trim().isNotEmpty)
+            ? user['coverImage']
+            : user['profileImage']);
+    String imageUrl = (rawThumb != null && rawThumb.toString().trim().isNotEmpty)
+        ? _resolveImageStatic(rawThumb.toString())
         : "";
     bool isAudio = (user['isAudioLive'] == true || user['liveType'] == 'audio' || user['type'] == 2);
     bool isVideoRoom = (user['isVideoRoom'] == true || user['liveType'] == 'videoRoom');

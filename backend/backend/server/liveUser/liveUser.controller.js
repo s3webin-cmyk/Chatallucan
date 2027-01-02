@@ -301,6 +301,13 @@ exports.userIsLive = async (req, res) => {
     const savedMicPerm = matchPermissionKey(MIC_PERMISSIONS, user.roomMicPermission || user.micPermission) || "Everyone";
     newLiveUser.micPermission = savedMicPerm;
 
+    if (req.body.isFamilyRoom === true || req.body.isFamilyRoom === "true") {
+      newLiveUser.isFamilyRoom = true;
+      if (req.body.familyId && mongoose.Types.ObjectId.isValid(req.body.familyId)) {
+        newLiveUser.familyId = new mongoose.Types.ObjectId(req.body.familyId);
+      }
+      newLiveUser.familyRoomAccess = req.body.familyRoomAccess || "Family Only";
+    }
     newLiveUser.mode = req.body.mode || (newLiveUser.isVideoRoom ? "videoRoom" : "chat");
 
     // Initialize host inside active view immediately so viewers/admins see host & live count
@@ -360,6 +367,17 @@ exports.userIsLive = async (req, res) => {
       message: "Success",
       liveHost: data,
     });
+
+    if (global.io) {
+      global.io.emit("roomStartedGlobally", {
+        liveStreamingId: liveStreamingHistory._id.toString(),
+        mongoId: newLiveUser._id.toString(),
+        userId: user._id.toString(),
+        isAudioLive: Boolean(newLiveUser.isAudioLive),
+        isVideoRoom: Boolean(newLiveUser.isVideoRoom),
+        isMultiLive: Boolean(newLiveUser.isMultiLive),
+      });
+    }
 
     try {
       const rawUsers = await User.find({
@@ -569,7 +587,13 @@ exports.getLiveUserList = async (req, res) => {
           isAdmin: 1,
           isHostOffline: 1,
           adminId: 1,
+          adminName: 1,
+          adminImage: 1,
           admins: 1,
+          isOfficialRoom: 1,
+          roomLevel: 1,
+          level: { $ifNull: ["$userDoc.level", 1] },
+          createdAt: 1,
           friends: {
             $cond: [{ $eq: [{ $size: "$friends" }, 2] }, "Friends", "Follow"],
           },
@@ -596,6 +620,8 @@ exports.getLiveUserList = async (req, res) => {
         const resolvedRoomImage =
           (u.roomImage && u.roomImage.toString().trim()) ||
           (u.userRoomImage && u.userRoomImage.toString().trim()) ||
+          (u.coverImage && u.coverImage.toString().trim()) ||
+          (u.profileImage && u.profileImage.toString().trim()) ||
           "";
         return {
           ...u,

@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
+import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/services/agora_audio_helper.dart';
 
 class GlobalRoomManager extends GetxController {
@@ -11,14 +15,32 @@ class GlobalRoomManager extends GetxController {
   String? activeRoomId;
   
   // Basic properties to display in the PiP
+  RxString roomImage = "".obs;
   RxString hostImage = "".obs;
   RxString roomName = "".obs;
+  String? _pendingRoomImage;
+  String? _pendingHostImage;
   
   // Persistent Agora engine across minimization
   RtcEngine? activeEngine;
   String? activeChannelName;
   VoidCallback? onLeaveRoom;
   bool _isClosingRoom = false;
+
+  void setRoomImage(String? roomImg, {String? hostImg}) {
+    final cleanRoom = (roomImg ?? "").trim();
+    final cleanHost = (hostImg ?? "").trim();
+    if (cleanRoom.isNotEmpty && cleanRoom != "null") {
+      roomImage.value = cleanRoom;
+      _pendingRoomImage = cleanRoom;
+    }
+    if (cleanHost.isNotEmpty && cleanHost != "null") {
+      hostImage.value = cleanHost;
+      _pendingHostImage = cleanHost;
+    } else if (cleanRoom.isNotEmpty && cleanRoom != "null" && hostImage.value.trim().isEmpty) {
+      hostImage.value = cleanRoom;
+    }
+  }
 
   void openRoom(Widget roomWidget, {String image = "", String name = "", String? roomId, VoidCallback? onLeave}) {
     final bool isSwitchingRoom = activeRoom.value != null &&
@@ -30,12 +52,80 @@ class GlobalRoomManager extends GetxController {
     }
     activeRoom.value = roomWidget;
     isMinimized.value = false;
-    hostImage.value = image;
+
+    String extractedHostImg = "";
+    String extractedRoomId = (roomId ?? "").trim();
+    try {
+      final dynamic w = roomWidget;
+      final dynamic liveHostImg = w.liveHostImage;
+      if (liveHostImg != null && liveHostImg.toString().trim().isNotEmpty && liveHostImg.toString().trim() != "null") {
+        extractedHostImg = liveHostImg.toString().trim();
+      } else {
+        final dynamic adminImg = w.adminImage;
+        if (adminImg != null && adminImg.toString().trim().isNotEmpty && adminImg.toString().trim() != "null") {
+          extractedHostImg = adminImg.toString().trim();
+        }
+      }
+      if (extractedRoomId.isEmpty) {
+        final dynamic mongoId = w.mongoID;
+        final dynamic liveRoomId = w.liveRoomId;
+        if (mongoId != null && mongoId.toString().trim().isNotEmpty && mongoId.toString().trim() != "room_mongo_id") {
+          extractedRoomId = mongoId.toString().trim();
+        } else if (liveRoomId != null && liveRoomId.toString().trim().isNotEmpty) {
+          extractedRoomId = liveRoomId.toString().trim();
+        }
+      }
+    } catch (_) {}
+
+    final cleanImage = image.trim();
+    final effectiveRoomImg = (cleanImage.isNotEmpty && cleanImage != "null")
+        ? cleanImage
+        : ((_pendingRoomImage ?? "").isNotEmpty ? _pendingRoomImage! : "");
+    final effectiveHostImg = extractedHostImg.isNotEmpty
+        ? extractedHostImg
+        : ((_pendingHostImage ?? "").isNotEmpty ? _pendingHostImage! : effectiveRoomImg);
+
+    roomImage.value = effectiveRoomImg;
+    hostImage.value = effectiveHostImg;
+    _pendingRoomImage = null;
+    _pendingHostImage = null;
     roomName.value = name;
-    if (roomId != null && roomId.isNotEmpty) {
-      activeRoomId = roomId;
+    if (extractedRoomId.isNotEmpty) {
+      activeRoomId = extractedRoomId;
     }
     onLeaveRoom = onLeave;
+
+    if (roomImage.value.trim().isEmpty && activeRoomId != null && activeRoomId!.isNotEmpty) {
+      unawaited(fetchRoomImageIfNeeded(activeRoomId));
+    }
+  }
+
+  Future<void> fetchRoomImageIfNeeded(String? roomId) async {
+    final targetId = (roomId ?? activeRoomId ?? "").trim();
+    if (targetId.isEmpty) return;
+    try {
+      final base = Constant.BASE_URL.endsWith("/")
+          ? Constant.BASE_URL.substring(0, Constant.BASE_URL.length - 1)
+          : Constant.BASE_URL;
+      final res = await http.get(
+        Uri.parse("$base/liveUser/roomProfile?liveStreamingId=${Uri.encodeComponent(targetId)}"),
+        headers: AuthHeaders.headers(),
+      );
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data["status"] == true && data["profile"] is Map) {
+          final profile = data["profile"];
+          final rImg = (profile["roomImage"] ?? "").toString().trim();
+          final pImg = (profile["profileImage"] ?? "").toString().trim();
+          if (rImg.isNotEmpty && rImg != "null") {
+            roomImage.value = rImg;
+          }
+          if (pImg.isNotEmpty && pImg != "null" && hostImage.value.trim().isEmpty) {
+            hostImage.value = pImg;
+          }
+        }
+      }
+    } catch (_) {}
   }
 
   /// Replaces only the leave callback without closing the live session (used during in-room mode transitions).
@@ -48,6 +138,9 @@ class GlobalRoomManager extends GetxController {
 
   void minimizeRoom() {
     isMinimized.value = true;
+    if (roomImage.value.trim().isEmpty && activeRoomId != null && activeRoomId!.isNotEmpty) {
+      unawaited(fetchRoomImageIfNeeded(activeRoomId));
+    }
   }
 
   void maximizeRoom() {
@@ -77,6 +170,9 @@ class GlobalRoomManager extends GetxController {
       } catch (_) {}
       activeRoom.value = null;
       activeRoomId = null;
+      roomImage.value = "";
+      hostImage.value = "";
+      roomName.value = "";
       isMinimized.value = false;
     } finally {
       _isClosingRoom = false;

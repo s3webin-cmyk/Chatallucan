@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
+import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
 
 class PartyController extends GetxController {
   var isLoading = true.obs;
@@ -27,10 +28,15 @@ class PartyController extends GetxController {
     fetchPartyData();
     fetchManagedAdmins();
     try {
+      socket.off("roomStartedGlobally");
       socket.off("roomEnded");
       socket.off("roomClosedGlobally");
       socket.off("roomAdminsUpdated");
       socket.off("roomAdminRoleUpdated");
+      socket.on("roomStartedGlobally", (data) {
+        log("[PartyController] roomStartedGlobally received, refreshing party data");
+        fetchPartyData();
+      });
       socket.on("roomEnded", (data) {
         log("[PartyController] roomEnded received, refreshing party data");
         fetchPartyData();
@@ -49,6 +55,12 @@ class PartyController extends GetxController {
       });
     } catch (e) {
       log("[PartyController] Error attaching socket listeners: $e");
+    }
+    try {
+      ever(globalRoomManager.isMinimized, (_) => fetchPartyData());
+      ever(globalRoomManager.activeRoom, (_) => fetchPartyData());
+    } catch (e) {
+      log("[PartyController] Error attaching globalRoomManager listeners: $e");
     }
   }
 
@@ -154,19 +166,24 @@ class PartyController extends GetxController {
 
       // 2. Fetch Live Hosts
       List fetchedRooms = [];
-      try {
-        final liveUserResponse = await http.get(
-          Uri.parse("$baseUrlClean/liveUser/liveHostList?loginUserId=$userID"),
-          headers: {"key": Constant.SECRET_KEY},
-        );
-        if (liveUserResponse.statusCode == 200) {
-          var liveUserData = jsonDecode(liveUserResponse.body);
-          if (liveUserData['status'] == true) {
-            fetchedRooms = liveUserData['user'] ?? liveUserData['liveUser'] ?? [];
+      final effectiveUserId = userID.isNotEmpty
+          ? userID
+          : (getstorage.read("userID") ?? "").toString();
+      if (effectiveUserId.isNotEmpty) {
+        try {
+          final liveUserResponse = await http.get(
+            Uri.parse("$baseUrlClean/liveUser/liveHostList?loginUserId=$effectiveUserId"),
+            headers: {"key": Constant.SECRET_KEY},
+          );
+          if (liveUserResponse.statusCode == 200) {
+            var liveUserData = jsonDecode(liveUserResponse.body);
+            if (liveUserData['status'] == true) {
+              fetchedRooms = liveUserData['user'] ?? liveUserData['liveUser'] ?? [];
+            }
           }
+        } catch (e) {
+          log("Live user fetch error: $e");
         }
-      } catch (e) {
-        log("Live user fetch error: $e");
       }
 
       // Only real active rooms, no fake users

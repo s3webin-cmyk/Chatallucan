@@ -9,6 +9,7 @@ import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/views/second_user_profile.dart';
+import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
 import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/AudioLiveScreen.dart';
 import 'CreateFamilyIntroScreen.dart';
 
@@ -271,11 +272,38 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
     );
   }
 
-  Future<void> _openFamilyAudioRoom(Map<String, dynamic> fam, {bool isModal = false}) async {
+  Future<Map<String, dynamic>?> _createOrFetchFamilyRoom(Map<String, dynamic> fam) async {
     final famId = (fam["_id"] ?? "").toString();
-    Map<String, dynamic>? liveRoom = fam["liveRoom"] is Map
-        ? Map<String, dynamic>.from(fam["liveRoom"])
-        : null;
+    if (famId.isEmpty) return null;
+    try {
+      final res = await http.post(
+        Uri.parse("${Constant.BASE_URL}family/toggleRoomAccess"),
+        headers: {"key": Constant.SECRET_KEY, "Content-Type": "application/json"},
+        body: jsonEncode({
+          "userId": userID,
+          "familyId": famId,
+          "accessMode": (fam["roomAccessMode"] ?? "Family Only").toString(),
+          "createIfMissing": true,
+        }),
+      );
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data["status"] == true && data["liveRoom"] is Map) {
+          return Map<String, dynamic>.from(data["liveRoom"]);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _openFamilyAudioRoom(
+    Map<String, dynamic> fam, {
+    bool isModal = false,
+    Map<String, dynamic>? specificRoom,
+  }) async {
+    final famId = (fam["_id"] ?? "").toString();
+    Map<String, dynamic>? liveRoom = specificRoom ??
+        (fam["liveRoom"] is Map ? Map<String, dynamic>.from(fam["liveRoom"]) : null);
 
     if (liveRoom == null && famId.isNotEmpty) {
       try {
@@ -292,13 +320,17 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
       } catch (_) {}
     }
 
+    final isMember = _myFamily != null && (_myFamily!["_id"] ?? "").toString() == famId;
+    if (liveRoom == null && isMember) {
+      liveRoom = await _createOrFetchFamilyRoom(fam);
+    }
+
     if (liveRoom == null) {
-      Fluttertoast.showToast(msg: "Audio room is only auto-created for newly created families.");
+      Fluttertoast.showToast(msg: "No active Family Audio Room found.");
       return;
     }
 
     final access = (liveRoom["familyRoomAccess"] ?? liveRoom["roomEnterPermission"] ?? "Family Only").toString();
-    final isMember = _myFamily != null && (_myFamily!["_id"] ?? "").toString() == famId;
     if (access.toLowerCase() == "family only" && !isMember && !isAppAdmin.value) {
       Fluttertoast.showToast(
         msg: "Only members of \"${fam["name"]}\" can join while set to Family Only!",
@@ -307,6 +339,10 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
       );
       return;
     }
+
+    final roomImg = (liveRoom["roomImage"] ?? fam["image"] ?? "").toString();
+    final hostImg = (liveRoom["profileImage"] ?? fam["image"] ?? "").toString();
+    globalRoomManager.setRoomImage(roomImg, hostImg: hostImg);
 
     if (isModal) Get.back();
     await Get.to(() => AudioLiveScreen(
@@ -317,7 +353,7 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
           clientRole: ClientRoleType.clientRoleAudience,
           mongoID: (liveRoom["_id"] ?? "").toString(),
           liveHostName: (liveRoom["roomName"] ?? fam["name"] ?? "Family Audio Room").toString(),
-          liveHostImage: (liveRoom["roomImage"] ?? fam["image"] ?? "").toString(),
+          liveHostImage: roomImg.isNotEmpty ? roomImg : hostImg,
           backgroundSkin: (liveRoom["roomSkin"] ?? "Party").toString(),
           roomTitle: (liveRoom["roomName"] ?? "${fam["name"]} Audio Room").toString(),
           roomNumber: liveRoom["roomNumber"]?.toString(),
@@ -356,6 +392,202 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
     } catch (_) {
       Fluttertoast.showToast(msg: "Network error toggling room access");
     }
+  }
+
+  List<Widget> _buildFamilyRoomsCards(
+    Map<String, dynamic> fam,
+    String famName,
+    bool iAmMember, {
+    bool isModal = false,
+  }) {
+    final List<Map<String, dynamic>> rooms = [];
+    final seenIds = <String>{};
+    if (fam["liveRoom"] is Map) {
+      final lr = Map<String, dynamic>.from(fam["liveRoom"]);
+      final id = (lr["_id"] ?? lr["liveStreamingId"] ?? "").toString();
+      if (id.isNotEmpty) seenIds.add(id);
+      rooms.add(lr);
+    }
+    if (fam["liveRooms"] is List) {
+      for (final item in fam["liveRooms"]) {
+        if (item is Map) {
+          final lr = Map<String, dynamic>.from(item);
+          final id = (lr["_id"] ?? lr["liveStreamingId"] ?? "").toString();
+          if (id.isEmpty || seenIds.add(id)) {
+            rooms.add(lr);
+          }
+        }
+      }
+    }
+
+    if (rooms.isEmpty) {
+      if (!iAmMember) return [];
+      return [
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF3E8FF),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFD8B4FE)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF7C4DFF),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.mic_rounded, color: Colors.white, size: 20),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "Family Audio Room",
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87),
+                    ),
+                    Text(
+                      "Start an audio room for your family members",
+                      style: TextStyle(fontSize: 11, color: Colors.black54),
+                    ),
+                  ],
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: () => _openFamilyAudioRoom(fam, isModal: isModal),
+                icon: const Icon(Icons.add_rounded, size: 16),
+                label: const Text("Start Room", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF7C4DFF),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
+
+    return rooms.map((lr) {
+      final access = (lr["familyRoomAccess"] ?? lr["roomEnterPermission"] ?? fam["roomAccessMode"] ?? "Family Only").toString();
+      final bool isFamOnly = access.toLowerCase() == "family only";
+      return Container(
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF3E8FF),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFD8B4FE)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF7C4DFF),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.mic_rounded, color: Colors.white, size: 20),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        (lr["roomName"] ?? "$famName Audio Room").toString(),
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        isFamOnly ? "🔒 Family Members Only" : "🌐 Open to Any Users",
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: isFamOnly ? const Color(0xFF6B21A8) : Colors.teal.shade700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ElevatedButton.icon(
+                  onPressed: () => _openFamilyAudioRoom(fam, isModal: isModal, specificRoom: lr),
+                  icon: const Icon(Icons.headset_mic_rounded, size: 15),
+                  label: const Text("Join Room", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF7C4DFF),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ],
+            ),
+            if (iAmMember) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => _toggleFamilyRoomAccess(fam, "Family Only"),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        decoration: BoxDecoration(
+                          color: isFamOnly ? const Color(0xFF6B21A8) : Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFF6B21A8)),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          "🔒 Family Members Only",
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: isFamOnly ? Colors.white : const Color(0xFF6B21A8),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => _toggleFamilyRoomAccess(fam, "Any Users"),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        decoration: BoxDecoration(
+                          color: !isFamOnly ? const Color(0xFF00897B) : Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFF00897B)),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          "🌐 Any Users",
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: !isFamOnly ? Colors.white : const Color(0xFF00897B),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      );
+    }).toList();
   }
 
   Widget _buildFamilyGroupBody(Map<String, dynamic> fam, {bool isModal = false}) {
@@ -489,124 +721,8 @@ class _FamilyHubScreenState extends State<FamilyHubScreen>
           ),
         ),
 
-        // Dedicated Family Audio Room Card (if this family has an audio room)
-        if (fam["liveRoom"] is Map) ...[
-          () {
-            final lr = Map<String, dynamic>.from(fam["liveRoom"]);
-            final access = (lr["familyRoomAccess"] ?? lr["roomEnterPermission"] ?? fam["roomAccessMode"] ?? "Family Only").toString();
-            final bool isFamOnly = access.toLowerCase() == "family only";
-            return Container(
-              margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF3E8FF),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFD8B4FE)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF7C4DFF),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(Icons.mic_rounded, color: Colors.white, size: 20),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              (lr["roomName"] ?? "$famName Audio Room").toString(),
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            Text(
-                              isFamOnly ? "🔒 Family Members Only" : "🌐 Open to Any Users",
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: isFamOnly ? const Color(0xFF6B21A8) : Colors.teal.shade700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      ElevatedButton.icon(
-                        onPressed: () => _openFamilyAudioRoom(fam, isModal: isModal),
-                        icon: const Icon(Icons.headset_mic_rounded, size: 15),
-                        label: const Text("Join Room", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF7C4DFF),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (iAmMember) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => _toggleFamilyRoomAccess(fam, "Family Only"),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 7),
-                              decoration: BoxDecoration(
-                                color: isFamOnly ? const Color(0xFF6B21A8) : Colors.white,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: const Color(0xFF6B21A8)),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                "🔒 Family Members Only",
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: isFamOnly ? Colors.white : const Color(0xFF6B21A8),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => _toggleFamilyRoomAccess(fam, "Any Users"),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 7),
-                              decoration: BoxDecoration(
-                                color: !isFamOnly ? const Color(0xFF00897B) : Colors.white,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: const Color(0xFF00897B)),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                "🌐 Any Users",
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: !isFamOnly ? Colors.white : const Color(0xFF00897B),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            );
-          }(),
-        ],
+        // Dedicated Family Audio Room Cards (active rooms or Start Room for members)
+        ..._buildFamilyRoomsCards(fam, famName, iAmMember, isModal: isModal),
 
         // Members Header
         Padding(

@@ -219,12 +219,14 @@ exports.getMyFamily = async (req, res) => {
       return res.status(200).json({ status: false, message: "You are not in any family!", family: null });
     }
 
-    const liveRoom = family.liveUserId
-      ? await LiveUser.findById(family.liveUserId)
-      : await LiveUser.findOne({ familyId: family._id, isFamilyRoom: true });
+    const liveRooms = await LiveUser.find({ familyId: family._id, isFamilyRoom: true }).sort({ createdAt: -1 });
+    const primaryRoom = family.liveUserId
+      ? (liveRooms.find((r) => r._id.toString() === family.liveUserId.toString()) || await LiveUser.findById(family.liveUserId))
+      : liveRooms[0];
 
     const familyObj = family.toObject();
-    familyObj.liveRoom = formatFamilyLiveRoom(liveRoom);
+    familyObj.liveRooms = liveRooms.map(formatFamilyLiveRoom).filter(Boolean);
+    familyObj.liveRoom = formatFamilyLiveRoom(primaryRoom) || familyObj.liveRooms[0] || null;
 
     return res.status(200).json({
       status: true,
@@ -474,11 +476,13 @@ exports.getFamilyDetails = async (req, res) => {
     if (!family) {
       return res.status(200).json({ status: false, message: "Family not found!" });
     }
-    const liveRoom = family.liveUserId
-      ? await LiveUser.findById(family.liveUserId)
-      : await LiveUser.findOne({ familyId: family._id, isFamilyRoom: true });
+    const liveRooms = await LiveUser.find({ familyId: family._id, isFamilyRoom: true }).sort({ createdAt: -1 });
+    const primaryRoom = family.liveUserId
+      ? (liveRooms.find((r) => r._id.toString() === family.liveUserId.toString()) || await LiveUser.findById(family.liveUserId))
+      : liveRooms[0];
     const familyObj = family.toObject();
-    familyObj.liveRoom = formatFamilyLiveRoom(liveRoom);
+    familyObj.liveRooms = liveRooms.map(formatFamilyLiveRoom).filter(Boolean);
+    familyObj.liveRoom = formatFamilyLiveRoom(primaryRoom) || familyObj.liveRooms[0] || null;
 
     return res.status(200).json({ status: true, family: familyObj });
   } catch (error) {
@@ -620,6 +624,23 @@ exports.toggleFamilyRoomAccess = async (req, res) => {
             ? "Any Users"
             : "Family Only");
 
+    if (!liveUser && (req.body.createIfMissing === true || req.body.createIfMissing === "true")) {
+      const ownerUser = (family.ownerId ? await User.findById(family.ownerId) : null) || await User.findById(userId);
+      if (ownerUser) {
+        liveUser = await createFamilyAudioRoom(family, ownerUser);
+        if (liveUser && global.io) {
+          global.io.emit("roomStartedGlobally", {
+            liveStreamingId: (liveUser.liveStreamingId || liveUser._id).toString(),
+            mongoId: liveUser._id.toString(),
+            userId: ownerUser._id.toString(),
+            isAudioLive: true,
+            isFamilyRoom: true,
+            familyId: family._id.toString(),
+          });
+        }
+      }
+    }
+
     family.roomAccessMode = normalizedNext;
     await family.save();
 
@@ -655,6 +676,7 @@ exports.toggleFamilyRoomAccess = async (req, res) => {
           : "Family Audio Room opened to Any Users 🌐",
       familyRoomAccess: normalizedNext,
       roomEnterPermission: normalizedNext,
+      liveRoom: formatFamilyLiveRoom(liveUser),
     });
   } catch (error) {
     console.error("toggleFamilyRoomAccess error:", error);

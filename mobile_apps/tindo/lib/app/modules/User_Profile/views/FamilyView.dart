@@ -3,21 +3,132 @@ import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
 import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'package:chat_all_u_can/app/data/Colors.dart';
 import 'package:chat_all_u_can/app/data/APP_variables/AppVariable.dart';
+import 'package:chat_all_u_can/app/modules/My_App/controllers/global_room_manager.dart';
 import 'package:chat_all_u_can/app/modules/User_Profile/controllers/family_controller.dart';
+import 'package:chat_all_u_can/app/modules/home/views/Live Streaming/AudioLiveScreen.dart';
 import 'package:chat_all_u_can/app/API_Models/family_model.dart';
 import 'CreateFamilyView.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
-class FamilyView extends StatelessWidget {
+class FamilyView extends StatefulWidget {
   const FamilyView({Key? key}) : super(key: key);
 
   @override
+  State<FamilyView> createState() => _FamilyViewState();
+}
+
+class _FamilyViewState extends State<FamilyView> {
+  final FamilyController controller = Get.put(FamilyController());
+  List<Map<String, dynamic>> _familyRooms = [];
+  bool _isLoadingRooms = false;
+  bool _isStartingRoom = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchFamilyRooms();
+  }
+
+  Future<void> _fetchFamilyRooms() async {
+    if (userID.isEmpty) return;
+    if (mounted) setState(() => _isLoadingRooms = true);
+    try {
+      final res = await http.get(
+        Uri.parse("${Constant.BASE_URL}family/my?userId=$userID"),
+        headers: AuthHeaders.headers(),
+      );
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data["status"] == true && data["family"] is Map) {
+          final fam = data["family"];
+          final List<Map<String, dynamic>> rooms = [];
+          final seenIds = <String>{};
+          if (fam["liveRoom"] is Map) {
+            final lr = Map<String, dynamic>.from(fam["liveRoom"]);
+            final id = (lr["_id"] ?? lr["liveStreamingId"] ?? "").toString();
+            if (id.isNotEmpty) seenIds.add(id);
+            rooms.add(lr);
+          }
+          if (fam["liveRooms"] is List) {
+            for (final item in fam["liveRooms"]) {
+              if (item is Map) {
+                final lr = Map<String, dynamic>.from(item);
+                final id = (lr["_id"] ?? lr["liveStreamingId"] ?? "").toString();
+                if (id.isEmpty || seenIds.add(id)) {
+                  rooms.add(lr);
+                }
+              }
+            }
+          }
+          if (mounted) setState(() => _familyRooms = rooms);
+        }
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _isLoadingRooms = false);
+  }
+
+  Future<void> _startOrOpenFamilyRoom(Family family) async {
+    if (_isStartingRoom) return;
+    setState(() => _isStartingRoom = true);
+    try {
+      final res = await http.post(
+        Uri.parse("${Constant.BASE_URL}family/toggleRoomAccess"),
+        headers: AuthHeaders.headers(json: true),
+        body: jsonEncode({
+          "userId": userID,
+          "familyId": family.id,
+          "accessMode": "Family Only",
+          "createIfMissing": true,
+        }),
+      );
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data["status"] == true && data["liveRoom"] is Map) {
+          final room = Map<String, dynamic>.from(data["liveRoom"]);
+          await _fetchFamilyRooms();
+          await _joinFamilyRoom(family, room);
+          return;
+        }
+      }
+      Fluttertoast.showToast(msg: "Unable to start Family Audio Room");
+    } catch (_) {
+      Fluttertoast.showToast(msg: "Network error starting Family Audio Room");
+    } finally {
+      if (mounted) setState(() => _isStartingRoom = false);
+    }
+  }
+
+  Future<void> _joinFamilyRoom(Family family, Map<String, dynamic> liveRoom) async {
+    final roomImg = (liveRoom["roomImage"] ?? family.image ?? "").toString();
+    final hostImg = (liveRoom["profileImage"] ?? family.image ?? "").toString();
+    globalRoomManager.setRoomImage(roomImg, hostImg: hostImg);
+
+    await Get.to(() => AudioLiveScreen(
+          token: (liveRoom["token"] ?? "").toString(),
+          liveRoomId: (liveRoom["liveStreamingId"] ?? liveRoom["_id"] ?? "").toString(),
+          channelName: (liveRoom["channel"] ?? liveRoom["liveStreamingId"] ?? liveRoom["_id"] ?? "").toString(),
+          liveHostId: (liveRoom["userId"] ?? family.ownerId ?? userID).toString(),
+          clientRole: ClientRoleType.clientRoleAudience,
+          mongoID: (liveRoom["_id"] ?? "").toString(),
+          liveHostName: (liveRoom["roomName"] ?? family.name ?? "Family Audio Room").toString(),
+          liveHostImage: roomImg.isNotEmpty ? roomImg : hostImg,
+          backgroundSkin: (liveRoom["roomSkin"] ?? "Party").toString(),
+          roomTitle: (liveRoom["roomName"] ?? "${family.name ?? 'Family'} Audio Room").toString(),
+          roomNumber: liveRoom["roomNumber"]?.toString(),
+          isFamilyRoom: true,
+          familyId: family.id,
+          familyRoomAccess: (liveRoom["familyRoomAccess"] ?? liveRoom["roomEnterPermission"] ?? "Family Only").toString(),
+        ));
+    _fetchFamilyRooms();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final FamilyController controller = Get.put(FamilyController());
 
     return Scaffold(
       backgroundColor: const Color(0xFF0F172A),
@@ -239,7 +350,140 @@ class FamilyView extends StatelessWidget {
              ),
           ),
 
-          const SizedBox(height: 40),
+          const SizedBox(height: 24),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 25),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text("Family Audio Rooms", style: TextStyle(color: Colors.white, fontSize: 18, fontFamily: 'abold')),
+                if (_isLoadingRooms)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(color: ThemeColor.pink, strokeWidth: 2),
+                  )
+                else
+                  TextButton.icon(
+                    onPressed: _isStartingRoom ? null : () => _startOrOpenFamilyRoom(family),
+                    icon: const Icon(Icons.mic_rounded, color: ThemeColor.pink, size: 18),
+                    label: Text(
+                      _isStartingRoom ? "Starting..." : "Start Room",
+                      style: const TextStyle(color: ThemeColor.pink, fontFamily: 'abold'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (_familyRooms.isEmpty && !_isLoadingRooms)
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E293B),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Colors.white10),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: ThemeColor.pink.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.mic_rounded, color: ThemeColor.pink, size: 24),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      "No active family room right now. Start one for your family!",
+                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                  ),
+                  ElevatedButton(
+                    onPressed: _isStartingRoom ? null : () => _startOrOpenFamilyRoom(family),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: ThemeColor.pink,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    child: const Text("Start", style: TextStyle(fontFamily: 'abold')),
+                  ),
+                ],
+              ),
+            )
+          else
+            ListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _familyRooms.length,
+              itemBuilder: (context, idx) {
+                final lr = _familyRooms[idx];
+                final roomName = (lr["roomName"] ?? "${family.name ?? 'Family'} Audio Room").toString();
+                final access = (lr["familyRoomAccess"] ?? lr["roomEnterPermission"] ?? "Family Only").toString();
+                final isFamOnly = access.toLowerCase() == "family only";
+                final roomThumb = Constant.resolveImage((lr["roomImage"] ?? family.image ?? "").toString());
+                return Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1E293B),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: ThemeColor.pink.withOpacity(0.35)),
+                  ),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: roomThumb.isNotEmpty
+                            ? CachedNetworkImage(imageUrl: roomThumb, width: 48, height: 48, fit: BoxFit.cover)
+                            : Container(
+                                width: 48,
+                                height: 48,
+                                color: ThemeColor.pink.withOpacity(0.2),
+                                child: const Icon(Icons.mic_rounded, color: ThemeColor.pink),
+                              ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              roomName,
+                              style: const TextStyle(color: Colors.white, fontSize: 15, fontFamily: 'abold'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              isFamOnly ? "🔒 Family Members Only" : "🌐 Open to Any Users",
+                              style: TextStyle(
+                                color: isFamOnly ? Colors.amberAccent : Colors.tealAccent,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ElevatedButton(
+                        onPressed: () => _joinFamilyRoom(family, lr),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: ThemeColor.pink,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        child: const Text("Join", style: TextStyle(fontFamily: 'abold')),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+
+          const SizedBox(height: 28),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 25),
             child: Align(
