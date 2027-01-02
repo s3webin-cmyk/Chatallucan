@@ -185,7 +185,11 @@ exports.userIsLive = async (req, res) => {
     liveStreamingHistory.startTime = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
     liveStreamingHistory.isPrivateLive = req.body.isPrivateLive === true || req.body.isPrivateLive === "true";
 
-    await Promise.all([user.save(), liveStreamingHistory.save(), LiveUser.deleteOne({ userId: user._id })]);
+    await Promise.all([
+      user.save(),
+      liveStreamingHistory.save(),
+      LiveUser.deleteOne({ userId: user._id, isPermanentAdminRoom: { $ne: true }, isFamilyRoom: { $ne: true } }),
+    ]);
 
     let liveUserStreaming;
     const newLiveUser = new LiveUser();
@@ -875,12 +879,18 @@ exports.closeLive = async (req, res) => {
       const callerStr = req.user ? String(req.user._id) : "";
       if (isGlobalAdmin || (userId && callerStr && String(userId) === callerStr)) {
         if (userId && mongoose.Types.ObjectId.isValid(userId)) {
-          await LiveUser.deleteMany({ userId: new mongoose.Types.ObjectId(userId) });
+          await LiveUser.deleteMany({
+            userId: new mongoose.Types.ObjectId(userId),
+            isPermanentAdminRoom: { $ne: true },
+            isFamilyRoom: { $ne: true },
+          });
           await User.findByIdAndUpdate(userId, { isLive: false, isBusy: false });
         }
       }
       if (isGlobalAdmin && liveStreamingId && mongoose.Types.ObjectId.isValid(liveStreamingId)) {
         await LiveUser.deleteMany({
+          isPermanentAdminRoom: { $ne: true },
+          isFamilyRoom: { $ne: true },
           $or: [
             { liveStreamingId: new mongoose.Types.ObjectId(liveStreamingId) },
             { _id: new mongoose.Types.ObjectId(liveStreamingId) },
@@ -1130,10 +1140,23 @@ exports.getRoomAdmins = async (req, res) => {
   }
 };
 
-// [Admin] Update room details (name, announcement/topic, cover/skin)
+// [Admin] Update room details (name, announcement/topic, cover/skin/DP)
 exports.adminUpdateRoomDetails = async (req, res) => {
   try {
-    const { liveStreamingId, liveUserMongoId, roomTitle, roomSkin, roomTopic, coverImage } = req.body;
+    const {
+      liveStreamingId,
+      liveUserMongoId,
+      roomTitle,
+      roomName,
+      roomSkin,
+      theme,
+      roomTopic,
+      coverImage,
+      roomImage,
+      profileImage,
+      announcement,
+      roomPresentation,
+    } = req.body;
     let query;
     if (liveUserMongoId && mongoose.Types.ObjectId.isValid(liveUserMongoId)) {
       query = { _id: new mongoose.Types.ObjectId(liveUserMongoId) };
@@ -1153,17 +1176,61 @@ exports.adminUpdateRoomDetails = async (req, res) => {
       return res.status(200).json({ status: false, message: "Room not found!" });
     }
 
-    if (roomTitle) {
-      const trimmedTitle = roomTitle.toString().trim();
+    const userUpdate = {};
+    const requestedName = roomName !== undefined ? roomName : roomTitle;
+    if (requestedName && requestedName.toString().trim().length > 0) {
+      const trimmedTitle = requestedName.toString().trim();
       liveUser.roomTitle = trimmedTitle;
       liveUser.roomName = trimmedTitle;
-      if (liveUser.userId && !liveUser.isPermanentAdminRoom && !liveUser.isFamilyRoom) {
-        await User.findByIdAndUpdate(liveUser.userId, { roomName: trimmedTitle });
+      if (liveUser.isPermanentAdminRoom) {
+        liveUser.name = trimmedTitle;
+        userUpdate.name = trimmedTitle;
+      }
+      if (!liveUser.isFamilyRoom) {
+        userUpdate.roomName = trimmedTitle;
       }
     }
-    if (roomSkin) liveUser.roomSkin = roomSkin;
-    if (roomTopic) liveUser.roomTopic = roomTopic;
-    if (coverImage) liveUser.coverImage = coverImage;
+    const requestedImage = roomImage !== undefined ? roomImage : (coverImage !== undefined ? coverImage : profileImage);
+    if (requestedImage !== undefined) {
+      liveUser.roomImage = requestedImage;
+      if (coverImage !== undefined || liveUser.isPermanentAdminRoom) {
+        liveUser.coverImage = requestedImage;
+      }
+      if (profileImage !== undefined || liveUser.isPermanentAdminRoom) {
+        liveUser.profileImage = requestedImage;
+        liveUser.adminImage = requestedImage;
+      }
+      if (!liveUser.isFamilyRoom) {
+        userUpdate.roomImage = requestedImage;
+        if (liveUser.isPermanentAdminRoom) {
+          userUpdate.profileImage = requestedImage;
+        }
+      }
+    }
+    if (roomSkin) {
+      liveUser.roomSkin = roomSkin;
+      userUpdate.roomSkin = roomSkin;
+    }
+    if (theme) {
+      liveUser.theme = theme;
+    } else if (roomSkin) {
+      liveUser.theme = roomSkin;
+    }
+    if (roomTopic) {
+      liveUser.roomTopic = roomTopic;
+      userUpdate.roomTopic = roomTopic;
+    }
+    if (announcement !== undefined) {
+      liveUser.announcement = announcement;
+      userUpdate.roomAnnouncement = announcement;
+    }
+    if (roomPresentation !== undefined) {
+      liveUser.roomPresentation = roomPresentation.toString().trim();
+      userUpdate.roomPresentation = liveUser.roomPresentation;
+    }
+    if (Object.keys(userUpdate).length > 0 && liveUser.userId && !liveUser.isFamilyRoom) {
+      await User.findByIdAndUpdate(liveUser.userId, userUpdate);
+    }
     await liveUser.save();
 
     const targetRoom = liveStreamingId || liveUser.liveStreamingId?.toString() || liveUser._id.toString();
@@ -1175,6 +1242,7 @@ exports.adminUpdateRoomDetails = async (req, res) => {
         roomSkin: liveUser.roomSkin,
         roomTopic: liveUser.roomTopic,
         coverImage: liveUser.coverImage,
+        roomImage: liveUser.roomImage,
       };
       for (const rk of getRoomKeys(liveUser, targetRoom)) {
         global.io.in(rk).emit("roomDetailsUpdated", detailsPayload);
@@ -1351,11 +1419,31 @@ exports.updateRoomSettings = async (req, res) => {
       const trimmedRoomName = requestedName.toString().trim();
       liveUser.roomName = trimmedRoomName;
       liveUser.roomTitle = trimmedRoomName;
+      if (liveUser.isPermanentAdminRoom) {
+        liveUser.name = trimmedRoomName;
+        userUpdate.name = trimmedRoomName;
+      }
       userUpdate.roomName = trimmedRoomName;
     }
-    if (req.body.roomImage !== undefined) {
-      liveUser.roomImage = req.body.roomImage;
-      userUpdate.roomImage = req.body.roomImage;
+    const requestedRoomImage =
+      req.body.roomImage !== undefined
+        ? req.body.roomImage
+        : req.body.coverImage !== undefined
+        ? req.body.coverImage
+        : req.body.profileImage !== undefined
+        ? req.body.profileImage
+        : undefined;
+    if (requestedRoomImage !== undefined) {
+      liveUser.roomImage = requestedRoomImage;
+      userUpdate.roomImage = requestedRoomImage;
+      if (req.body.coverImage !== undefined || liveUser.isPermanentAdminRoom) {
+        liveUser.coverImage = requestedRoomImage;
+      }
+      if (req.body.profileImage !== undefined || liveUser.isPermanentAdminRoom) {
+        liveUser.profileImage = requestedRoomImage;
+        liveUser.adminImage = requestedRoomImage;
+        userUpdate.profileImage = requestedRoomImage;
+      }
     }
     if (req.body.roomFrame !== undefined) {
       liveUser.roomFrame = req.body.roomFrame;
@@ -1503,7 +1591,7 @@ exports.updateRoomSettings = async (req, res) => {
       }
     }
 
-    if (Object.keys(userUpdate).length > 0 && liveUser.userId && !liveUser.isPermanentAdminRoom && !liveUser.isFamilyRoom) {
+    if (Object.keys(userUpdate).length > 0 && liveUser.userId && !liveUser.isFamilyRoom) {
       await User.findByIdAndUpdate(liveUser.userId, userUpdate);
     }
 

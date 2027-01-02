@@ -314,6 +314,7 @@ async function resolveSystemRoomHost(tpl, baseAssetUrl) {
       profileImage: baseAssetUrl + tpl.dp,
       uniqueId: tpl.roomNumber,
       roomName: tpl.roomName,
+      roomImage: baseAssetUrl + tpl.dp,
       roomNumber: tpl.roomNumber,
     });
   } else {
@@ -328,6 +329,14 @@ async function resolveSystemRoomHost(tpl, baseAssetUrl) {
     }
     if (!host.uniqueId) {
       host.uniqueId = tpl.roomNumber;
+      dirty = true;
+    }
+    if (!host.roomName) {
+      host.roomName = host.name || tpl.roomName;
+      dirty = true;
+    }
+    if (!host.roomImage && host.profileImage) {
+      host.roomImage = host.profileImage;
       dirty = true;
     }
     if (dirty) await host.save();
@@ -366,10 +375,18 @@ async function ensurePermanentAdminRooms() {
       });
 
       if (!existing) {
+        const initRoomName = (roomHost.roomName || "").toString().trim() || tpl.roomName;
+        const initRoomDp = (roomHost.roomImage || roomHost.profileImage || "").toString().trim() || (baseAssetUrl + tpl.dp);
+        const initRoomSkin = (roomHost.roomSkin || "").toString().trim() || tpl.skin;
+        const initTopic = (roomHost.roomTopic || "").toString().trim() || tpl.topic;
+        const initAnnouncement = (roomHost.roomAnnouncement || "").toString().trim() || tpl.announcement;
+        const initPresentation = (roomHost.roomPresentation || "").toString().trim() || tpl.presentation;
+        const initMicCount = Math.max(1, Number(roomHost.roomMicCount) || 10);
+
         const history = await LiveStreamingHistory.create({
           userId: roomHost._id,
-          coverImage: baseAssetUrl + tpl.dp,
-          profileImage: baseAssetUrl + tpl.dp,
+          coverImage: initRoomDp,
+          profileImage: initRoomDp,
           startTime: new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
           isPrivateLive: false,
         });
@@ -378,13 +395,13 @@ async function ensurePermanentAdminRooms() {
         usedChannels.add(channelId);
         const token = buildAgoraRoomToken(channelId);
         _tokenRefreshedAt.set(tpl.index, Date.now());
-        const seats = resizeSeatsArray([], 10);
+        const seats = resizeSeatsArray([], initMicCount);
 
         existing = await LiveUser.create({
-          name: tpl.roomName,
+          name: initRoomName,
           country: "Global",
-          profileImage: baseAssetUrl + tpl.dp,
-          coverImage: baseAssetUrl + tpl.dp,
+          profileImage: initRoomDp,
+          coverImage: initRoomDp,
           token,
           channel: channelId,
           coin: 0,
@@ -402,25 +419,25 @@ async function ensurePermanentAdminRooms() {
           permanentRoomIndex: tpl.index,
           isHostOffline: true,
           type: 2,
-          micCount: 10,
-          micPermission: "Everyone",
-          roomEnterPermission: "Everyone",
+          micCount: initMicCount,
+          micPermission: (roomHost.micPermission || roomHost.roomMicPermission || "Everyone").toString(),
+          roomEnterPermission: (roomHost.roomEnterPermission || "Everyone").toString(),
           mode: "chat",
-          roomName: tpl.roomName,
-          roomTitle: tpl.roomName,
-          roomImage: baseAssetUrl + tpl.dp,
-          roomSkin: tpl.skin,
-          theme: tpl.skin,
-          roomTopic: tpl.topic,
-          announcement: tpl.announcement,
-          roomPresentation: tpl.presentation,
+          roomName: initRoomName,
+          roomTitle: initRoomName,
+          roomImage: initRoomDp,
+          roomSkin: initRoomSkin,
+          theme: initRoomSkin,
+          roomTopic: initTopic,
+          announcement: initAnnouncement,
+          roomPresentation: initPresentation,
           roomNumber: tpl.roomNumber,
           roomLevel: 10,
           roomExp: 1000,
           roomTargetExp: 5250,
           adminId: roomHost._id,
           adminName: "Admin Managed",
-          adminImage: baseAssetUrl + tpl.dp,
+          adminImage: initRoomDp,
           admins: adminIdList,
         });
       } else {
@@ -448,12 +465,12 @@ async function ensurePermanentAdminRooms() {
           _tokenRefreshedAt.set(tpl.index, Date.now());
           dirty = true;
         }
-        // Migrate legacy "Admin Only" entry restriction to "Everyone" so all users can join
+        // Preserve admin edits; only populate defaults if fields are completely empty
         if (!existing.roomEnterPermission || existing.roomEnterPermission === "Admin Only") {
           existing.roomEnterPermission = "Everyone";
           dirty = true;
         }
-        if (existing.roomPresentation && /Admin[- ]Only|Admin Exclusive/i.test(existing.roomPresentation)) {
+        if (!existing.roomPresentation) {
           existing.roomPresentation = tpl.presentation;
           dirty = true;
         }

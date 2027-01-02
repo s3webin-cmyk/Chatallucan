@@ -4146,7 +4146,11 @@ global.io.on("connect", (socket) => {
       }
 
       if (hostUserId && mongoose.Types.ObjectId.isValid(hostUserId) && isAppAdminForce) {
-        await LiveUser.deleteMany({ userId: new mongoose.Types.ObjectId(hostUserId) });
+        await LiveUser.deleteMany({
+          userId: new mongoose.Types.ObjectId(hostUserId),
+          isPermanentAdminRoom: { $ne: true },
+          isFamilyRoom: { $ne: true },
+        });
         await User.findByIdAndUpdate(hostUserId, { isLive: false, isBusy: false });
       }
 
@@ -4221,10 +4225,51 @@ global.io.on("connect", (socket) => {
           socket.emit("adminActionDenied", { action: "adminUpdateRoom", message: "Unauthorized: only App Admin, Host, or Room Admin can update room details." });
           return;
         }
-        if (data.roomTitle) lu.roomTitle = data.roomTitle;
-        if (data.roomSkin) lu.roomSkin = data.roomSkin;
-        if (data.roomTopic) lu.roomTopic = data.roomTopic;
-        if (data.coverImage) lu.coverImage = data.coverImage;
+        const userUpdate = {};
+        const reqRoomName = data.roomName !== undefined ? data.roomName : data.roomTitle;
+        if (reqRoomName && reqRoomName.toString().trim().length > 0) {
+          const trimmed = reqRoomName.toString().trim();
+          lu.roomTitle = trimmed;
+          lu.roomName = trimmed;
+          if (lu.isPermanentAdminRoom) {
+            lu.name = trimmed;
+            userUpdate.name = trimmed;
+          }
+          userUpdate.roomName = trimmed;
+        }
+        const reqImg = data.roomImage !== undefined ? data.roomImage : (data.coverImage !== undefined ? data.coverImage : data.profileImage);
+        if (reqImg !== undefined) {
+          lu.roomImage = reqImg;
+          userUpdate.roomImage = reqImg;
+          if (data.coverImage !== undefined || lu.isPermanentAdminRoom) lu.coverImage = reqImg;
+          if (data.profileImage !== undefined || lu.isPermanentAdminRoom) {
+            lu.profileImage = reqImg;
+            lu.adminImage = reqImg;
+            userUpdate.profileImage = reqImg;
+          }
+        }
+        if (data.roomSkin) {
+          lu.roomSkin = data.roomSkin;
+          lu.theme = data.theme || data.roomSkin;
+          userUpdate.roomSkin = data.roomSkin;
+        } else if (data.theme) {
+          lu.theme = data.theme;
+        }
+        if (data.roomTopic) {
+          lu.roomTopic = data.roomTopic;
+          userUpdate.roomTopic = data.roomTopic;
+        }
+        if (data.announcement !== undefined) {
+          lu.announcement = data.announcement;
+          userUpdate.roomAnnouncement = data.announcement;
+        }
+        if (data.roomPresentation !== undefined) {
+          lu.roomPresentation = data.roomPresentation.toString().trim();
+          userUpdate.roomPresentation = lu.roomPresentation;
+        }
+        if (Object.keys(userUpdate).length > 0 && lu.userId && lu.isPermanentAdminRoom) {
+          await User.findByIdAndUpdate(lu.userId, userUpdate).catch(() => {});
+        }
         await lu.save();
 
         const roomKeys = getRoomKeys(lu, targetRoom);
@@ -4234,9 +4279,21 @@ global.io.on("connect", (socket) => {
             liveStreamingId: (lu.liveStreamingId || targetRoom || lu._id).toString(),
             mongoId: lu._id.toString(),
             roomTitle: lu.roomTitle,
+            roomName: lu.roomName,
             roomSkin: lu.roomSkin,
             roomTopic: lu.roomTopic,
             coverImage: lu.coverImage,
+            roomImage: lu.roomImage,
+          },
+          roomKeys
+        );
+        emitToUniqueRooms(
+          "roomProfileUpdate",
+          {
+            liveRoom: (lu.liveStreamingId || targetRoom || lu._id).toString(),
+            roomName: lu.roomName,
+            roomTitle: lu.roomTitle,
+            roomImage: lu.roomImage,
           },
           roomKeys
         );
@@ -4565,23 +4622,37 @@ global.io.on("connect", (socket) => {
     const hasOtherSocketForUser = (uid, roomCheck = null) => {
       if (!uid) return false;
       const uidStr = uid.toString();
-      const rcStr = roomCheck ? roomCheck.toString() : null;
+      const checkSet = roomCheck
+        ? new Set(
+            (Array.isArray(roomCheck) ? roomCheck : [roomCheck])
+              .filter(Boolean)
+              .map((v) => v.toString())
+          )
+        : null;
       for (const [sid, s] of io.sockets.sockets) {
         if (sid === socket.id || !s.connected) continue;
         try {
           const qGlobal = s.handshake?.query?.globalRoom?.toString();
-          if (!rcStr && qGlobal === uidStr) return true;
+          if (!checkSet && qGlobal === uidStr) return true;
           if (s.data && s.data.activeUserId === uidStr) {
-            if (!rcStr) return true;
-            if (s.data.activeRoomIds && s.data.activeRoomIds.has(rcStr)) return true;
+            if (!checkSet) return true;
+            if (s.data.activeRoomIds) {
+              for (const rc of checkSet) {
+                if (s.data.activeRoomIds.has(rc)) return true;
+              }
+            }
           }
           if (s.handshake?.query?.obj) {
             const o = JSON.parse(s.handshake.query.obj);
             const sShow = (o?.showUserRoom || "").toString();
             const sHost = (o?.liveUserRoom || "").toString();
-            const sLive = (o?.liveRoom || o?.mongoId || "").toString();
-            if ((sShow === uidStr || sHost === uidStr) && (!rcStr || sLive === rcStr)) {
-              return true;
+            const sLive = (o?.liveRoom || "").toString();
+            const sMongo = (o?.mongoId || "").toString();
+            if (sShow === uidStr || sHost === uidStr) {
+              if (!checkSet) return true;
+              if ((sLive && checkSet.has(sLive)) || (sMongo && checkSet.has(sMongo))) {
+                return true;
+              }
             }
           }
         } catch (_) {}
@@ -4679,10 +4750,21 @@ global.io.on("connect", (socket) => {
           hostRoomDoc &&
           hostRoomDoc.userId &&
           hostRoomDoc.userId.toString() === disconnectingUid &&
-          !hasOtherSocketForUser(disconnectingUid, hostRoomDoc.liveStreamingId || hostRoomDoc._id)
+          !hasOtherSocketForUser(disconnectingUid, [
+            hostRoomDoc.liveStreamingId,
+            hostRoomDoc._id,
+          ])
         ) {
           const trackedDocId = hostRoomDoc._id.toString();
           const trackedStreamId = hostRoomDoc.liveStreamingId ? hostRoomDoc.liveStreamingId.toString() : null;
+          // If this socket was explicitly bound to a different room ID, do not touch a newer room
+          if (
+            targetRoomId &&
+            targetRoomId.toString() !== trackedDocId &&
+            targetRoomId.toString() !== trackedStreamId
+          ) {
+            return;
+          }
 
           // Grace window (120 seconds): allow network/app-switch reconnects without killing active room
           setTimeout(async () => {
@@ -4690,7 +4772,7 @@ global.io.on("connect", (socket) => {
               const latestDoc = await LiveUser.findById(trackedDocId);
               if (!latestDoc) return;
               // If host reconnected via another socket in the meantime, do nothing!
-              if (hasOtherSocketForUser(disconnectingUid, trackedStreamId || trackedDocId)) {
+              if (hasOtherSocketForUser(disconnectingUid, [trackedStreamId, trackedDocId])) {
                 return;
               }
               const activeAdmins = getActiveNonHostAdminsInRoom(latestDoc, io, disconnectingUid);

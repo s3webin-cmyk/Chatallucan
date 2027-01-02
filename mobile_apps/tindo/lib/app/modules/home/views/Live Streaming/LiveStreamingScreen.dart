@@ -77,6 +77,40 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
   bool showGift = false;
   RxString liveUserCoin = "".obs;
   bool _isLiked = false; // New: track like state
+  bool _leaveSent = false;
+
+  Future<void> _exitLiveRoom() async {
+    if (_leaveSent) return;
+    _leaveSent = true;
+    try {
+      if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
+        await liveStreamingController.closeLive(widget.liveStreamingId);
+      } else {
+        final s = _mySocket;
+        if (s != null) {
+          final mySeatIdx = seats.indexWhere((st) => st is Map && st['userId']?.toString() == userID);
+          if (mySeatIdx != -1) {
+            s.emit("leaveSeat", {
+              "mongoId": widget.mongoId,
+              "liveStreamingId": widget.liveStreamingId,
+              "userId": userID,
+              "seatIndex": mySeatIdx,
+            });
+          }
+          s.emit("lessView", {
+            "userId": userID,
+            "name": userName,
+            "profileImage": userProfile.value,
+            "liveStreamingId": widget.liveStreamingId,
+            "mongoId": widget.mongoId,
+          });
+        }
+      }
+    } catch (_) {}
+    if (mounted) {
+      Get.back();
+    }
+  }
 
   ///---------------------------------------------
   late PersistentBottomSheetController bottomSheetController;
@@ -810,28 +844,28 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
     _rewardTimer?.cancel();
     scrollController1.dispose();
     textEditingController.dispose();
-    if (widget.clientRole == ClientRoleType.clientRoleBroadcaster) {
-      liveStreamingController.closeLive(widget.liveStreamingId);
-    }
     final s = _mySocket;
     if (s != null) {
       try {
-        final mySeatIdx = seats.indexWhere((st) => st is Map && st['userId']?.toString() == userID);
-        if (mySeatIdx != -1) {
-          s.emit("leaveSeat", {
-            "mongoId": widget.mongoId,
-            "liveStreamingId": widget.liveStreamingId,
+        if (!_leaveSent) {
+          _leaveSent = true;
+          final mySeatIdx = seats.indexWhere((st) => st is Map && st['userId']?.toString() == userID);
+          if (mySeatIdx != -1) {
+            s.emit("leaveSeat", {
+              "mongoId": widget.mongoId,
+              "liveStreamingId": widget.liveStreamingId,
+              "userId": userID,
+              "seatIndex": mySeatIdx,
+            });
+          }
+          s.emit("lessView", {
             "userId": userID,
-            "seatIndex": mySeatIdx,
+            "name": userName,
+            "profileImage": userProfile.value,
+            "liveStreamingId": widget.liveStreamingId,
+            "mongoId": widget.mongoId,
           });
         }
-        s.emit("lessView", {
-          "userId": userID,
-          "name": userName,
-          "profileImage": userProfile.value,
-          "liveStreamingId": widget.liveStreamingId,
-          "mongoId": widget.mongoId,
-        });
       } catch (_) {}
       try {
         s.clearListeners();
@@ -1228,7 +1262,7 @@ class _LiveStreamingScreenState extends State<LiveStreamingScreen>
 
   Widget _exitButton() {
     return GestureDetector(
-      onTap: () => Get.back(),
+      onTap: () => _exitLiveRoom(),
       child: Container(
         height: 36,
         width: 36,

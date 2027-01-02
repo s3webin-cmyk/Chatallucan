@@ -102,6 +102,7 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
   bool isMicMuted = false;
   bool isSpeakerMuted = false;
   bool _isEngineInitialized = false;
+  bool _leaveSent = false;
   final _users = <int>[];
   bool isGiftShowing = false;
   String gift = "";
@@ -698,24 +699,29 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
     if (_videoController != null) {
       _videoController!.dispose();
     }
-    final s = _mySocket;
-    if (s != null) {
-      try {
-        s.emit("lessView", {
-          "liveStreamingId": widget.liveRoomId,
-          "mongoId": widget.mongoID,
-          "userId": userID,
-        });
-      } catch (_) {}
-      try {
-        s.clearListeners();
-        s.disconnect();
-        s.dispose();
-      } catch (_) {}
-      _mySocket = null;
-    }
-    if (_hasCreatedEngine) {
-      releaseAgoraEngineSafely(_engine);
+    if (!globalRoomManager.isMinimized.value) {
+      final s = _mySocket;
+      if (s != null) {
+        try {
+          if (!_leaveSent) {
+            _leaveSent = true;
+            s.emit("lessView", {
+              "liveStreamingId": widget.liveRoomId,
+              "mongoId": widget.mongoID,
+              "userId": userID,
+            });
+          }
+        } catch (_) {}
+        try {
+          s.clearListeners();
+          s.disconnect();
+          s.dispose();
+        } catch (_) {}
+        _mySocket = null;
+      }
+      if (_hasCreatedEngine) {
+        releaseAgoraEngineSafely(_engine);
+      }
     }
     dummyCommentList.clear();
     super.dispose();
@@ -1861,12 +1867,15 @@ class _VideoLiveScreenState extends State<VideoLiveScreen>
                     onTap: () async {
                       // Exit
                       Navigator.of(context).pop(); // close the dialog
-                      try {
-                        if (widget.clientRole == ClientRoleType.clientRoleBroadcaster && widget.liveHostId == userID) {
-                          await liveStreamingController.closeLive(widget.liveRoomId);
+                      if (!_leaveSent) {
+                        _leaveSent = true;
+                        try {
+                          if (widget.clientRole == ClientRoleType.clientRoleBroadcaster && widget.liveHostId == userID) {
+                            await liveStreamingController.closeLive(widget.liveRoomId);
+                          }
+                        } catch (e) {
+                          log("Error closing live: $e");
                         }
-                      } catch (e) {
-                        log("Error closing live: $e");
                       }
                       globalRoomManager.closeRoom();
                       if (Navigator.of(context).canPop()) {
