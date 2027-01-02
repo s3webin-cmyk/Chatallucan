@@ -114,6 +114,35 @@ exports.getOldChat = async (req, res) => {
       }
     }
 
+    const readerId = req.user ? String(req.user._id) : (req.query.userId ? String(req.query.userId).trim() : "");
+    const isReaderParticipant = Boolean(
+      readerId &&
+      mongoose.Types.ObjectId.isValid(readerId) &&
+      (String(chatTopic.senderId) === readerId || String(chatTopic.receiverId) === readerId)
+    );
+
+    if (isReaderParticipant) {
+      const seenAt = new Date();
+      const readRes = await Chat.updateMany(
+        { topicId, senderId: { $ne: readerId }, isRead: false },
+        { $set: { isRead: true, seenAt } }
+      );
+      if (readRes?.modifiedCount > 0 && global.io) {
+        const peerId = String(chatTopic.senderId) === readerId
+          ? String(chatTopic.receiverId)
+          : String(chatTopic.senderId);
+        const seenPayload = {
+          topicId,
+          seenBy: readerId,
+          seenAt: seenAt.toISOString(),
+        };
+        global.io.in(topicId).emit("chatSeen", seenPayload);
+        if (peerId) {
+          global.io.to(peerId).except(topicId).emit("chatSeen", seenPayload);
+        }
+      }
+    }
+
     const start = Math.max(0, parseInt(req.query.start, 10) || 0);
     const rawLimit = parseInt(req.query.limit, 10);
     const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 20;

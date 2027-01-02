@@ -11,6 +11,7 @@ const chatSchema = mongoose.Schema(
     topicId: { type: mongoose.Schema.Types.ObjectId, ref: "ChatTopic" },
     date: String,
     isRead: { type: Boolean, default: false },
+    seenAt: { type: Date, default: null },
     //type: String, //for Host or User
 
     //for videoCall
@@ -27,6 +28,7 @@ const chatSchema = mongoose.Schema(
 );
 
 chatSchema.index({ topicId: 1 });
+chatSchema.index({ topicId: 1, isRead: 1 });
 chatSchema.index({ callId: 1 });
 
 module.exports = mongoose.model("Chat", chatSchema);

@@ -28,6 +28,7 @@ class SenderMessageBubble extends StatefulWidget {
   final String? coin;
   final dynamic frameId;
   final String? chatBubble;
+  final bool isRead;
   
   const SenderMessageBubble({
     Key? key,
@@ -39,6 +40,7 @@ class SenderMessageBubble extends StatefulWidget {
     this.coin,
     this.frameId,
     this.chatBubble,
+    this.isRead = false,
   }) : super(key: key);
 
   @override
@@ -199,7 +201,7 @@ class _SenderMessageBubbleState extends State<SenderMessageBubble> {
                                         : DeepLinkRoomService.isRoomInviteMessage(widget.message)
                                             ? _roomInviteBubble()
                                             : Padding(
-                                                padding: const EdgeInsets.fromLTRB(12, 10, 45, 20),
+                                                padding: const EdgeInsets.fromLTRB(12, 10, 58, 20),
                                                 child: Text(
                                                   widget.message,
                                                   style: const TextStyle(fontSize: 16, color: Colors.white),
@@ -208,9 +210,22 @@ class _SenderMessageBubbleState extends State<SenderMessageBubble> {
                     Positioned(
                       bottom: 4,
                       right: 8,
-                      child: Text(
-                        widget.time,
-                        style: TextStyle(fontSize: 9, color: Colors.white.withOpacity(0.7)),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            widget.time,
+                            style: TextStyle(fontSize: 9, color: Colors.white.withOpacity(0.75)),
+                          ),
+                          const SizedBox(width: 3),
+                          Icon(
+                            widget.isRead ? Icons.done_all_rounded : Icons.done_rounded,
+                            size: 13,
+                            color: widget.isRead
+                                ? const Color(0xFF4FC3F7)
+                                : Colors.white.withOpacity(0.7),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -286,7 +301,7 @@ class _SenderMessageBubbleState extends State<SenderMessageBubble> {
           onTap: () => _SharedSenderAudioManager.togglePlay(resolved),
           borderRadius: BorderRadius.circular(12),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 48, 20),
+            padding: const EdgeInsets.fromLTRB(10, 10, 62, 20),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

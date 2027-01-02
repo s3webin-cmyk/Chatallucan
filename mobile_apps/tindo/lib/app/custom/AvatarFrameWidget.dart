@@ -470,6 +470,8 @@ class _AvatarFrameWidgetState extends State<AvatarFrameWidget>
     // Proportional frame scale so frames never collide horizontally with neighboring seats
     final double frameMultiplier = widget.frameScale.clamp(1.15, 1.95);
     final outerSize = hasFrame ? widget.size * frameMultiplier : widget.size;
+    // Size the inner DP cleanly inside the frame's transparent inner ring (painter ring sits at 0.32 * outerSize radius)
+    final double innerAvatarSize = hasFrame ? math.min(widget.size * 0.86, outerSize * 0.56) : widget.size;
     final int cachePx = math.max(64, (outerSize * 2.5).round());
 
     final resolvedAvatarUrl = (widget.imageUrl != null && widget.imageUrl!.isNotEmpty)
@@ -481,30 +483,30 @@ class _AvatarFrameWidgetState extends State<AvatarFrameWidget>
 
     Widget avatarContent = ClipOval(
       child: Container(
-        width: widget.size,
-        height: widget.size,
+        width: innerAvatarSize,
+        height: innerAvatarSize,
         color: const Color(0xFF2A263D),
         child: resolvedAvatarUrl.isNotEmpty
             ? (isAnimatedAvatar
                 ? Image.network(
                     resolvedAvatarUrl,
-                    width: widget.size,
-                    height: widget.size,
+                    width: innerAvatarSize,
+                    height: innerAvatarSize,
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => widget.placeholder ?? _buildDefaultAvatar(),
+                    errorBuilder: (_, __, ___) => widget.placeholder ?? _buildDefaultAvatar(innerAvatarSize),
                   )
                 : CachedNetworkImage(
                     imageUrl: resolvedAvatarUrl,
-                    width: widget.size,
-                    height: widget.size,
-                    memCacheWidth: math.max(48, (widget.size * 2.5).round()),
-                    memCacheHeight: math.max(48, (widget.size * 2.5).round()),
+                    width: innerAvatarSize,
+                    height: innerAvatarSize,
+                    memCacheWidth: math.max(48, (innerAvatarSize * 2.5).round()),
+                    memCacheHeight: math.max(48, (innerAvatarSize * 2.5).round()),
                     fit: BoxFit.cover,
-                    errorWidget: (_, __, ___) => widget.placeholder ?? _buildDefaultAvatar(),
-                    placeholder: (_, __) => widget.placeholder ?? _buildDefaultAvatar(),
+                    errorWidget: (_, __, ___) => widget.placeholder ?? _buildDefaultAvatar(innerAvatarSize),
+                    placeholder: (_, __) => widget.placeholder ?? _buildDefaultAvatar(innerAvatarSize),
                   ))
-            : widget.placeholder ?? _buildDefaultAvatar(),
+            : widget.placeholder ?? _buildDefaultAvatar(innerAvatarSize),
       ),
     );
 
@@ -659,14 +661,14 @@ class _AvatarFrameWidgetState extends State<AvatarFrameWidget>
     return combined;
   }
 
-  Widget _buildDefaultAvatar() {
+  Widget _buildDefaultAvatar(double avatarSize) {
     return Container(
-      width: widget.size,
-      height: widget.size,
+      width: avatarSize,
+      height: avatarSize,
       color: const Color(0xFF3B3355),
       child: Icon(
         Icons.person,
-        size: widget.size * 0.6,
+        size: avatarSize * 0.6,
         color: Colors.white70,
       ),
     );

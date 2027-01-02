@@ -46,6 +46,7 @@ class MessageShowController extends GetxController {
   /// old Chat
   OldChatModel? oldChatModel;
   var oldChatList = <ChatShowModel>[].obs;
+  var isReadList = <bool>[].obs;
   var oldcharIsLoding = true.obs;
   var oldchatAllDataloding = true.obs;
 
@@ -75,6 +76,7 @@ class MessageShowController extends GetxController {
   void clearState() {
     log("Clearing MessageShowController State...");
     oldChatList.clear();
+    isReadList.clear();
     dateYt.clear();
     position.clear();
     topicId = null;
@@ -183,6 +185,15 @@ class MessageShowController extends GetxController {
     }
   }
 
+  void markAllOutgoingAsSeen() {
+    for (int i = 0; i < isReadList.length; i++) {
+      if (!isReadList[i]) {
+        isReadList[i] = true;
+      }
+    }
+    isReadList.refresh();
+  }
+
   /// old chat
   Future oldChat({required String topicId}) async {
     if (topicId.isEmpty || topicId == "undefined" || topicId == "null") {
@@ -195,6 +206,7 @@ class MessageShowController extends GetxController {
     var data = await OldChatServices().oldChatServices(topicId: topicId);
     oldChatModel = data;
     oldChatList.clear();
+    isReadList.clear();
     dateYt.clear();
     position.clear();
     messagestaus = "";
@@ -240,7 +252,9 @@ class MessageShowController extends GetxController {
           }
 
         final int msgType = element.messageType?.toInt() ?? 0;
+        final bool msgIsRead = element.isRead == true;
         if (msgType == 0 || msgType == 1) {
+          isReadList.add(msgIsRead);
           oldChatList.add(ChatShowModel(
               messageType: msgType,
               message: "${element.message ?? ""}",
@@ -253,6 +267,7 @@ class MessageShowController extends GetxController {
           final videoUrl = (element.video?.toString().trim().isNotEmpty == true)
               ? element.video.toString().trim()
               : (element.message?.toString() ?? "");
+          isReadList.add(msgIsRead);
           oldChatList.add(ChatShowModel(
               messageType: msgType,
               message: videoUrl,
@@ -262,6 +277,7 @@ class MessageShowController extends GetxController {
               coin: element.coin?.toString(),
               chatBubble: element.chatBubble));
         } else if (msgType == 2) {
+          isReadList.add(msgIsRead);
           oldChatList.add(ChatShowModel(
               messageType: msgType,
               message: "${element.image ?? ""}",
@@ -271,6 +287,7 @@ class MessageShowController extends GetxController {
               coin: element.coin?.toString(),
               chatBubble: element.chatBubble));
         } else if (msgType == 4) {
+          isReadList.add(msgIsRead);
           oldChatList.add(ChatShowModel(
               messageType: msgType,
               message: "${element.audio ?? ""}",
@@ -280,6 +297,7 @@ class MessageShowController extends GetxController {
               coin: element.coin?.toString(),
               chatBubble: element.chatBubble));
         } else if (msgType == 5) {
+          isReadList.add(msgIsRead);
           oldChatList.add(ChatShowModel(
             messageType: msgType,
             message: "${element.callDuration ?? ""}",
@@ -372,6 +390,7 @@ class MessageShowController extends GetxController {
           } else {
             position.add(0);
           }
+          isReadList.add(uploaded.isRead == true);
           oldChatList.add(ChatShowModel(
             messageType: parsedType,
             message: mediaUrl,
