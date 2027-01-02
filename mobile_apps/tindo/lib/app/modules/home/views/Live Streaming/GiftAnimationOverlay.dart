@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -47,6 +48,10 @@ class _GiftAnimationOverlayState extends State<GiftAnimationOverlay>
   late Animation<Offset> _slideAnimation;
   VideoPlayerController? _videoController;
   bool _videoReady = false;
+  bool _videoFailed = false;
+  bool _disposed = false;
+  Timer? _videoTimeoutTimer;
+  VoidCallback? _videoListener;
 
   bool _isLocalAssetPath(String rawPath) {
     final img = rawPath.trim();
@@ -77,11 +82,12 @@ class _GiftAnimationOverlayState extends State<GiftAnimationOverlay>
   }
 
   bool get _isVideoAnimation {
+    if (widget.animationType.trim().toLowerCase() == "video") return true;
     final raw = widget.animationUrl.trim().toLowerCase();
-    return widget.animationType == "video" ||
-        raw.endsWith(".mp4") ||
-        raw.endsWith(".webm") ||
-        raw.endsWith(".mov");
+    final path = Uri.tryParse(raw)?.path ?? raw;
+    return path.endsWith(".mp4") ||
+        path.endsWith(".webm") ||
+        path.endsWith(".mov");
   }
 
   Widget _buildGiftArtwork(String rawInput) {
@@ -225,6 +231,76 @@ class _GiftAnimationOverlayState extends State<GiftAnimationOverlay>
     }
   }
 
+  void _startDismissAnimation() {
+    if (!mounted || _disposed) return;
+    _controller.forward().then((_) {
+      if (mounted && !_disposed) {
+        widget.onDismiss();
+      }
+    });
+  }
+
+  void _initVideoGift(String resolved) {
+    final uri = Uri.tryParse(resolved);
+    if (resolved.isEmpty || uri == null) {
+      _videoFailed = true;
+      _startDismissAnimation();
+      return;
+    }
+
+    try {
+      final controller = VideoPlayerController.networkUrl(
+        uri,
+        videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+      );
+      _videoController = controller;
+
+      _videoListener = () {
+        if (!mounted || _disposed) return;
+        if (controller.value.hasError && !_videoFailed) {
+          setState(() {
+            _videoFailed = true;
+            _videoReady = false;
+          });
+        }
+      };
+      controller.addListener(_videoListener!);
+
+      _videoTimeoutTimer = Timer(const Duration(seconds: 6), () {
+        if (!mounted || _disposed || _videoReady || _videoFailed) return;
+        setState(() {
+          _videoFailed = true;
+        });
+        _startDismissAnimation();
+      });
+
+      controller.initialize().then((_) {
+        _videoTimeoutTimer?.cancel();
+        if (!mounted || _disposed || _videoFailed) return;
+        controller.setVolume(1.0);
+        controller.setLooping(false);
+        final rawMs = controller.value.duration.inMilliseconds;
+        final clampedMs = rawMs > 0 ? rawMs.clamp(3200, 12000) : 5000;
+        _controller.duration = Duration(milliseconds: clampedMs);
+        controller.play();
+        setState(() => _videoReady = true);
+        _startDismissAnimation();
+      }, onError: (_) {
+        _videoTimeoutTimer?.cancel();
+        if (!mounted || _disposed) return;
+        setState(() {
+          _videoFailed = true;
+          _videoReady = false;
+        });
+        _startDismissAnimation();
+      });
+    } catch (_) {
+      _videoTimeoutTimer?.cancel();
+      _videoFailed = true;
+      _startDismissAnimation();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -232,23 +308,6 @@ class _GiftAnimationOverlayState extends State<GiftAnimationOverlay>
       vsync: this,
       duration: const Duration(milliseconds: 3200),
     );
-
-    if (_hasCustomAnimation && _isVideoAnimation) {
-      final resolved = _resolveMedia(widget.animationUrl);
-      if (resolved.isNotEmpty) {
-        _videoController = VideoPlayerController.networkUrl(
-          Uri.parse(resolved),
-          videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
-        );
-        _videoController!.initialize().then((_) {
-          if (!mounted) return;
-          _videoController!.setVolume(0);
-          _videoController!.setLooping(true);
-          _videoController!.play();
-          setState(() => _videoReady = true);
-        }, onError: (_) {});
-      }
-    }
 
     _slideAnimation = Tween<Offset>(
       begin: const Offset(0, -1.0),
@@ -282,16 +341,27 @@ class _GiftAnimationOverlayState extends State<GiftAnimationOverlay>
       curve: const Interval(0.85, 1.0, curve: Curves.easeOut),
     ));
 
-    _controller.forward().then((_) {
-      if (mounted) {
-        widget.onDismiss();
-      }
-    });
+    if (_hasCustomAnimation && _isVideoAnimation) {
+      final resolved = _resolveMedia(widget.animationUrl);
+      _initVideoGift(resolved);
+    } else {
+      _startDismissAnimation();
+    }
   }
 
   @override
   void dispose() {
-    _videoController?.dispose();
+    _disposed = true;
+    _videoTimeoutTimer?.cancel();
+    final vc = _videoController;
+    _videoController = null;
+    if (vc != null) {
+      if (_videoListener != null) {
+        vc.removeListener(_videoListener!);
+      }
+      vc.pause();
+      vc.dispose();
+    }
     _controller.dispose();
     super.dispose();
   }
@@ -309,6 +379,26 @@ class _GiftAnimationOverlayState extends State<GiftAnimationOverlay>
           child: Stack(
             alignment: Alignment.center,
             children: [
+              if (_isVideoAnimation &&
+                  _videoReady &&
+                  !_videoFailed &&
+                  _videoController != null &&
+                  _videoController!.value.isInitialized)
+                Positioned.fill(
+                  child: Container(
+                    color: Colors.black.withOpacity(0.35),
+                    alignment: Alignment.center,
+                    child: AspectRatio(
+                      aspectRatio: _videoController!.value.aspectRatio > 0
+                          ? _videoController!.value.aspectRatio
+                          : 9 / 16,
+                      child: RepaintBoundary(
+                        child: VideoPlayer(_videoController!),
+                      ),
+                    ),
+                  ),
+                ),
+
               // Top Announcement Banner
               Positioned(
                 top: 100,
@@ -385,8 +475,28 @@ class _GiftAnimationOverlayState extends State<GiftAnimationOverlay>
               ),
 
               // Center Animated 3D Gift / Custom Lottie / GIF / Video with cached GPU layers (never rebuilds child 60x/sec)
-              Center(
-                child: ScaleTransition(
+              if (!(_isVideoAnimation && _videoReady && !_videoFailed))
+                Center(
+                  child: (_isVideoAnimation && !_videoReady && !_videoFailed)
+                      ? SizedBox(
+                          width: 220,
+                          height: 220,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              _buildGiftArtwork(widget.giftImage),
+                              const SizedBox(
+                                width: 36,
+                                height: 36,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: Colors.amber,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : ScaleTransition(
                   scale: _scaleAnimation,
                   child: SizedBox(
                     width: 260,
