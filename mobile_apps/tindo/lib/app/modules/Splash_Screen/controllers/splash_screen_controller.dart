@@ -82,8 +82,17 @@ class SplashScreenController extends GetxController {
       socketOrNull?.disconnect();
       socketOrNull?.dispose();
     } catch (_) {}
-    final s = io.io(
-        Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"globalRoom": userID}).build());
+    final token = (getstorage.read("authToken") ?? "").toString().trim();
+    final builder = io.OptionBuilder()
+        .setTransports(['websocket'])
+        .enableForceNew()
+        .setQuery({"globalRoom": userID});
+    if (token.isNotEmpty) {
+      builder
+          .setAuth({'token': token})
+          .setExtraHeaders({'Authorization': 'Bearer $token'});
+    }
+    final s = io.io(Constant.BASE_URL, builder.build());
     socket = s;
 
     void applyBalancePayload(dynamic data) {

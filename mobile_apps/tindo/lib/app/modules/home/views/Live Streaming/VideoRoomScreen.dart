@@ -358,10 +358,15 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
             });
           }
           releaseAgoraEngineSafely(_engine);
-          _mySocket?.clearListeners();
-          _mySocket?.disconnect();
-          _mySocket?.dispose();
+          final sock = _mySocket;
           _mySocket = null;
+          Future.delayed(const Duration(milliseconds: 250), () {
+            try {
+              sock?.clearListeners();
+              sock?.disconnect();
+              sock?.dispose();
+            } catch (_) {}
+          });
         } catch (_) {}
       },
     );
@@ -632,7 +637,17 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       _mySocket?.disconnect();
       _mySocket?.dispose();
     } catch (_) {}
-    final s = io.io(Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build());
+    final token = (getstorage.read("authToken") ?? "").toString().trim();
+    final builder = io.OptionBuilder()
+        .setTransports(['websocket'])
+        .enableForceNew()
+        .setQuery({"obj": obj});
+    if (token.isNotEmpty) {
+      builder
+          .setAuth({'token': token})
+          .setExtraHeaders({'Authorization': 'Bearer $token'});
+    }
+    final s = io.io(Constant.BASE_URL, builder.build());
     _mySocket = s;
     liveSocket = s;
     for (final ev in [
@@ -3488,8 +3503,14 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                       try {
                         liveSocket.emit('pkChallengeResponse', {
                           'roomId': widget.liveRoomId,
+                          'liveRoom': widget.liveRoomId,
+                          'targetRoomId': widget.liveRoomId,
+                          'challengerRoomId': (data['challengerRoomId'] ?? data['roomId'] ?? '').toString(),
                           'battleId': bId,
                           'accepted': false,
+                          'challengerId': challengerId,
+                          'targetId': userID,
+                          'targetName': userName,
                           'declinedBy': userName,
                         });
                       } catch (_) {}
@@ -3513,8 +3534,17 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                       try {
                         liveSocket.emit('pkChallengeResponse', {
                           'roomId': widget.liveRoomId,
+                          'liveRoom': widget.liveRoomId,
+                          'targetRoomId': widget.liveRoomId,
+                          'challengerRoomId': (data['challengerRoomId'] ?? data['roomId'] ?? '').toString(),
                           'battleId': bId,
                           'accepted': true,
+                          'challengerId': challengerId,
+                          'challengerName': challenger,
+                          'challengerImage': challengerImg,
+                          'targetId': userID,
+                          'targetName': userName,
+                          'targetImage': userProfile.value,
                           'p1Name': challenger,
                           'p1Id': challengerId,
                           'p1Image': challengerImg,

@@ -83,39 +83,54 @@ class _PKBattlesViewState extends State<PKBattlesView> {
           mainAxisSpacing: 10,
         ),
         itemBuilder: (context, index) {
-          final battle = activeBattles[index];
-          final hostA = battle['hostA'];
-          final hostB = battle['hostB'];
+          final item = activeBattles[index];
+          final Map<String, dynamic> battle = item is Map
+              ? Map<String, dynamic>.from(item)
+              : <String, dynamic>{};
+          final hostA = battle['hostA'] is Map
+              ? Map<String, dynamic>.from(battle['hostA'] as Map)
+              : null;
+          final hostB = battle['hostB'] is Map
+              ? Map<String, dynamic>.from(battle['hostB'] as Map)
+              : null;
+          final bool hasDualHosts = hostA != null && hostB != null;
 
-          // Safely extract user information
-          final hostAUser = hostA != null && hostA['userId'] is Map ? hostA['userId'] : {};
-          final hostBUser = hostB != null && hostB['userId'] is Map ? hostB['userId'] : {};
+          // Safely extract user information: support both legacy {hostA, hostB}
+          // and flat LiveUser host schema from pkBattle/activeHosts.
+          final Map<String, dynamic> hostAUser = hostA != null && hostA['userId'] is Map
+              ? Map<String, dynamic>.from(hostA['userId'] as Map)
+              : battle;
+          final Map<String, dynamic> hostBUser = hostB != null && hostB['userId'] is Map
+              ? Map<String, dynamic>.from(hostB['userId'] as Map)
+              : const <String, dynamic>{};
 
-          final String aName = hostAUser['name'] ?? 'Host A';
-          final String aImage = _resolveImage(hostAUser['profileImage']);
-          final String bName = hostBUser['name'] ?? 'Host B';
-          final String bImage = _resolveImage(hostBUser['profileImage']);
-          
+          final String hostAId =
+              (hostAUser['_id'] ?? hostAUser['userId'] ?? '').toString();
+          final String aName =
+              (hostAUser['name'] ?? (hasDualHosts ? 'Host A' : 'Live Host')).toString();
+          final String aRawImage = (hostAUser['profileImage'] ?? '').toString();
+          final String aImage = _resolveImage(aRawImage);
+
+          final String bName = (hostBUser['name'] ?? 'Host B').toString();
+          final String bImage = _resolveImage(hostBUser['profileImage']?.toString());
+
+          final String channel = (hostA?['channel'] ?? battle['channel'] ?? '').toString();
+          final String token = (hostA?['token'] ?? battle['token'] ?? '').toString();
+          final String liveStreamingId =
+              (hostA?['liveStreamingId'] ?? battle['liveStreamingId'] ?? channel).toString();
+          final bool inBattle = battle['inBattle'] == true || hasDualHosts;
+
           return GestureDetector(
             onTap: () {
-              final liveUserMock = {
-                '_id': hostAUser['_id'],
-                'name': aName,
-                'profileImage': hostAUser['profileImage'],
-                'channel': hostA['channel'] ?? '',
-                'token': hostA['token'] ?? '',
-                'agoraUID': 0,
-              };
-              
               Get.to(() => LiveStreamingScreen(
-                token: liveUserMock['token'] ?? '',
-                channelName: liveUserMock['channel'] ?? '',
-                liveUserId: liveUserMock['_id'] ?? '',
+                token: token,
+                channelName: channel,
+                liveUserId: hostAId,
                 clientRole: ClientRoleType.clientRoleAudience,
-                liveStreamingId: liveUserMock['channel'] ?? '',
+                liveStreamingId: liveStreamingId,
                 liveUserName: aName,
-                liveUserImage: liveUserMock['profileImage'] ?? '',
-                mongoId: liveUserMock['_id'] ?? '',
+                liveUserImage: aRawImage,
+                mongoId: hostAId,
                 userCoin: '0',
                 followStatus: '0',
                 isMultiLive: false,
@@ -139,14 +154,15 @@ class _PKBattlesViewState extends State<PKBattlesView> {
                           errorWidget: (c, u, e) => Container(color: Colors.grey),
                         ),
                       ),
-                      Expanded(
-                        child: CachedNetworkImage(
-                          imageUrl: bImage,
-                          fit: BoxFit.cover,
-                          height: double.infinity,
-                          errorWidget: (c, u, e) => Container(color: Colors.grey),
+                      if (hasDualHosts)
+                        Expanded(
+                          child: CachedNetworkImage(
+                            imageUrl: bImage,
+                            fit: BoxFit.cover,
+                            height: double.infinity,
+                            errorWidget: (c, u, e) => Container(color: Colors.grey),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                   Center(
@@ -157,9 +173,9 @@ class _PKBattlesViewState extends State<PKBattlesView> {
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(color: ThemeColor.pink, width: 2),
                       ),
-                      child: const Text(
-                        "VS",
-                        style: TextStyle(
+                      child: Text(
+                        inBattle ? "VS" : "PK",
+                        style: const TextStyle(
                           color: ThemeColor.pink,
                           fontWeight: FontWeight.bold,
                           fontSize: 18,
@@ -189,16 +205,18 @@ class _PKBattlesViewState extends State<PKBattlesView> {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              bName,
-                              style: const TextStyle(color: Colors.white, fontSize: 12),
-                              textAlign: TextAlign.right,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                          if (hasDualHosts) ...[
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                bName,
+                                style: const TextStyle(color: Colors.white, fontSize: 12),
+                                textAlign: TextAlign.right,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),

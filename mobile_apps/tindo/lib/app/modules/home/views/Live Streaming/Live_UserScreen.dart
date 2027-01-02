@@ -488,7 +488,17 @@ class _LiveUserScreenState extends State<LiveUserScreen> with SingleTickerProvid
       "showUserRoom": userID,
     }.map((key, value) => MapEntry(key, value.toString())));
 
-    liveSocket = io.io(Constant.BASE_URL, io.OptionBuilder().setTransports(['websocket']).enableForceNew().setQuery({"obj": obj}).build());
+    final token = (getstorage.read("authToken") ?? "").toString().trim();
+    final builder = io.OptionBuilder()
+        .setTransports(['websocket'])
+        .enableForceNew()
+        .setQuery({"obj": obj});
+    if (token.isNotEmpty) {
+      builder
+          .setAuth({'token': token})
+          .setExtraHeaders({'Authorization': 'Bearer $token'});
+    }
+    liveSocket = io.io(Constant.BASE_URL, builder.build());
     _mySocket = liveSocket;
     liveSocket.off("view");
     liveSocket.off("comment");

@@ -175,54 +175,7 @@ class _VideoCallreceiveState extends State<VideoCallreceive> {
       },
     );
 
-    _disposeVideoCallSocket();
-    final videoCompleter = Completer<bool>();
-    _videoCallConnectCompleter = videoCompleter;
-
-    final videoSock = io.io(
-      Constant.BASE_URL,
-      io.OptionBuilder()
-          .setTransports(['websocket'])
-          .enableForceNew()
-          .setQuery({"videoCallRoom": callIdValue})
-          .build(),
-    );
-    _videoCallSocket = videoSock;
-
-    videoSock.off("callReceive");
-    videoSock.on("callReceive", (data) {
-      log("^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^$data");
-      log("===================>>> callReceive listen");
-    });
-
-    videoSock.onConnect((data) {
-      if (_videoCallSocket != videoSock) return;
-      log("============Video Call Connected");
-      _completePending(videoCompleter, true);
-    });
-    videoSock.connect();
-
-    bool callReceiveEmitted = false;
-    final videoReceiveFuture = VideoCallreceive.runEmitAfterConnect(
-      isConnected: videoSock.connected,
-      waitForConnect: (timeout) =>
-          videoCompleter.future.timeout(timeout, onTimeout: () => false),
-      emitEvents: () {
-        if (callReceiveEmitted || _videoCallSocket != videoSock) return;
-        callReceiveEmitted = true;
-        videoSock.emit("callReceive", {
-          'callId': callIdValue,
-          "videoCallRoom": callIdValue,
-          'coin': videoCallCharge,
-        });
-        log("=============>>>>>>> callReceive socket Emit");
-      },
-    );
-
-    await Future.wait([callAnswerFuture, videoReceiveFuture]);
-    if (!callReceiveEmitted) {
-      log("Warning: callReceive timed out before navigation for callId=$callIdValue");
-    }
+    await Future.wait([callAnswerFuture]);
     if (!mounted) return;
 
     await Get.off(() => LivevideoCall(
@@ -269,13 +222,19 @@ class _VideoCallreceiveState extends State<VideoCallreceive> {
     log("on");
     log("callid +++++++++++++++ ${widget.callID}");
     _disposeCallSocket();
+    final token = (getstorage.read("authToken") ?? "").toString().trim();
+    final builder = io.OptionBuilder()
+        .setTransports(['websocket'])
+        .enableForceNew()
+        .setQuery({"callRoom": widget.callID});
+    if (token.isNotEmpty) {
+      builder
+          .setAuth({'token': token})
+          .setExtraHeaders({'Authorization': 'Bearer $token'});
+    }
     final callSock = io.io(
       Constant.BASE_URL,
-      io.OptionBuilder()
-          .setTransports(['websocket'])
-          .enableForceNew()
-          .setQuery({"callRoom": widget.callID})
-          .build(),
+      builder.build(),
     );
     _callSocket = callSock;
     final callCompleter = Completer<bool>();

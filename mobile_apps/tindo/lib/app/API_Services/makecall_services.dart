@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 import 'dart:developer';
@@ -38,15 +39,43 @@ class MakeCallServices extends GetxService {
       log("========>>>>${response.body}");
       if (data["status"] == true) {
         log("======================>>>> Make call Api DONE");
-        socket = io.io(
-          Constant.BASE_URL,
-          io.OptionBuilder().setTransports(['websocket']).setQuery(
-              {"callRoom": data["callId"]["callerId"]}).build(),
+        final token = (getstorage.read("authToken") ?? "").toString().trim();
+        final builder = io.OptionBuilder()
+            .setTransports(['websocket'])
+            .enableForceNew()
+            .setQuery({"callRoom": data["callId"]["callerId"]});
+        if (token.isNotEmpty) {
+          builder
+              .setAuth({'token': token})
+              .setExtraHeaders({'Authorization': 'Bearer $token'});
+        }
+        final callSocket = io.io(Constant.BASE_URL, builder.build());
+        final connectedCompleter = Completer<bool>();
+        callSocket.onConnect((_) {
+          if (!connectedCompleter.isCompleted) {
+            connectedCompleter.complete(true);
+          }
+        });
+        callSocket.onConnectError((_) {
+          if (!connectedCompleter.isCompleted) {
+            connectedCompleter.complete(false);
+          }
+        });
+        callSocket.connect();
+        final connected = await connectedCompleter.future.timeout(
+          const Duration(seconds: 2),
+          onTimeout: () => callSocket.connected,
         );
-        socket.connect();
         log("+++++++++++${data["callId"]}");
-        socket.emit("callRequest", data["callId"]);
-        log("======================>>>> Call Request Socket Emit");
+        if (connected || callSocket.connected) {
+          callSocket.emit("callRequest", data["callId"]);
+          log("======================>>>> Call Request Socket Emit");
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+        }
+        try {
+          callSocket.disconnect();
+          callSocket.dispose();
+        } catch (_) {}
         log("!!!!!!!!${data["callId"]["channel"]}!!!!!!!${data["callId"]["token"]}!!!!!${data["callId"]["receiverId"]}!!!!!${data["callId"]["callId"]}");
         Get.to(()=>RandomMatching(
           matchImage: receiverImage,

@@ -1505,8 +1505,14 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                       try {
                         liveSocket.emit('pkChallengeResponse', {
                           'roomId': widget.liveRoomId,
+                          'liveRoom': widget.liveRoomId,
+                          'targetRoomId': widget.liveRoomId,
+                          'challengerRoomId': (data['challengerRoomId'] ?? data['roomId'] ?? '').toString(),
                           'battleId': bId,
                           'accepted': false,
+                          'challengerId': challengerId,
+                          'targetId': userID,
+                          'targetName': userName,
                           'declinedBy': userName,
                         });
                       } catch (_) {}
@@ -1530,8 +1536,17 @@ class _AudioLiveScreenState extends State<AudioLiveScreen>
                       try {
                         liveSocket.emit('pkChallengeResponse', {
                           'roomId': widget.liveRoomId,
+                          'liveRoom': widget.liveRoomId,
+                          'targetRoomId': widget.liveRoomId,
+                          'challengerRoomId': (data['challengerRoomId'] ?? data['roomId'] ?? '').toString(),
                           'battleId': bId,
                           'accepted': true,
+                          'challengerId': challengerId,
+                          'challengerName': challenger,
+                          'challengerImage': challengerImg,
+                          'targetId': userID,
+                          'targetName': userName,
+                          'targetImage': userProfile.value,
                           'p1Name': challenger,
                           'p1Id': challengerId,
                           'p1Image': challengerImg,
