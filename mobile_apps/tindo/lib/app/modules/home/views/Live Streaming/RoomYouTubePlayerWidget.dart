@@ -151,6 +151,19 @@ class _RoomYouTubePlayerWidgetState extends State<RoomYouTubePlayerWidget> {
   @override
   Widget build(BuildContext context) {
     final cleanId = _activeVideoId.isNotEmpty ? _activeVideoId : _sanitizeVideoId(widget.youtubeVideoId);
+    if (cleanId.isEmpty) {
+      return Container(
+        width: double.infinity,
+        height: 220,
+        color: Colors.black,
+        child: const Center(
+          child: Text(
+            "Invalid or unavailable YouTube video",
+            style: TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+        ),
+      );
+    }
     return Container(
       width: double.infinity,
       height: 220,
