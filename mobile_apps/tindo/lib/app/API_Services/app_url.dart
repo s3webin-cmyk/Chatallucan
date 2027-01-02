@@ -13,6 +13,8 @@ class Constant {
   static const settingUrl = "setting";
   static const countryUrl = "flag";
   static const userLogin = "user/login";
+  static const sendEmailOtp = "user/sendEmailOtp";
+  static const verifyEmailOtp = "user/verifyEmailOtp";
   static const userSignup = "user/signup";
   static const bannerUrl = "banner";
   static const coinsPlanUrl = "coinPlan/appPlan";

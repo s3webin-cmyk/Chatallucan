@@ -21,6 +21,10 @@ const { verifyToken, verifyUserOrSecretKey } = require("../../middleware/auth");
 //Login User API
 route.post("/login", checkAccessWithSecretKey(), upload.single("profileImage"), UserController.userLogin);
 
+//Email OTP Login APIs
+route.post("/sendEmailOtp", checkAccessWithSecretKey(), UserController.sendEmailOtp);
+route.post("/verifyEmailOtp", checkAccessWithSecretKey(), UserController.verifyEmailOtp);
+
 //Signup User API
 route.post("/signup", checkAccessWithSecretKey(), upload.single("profileImage"), UserController.userSignup);
 

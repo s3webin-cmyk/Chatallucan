@@ -82,6 +82,7 @@ class LoginServices extends GetxService {
     required String gender,
     File? profileImage,
     String? idToken,
+    bool requireExisting = false,
   }) async {
     try {
       var uri = Uri.parse(Constant.BASE_URL + Constant.userLogin);
@@ -110,6 +111,7 @@ class LoginServices extends GetxService {
         "country": country,
         "gender": gender,
         if (idToken != null && idToken.trim().isNotEmpty) "idToken": idToken.trim(),
+        if (requireExisting) "requireExisting": "true",
       };
       log("Login Request Body :: $requestBody");
 
@@ -203,6 +205,69 @@ class LoginServices extends GetxService {
       }
     } catch (e) {
       throw Exception(e);
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>> sendEmailOtp({required String email}) async {
+    try {
+      final uri = Uri.parse(Constant.BASE_URL + Constant.sendEmailOtp);
+      final response = await http
+          .post(
+            uri,
+            headers: AuthHeaders.headers(json: true),
+            body: jsonEncode({"email": email.trim().toLowerCase()}),
+          )
+          .timeout(const Duration(seconds: 15));
+      final data = jsonDecode(response.body);
+      if (data is Map<String, dynamic>) {
+        return data;
+      }
+      return {"status": false, "message": "Unexpected server response"};
+    } catch (e) {
+      log("sendEmailOtp error: $e");
+      return {"status": false, "message": "Connection Error. Please try again."};
+    }
+  }
+
+  Future<LoginModel?> verifyEmailOtp({
+    required String email,
+    required String otp,
+    required String identity,
+    required int platformType,
+    required String fcmToken,
+    bool requireExisting = true,
+  }) async {
+    try {
+      final uri = Uri.parse(Constant.BASE_URL + Constant.verifyEmailOtp);
+      final response = await http
+          .post(
+            uri,
+            headers: AuthHeaders.headers(json: true),
+            body: jsonEncode({
+              "email": email.trim().toLowerCase(),
+              "otp": otp.trim(),
+              "identity": identity,
+              "platformType": platformType,
+              "fcm_token": fcmToken,
+              "loginType": "1",
+              "requireExisting": requireExisting,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      final decoded = jsonDecode(response.body);
+      if (response.statusCode == 200 && decoded is Map<String, dynamic>) {
+        if (decoded["status"] == true && decoded["user"] != null) {
+          persistSessionFromResponse(decoded);
+          updateFCM();
+        }
+        return LoginModel.fromJson(decoded);
+      } else if (decoded is Map<String, dynamic>) {
+        return LoginModel.fromJson(decoded);
+      }
+    } catch (e) {
+      log("verifyEmailOtp error: $e");
     }
     return null;
   }

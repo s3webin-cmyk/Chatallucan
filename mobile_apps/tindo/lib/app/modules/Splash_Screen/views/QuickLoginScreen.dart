@@ -190,6 +190,65 @@ class _QuickLoginScreenState extends State<QuickLoginScreen> {
                                 )),
                           Obx(() => quickLoginController.isLoginMode.value ? const SizedBox.shrink() : const SizedBox(height: 20)),
 
+                          /// Login Method Toggle (Email OTP vs Quick Email) in Login Mode
+                          Obx(() => quickLoginController.isLoginMode.value
+                              ? Column(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(4),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withOpacity(0.06),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(color: Colors.white.withOpacity(0.1)),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: GestureDetector(
+                                              onTap: () => quickLoginController.isOtpMode.value = true,
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                                decoration: BoxDecoration(
+                                                  color: quickLoginController.isOtpMode.value
+                                                      ? ThemeColor.pink
+                                                      : Colors.transparent,
+                                                  borderRadius: BorderRadius.circular(10),
+                                                ),
+                                                alignment: Alignment.center,
+                                                child: const Text(
+                                                  "Email OTP",
+                                                  style: TextStyle(color: Colors.white, fontFamily: 'abold', fontSize: 13),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: GestureDetector(
+                                              onTap: () => quickLoginController.isOtpMode.value = false,
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                                decoration: BoxDecoration(
+                                                  color: !quickLoginController.isOtpMode.value
+                                                      ? ThemeColor.pink
+                                                      : Colors.transparent,
+                                                  borderRadius: BorderRadius.circular(10),
+                                                ),
+                                                alignment: Alignment.center,
+                                                child: const Text(
+                                                  "Quick Email",
+                                                  style: TextStyle(color: Colors.white, fontFamily: 'abold', fontSize: 13),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 18),
+                                  ],
+                                )
+                              : const SizedBox.shrink()),
+
                           /// Email
                           _buildTextField(
                             controller: quickLoginController.emailController,
@@ -197,7 +256,57 @@ class _QuickLoginScreenState extends State<QuickLoginScreen> {
                             icon: Icons.email_outlined,
                             keyboardType: TextInputType.emailAddress,
                           ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 16),
+
+                          /// Email OTP Input + Send OTP Button (when in Login + OTP Mode)
+                          Obx(() {
+                            if (!quickLoginController.isLoginMode.value || !quickLoginController.isOtpMode.value) {
+                              return const SizedBox(height: 4);
+                            }
+                            final int cd = quickLoginController.otpCooldown.value;
+                            return Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _buildTextField(
+                                        controller: quickLoginController.otpController,
+                                        hintText: "6-digit OTP",
+                                        icon: Icons.lock_outline,
+                                        keyboardType: TextInputType.number,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    GestureDetector(
+                                      onTap: cd > 0 ? null : () => quickLoginController.sendEmailOtp(),
+                                      child: Container(
+                                        height: 54,
+                                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                                        decoration: BoxDecoration(
+                                          color: cd > 0
+                                              ? Colors.white.withOpacity(0.12)
+                                              : ThemeColor.purple,
+                                          borderRadius: BorderRadius.circular(14),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          cd > 0
+                                              ? "${cd}s"
+                                              : (quickLoginController.otpSent.value ? "Resend" : "Send OTP"),
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontFamily: 'abold',
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 20),
+                              ],
+                            );
+                          }),
 
                           /// Referral Code (Optional, only for registration)
                           Obx(() => (quickLoginController.isRegistrationRequired.value && !quickLoginController.isLoginMode.value)
@@ -235,7 +344,11 @@ class _QuickLoginScreenState extends State<QuickLoginScreen> {
                           GestureDetector(
                             onTap: () {
                               if (quickLoginController.isLoginMode.value) {
-                                quickLoginController.checkQuickLogin();
+                                if (quickLoginController.isOtpMode.value) {
+                                  quickLoginController.verifyEmailOtpLogin();
+                                } else {
+                                  quickLoginController.checkQuickLogin();
+                                }
                               } else {
                                 quickLoginController.submit();
                               }
@@ -258,7 +371,9 @@ class _QuickLoginScreenState extends State<QuickLoginScreen> {
                               ),
                               alignment: Alignment.center,
                               child: Obx(() => Text(
-                                    quickLoginController.isLoginMode.value ? "LOG IN" : "REGISTER / SIGN UP",
+                                    quickLoginController.isLoginMode.value
+                                        ? (quickLoginController.isOtpMode.value ? "VERIFY OTP & LOG IN" : "LOG IN")
+                                        : "REGISTER / SIGN UP",
                                     style: const TextStyle(fontFamily: 'abold', fontSize: 16, color: Colors.white, letterSpacing: 1.5),
                                   )),
                             ),

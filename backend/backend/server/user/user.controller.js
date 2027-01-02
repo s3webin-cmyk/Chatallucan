@@ -1,5 +1,7 @@
 // Required User Model
 const User = require("./user.model");
+const EmailOtp = require("./emailOtp.model");
+const crypto = require("crypto");
 
 //config
 const config = require("../../config");
@@ -173,6 +175,31 @@ const findBannedMatch = async ({ email, uniqueId }) => {
   return BannedUser.findOne({ $or: banCriteria });
 };
 
+const escapeEmailRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const findUserByEmailCaseInsensitive = async (emailNorm) => {
+  if (!emailNorm) return null;
+  return User.findOne({
+    email: { $regex: new RegExp("^" + escapeEmailRegex(emailNorm) + "$", "i") },
+  }).sort({ isDeleted: 1, createdAt: 1 });
+};
+
+const generateUniqueId = async () => {
+  const randomChars = "0123456789";
+  for (let attempt = 0; attempt < 15; attempt++) {
+    let uniqueId = "";
+    for (let i = 0; i < 8; i++) {
+      uniqueId += randomChars.charAt(Math.floor(Math.random() * randomChars.length));
+    }
+    const exists = await User.exists({ uniqueId });
+    if (!exists) return uniqueId;
+  }
+  return String(Date.now()).slice(-8);
+};
+
+const hashEmailOtp = (emailNorm, otp) =>
+  crypto.createHash("sha256").update(`${emailNorm}:${String(otp).trim()}`).digest("hex");
+
 const userFunction = async (user, data_) => {
   const data = data_.body;
   const file = data_.file;
@@ -190,24 +217,16 @@ const userFunction = async (user, data_) => {
 
   user.mobileNumber = data.mobileNumber ? data.mobileNumber : user.mobileNumber;
 
-  if (data.loginType == 0) {
-    user.profileImage = file
-      ? config.baseURL + file.path
-      : data.profileImage
-      ? data.profileImage
-      : data.gender === "female"
-      ? `${config.baseURL}storage/female.png`
-      : `${config.baseURL}storage/male.png`;
-  }
-
-  if (data.loginType == 1) {
-    user.profileImage = file
-      ? config.baseURL + file.path
-      : data.profileImage
-      ? data.profileImage
-      : data.gender === "female"
-      ? `${config.baseURL}storage/female.png`
-      : `${config.baseURL}storage/male.png`;
+  if (data.loginType == 0 || data.loginType == 1) {
+    if (file) {
+      user.profileImage = config.baseURL + file.path;
+    } else if (data.profileImage) {
+      user.profileImage = data.profileImage;
+    } else if (user.isNew || !user.profileImage) {
+      user.profileImage = data.gender === "female"
+        ? `${config.baseURL}storage/female.png`
+        : `${config.baseURL}storage/male.png`;
+    }
   }
 
   if (data.age !== undefined && data.age !== "") {
@@ -292,12 +311,10 @@ exports.userSignup = async (req, res) => {
       }
     }
 
-    // Check if user already exists
-    let userQuery;
-    if (signupLoginType === 0) {
+    // Check if user already exists (case-insensitive email match prevents duplicate accounts)
+    let userQuery = await findUserByEmailCaseInsensitive(normalizedSignupEmail);
+    if (!userQuery && signupLoginType === 0 && req.body.identity) {
       userQuery = await User.findOne({ identity: req.body.identity, email: normalizedSignupEmail });
-    } else {
-      userQuery = await User.findOne({ email: normalizedSignupEmail });
     }
 
     if (userQuery) {
@@ -309,12 +326,7 @@ exports.userSignup = async (req, res) => {
       newUser.agentId = agent._id;
     }
 
-    const randomChars = "0123456789";
-    let uniqueId = "";
-    for (let i = 0; i < 8; i++) {
-      uniqueId += randomChars.charAt(Math.floor(Math.random() * randomChars.length));
-    }
-    newUser.uniqueId = uniqueId;
+    newUser.uniqueId = await generateUniqueId();
 
     const dates = new Date();
     newUser.date = moment(dates).format("YYYY-MM-DD, HH:mm:ss A");
@@ -346,6 +358,175 @@ exports.userSignup = async (req, res) => {
   } catch (error) {
     console.log(error);
     return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+// [App] Send 6-digit Email OTP
+exports.sendEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return res.status(400).json({ status: false, message: "Please enter a valid email address." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const existing = await EmailOtp.findOne({ email: rawEmail });
+    if (existing && existing.lastSentAt && Date.now() - new Date(existing.lastSentAt).getTime() < 55 * 1000) {
+      const waitSec = Math.ceil((55 * 1000 - (Date.now() - new Date(existing.lastSentAt).getTime())) / 1000);
+      return res.status(429).json({
+        status: false,
+        message: `Please wait ${waitSec}s before requesting another OTP.`,
+      });
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = hashEmailOtp(rawEmail, otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await EmailOtp.findOneAndUpdate(
+      { email: rawEmail },
+      { email: rawEmail, otpHash, attempts: 0, lastSentAt: new Date(), expiresAt },
+      { upsert: true, new: true }
+    );
+
+    const mailRes = await notificationUtil.sendEmailNotification(
+      rawEmail,
+      "Chat All U Can - Your Login OTP",
+      `Your verification code is: ${otp}\n\nThis code is valid for 10 minutes. Do not share it with anyone.`
+    );
+    if (mailRes && mailRes.status === false) {
+      return res.status(500).json({ status: false, message: "Failed to send OTP email. Please try again." });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "OTP sent to your email address.",
+      expiresInSeconds: 600,
+    });
+  } catch (error) {
+    console.log("sendEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Failed to send OTP" });
+  }
+};
+
+// [App] Verify 6-digit Email OTP & Log In (returns existing account for email)
+exports.verifyEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    const rawOtp = req.body.otp !== undefined && req.body.otp !== null ? String(req.body.otp).trim() : "";
+
+    if (!rawEmail || !rawOtp) {
+      return res.status(400).json({ status: false, message: "Email and OTP are required." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const otpDoc = await EmailOtp.findOne({ email: rawEmail });
+    if (!otpDoc || !otpDoc.expiresAt || new Date(otpDoc.expiresAt).getTime() < Date.now()) {
+      return res.status(401).json({ status: false, message: "OTP expired or not requested. Please request a new OTP." });
+    }
+
+    if ((otpDoc.attempts || 0) >= 5) {
+      await EmailOtp.deleteOne({ _id: otpDoc._id });
+      return res.status(429).json({ status: false, message: "Too many failed attempts. Please request a new OTP." });
+    }
+
+    const expectedHash = hashEmailOtp(rawEmail, rawOtp);
+    if (otpDoc.otpHash !== expectedHash) {
+      await EmailOtp.updateOne({ _id: otpDoc._id }, { $inc: { attempts: 1 } });
+      return res.status(401).json({ status: false, message: "Invalid OTP. Please check and try again." });
+    }
+
+    await EmailOtp.deleteOne({ _id: otpDoc._id });
+
+    const user = await findUserByEmailCaseInsensitive(rawEmail);
+    if (user) {
+      if (user.isBlock) {
+        return res.status(200).json({ status: false, message: "You are blocked by the admin." });
+      }
+      if (user.isDeleted) {
+        const vipLv = effectiveVipLevel(user);
+        const usedRecoveries = Number(user.idDeleteRecoverCount || 0);
+        const wantRecover = req.body.recoverDeleted === true || req.body.recoverDeleted === "true";
+        if (vipLv >= 16 && usedRecoveries < 3) {
+          if (wantRecover) {
+            user.isDeleted = false;
+            user.deletedAt = null;
+            user.idDeleteRecoverCount = usedRecoveries + 1;
+            await user.save();
+          } else {
+            return res.status(200).json({
+              status: false,
+              canRecoverId: true,
+              userId: user._id,
+              remainingRecoveries: 3 - usedRecoveries,
+              message: `This VIP 16 ID was deleted. Recover it now (${3 - usedRecoveries} recoveries left)!`,
+            });
+          }
+        } else {
+          return res.status(200).json({
+            status: false,
+            message: "This account has been deleted and recovery limit is exhausted.",
+          });
+        }
+      }
+      if (!user.isApproved) {
+        return res.status(200).json({ status: false, message: "Your account is pending approval. Please contact admin.", isApproved: false });
+      }
+
+      req.body.loginType = req.body.loginType || "1";
+      req.body.email = rawEmail;
+      const user_ = await userFunction(user, req);
+
+      return res.status(200).json({
+        status: true,
+        message: "OTP Login Success",
+        user: user_,
+        token: signUserJwt(user_),
+      });
+    }
+
+    if (req.body.requireExisting === true || req.body.requireExisting === "true") {
+      return res.status(200).json({
+        status: false,
+        isRegistrationRequired: true,
+        message: "No account found with this email. Please sign up first.",
+      });
+    }
+
+    const newUser = new User();
+    newUser.uniqueId = await generateUniqueId();
+    newUser.date = moment(new Date()).format("YYYY-MM-DD, HH:mm:ss A");
+    newUser.isApproved = true;
+    req.body.loginType = req.body.loginType || "1";
+    req.body.email = rawEmail;
+    if (!req.body.name) req.body.name = rawEmail.split("@")[0];
+    if (!req.body.gender) req.body.gender = "male";
+    if (!req.body.country) req.body.country = "Global";
+
+    const newUser_ = await userFunction(newUser, req);
+    return res.status(200).json({
+      status: true,
+      message: "OTP Verified & Account Created",
+      user: newUser_,
+      token: signUserJwt(newUser_),
+    });
+  } catch (error) {
+    console.log("verifyEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal Server Error" });
   }
 };
 
@@ -387,13 +568,16 @@ exports.userLogin = async (req, res) => {
         return res.status(200).json({ status: false, message: "identity and email must be required....!" });
       }
 
-      userQuery = await User.findOne({ identity: req.body.identity, email: normalizedLoginEmail }); //email field always be identity
+      userQuery = await findUserByEmailCaseInsensitive(normalizedLoginEmail);
+      if (!userQuery) {
+        userQuery = await User.findOne({ identity: req.body.identity, email: normalizedLoginEmail });
+      }
     } else {
       if (!normalizedLoginEmail) {
         return res.status(200).json({ status: false, message: "email must be requried." });
       }
 
-      userQuery = await User.findOne({ email: normalizedLoginEmail });
+      userQuery = await findUserByEmailCaseInsensitive(normalizedLoginEmail);
     }
 
     const user = userQuery;
@@ -456,13 +640,16 @@ exports.userLogin = async (req, res) => {
         token: signUserJwt(user_),
       });
     } else {
-      const newUser = new User();
-      const randomChars = "0123456789";
-      let uniqueId = "";
-      for (let i = 0; i < 8; i++) {
-        uniqueId += randomChars.charAt(Math.floor(Math.random() * randomChars.length));
+      if (req.body.requireExisting === true || req.body.requireExisting === "true") {
+        return res.status(200).json({
+          status: false,
+          isRegistrationRequired: true,
+          message: "No account found with this email. Please create a new account.",
+        });
       }
-      newUser.uniqueId = uniqueId;
+
+      const newUser = new User();
+      newUser.uniqueId = await generateUniqueId();
       const dates = new Date();
       newUser.date = moment(dates).format("YYYY-MM-DD, HH:mm:ss A");
       newUser.isApproved = true;
@@ -492,6 +679,175 @@ exports.userLogin = async (req, res) => {
   } catch (error) {
     console.log(error);
     return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+// [App] Send 6-digit Email OTP
+exports.sendEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return res.status(400).json({ status: false, message: "Please enter a valid email address." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const existing = await EmailOtp.findOne({ email: rawEmail });
+    if (existing && existing.lastSentAt && Date.now() - new Date(existing.lastSentAt).getTime() < 55 * 1000) {
+      const waitSec = Math.ceil((55 * 1000 - (Date.now() - new Date(existing.lastSentAt).getTime())) / 1000);
+      return res.status(429).json({
+        status: false,
+        message: `Please wait ${waitSec}s before requesting another OTP.`,
+      });
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = hashEmailOtp(rawEmail, otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await EmailOtp.findOneAndUpdate(
+      { email: rawEmail },
+      { email: rawEmail, otpHash, attempts: 0, lastSentAt: new Date(), expiresAt },
+      { upsert: true, new: true }
+    );
+
+    const mailRes = await notificationUtil.sendEmailNotification(
+      rawEmail,
+      "Chat All U Can - Your Login OTP",
+      `Your verification code is: ${otp}\n\nThis code is valid for 10 minutes. Do not share it with anyone.`
+    );
+    if (mailRes && mailRes.status === false) {
+      return res.status(500).json({ status: false, message: "Failed to send OTP email. Please try again." });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "OTP sent to your email address.",
+      expiresInSeconds: 600,
+    });
+  } catch (error) {
+    console.log("sendEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Failed to send OTP" });
+  }
+};
+
+// [App] Verify 6-digit Email OTP & Log In (returns existing account for email)
+exports.verifyEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    const rawOtp = req.body.otp !== undefined && req.body.otp !== null ? String(req.body.otp).trim() : "";
+
+    if (!rawEmail || !rawOtp) {
+      return res.status(400).json({ status: false, message: "Email and OTP are required." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const otpDoc = await EmailOtp.findOne({ email: rawEmail });
+    if (!otpDoc || !otpDoc.expiresAt || new Date(otpDoc.expiresAt).getTime() < Date.now()) {
+      return res.status(401).json({ status: false, message: "OTP expired or not requested. Please request a new OTP." });
+    }
+
+    if ((otpDoc.attempts || 0) >= 5) {
+      await EmailOtp.deleteOne({ _id: otpDoc._id });
+      return res.status(429).json({ status: false, message: "Too many failed attempts. Please request a new OTP." });
+    }
+
+    const expectedHash = hashEmailOtp(rawEmail, rawOtp);
+    if (otpDoc.otpHash !== expectedHash) {
+      await EmailOtp.updateOne({ _id: otpDoc._id }, { $inc: { attempts: 1 } });
+      return res.status(401).json({ status: false, message: "Invalid OTP. Please check and try again." });
+    }
+
+    await EmailOtp.deleteOne({ _id: otpDoc._id });
+
+    const user = await findUserByEmailCaseInsensitive(rawEmail);
+    if (user) {
+      if (user.isBlock) {
+        return res.status(200).json({ status: false, message: "You are blocked by the admin." });
+      }
+      if (user.isDeleted) {
+        const vipLv = effectiveVipLevel(user);
+        const usedRecoveries = Number(user.idDeleteRecoverCount || 0);
+        const wantRecover = req.body.recoverDeleted === true || req.body.recoverDeleted === "true";
+        if (vipLv >= 16 && usedRecoveries < 3) {
+          if (wantRecover) {
+            user.isDeleted = false;
+            user.deletedAt = null;
+            user.idDeleteRecoverCount = usedRecoveries + 1;
+            await user.save();
+          } else {
+            return res.status(200).json({
+              status: false,
+              canRecoverId: true,
+              userId: user._id,
+              remainingRecoveries: 3 - usedRecoveries,
+              message: `This VIP 16 ID was deleted. Recover it now (${3 - usedRecoveries} recoveries left)!`,
+            });
+          }
+        } else {
+          return res.status(200).json({
+            status: false,
+            message: "This account has been deleted and recovery limit is exhausted.",
+          });
+        }
+      }
+      if (!user.isApproved) {
+        return res.status(200).json({ status: false, message: "Your account is pending approval. Please contact admin.", isApproved: false });
+      }
+
+      req.body.loginType = req.body.loginType || "1";
+      req.body.email = rawEmail;
+      const user_ = await userFunction(user, req);
+
+      return res.status(200).json({
+        status: true,
+        message: "OTP Login Success",
+        user: user_,
+        token: signUserJwt(user_),
+      });
+    }
+
+    if (req.body.requireExisting === true || req.body.requireExisting === "true") {
+      return res.status(200).json({
+        status: false,
+        isRegistrationRequired: true,
+        message: "No account found with this email. Please sign up first.",
+      });
+    }
+
+    const newUser = new User();
+    newUser.uniqueId = await generateUniqueId();
+    newUser.date = moment(new Date()).format("YYYY-MM-DD, HH:mm:ss A");
+    newUser.isApproved = true;
+    req.body.loginType = req.body.loginType || "1";
+    req.body.email = rawEmail;
+    if (!req.body.name) req.body.name = rawEmail.split("@")[0];
+    if (!req.body.gender) req.body.gender = "male";
+    if (!req.body.country) req.body.country = "Global";
+
+    const newUser_ = await userFunction(newUser, req);
+    return res.status(200).json({
+      status: true,
+      message: "OTP Verified & Account Created",
+      user: newUser_,
+      token: signUserJwt(newUser_),
+    });
+  } catch (error) {
+    console.log("verifyEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal Server Error" });
   }
 };
 
@@ -902,6 +1258,175 @@ exports.userProfile = async (req, res) => {
   }
 };
 
+// [App] Send 6-digit Email OTP
+exports.sendEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return res.status(400).json({ status: false, message: "Please enter a valid email address." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const existing = await EmailOtp.findOne({ email: rawEmail });
+    if (existing && existing.lastSentAt && Date.now() - new Date(existing.lastSentAt).getTime() < 55 * 1000) {
+      const waitSec = Math.ceil((55 * 1000 - (Date.now() - new Date(existing.lastSentAt).getTime())) / 1000);
+      return res.status(429).json({
+        status: false,
+        message: `Please wait ${waitSec}s before requesting another OTP.`,
+      });
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = hashEmailOtp(rawEmail, otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await EmailOtp.findOneAndUpdate(
+      { email: rawEmail },
+      { email: rawEmail, otpHash, attempts: 0, lastSentAt: new Date(), expiresAt },
+      { upsert: true, new: true }
+    );
+
+    const mailRes = await notificationUtil.sendEmailNotification(
+      rawEmail,
+      "Chat All U Can - Your Login OTP",
+      `Your verification code is: ${otp}\n\nThis code is valid for 10 minutes. Do not share it with anyone.`
+    );
+    if (mailRes && mailRes.status === false) {
+      return res.status(500).json({ status: false, message: "Failed to send OTP email. Please try again." });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "OTP sent to your email address.",
+      expiresInSeconds: 600,
+    });
+  } catch (error) {
+    console.log("sendEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Failed to send OTP" });
+  }
+};
+
+// [App] Verify 6-digit Email OTP & Log In (returns existing account for email)
+exports.verifyEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    const rawOtp = req.body.otp !== undefined && req.body.otp !== null ? String(req.body.otp).trim() : "";
+
+    if (!rawEmail || !rawOtp) {
+      return res.status(400).json({ status: false, message: "Email and OTP are required." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const otpDoc = await EmailOtp.findOne({ email: rawEmail });
+    if (!otpDoc || !otpDoc.expiresAt || new Date(otpDoc.expiresAt).getTime() < Date.now()) {
+      return res.status(401).json({ status: false, message: "OTP expired or not requested. Please request a new OTP." });
+    }
+
+    if ((otpDoc.attempts || 0) >= 5) {
+      await EmailOtp.deleteOne({ _id: otpDoc._id });
+      return res.status(429).json({ status: false, message: "Too many failed attempts. Please request a new OTP." });
+    }
+
+    const expectedHash = hashEmailOtp(rawEmail, rawOtp);
+    if (otpDoc.otpHash !== expectedHash) {
+      await EmailOtp.updateOne({ _id: otpDoc._id }, { $inc: { attempts: 1 } });
+      return res.status(401).json({ status: false, message: "Invalid OTP. Please check and try again." });
+    }
+
+    await EmailOtp.deleteOne({ _id: otpDoc._id });
+
+    const user = await findUserByEmailCaseInsensitive(rawEmail);
+    if (user) {
+      if (user.isBlock) {
+        return res.status(200).json({ status: false, message: "You are blocked by the admin." });
+      }
+      if (user.isDeleted) {
+        const vipLv = effectiveVipLevel(user);
+        const usedRecoveries = Number(user.idDeleteRecoverCount || 0);
+        const wantRecover = req.body.recoverDeleted === true || req.body.recoverDeleted === "true";
+        if (vipLv >= 16 && usedRecoveries < 3) {
+          if (wantRecover) {
+            user.isDeleted = false;
+            user.deletedAt = null;
+            user.idDeleteRecoverCount = usedRecoveries + 1;
+            await user.save();
+          } else {
+            return res.status(200).json({
+              status: false,
+              canRecoverId: true,
+              userId: user._id,
+              remainingRecoveries: 3 - usedRecoveries,
+              message: `This VIP 16 ID was deleted. Recover it now (${3 - usedRecoveries} recoveries left)!`,
+            });
+          }
+        } else {
+          return res.status(200).json({
+            status: false,
+            message: "This account has been deleted and recovery limit is exhausted.",
+          });
+        }
+      }
+      if (!user.isApproved) {
+        return res.status(200).json({ status: false, message: "Your account is pending approval. Please contact admin.", isApproved: false });
+      }
+
+      req.body.loginType = req.body.loginType || "1";
+      req.body.email = rawEmail;
+      const user_ = await userFunction(user, req);
+
+      return res.status(200).json({
+        status: true,
+        message: "OTP Login Success",
+        user: user_,
+        token: signUserJwt(user_),
+      });
+    }
+
+    if (req.body.requireExisting === true || req.body.requireExisting === "true") {
+      return res.status(200).json({
+        status: false,
+        isRegistrationRequired: true,
+        message: "No account found with this email. Please sign up first.",
+      });
+    }
+
+    const newUser = new User();
+    newUser.uniqueId = await generateUniqueId();
+    newUser.date = moment(new Date()).format("YYYY-MM-DD, HH:mm:ss A");
+    newUser.isApproved = true;
+    req.body.loginType = req.body.loginType || "1";
+    req.body.email = rawEmail;
+    if (!req.body.name) req.body.name = rawEmail.split("@")[0];
+    if (!req.body.gender) req.body.gender = "male";
+    if (!req.body.country) req.body.country = "Global";
+
+    const newUser_ = await userFunction(newUser, req);
+    return res.status(200).json({
+      status: true,
+      message: "OTP Verified & Account Created",
+      user: newUser_,
+      token: signUserJwt(newUser_),
+    });
+  } catch (error) {
+    console.log("verifyEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal Server Error" });
+  }
+};
+
 
 
 // [App]
@@ -1163,6 +1688,175 @@ exports.userProfileUpdate = async (req, res) => {
   } catch (error) {
     console.log(error);
     return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+// [App] Send 6-digit Email OTP
+exports.sendEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return res.status(400).json({ status: false, message: "Please enter a valid email address." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const existing = await EmailOtp.findOne({ email: rawEmail });
+    if (existing && existing.lastSentAt && Date.now() - new Date(existing.lastSentAt).getTime() < 55 * 1000) {
+      const waitSec = Math.ceil((55 * 1000 - (Date.now() - new Date(existing.lastSentAt).getTime())) / 1000);
+      return res.status(429).json({
+        status: false,
+        message: `Please wait ${waitSec}s before requesting another OTP.`,
+      });
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = hashEmailOtp(rawEmail, otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await EmailOtp.findOneAndUpdate(
+      { email: rawEmail },
+      { email: rawEmail, otpHash, attempts: 0, lastSentAt: new Date(), expiresAt },
+      { upsert: true, new: true }
+    );
+
+    const mailRes = await notificationUtil.sendEmailNotification(
+      rawEmail,
+      "Chat All U Can - Your Login OTP",
+      `Your verification code is: ${otp}\n\nThis code is valid for 10 minutes. Do not share it with anyone.`
+    );
+    if (mailRes && mailRes.status === false) {
+      return res.status(500).json({ status: false, message: "Failed to send OTP email. Please try again." });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "OTP sent to your email address.",
+      expiresInSeconds: 600,
+    });
+  } catch (error) {
+    console.log("sendEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Failed to send OTP" });
+  }
+};
+
+// [App] Verify 6-digit Email OTP & Log In (returns existing account for email)
+exports.verifyEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    const rawOtp = req.body.otp !== undefined && req.body.otp !== null ? String(req.body.otp).trim() : "";
+
+    if (!rawEmail || !rawOtp) {
+      return res.status(400).json({ status: false, message: "Email and OTP are required." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const otpDoc = await EmailOtp.findOne({ email: rawEmail });
+    if (!otpDoc || !otpDoc.expiresAt || new Date(otpDoc.expiresAt).getTime() < Date.now()) {
+      return res.status(401).json({ status: false, message: "OTP expired or not requested. Please request a new OTP." });
+    }
+
+    if ((otpDoc.attempts || 0) >= 5) {
+      await EmailOtp.deleteOne({ _id: otpDoc._id });
+      return res.status(429).json({ status: false, message: "Too many failed attempts. Please request a new OTP." });
+    }
+
+    const expectedHash = hashEmailOtp(rawEmail, rawOtp);
+    if (otpDoc.otpHash !== expectedHash) {
+      await EmailOtp.updateOne({ _id: otpDoc._id }, { $inc: { attempts: 1 } });
+      return res.status(401).json({ status: false, message: "Invalid OTP. Please check and try again." });
+    }
+
+    await EmailOtp.deleteOne({ _id: otpDoc._id });
+
+    const user = await findUserByEmailCaseInsensitive(rawEmail);
+    if (user) {
+      if (user.isBlock) {
+        return res.status(200).json({ status: false, message: "You are blocked by the admin." });
+      }
+      if (user.isDeleted) {
+        const vipLv = effectiveVipLevel(user);
+        const usedRecoveries = Number(user.idDeleteRecoverCount || 0);
+        const wantRecover = req.body.recoverDeleted === true || req.body.recoverDeleted === "true";
+        if (vipLv >= 16 && usedRecoveries < 3) {
+          if (wantRecover) {
+            user.isDeleted = false;
+            user.deletedAt = null;
+            user.idDeleteRecoverCount = usedRecoveries + 1;
+            await user.save();
+          } else {
+            return res.status(200).json({
+              status: false,
+              canRecoverId: true,
+              userId: user._id,
+              remainingRecoveries: 3 - usedRecoveries,
+              message: `This VIP 16 ID was deleted. Recover it now (${3 - usedRecoveries} recoveries left)!`,
+            });
+          }
+        } else {
+          return res.status(200).json({
+            status: false,
+            message: "This account has been deleted and recovery limit is exhausted.",
+          });
+        }
+      }
+      if (!user.isApproved) {
+        return res.status(200).json({ status: false, message: "Your account is pending approval. Please contact admin.", isApproved: false });
+      }
+
+      req.body.loginType = req.body.loginType || "1";
+      req.body.email = rawEmail;
+      const user_ = await userFunction(user, req);
+
+      return res.status(200).json({
+        status: true,
+        message: "OTP Login Success",
+        user: user_,
+        token: signUserJwt(user_),
+      });
+    }
+
+    if (req.body.requireExisting === true || req.body.requireExisting === "true") {
+      return res.status(200).json({
+        status: false,
+        isRegistrationRequired: true,
+        message: "No account found with this email. Please sign up first.",
+      });
+    }
+
+    const newUser = new User();
+    newUser.uniqueId = await generateUniqueId();
+    newUser.date = moment(new Date()).format("YYYY-MM-DD, HH:mm:ss A");
+    newUser.isApproved = true;
+    req.body.loginType = req.body.loginType || "1";
+    req.body.email = rawEmail;
+    if (!req.body.name) req.body.name = rawEmail.split("@")[0];
+    if (!req.body.gender) req.body.gender = "male";
+    if (!req.body.country) req.body.country = "Global";
+
+    const newUser_ = await userFunction(newUser, req);
+    return res.status(200).json({
+      status: true,
+      message: "OTP Verified & Account Created",
+      user: newUser_,
+      token: signUserJwt(newUser_),
+    });
+  } catch (error) {
+    console.log("verifyEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal Server Error" });
   }
 };
 
@@ -1550,6 +2244,175 @@ exports.isBlock = async (req, res) => {
   }
 };
 
+// [App] Send 6-digit Email OTP
+exports.sendEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return res.status(400).json({ status: false, message: "Please enter a valid email address." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const existing = await EmailOtp.findOne({ email: rawEmail });
+    if (existing && existing.lastSentAt && Date.now() - new Date(existing.lastSentAt).getTime() < 55 * 1000) {
+      const waitSec = Math.ceil((55 * 1000 - (Date.now() - new Date(existing.lastSentAt).getTime())) / 1000);
+      return res.status(429).json({
+        status: false,
+        message: `Please wait ${waitSec}s before requesting another OTP.`,
+      });
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = hashEmailOtp(rawEmail, otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await EmailOtp.findOneAndUpdate(
+      { email: rawEmail },
+      { email: rawEmail, otpHash, attempts: 0, lastSentAt: new Date(), expiresAt },
+      { upsert: true, new: true }
+    );
+
+    const mailRes = await notificationUtil.sendEmailNotification(
+      rawEmail,
+      "Chat All U Can - Your Login OTP",
+      `Your verification code is: ${otp}\n\nThis code is valid for 10 minutes. Do not share it with anyone.`
+    );
+    if (mailRes && mailRes.status === false) {
+      return res.status(500).json({ status: false, message: "Failed to send OTP email. Please try again." });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "OTP sent to your email address.",
+      expiresInSeconds: 600,
+    });
+  } catch (error) {
+    console.log("sendEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Failed to send OTP" });
+  }
+};
+
+// [App] Verify 6-digit Email OTP & Log In (returns existing account for email)
+exports.verifyEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    const rawOtp = req.body.otp !== undefined && req.body.otp !== null ? String(req.body.otp).trim() : "";
+
+    if (!rawEmail || !rawOtp) {
+      return res.status(400).json({ status: false, message: "Email and OTP are required." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const otpDoc = await EmailOtp.findOne({ email: rawEmail });
+    if (!otpDoc || !otpDoc.expiresAt || new Date(otpDoc.expiresAt).getTime() < Date.now()) {
+      return res.status(401).json({ status: false, message: "OTP expired or not requested. Please request a new OTP." });
+    }
+
+    if ((otpDoc.attempts || 0) >= 5) {
+      await EmailOtp.deleteOne({ _id: otpDoc._id });
+      return res.status(429).json({ status: false, message: "Too many failed attempts. Please request a new OTP." });
+    }
+
+    const expectedHash = hashEmailOtp(rawEmail, rawOtp);
+    if (otpDoc.otpHash !== expectedHash) {
+      await EmailOtp.updateOne({ _id: otpDoc._id }, { $inc: { attempts: 1 } });
+      return res.status(401).json({ status: false, message: "Invalid OTP. Please check and try again." });
+    }
+
+    await EmailOtp.deleteOne({ _id: otpDoc._id });
+
+    const user = await findUserByEmailCaseInsensitive(rawEmail);
+    if (user) {
+      if (user.isBlock) {
+        return res.status(200).json({ status: false, message: "You are blocked by the admin." });
+      }
+      if (user.isDeleted) {
+        const vipLv = effectiveVipLevel(user);
+        const usedRecoveries = Number(user.idDeleteRecoverCount || 0);
+        const wantRecover = req.body.recoverDeleted === true || req.body.recoverDeleted === "true";
+        if (vipLv >= 16 && usedRecoveries < 3) {
+          if (wantRecover) {
+            user.isDeleted = false;
+            user.deletedAt = null;
+            user.idDeleteRecoverCount = usedRecoveries + 1;
+            await user.save();
+          } else {
+            return res.status(200).json({
+              status: false,
+              canRecoverId: true,
+              userId: user._id,
+              remainingRecoveries: 3 - usedRecoveries,
+              message: `This VIP 16 ID was deleted. Recover it now (${3 - usedRecoveries} recoveries left)!`,
+            });
+          }
+        } else {
+          return res.status(200).json({
+            status: false,
+            message: "This account has been deleted and recovery limit is exhausted.",
+          });
+        }
+      }
+      if (!user.isApproved) {
+        return res.status(200).json({ status: false, message: "Your account is pending approval. Please contact admin.", isApproved: false });
+      }
+
+      req.body.loginType = req.body.loginType || "1";
+      req.body.email = rawEmail;
+      const user_ = await userFunction(user, req);
+
+      return res.status(200).json({
+        status: true,
+        message: "OTP Login Success",
+        user: user_,
+        token: signUserJwt(user_),
+      });
+    }
+
+    if (req.body.requireExisting === true || req.body.requireExisting === "true") {
+      return res.status(200).json({
+        status: false,
+        isRegistrationRequired: true,
+        message: "No account found with this email. Please sign up first.",
+      });
+    }
+
+    const newUser = new User();
+    newUser.uniqueId = await generateUniqueId();
+    newUser.date = moment(new Date()).format("YYYY-MM-DD, HH:mm:ss A");
+    newUser.isApproved = true;
+    req.body.loginType = req.body.loginType || "1";
+    req.body.email = rawEmail;
+    if (!req.body.name) req.body.name = rawEmail.split("@")[0];
+    if (!req.body.gender) req.body.gender = "male";
+    if (!req.body.country) req.body.country = "Global";
+
+    const newUser_ = await userFunction(newUser, req);
+    return res.status(200).json({
+      status: true,
+      message: "OTP Verified & Account Created",
+      user: newUser_,
+      token: signUserJwt(newUser_),
+    });
+  } catch (error) {
+    console.log("verifyEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal Server Error" });
+  }
+};
+
 
 
 // Standalone VIP Purchase (Independent of Level)
@@ -1923,6 +2786,175 @@ exports.deleteUserAccount = async (req, res) => {
   }
 };
 
+// [App] Send 6-digit Email OTP
+exports.sendEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return res.status(400).json({ status: false, message: "Please enter a valid email address." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const existing = await EmailOtp.findOne({ email: rawEmail });
+    if (existing && existing.lastSentAt && Date.now() - new Date(existing.lastSentAt).getTime() < 55 * 1000) {
+      const waitSec = Math.ceil((55 * 1000 - (Date.now() - new Date(existing.lastSentAt).getTime())) / 1000);
+      return res.status(429).json({
+        status: false,
+        message: `Please wait ${waitSec}s before requesting another OTP.`,
+      });
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = hashEmailOtp(rawEmail, otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await EmailOtp.findOneAndUpdate(
+      { email: rawEmail },
+      { email: rawEmail, otpHash, attempts: 0, lastSentAt: new Date(), expiresAt },
+      { upsert: true, new: true }
+    );
+
+    const mailRes = await notificationUtil.sendEmailNotification(
+      rawEmail,
+      "Chat All U Can - Your Login OTP",
+      `Your verification code is: ${otp}\n\nThis code is valid for 10 minutes. Do not share it with anyone.`
+    );
+    if (mailRes && mailRes.status === false) {
+      return res.status(500).json({ status: false, message: "Failed to send OTP email. Please try again." });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "OTP sent to your email address.",
+      expiresInSeconds: 600,
+    });
+  } catch (error) {
+    console.log("sendEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Failed to send OTP" });
+  }
+};
+
+// [App] Verify 6-digit Email OTP & Log In (returns existing account for email)
+exports.verifyEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    const rawOtp = req.body.otp !== undefined && req.body.otp !== null ? String(req.body.otp).trim() : "";
+
+    if (!rawEmail || !rawOtp) {
+      return res.status(400).json({ status: false, message: "Email and OTP are required." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const otpDoc = await EmailOtp.findOne({ email: rawEmail });
+    if (!otpDoc || !otpDoc.expiresAt || new Date(otpDoc.expiresAt).getTime() < Date.now()) {
+      return res.status(401).json({ status: false, message: "OTP expired or not requested. Please request a new OTP." });
+    }
+
+    if ((otpDoc.attempts || 0) >= 5) {
+      await EmailOtp.deleteOne({ _id: otpDoc._id });
+      return res.status(429).json({ status: false, message: "Too many failed attempts. Please request a new OTP." });
+    }
+
+    const expectedHash = hashEmailOtp(rawEmail, rawOtp);
+    if (otpDoc.otpHash !== expectedHash) {
+      await EmailOtp.updateOne({ _id: otpDoc._id }, { $inc: { attempts: 1 } });
+      return res.status(401).json({ status: false, message: "Invalid OTP. Please check and try again." });
+    }
+
+    await EmailOtp.deleteOne({ _id: otpDoc._id });
+
+    const user = await findUserByEmailCaseInsensitive(rawEmail);
+    if (user) {
+      if (user.isBlock) {
+        return res.status(200).json({ status: false, message: "You are blocked by the admin." });
+      }
+      if (user.isDeleted) {
+        const vipLv = effectiveVipLevel(user);
+        const usedRecoveries = Number(user.idDeleteRecoverCount || 0);
+        const wantRecover = req.body.recoverDeleted === true || req.body.recoverDeleted === "true";
+        if (vipLv >= 16 && usedRecoveries < 3) {
+          if (wantRecover) {
+            user.isDeleted = false;
+            user.deletedAt = null;
+            user.idDeleteRecoverCount = usedRecoveries + 1;
+            await user.save();
+          } else {
+            return res.status(200).json({
+              status: false,
+              canRecoverId: true,
+              userId: user._id,
+              remainingRecoveries: 3 - usedRecoveries,
+              message: `This VIP 16 ID was deleted. Recover it now (${3 - usedRecoveries} recoveries left)!`,
+            });
+          }
+        } else {
+          return res.status(200).json({
+            status: false,
+            message: "This account has been deleted and recovery limit is exhausted.",
+          });
+        }
+      }
+      if (!user.isApproved) {
+        return res.status(200).json({ status: false, message: "Your account is pending approval. Please contact admin.", isApproved: false });
+      }
+
+      req.body.loginType = req.body.loginType || "1";
+      req.body.email = rawEmail;
+      const user_ = await userFunction(user, req);
+
+      return res.status(200).json({
+        status: true,
+        message: "OTP Login Success",
+        user: user_,
+        token: signUserJwt(user_),
+      });
+    }
+
+    if (req.body.requireExisting === true || req.body.requireExisting === "true") {
+      return res.status(200).json({
+        status: false,
+        isRegistrationRequired: true,
+        message: "No account found with this email. Please sign up first.",
+      });
+    }
+
+    const newUser = new User();
+    newUser.uniqueId = await generateUniqueId();
+    newUser.date = moment(new Date()).format("YYYY-MM-DD, HH:mm:ss A");
+    newUser.isApproved = true;
+    req.body.loginType = req.body.loginType || "1";
+    req.body.email = rawEmail;
+    if (!req.body.name) req.body.name = rawEmail.split("@")[0];
+    if (!req.body.gender) req.body.gender = "male";
+    if (!req.body.country) req.body.country = "Global";
+
+    const newUser_ = await userFunction(newUser, req);
+    return res.status(200).json({
+      status: true,
+      message: "OTP Verified & Account Created",
+      user: newUser_,
+      token: signUserJwt(newUser_),
+    });
+  } catch (error) {
+    console.log("verifyEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal Server Error" });
+  }
+};
+
 
 
 // add user by admin [Backend]
@@ -2034,6 +3066,175 @@ exports.toggleApproval = async (req, res) => {
   } catch (error) {
     console.log(error);
     return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+// [App] Send 6-digit Email OTP
+exports.sendEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return res.status(400).json({ status: false, message: "Please enter a valid email address." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const existing = await EmailOtp.findOne({ email: rawEmail });
+    if (existing && existing.lastSentAt && Date.now() - new Date(existing.lastSentAt).getTime() < 55 * 1000) {
+      const waitSec = Math.ceil((55 * 1000 - (Date.now() - new Date(existing.lastSentAt).getTime())) / 1000);
+      return res.status(429).json({
+        status: false,
+        message: `Please wait ${waitSec}s before requesting another OTP.`,
+      });
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = hashEmailOtp(rawEmail, otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await EmailOtp.findOneAndUpdate(
+      { email: rawEmail },
+      { email: rawEmail, otpHash, attempts: 0, lastSentAt: new Date(), expiresAt },
+      { upsert: true, new: true }
+    );
+
+    const mailRes = await notificationUtil.sendEmailNotification(
+      rawEmail,
+      "Chat All U Can - Your Login OTP",
+      `Your verification code is: ${otp}\n\nThis code is valid for 10 minutes. Do not share it with anyone.`
+    );
+    if (mailRes && mailRes.status === false) {
+      return res.status(500).json({ status: false, message: "Failed to send OTP email. Please try again." });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "OTP sent to your email address.",
+      expiresInSeconds: 600,
+    });
+  } catch (error) {
+    console.log("sendEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Failed to send OTP" });
+  }
+};
+
+// [App] Verify 6-digit Email OTP & Log In (returns existing account for email)
+exports.verifyEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    const rawOtp = req.body.otp !== undefined && req.body.otp !== null ? String(req.body.otp).trim() : "";
+
+    if (!rawEmail || !rawOtp) {
+      return res.status(400).json({ status: false, message: "Email and OTP are required." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const otpDoc = await EmailOtp.findOne({ email: rawEmail });
+    if (!otpDoc || !otpDoc.expiresAt || new Date(otpDoc.expiresAt).getTime() < Date.now()) {
+      return res.status(401).json({ status: false, message: "OTP expired or not requested. Please request a new OTP." });
+    }
+
+    if ((otpDoc.attempts || 0) >= 5) {
+      await EmailOtp.deleteOne({ _id: otpDoc._id });
+      return res.status(429).json({ status: false, message: "Too many failed attempts. Please request a new OTP." });
+    }
+
+    const expectedHash = hashEmailOtp(rawEmail, rawOtp);
+    if (otpDoc.otpHash !== expectedHash) {
+      await EmailOtp.updateOne({ _id: otpDoc._id }, { $inc: { attempts: 1 } });
+      return res.status(401).json({ status: false, message: "Invalid OTP. Please check and try again." });
+    }
+
+    await EmailOtp.deleteOne({ _id: otpDoc._id });
+
+    const user = await findUserByEmailCaseInsensitive(rawEmail);
+    if (user) {
+      if (user.isBlock) {
+        return res.status(200).json({ status: false, message: "You are blocked by the admin." });
+      }
+      if (user.isDeleted) {
+        const vipLv = effectiveVipLevel(user);
+        const usedRecoveries = Number(user.idDeleteRecoverCount || 0);
+        const wantRecover = req.body.recoverDeleted === true || req.body.recoverDeleted === "true";
+        if (vipLv >= 16 && usedRecoveries < 3) {
+          if (wantRecover) {
+            user.isDeleted = false;
+            user.deletedAt = null;
+            user.idDeleteRecoverCount = usedRecoveries + 1;
+            await user.save();
+          } else {
+            return res.status(200).json({
+              status: false,
+              canRecoverId: true,
+              userId: user._id,
+              remainingRecoveries: 3 - usedRecoveries,
+              message: `This VIP 16 ID was deleted. Recover it now (${3 - usedRecoveries} recoveries left)!`,
+            });
+          }
+        } else {
+          return res.status(200).json({
+            status: false,
+            message: "This account has been deleted and recovery limit is exhausted.",
+          });
+        }
+      }
+      if (!user.isApproved) {
+        return res.status(200).json({ status: false, message: "Your account is pending approval. Please contact admin.", isApproved: false });
+      }
+
+      req.body.loginType = req.body.loginType || "1";
+      req.body.email = rawEmail;
+      const user_ = await userFunction(user, req);
+
+      return res.status(200).json({
+        status: true,
+        message: "OTP Login Success",
+        user: user_,
+        token: signUserJwt(user_),
+      });
+    }
+
+    if (req.body.requireExisting === true || req.body.requireExisting === "true") {
+      return res.status(200).json({
+        status: false,
+        isRegistrationRequired: true,
+        message: "No account found with this email. Please sign up first.",
+      });
+    }
+
+    const newUser = new User();
+    newUser.uniqueId = await generateUniqueId();
+    newUser.date = moment(new Date()).format("YYYY-MM-DD, HH:mm:ss A");
+    newUser.isApproved = true;
+    req.body.loginType = req.body.loginType || "1";
+    req.body.email = rawEmail;
+    if (!req.body.name) req.body.name = rawEmail.split("@")[0];
+    if (!req.body.gender) req.body.gender = "male";
+    if (!req.body.country) req.body.country = "Global";
+
+    const newUser_ = await userFunction(newUser, req);
+    return res.status(200).json({
+      status: true,
+      message: "OTP Verified & Account Created",
+      user: newUser_,
+      token: signUserJwt(newUser_),
+    });
+  } catch (error) {
+    console.log("verifyEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal Server Error" });
   }
 };
 
@@ -2865,6 +4066,175 @@ exports.globalSearch = async (req, res) => {
   } catch (error) {
     console.error(error);
     return res.status(500).json({ status: false, error: error.message || "Internal Server Error" });
+  }
+};
+
+// [App] Send 6-digit Email OTP
+exports.sendEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return res.status(400).json({ status: false, message: "Please enter a valid email address." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const existing = await EmailOtp.findOne({ email: rawEmail });
+    if (existing && existing.lastSentAt && Date.now() - new Date(existing.lastSentAt).getTime() < 55 * 1000) {
+      const waitSec = Math.ceil((55 * 1000 - (Date.now() - new Date(existing.lastSentAt).getTime())) / 1000);
+      return res.status(429).json({
+        status: false,
+        message: `Please wait ${waitSec}s before requesting another OTP.`,
+      });
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = hashEmailOtp(rawEmail, otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await EmailOtp.findOneAndUpdate(
+      { email: rawEmail },
+      { email: rawEmail, otpHash, attempts: 0, lastSentAt: new Date(), expiresAt },
+      { upsert: true, new: true }
+    );
+
+    const mailRes = await notificationUtil.sendEmailNotification(
+      rawEmail,
+      "Chat All U Can - Your Login OTP",
+      `Your verification code is: ${otp}\n\nThis code is valid for 10 minutes. Do not share it with anyone.`
+    );
+    if (mailRes && mailRes.status === false) {
+      return res.status(500).json({ status: false, message: "Failed to send OTP email. Please try again." });
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: "OTP sent to your email address.",
+      expiresInSeconds: 600,
+    });
+  } catch (error) {
+    console.log("sendEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Failed to send OTP" });
+  }
+};
+
+// [App] Verify 6-digit Email OTP & Log In (returns existing account for email)
+exports.verifyEmailOtp = async (req, res) => {
+  try {
+    const rawEmail = typeof req.body.email === "string" ? req.body.email.toLowerCase().trim() : "";
+    const rawOtp = req.body.otp !== undefined && req.body.otp !== null ? String(req.body.otp).trim() : "";
+
+    if (!rawEmail || !rawOtp) {
+      return res.status(400).json({ status: false, message: "Email and OTP are required." });
+    }
+
+    const isBanned = await findBannedMatch({ email: rawEmail });
+    if (isBanned) {
+      return res.status(200).json({
+        status: false,
+        message: "This account / email has been permanently blocked by the administration.",
+      });
+    }
+
+    const otpDoc = await EmailOtp.findOne({ email: rawEmail });
+    if (!otpDoc || !otpDoc.expiresAt || new Date(otpDoc.expiresAt).getTime() < Date.now()) {
+      return res.status(401).json({ status: false, message: "OTP expired or not requested. Please request a new OTP." });
+    }
+
+    if ((otpDoc.attempts || 0) >= 5) {
+      await EmailOtp.deleteOne({ _id: otpDoc._id });
+      return res.status(429).json({ status: false, message: "Too many failed attempts. Please request a new OTP." });
+    }
+
+    const expectedHash = hashEmailOtp(rawEmail, rawOtp);
+    if (otpDoc.otpHash !== expectedHash) {
+      await EmailOtp.updateOne({ _id: otpDoc._id }, { $inc: { attempts: 1 } });
+      return res.status(401).json({ status: false, message: "Invalid OTP. Please check and try again." });
+    }
+
+    await EmailOtp.deleteOne({ _id: otpDoc._id });
+
+    const user = await findUserByEmailCaseInsensitive(rawEmail);
+    if (user) {
+      if (user.isBlock) {
+        return res.status(200).json({ status: false, message: "You are blocked by the admin." });
+      }
+      if (user.isDeleted) {
+        const vipLv = effectiveVipLevel(user);
+        const usedRecoveries = Number(user.idDeleteRecoverCount || 0);
+        const wantRecover = req.body.recoverDeleted === true || req.body.recoverDeleted === "true";
+        if (vipLv >= 16 && usedRecoveries < 3) {
+          if (wantRecover) {
+            user.isDeleted = false;
+            user.deletedAt = null;
+            user.idDeleteRecoverCount = usedRecoveries + 1;
+            await user.save();
+          } else {
+            return res.status(200).json({
+              status: false,
+              canRecoverId: true,
+              userId: user._id,
+              remainingRecoveries: 3 - usedRecoveries,
+              message: `This VIP 16 ID was deleted. Recover it now (${3 - usedRecoveries} recoveries left)!`,
+            });
+          }
+        } else {
+          return res.status(200).json({
+            status: false,
+            message: "This account has been deleted and recovery limit is exhausted.",
+          });
+        }
+      }
+      if (!user.isApproved) {
+        return res.status(200).json({ status: false, message: "Your account is pending approval. Please contact admin.", isApproved: false });
+      }
+
+      req.body.loginType = req.body.loginType || "1";
+      req.body.email = rawEmail;
+      const user_ = await userFunction(user, req);
+
+      return res.status(200).json({
+        status: true,
+        message: "OTP Login Success",
+        user: user_,
+        token: signUserJwt(user_),
+      });
+    }
+
+    if (req.body.requireExisting === true || req.body.requireExisting === "true") {
+      return res.status(200).json({
+        status: false,
+        isRegistrationRequired: true,
+        message: "No account found with this email. Please sign up first.",
+      });
+    }
+
+    const newUser = new User();
+    newUser.uniqueId = await generateUniqueId();
+    newUser.date = moment(new Date()).format("YYYY-MM-DD, HH:mm:ss A");
+    newUser.isApproved = true;
+    req.body.loginType = req.body.loginType || "1";
+    req.body.email = rawEmail;
+    if (!req.body.name) req.body.name = rawEmail.split("@")[0];
+    if (!req.body.gender) req.body.gender = "male";
+    if (!req.body.country) req.body.country = "Global";
+
+    const newUser_ = await userFunction(newUser, req);
+    return res.status(200).json({
+      status: true,
+      message: "OTP Verified & Account Created",
+      user: newUser_,
+      token: signUserJwt(newUser_),
+    });
+  } catch (error) {
+    console.log("verifyEmailOtp error:", error);
+    return res.status(500).json({ status: false, message: error.message || "Internal Server Error" });
   }
 };
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer';
 import 'dart:io';
 
@@ -27,9 +28,14 @@ class QuickLoginController extends GetxController {
   TextEditingController emailController = TextEditingController();
   TextEditingController locationController = TextEditingController();
   TextEditingController referralController = TextEditingController();
+  TextEditingController otpController = TextEditingController();
   var isRegistrationRequired = true.obs;
   String? pendingIdToken;
   var isLoginMode = false.obs;
+  var isOtpMode = true.obs;
+  var otpSent = false.obs;
+  var otpCooldown = 0.obs;
+  Timer? _otpTimer;
   List<String> nicName = [
     "Edward Bailey",
     "Thomas Bailey",
@@ -67,6 +73,8 @@ class QuickLoginController extends GetxController {
   void goToRegistration() {
     isRegistrationRequired.value = true;
     isLoginMode.value = false;
+    otpSent.value = false;
+    otpController.clear();
     nameController.clear();
     emailController.clear();
     Get.to(() => const QuickLoginScreen());
@@ -75,9 +83,90 @@ class QuickLoginController extends GetxController {
   void goToLogin() {
     isRegistrationRequired.value = false;
     isLoginMode.value = true;
+    isOtpMode.value = true;
+    otpSent.value = false;
+    otpController.clear();
     nameController.clear();
     emailController.clear();
     Get.to(() => const QuickLoginScreen());
+  }
+
+  void _startOtpCooldown([int seconds = 60]) {
+    _otpTimer?.cancel();
+    otpCooldown.value = seconds;
+    _otpTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (otpCooldown.value <= 1) {
+        otpCooldown.value = 0;
+        t.cancel();
+      } else {
+        otpCooldown.value--;
+      }
+    });
+  }
+
+  Future<void> sendEmailOtp() async {
+    final email = emailController.text.trim().toLowerCase();
+    if (email.isEmpty || !email.contains('@')) {
+      Fluttertoast.showToast(msg: "Please enter a valid email address");
+      return;
+    }
+    if (otpCooldown.value > 0) return;
+    try {
+      isLoading(true);
+      final res = await LoginServices().sendEmailOtp(email: email);
+      if (res["status"] == true) {
+        otpSent.value = true;
+        _startOtpCooldown(60);
+        Fluttertoast.showToast(msg: res["message"]?.toString() ?? "OTP sent to your email.");
+      } else {
+        Fluttertoast.showToast(msg: res["message"]?.toString() ?? "Failed to send OTP.");
+      }
+    } finally {
+      isLoading(false);
+    }
+  }
+
+  Future<void> verifyEmailOtpLogin() async {
+    final email = emailController.text.trim().toLowerCase();
+    final otp = otpController.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      Fluttertoast.showToast(msg: "Please enter a valid email address");
+      return;
+    }
+    if (otp.length < 4) {
+      Fluttertoast.showToast(msg: "Please enter the OTP sent to your email");
+      return;
+    }
+    try {
+      isLoading(true);
+      final data = await LoginServices().verifyEmailOtp(
+        email: email,
+        otp: otp,
+        identity: androidId,
+        platformType: platform ?? (Platform.isIOS ? 1 : 0),
+        fcmToken: fcmToken,
+        requireExisting: true,
+      );
+      if (data == null) {
+        Fluttertoast.showToast(msg: "Connection Error. Please try again.");
+        return;
+      }
+      if (data.status == false) {
+        if (data.isRegistrationRequired == true) {
+          Fluttertoast.showToast(msg: "No account found with this email. Please sign up first.");
+        } else {
+          Fluttertoast.showToast(msg: data.message ?? "Invalid OTP. Please try again.");
+        }
+        return;
+      }
+      isVerified.value = parseSafeBool(data.user?.isVerified);
+      final verified18 = await AgeVerificationDialog.ensureVerified();
+      if (verified18) {
+        Get.offAll(() => const MyApp());
+      }
+    } finally {
+      isLoading(false);
+    }
   }
 
   Future<void> submit() async {
@@ -181,13 +270,14 @@ class QuickLoginController extends GetxController {
       }
       LoginModel? data = await LoginServices().loginServices(
         identity: androidId,
-        platformType: platform!,
+        platformType: platform ?? (Platform.isIOS ? 1 : 0),
         fcmToken: fcmToken,
         loginType: logintype,
         email: emailController.text.trim().toLowerCase(),
         username: "",
         country: "",
         gender: "",
+        requireExisting: true,
       );
       if (data == null) {
         Fluttertoast.showToast(msg: "Connection Error. Please try again.");
@@ -266,10 +356,12 @@ class QuickLoginController extends GetxController {
 
   @override
   void onClose() {
+    _otpTimer?.cancel();
     nameController.dispose();
     emailController.dispose();
     locationController.dispose();
     referralController.dispose();
+    otpController.dispose();
     super.onClose();
   }
 }
