@@ -14,6 +14,22 @@
       },
       "oauth_client": [
         {
+          "client_id": "791441216958-hkjtgotq0mqkdjsj0asftsnirag5rg4b.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.chatallucan.app",
+            "certificate_hash": "d9a60201d9076073dffc5e46fe88238f9683a87f"
+          }
+        },
+        {
+          "client_id": "791441216958-qvn6fih9heb0bhs5t2imguddr0dr9f08.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.chatallucan.app",
+            "certificate_hash": "2230cbaa1f9a791c1ef61ad0cb3ecafe4dadc0e7"
+          }
+        },
+        {
           "client_id": "791441216958-ss8trrvjv2el0jaj65bv2mf6ceghp1g2.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
