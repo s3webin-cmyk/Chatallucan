@@ -15,15 +15,41 @@ class AdminDashboardScreen extends StatefulWidget {
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
 }
 
-class _AdminDashboardScreenState extends State<AdminDashboardScreen> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   bool isVerifying = true;
   bool isAuthorized = false;
   bool isOwner = false;
   bool isPrimaryOwner = false;
   bool isCoAdmin = false;
   bool hasFullAccess = false;
+  bool canManageAdmins = false;
   List<String> protectedEmails = [];
+
+  static const Map<String, bool> _defaultLimitedPermissions = {
+    "canManageCoins": false,
+    "canManageUsers": true,
+    "canManageAgencies": false,
+    "canManageRooms": true,
+    "canManageAdmins": false,
+    "canBanUsers": true,
+  };
+
+  static const Map<String, int> _defaultLimitedLimits = {
+    "maxCoinMintPerDay": 0,
+    "maxCoinTransfer": -1,
+    "maxDiamondTransfer": -1,
+  };
+
+  Map<String, bool> myPermissions = Map<String, bool>.from(_defaultLimitedPermissions);
+  Map<String, int> myLimits = Map<String, int>.from(_defaultLimitedLimits);
+
+  bool _hasPerm(String key) => hasFullAccess || (myPermissions[key] == true);
+  bool get _canManageCoins => _hasPerm("canManageCoins");
+  bool get _canManageUsers => _hasPerm("canManageUsers");
+  bool get _canManageAgencies => _hasPerm("canManageAgencies");
+  bool get _canManageRooms => _hasPerm("canManageRooms");
+  bool get _canManageAdmins => _hasPerm("canManageAdmins") || canManageAdmins;
+  bool get _canBanUsers => _hasPerm("canBanUsers");
 
   Map<String, dynamic> myBalance = {
     "diamond": 0,
@@ -47,6 +73,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   List<dynamic> adminEmails = [];
   List<dynamic> appAdmins = [];
   final TextEditingController _newAdminEmailController = TextEditingController();
+  bool _showAddAdminPerms = false;
+  Map<String, bool> _newAdminPermissions = Map<String, bool>.from(_defaultLimitedPermissions);
+  final TextEditingController _newMaxCoinMintController = TextEditingController(text: "0");
+  final TextEditingController _newMaxCoinTransferController = TextEditingController(text: "-1");
+  final TextEditingController _newMaxDiamondTransferController = TextEditingController(text: "-1");
 
   // Agents Tab
   bool isLoadingAgents = false;
@@ -55,15 +86,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
     _verifyAdminAccess();
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
     _searchController.dispose();
     _newAdminEmailController.dispose();
+    _newMaxCoinMintController.dispose();
+    _newMaxCoinTransferController.dispose();
+    _newMaxDiamondTransferController.dispose();
     super.dispose();
   }
 
@@ -89,6 +121,33 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
             final bool primaryOwnerFlag = data["isPrimaryOwner"] == true || storedEmail == "droy1998dipak@gmail.com";
             final bool coFlag = data["isCoAdmin"] == true;
             final bool fullFlag = data["hasFullAccess"] == true || ownerFlag || coFlag;
+            final bool manageAdminsFlag = data["canManageAdmins"] == true || fullFlag;
+            final Map<String, bool> resolvedPerms = Map<String, bool>.from(_defaultLimitedPermissions);
+            if (fullFlag) {
+              for (final k in resolvedPerms.keys) {
+                resolvedPerms[k] = true;
+              }
+            } else if (data["permissions"] is Map) {
+              final rawP = data["permissions"] as Map;
+              for (final k in resolvedPerms.keys) {
+                if (rawP.containsKey(k)) {
+                  resolvedPerms[k] = rawP[k] == true;
+                }
+              }
+            }
+            final Map<String, int> resolvedLimits = Map<String, int>.from(_defaultLimitedLimits);
+            if (fullFlag) {
+              for (final k in resolvedLimits.keys) {
+                resolvedLimits[k] = -1;
+              }
+            } else if (data["limits"] is Map) {
+              final rawL = data["limits"] as Map;
+              for (final k in resolvedLimits.keys) {
+                if (rawL[k] != null) {
+                  resolvedLimits[k] = int.tryParse(rawL[k].toString()) ?? (resolvedLimits[k] ?? -1);
+                }
+              }
+            }
             final List<String> pEmails = [];
             if (data["ownerEmail"] != null) {
               pEmails.add(data["ownerEmail"].toString().toLowerCase().trim());
@@ -110,6 +169,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
               isPrimaryOwner = primaryOwnerFlag;
               isCoAdmin = coFlag;
               hasFullAccess = fullFlag;
+              canManageAdmins = manageAdminsFlag;
+              myPermissions = resolvedPerms;
+              myLimits = resolvedLimits;
+              _newAdminPermissions = {
+                for (final e in _defaultLimitedPermissions.entries)
+                  e.key: e.value && (fullFlag || (resolvedPerms[e.key] == true)),
+              };
               protectedEmails = pEmails;
               isVerifying = false;
               if (data["balance"] is Map) {
@@ -146,11 +212,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   }
 
   void _fetchAllData() {
-    fetchUsers(_searchController.text.trim());
+    if (_canManageUsers || _canManageRooms || _canBanUsers || _canManageCoins) {
+      fetchUsers(_searchController.text.trim());
+    }
     _fetchMyInventory();
-    if (hasFullAccess) {
+    if (_canManageCoins) {
       fetchRequests();
+    }
+    if (_canManageAgencies) {
       fetchAgents();
+    }
+    if (_canManageAdmins) {
       fetchAdmins();
     }
   }
@@ -297,24 +369,28 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _buildTextField("Name", nameCtrl),
-              const SizedBox(height: 10),
-              _buildTextField("ID Number (Unique ID)", uidCtrl, isNum: true),
-              const SizedBox(height: 10),
-              _buildTextField("Contact Number", phoneCtrl),
-              const SizedBox(height: 10),
-              _buildTextField("Mail ID", emailCtrl),
-              const SizedBox(height: 10),
-              _buildTextField("Bio", bioCtrl),
-              const SizedBox(height: 10),
-              _buildTextField("ID Level", levelCtrl, isNum: true),
-              const SizedBox(height: 10),
-              _buildTextField("Room Level", roomLevelCtrl, isNum: true),
-              if (hasFullAccess) ...[
+              if (_canManageUsers) ...[
+                _buildTextField("Name", nameCtrl),
                 const SizedBox(height: 10),
-                _buildTextField("Coins (Full Admin)", coinsCtrl, isNum: true),
+                _buildTextField("ID Number (Unique ID)", uidCtrl, isNum: true),
                 const SizedBox(height: 10),
-                _buildTextField("Diamonds (Full Admin)", diamondCtrl, isNum: true),
+                _buildTextField("Contact Number", phoneCtrl),
+                const SizedBox(height: 10),
+                _buildTextField("Mail ID", emailCtrl),
+                const SizedBox(height: 10),
+                _buildTextField("Bio", bioCtrl),
+                const SizedBox(height: 10),
+                _buildTextField("ID Level", levelCtrl, isNum: true),
+                const SizedBox(height: 10),
+              ],
+              if (_canManageRooms) ...[
+                _buildTextField("Room Level", roomLevelCtrl, isNum: true),
+                const SizedBox(height: 10),
+              ],
+              if (_canManageCoins) ...[
+                _buildTextField("Coins", coinsCtrl, isNum: true),
+                const SizedBox(height: 10),
+                _buildTextField("Diamonds", diamondCtrl, isNum: true),
               ],
             ],
           ),
@@ -325,16 +401,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF6B48FF)),
             onPressed: () async {
               Navigator.pop(ctx);
-              final payload = <String, dynamic>{
-                "name": nameCtrl.text.trim(),
-                "uniqueId": int.tryParse(uidCtrl.text.trim()) ?? user["uniqueId"],
-                "mobileNumber": phoneCtrl.text.trim(),
-                "email": emailCtrl.text.trim(),
-                "bio": bioCtrl.text.trim(),
-                "level": int.tryParse(levelCtrl.text.trim()) ?? user["level"],
-                "roomLevel": int.tryParse(roomLevelCtrl.text.trim()) ?? user["roomLevel"] ?? 1,
-              };
-              if (hasFullAccess) {
+              final payload = <String, dynamic>{};
+              if (_canManageUsers) {
+                payload["name"] = nameCtrl.text.trim();
+                payload["uniqueId"] = int.tryParse(uidCtrl.text.trim()) ?? user["uniqueId"];
+                payload["mobileNumber"] = phoneCtrl.text.trim();
+                payload["email"] = emailCtrl.text.trim();
+                payload["bio"] = bioCtrl.text.trim();
+                payload["level"] = int.tryParse(levelCtrl.text.trim()) ?? user["level"];
+              }
+              if (_canManageRooms) {
+                payload["roomLevel"] = int.tryParse(roomLevelCtrl.text.trim()) ?? user["roomLevel"] ?? 1;
+              }
+              if (_canManageCoins) {
                 payload["coin"] = int.tryParse(coinsCtrl.text.trim()) ?? user["coin"];
                 payload["diamond"] = int.tryParse(diamondCtrl.text.trim()) ?? user["diamond"];
               }
@@ -1343,6 +1422,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
       Fluttertoast.showToast(msg: "Enter a valid email address");
       return;
     }
+    final limitsPayload = {
+      "maxCoinMintPerDay": int.tryParse(_newMaxCoinMintController.text.trim()) ?? 0,
+      "maxCoinTransfer": int.tryParse(_newMaxCoinTransferController.text.trim()) ?? -1,
+      "maxDiamondTransfer": int.tryParse(_newMaxDiamondTransferController.text.trim()) ?? -1,
+    };
     try {
       final response = await http.post(
         Uri.parse("${Constant.BASE_URL}appAdmin/addAdminEmail"),
@@ -1350,21 +1434,166 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
         body: jsonEncode({
           "adminId": userID,
           "email": email.trim(),
+          "permissions": _newAdminPermissions,
+          "limits": limitsPayload,
         }),
       );
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data["status"] == true) {
-          Fluttertoast.showToast(msg: "Admin email added successfully!", backgroundColor: Colors.green);
-          _newAdminEmailController.clear();
-          fetchAdmins();
-        } else {
-          Fluttertoast.showToast(msg: data["message"] ?? "Failed to add email");
-        }
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 200 && data["status"] == true) {
+        Fluttertoast.showToast(msg: data["message"] ?? "Admin added successfully!", backgroundColor: Colors.green);
+        _newAdminEmailController.clear();
+        fetchAdmins();
+      } else {
+        Fluttertoast.showToast(msg: data["message"] ?? "Failed to add email", backgroundColor: Colors.red);
       }
     } catch (e) {
       Fluttertoast.showToast(msg: "Error adding admin email");
     }
+  }
+
+  Future<void> _updateAdminPermissions({
+    required String email,
+    String? targetUserId,
+    required Map<String, bool> permissions,
+    required Map<String, int> limits,
+  }) async {
+    try {
+      final response = await http.post(
+        Uri.parse("${Constant.BASE_URL}appAdmin/updateAdminPermissions"),
+        headers: AuthHeaders.headers(json: true),
+        body: jsonEncode({
+          "adminId": userID,
+          "email": email,
+          if (targetUserId != null && targetUserId.isNotEmpty) "targetUserId": targetUserId,
+          "permissions": permissions,
+          "limits": limits,
+        }),
+      );
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 200 && data["status"] == true) {
+        Fluttertoast.showToast(msg: data["message"] ?? "Permissions updated!", backgroundColor: Colors.green);
+        fetchAdmins();
+      } else {
+        Fluttertoast.showToast(msg: data["message"] ?? "Failed to update permissions", backgroundColor: Colors.red);
+      }
+    } catch (e) {
+      Fluttertoast.showToast(msg: "Error updating permissions");
+    }
+  }
+
+  static const List<Map<String, String>> _permissionMeta = [
+    {"key": "canManageCoins", "label": "Manage Coins / Mint"},
+    {"key": "canManageUsers", "label": "Manage Users & VIP"},
+    {"key": "canManageAgencies", "label": "Manage Agencies"},
+    {"key": "canManageRooms", "label": "Manage Rooms"},
+    {"key": "canManageAdmins", "label": "Manage Sub-Admins"},
+    {"key": "canBanUsers", "label": "Ban / Block Users"},
+  ];
+
+  Map<String, bool> _extractPermissions(dynamic raw) {
+    final out = Map<String, bool>.from(_defaultLimitedPermissions);
+    if (raw is Map) {
+      for (final k in out.keys) {
+        if (raw.containsKey(k)) {
+          out[k] = raw[k] == true;
+        }
+      }
+    }
+    return out;
+  }
+
+  Map<String, int> _extractLimits(dynamic raw) {
+    final out = Map<String, int>.from(_defaultLimitedLimits);
+    if (raw is Map) {
+      for (final k in out.keys) {
+        if (raw[k] != null) {
+          out[k] = int.tryParse(raw[k].toString()) ?? (out[k] ?? 0);
+        }
+      }
+    }
+    return out;
+  }
+
+  void _showEditAdminPermissionsDialog(Map<String, dynamic> adminItem, {String? targetUserId}) {
+    final email = (adminItem["email"] ?? "").toString().trim();
+    final perms = _extractPermissions(adminItem["permissions"]);
+    final lims = _extractLimits(adminItem["limits"]);
+    final mintCtrl = TextEditingController(text: "${lims['maxCoinMintPerDay'] ?? 0}");
+    final coinTxCtrl = TextEditingController(text: "${lims['maxCoinTransfer'] ?? -1}");
+    final diamondTxCtrl = TextEditingController(text: "${lims['maxDiamondTransfer'] ?? -1}");
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: const Color(0xFF1E1E2C),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text("Edit Admin Permissions", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(email, style: const TextStyle(color: Colors.amberAccent, fontSize: 12)),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ..._permissionMeta.map((meta) {
+                  final k = meta["key"]!;
+                  final callerHolds = _hasPerm(k);
+                  return SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: const Color(0xFF6B48FF),
+                    title: Text(meta["label"]!, style: TextStyle(color: callerHolds ? Colors.white : Colors.white38, fontSize: 13)),
+                    value: perms[k] == true,
+                    onChanged: callerHolds
+                        ? (val) => setDialogState(() => perms[k] = val)
+                        : null,
+                  );
+                }),
+                const Divider(color: Colors.white12, height: 20),
+                const Text("Feature Limits (-1 = Unlimited)", style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 10),
+                _buildTextField("Max Coin Mint / Day", mintCtrl, isNum: true),
+                const SizedBox(height: 8),
+                _buildTextField("Max Coin Transfer", coinTxCtrl, isNum: true),
+                const SizedBox(height: 8),
+                _buildTextField("Max Diamond Transfer", diamondTxCtrl, isNum: true),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Cancel", style: TextStyle(color: Colors.grey))),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF6B48FF)),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _updateAdminPermissions(
+                  email: email,
+                  targetUserId: targetUserId,
+                  permissions: perms,
+                  limits: {
+                    "maxCoinMintPerDay": int.tryParse(mintCtrl.text.trim()) ?? 0,
+                    "maxCoinTransfer": int.tryParse(coinTxCtrl.text.trim()) ?? -1,
+                    "maxDiamondTransfer": int.tryParse(diamondTxCtrl.text.trim()) ?? -1,
+                  },
+                );
+              },
+              child: const Text("Save Permissions", style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(() {
+      mintCtrl.dispose();
+      coinTxCtrl.dispose();
+      diamondTxCtrl.dispose();
+    });
   }
 
   Future<void> _removeAdminEmail(dynamic email, {String? targetUserId}) async {
@@ -1433,82 +1662,98 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
       );
     }
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF14141E),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1E1E2C),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
-          onPressed: () => Get.back(),
-        ),
-        title: Row(
-          children: [
-            Icon(hasFullAccess ? Icons.shield : Icons.manage_accounts, color: Colors.amberAccent, size: 22),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                isOwner
-                    ? "Owner Admin Dashboard"
-                    : (hasFullAccess ? "Admin Dashboard" : "Limited Admin Panel"),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+    final List<Widget> tabHeaders = [];
+    final List<Widget> tabViews = [];
+    if (_canManageCoins) {
+      tabHeaders.add(const Tab(icon: Icon(Icons.paid_outlined), text: "Coins/Req"));
+      tabViews.add(_buildRequestsTab());
+    }
+    if (_canManageUsers || _canManageRooms || _canBanUsers || _canManageCoins) {
+      tabHeaders.add(const Tab(icon: Icon(Icons.people_alt_outlined), text: "Users"));
+      tabViews.add(_buildUsersTab());
+    }
+    if (_canManageAgencies) {
+      tabHeaders.add(const Tab(icon: Icon(Icons.business_center_outlined), text: "Agencies"));
+      tabViews.add(_buildAgentsTab());
+    }
+    if (_canManageAdmins) {
+      tabHeaders.add(const Tab(icon: Icon(Icons.admin_panel_settings_outlined), text: "Admins"));
+      tabViews.add(_buildAdminsTab());
+    }
+    if (tabViews.isEmpty) {
+      tabHeaders.add(const Tab(icon: Icon(Icons.people_alt_outlined), text: "Users"));
+      tabViews.add(_buildUsersTab());
+    }
+
+    return DefaultTabController(
+      key: ValueKey(tabViews.length),
+      length: tabViews.length,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF14141E),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF1E1E2C),
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+            onPressed: () => Get.back(),
+          ),
+          title: Row(
+            children: [
+              Icon(hasFullAccess ? Icons.shield : Icons.manage_accounts, color: Colors.amberAccent, size: 22),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  isOwner
+                      ? "Owner Admin Dashboard"
+                      : (hasFullAccess ? "Admin Dashboard" : "Limited Admin Panel"),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                ),
               ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh, color: Colors.white70),
+              onPressed: _fetchAllData,
+            )
+          ],
+          bottom: tabViews.length > 1
+              ? TabBar(
+                  indicatorColor: const Color(0xFF6B48FF),
+                  indicatorWeight: 3,
+                  labelColor: Colors.white,
+                  unselectedLabelColor: Colors.white54,
+                  tabs: tabHeaders,
+                )
+              : null,
+        ),
+        body: Column(
+          children: [
+            if (!hasFullAccess)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E1E2C),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.amberAccent.withOpacity(0.3)),
+                ),
+                child: Text(
+                  "My Own Balance: 💎 ${myBalance['diamond'] ?? 0}  •  ₹ ${myBalance['coin'] ?? 0} (Transfers deduct from your own ID)",
+                  style: const TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ),
+            Expanded(
+              child: tabViews.length > 1
+                  ? TabBarView(children: tabViews)
+                  : tabViews.first,
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white70),
-            onPressed: _fetchAllData,
-          )
-        ],
-        bottom: hasFullAccess
-            ? TabBar(
-                controller: _tabController,
-                indicatorColor: const Color(0xFF6B48FF),
-                indicatorWeight: 3,
-                labelColor: Colors.white,
-                unselectedLabelColor: Colors.white54,
-                tabs: const [
-                  Tab(icon: Icon(Icons.paid_outlined), text: "Coins/Req"),
-                  Tab(icon: Icon(Icons.people_alt_outlined), text: "Users"),
-                  Tab(icon: Icon(Icons.business_center_outlined), text: "Agencies"),
-                  Tab(icon: Icon(Icons.admin_panel_settings_outlined), text: "Admins"),
-                ],
-              )
-            : null,
       ),
-      body: hasFullAccess
-          ? TabBarView(
-              controller: _tabController,
-              children: [
-                _buildRequestsTab(),
-                _buildUsersTab(),
-                _buildAgentsTab(),
-                _buildAdminsTab(),
-              ],
-            )
-          : Column(
-              children: [
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1E1E2C),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.amberAccent.withOpacity(0.3)),
-                  ),
-                  child: Text(
-                    "My Own Balance: 💎 ${myBalance['diamond'] ?? 0}  •  ₹ ${myBalance['coin'] ?? 0} (Transfers deduct from your own ID)",
-                    style: const TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                Expanded(child: _buildUsersTab()),
-              ],
-            ),
     );
   }
 
@@ -1842,25 +2087,27 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                                 spacing: 8,
                                 runSpacing: 6,
                                 children: [
-                                  ActionChip(
-                                    backgroundColor: const Color(0xFF2C2C3E),
-                                    avatar: const Icon(Icons.edit, size: 14, color: Colors.white70),
-                                    label: const Text("Edit Details", style: TextStyle(color: Colors.white, fontSize: 11)),
-                                    onPressed: () => _showEditUserDialog(u),
-                                  ),
-                                  ActionChip(
-                                    backgroundColor: const Color(0xFF2C2C3E),
-                                    avatar: const Icon(Icons.inbox, size: 14, color: Colors.cyanAccent),
-                                    label: const Text("Check Inbox", style: TextStyle(color: Colors.cyanAccent, fontSize: 11)),
-                                    onPressed: () => _showUserInboxDialog(u),
-                                  ),
+                                  if (_canManageUsers || _canManageRooms || _canManageCoins)
+                                    ActionChip(
+                                      backgroundColor: const Color(0xFF2C2C3E),
+                                      avatar: const Icon(Icons.edit, size: 14, color: Colors.white70),
+                                      label: const Text("Edit Details", style: TextStyle(color: Colors.white, fontSize: 11)),
+                                      onPressed: () => _showEditUserDialog(u),
+                                    ),
+                                  if (_canManageUsers)
+                                    ActionChip(
+                                      backgroundColor: const Color(0xFF2C2C3E),
+                                      avatar: const Icon(Icons.inbox, size: 14, color: Colors.cyanAccent),
+                                      label: const Text("Check Inbox", style: TextStyle(color: Colors.cyanAccent, fontSize: 11)),
+                                      onPressed: () => _showUserInboxDialog(u),
+                                    ),
                                   ActionChip(
                                     backgroundColor: const Color(0xFF2C2C3E),
                                     avatar: const Icon(Icons.send, size: 14, color: Colors.lightGreenAccent),
                                     label: const Text("Send My Reward", style: TextStyle(color: Colors.lightGreenAccent, fontSize: 11)),
                                     onPressed: () => _showTransferOwnBalanceDialog(Map<String, dynamic>.from(u)),
                                   ),
-                                  if (hasFullAccess) ...[
+                                  if (_canManageUsers) ...[
                                     ActionChip(
                                       backgroundColor: (u["isOfficial"] == true || u["isAgent"] == true || u["isAppAdmin"] == true)
                                           ? const Color(0xFF7B1FA2).withOpacity(0.35)
@@ -1890,31 +2137,35 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                                       label: const Text("Assign VIP", style: TextStyle(color: Colors.amber, fontSize: 11)),
                                       onPressed: () => _showAssignVipDialog(u),
                                     ),
+                                  ],
+                                  if (_canManageCoins)
                                     ActionChip(
                                       backgroundColor: const Color(0xFF2C2C3E),
                                       avatar: const Icon(Icons.paid, size: 14, color: Colors.greenAccent),
                                       label: const Text("Credit Coins", style: TextStyle(color: Colors.greenAccent, fontSize: 11)),
                                       onPressed: () => _showDirectApproveCoinsDialog(u),
                                     ),
+                                  if (_canManageAgencies)
                                     ActionChip(
                                       backgroundColor: const Color(0xFF2C2C3E),
                                       avatar: const Icon(Icons.business_center, size: 14, color: Colors.cyanAccent),
                                       label: const Text("Agency", style: TextStyle(color: Colors.cyanAccent, fontSize: 11)),
                                       onPressed: () => _showAssignAgencyDialog(u),
                                     ),
+                                  if (_canManageRooms)
                                     ActionChip(
                                       backgroundColor: const Color(0xFF2C2C3E),
                                       avatar: const Icon(Icons.wallpaper, size: 14, color: Colors.cyanAccent),
                                       label: const Text("Skin", style: TextStyle(color: Colors.cyanAccent, fontSize: 11)),
                                       onPressed: () => _showAssignSkinDialog(u),
                                     ),
-                                  ],
-                                  ActionChip(
-                                    backgroundColor: isBlocked ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
-                                    avatar: Icon(isBlocked ? Icons.lock_open : Icons.block, size: 14, color: isBlocked ? Colors.greenAccent : Colors.redAccent),
-                                    label: Text(isBlocked ? "Unblock" : "Block", style: TextStyle(color: isBlocked ? Colors.greenAccent : Colors.redAccent, fontSize: 11)),
-                                    onPressed: () => toggleBlockUser(u["_id"], isBlocked),
-                                  ),
+                                  if (_canBanUsers)
+                                    ActionChip(
+                                      backgroundColor: isBlocked ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
+                                      avatar: Icon(isBlocked ? Icons.lock_open : Icons.block, size: 14, color: isBlocked ? Colors.greenAccent : Colors.redAccent),
+                                      label: Text(isBlocked ? "Unblock" : "Block", style: TextStyle(color: isBlocked ? Colors.greenAccent : Colors.redAccent, fontSize: 11)),
+                                      onPressed: () => toggleBlockUser(u["_id"], isBlocked),
+                                    ),
                                 ],
                               )
                             ],
@@ -2088,7 +2339,58 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                       child: const Text("Add Admin", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                     )
                   ],
-                )
+                ),
+                const SizedBox(height: 10),
+                InkWell(
+                  onTap: () => setState(() => _showAddAdminPerms = !_showAddAdminPerms),
+                  child: Row(
+                    children: [
+                      Icon(_showAddAdminPerms ? Icons.expand_less : Icons.tune, color: Colors.amberAccent, size: 18),
+                      const SizedBox(width: 6),
+                      Text(
+                        _showAddAdminPerms ? "Hide Permissions & Limits" : "Configure Permissions & Limits",
+                        style: const TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_showAddAdminPerms) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: _permissionMeta.map((meta) {
+                      final k = meta["key"]!;
+                      final callerHolds = _hasPerm(k);
+                      final selected = _newAdminPermissions[k] == true;
+                      return FilterChip(
+                        selected: selected,
+                        selectedColor: const Color(0xFF6B48FF).withOpacity(0.4),
+                        backgroundColor: const Color(0xFF2C2C3E),
+                        checkmarkColor: Colors.white,
+                        label: Text(
+                          meta["label"]!,
+                          style: TextStyle(color: callerHolds ? Colors.white : Colors.white38, fontSize: 11),
+                        ),
+                        onSelected: callerHolds
+                            ? (val) => setState(() => _newAdminPermissions[k] = val)
+                            : null,
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(child: _buildTextField("Mint/Day", _newMaxCoinMintController, isNum: true)),
+                      const SizedBox(width: 8),
+                      Expanded(child: _buildTextField("Max Coin Tx", _newMaxCoinTransferController, isNum: true)),
+                      const SizedBox(width: 8),
+                      Expanded(child: _buildTextField("Max Dia Tx", _newMaxDiamondTransferController, isNum: true)),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  const Text("Tip: -1 = Unlimited", style: TextStyle(color: Colors.white38, fontSize: 10)),
+                ],
               ],
             ),
           ),
@@ -2110,6 +2412,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                   em == "devenmori@gmail.com" ||
                   em == "p40349150@gmail.com";
               final bool canRemove = isPrimaryOwner ? !isPrimaryTarget : (!isProtectedEmail && em.isNotEmpty);
+              final bool canEditPerms = !isProtectedEmail && em.isNotEmpty;
+              final itemPerms = _extractPermissions(item["permissions"]);
+              final itemLimits = _extractLimits(item["limits"]);
+              final activePermLabels = _permissionMeta
+                  .where((m) => itemPerms[m["key"]] == true)
+                  .map((m) => m["label"]!.replaceAll("Manage ", ""))
+                  .toList();
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
@@ -2132,9 +2441,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                                 : (isProtectedEmail ? (item["label"] ?? "Super Admin") : (item["label"] ?? "Limited Admin")),
                             style: TextStyle(color: isProtectedEmail ? Colors.greenAccent : Colors.white54, fontSize: 10),
                           ),
+                          if (!isProtectedEmail)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                "${activePermLabels.isEmpty ? 'No permissions' : activePermLabels.join(' • ')} | Mint/d: ${itemLimits['maxCoinMintPerDay'] == -1 ? '∞' : itemLimits['maxCoinMintPerDay']}",
+                                style: const TextStyle(color: Colors.cyanAccent, fontSize: 10),
+                              ),
+                            ),
                         ],
                       ),
                     ),
+                    if (canEditPerms)
+                      IconButton(
+                        tooltip: "Edit Permissions & Limits",
+                        icon: const Icon(Icons.tune, color: Colors.amberAccent, size: 20),
+                        onPressed: () => _showEditAdminPermissionsDialog(Map<String, dynamic>.from(item)),
+                      ),
                     if (canRemove)
                       IconButton(
                         icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
@@ -2159,7 +2482,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
               final admEmail = (adm["email"] ?? "").toString().toLowerCase().trim();
               final admId = (adm["_id"] ?? "").toString().trim();
               final bool isPrimaryTarget = admEmail == "droy1998dipak@gmail.com";
+              final bool isProtectedAdm = protectedEmails.contains(admEmail) ||
+                  isPrimaryTarget ||
+                  admEmail == "devenmori@gmail.com" ||
+                  admEmail == "p40349150@gmail.com";
               final bool canRemoveActive = isPrimaryOwner && !isPrimaryTarget && admId.isNotEmpty;
+              final bool canEditActivePerms = !isProtectedAdm && admEmail.isNotEmpty;
+              final admPerms = _extractPermissions(adm["permissions"]);
+              final admActivePerms = _permissionMeta
+                  .where((m) => admPerms[m["key"]] == true)
+                  .map((m) => m["label"]!.replaceAll("Manage ", ""))
+                  .toList();
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.all(12),
@@ -2185,9 +2518,26 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                         children: [
                           Text(adm["name"] ?? "Admin", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
                           Text("${adm["email"] ?? "No Email"} | UID: ${adm["uniqueId"] ?? "N/A"}", style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                          if (!isProtectedAdm)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text(
+                                admActivePerms.isEmpty ? "No permissions" : admActivePerms.join(" • "),
+                                style: const TextStyle(color: Colors.cyanAccent, fontSize: 10),
+                              ),
+                            ),
                         ],
                       ),
                     ),
+                    if (canEditActivePerms)
+                      IconButton(
+                        tooltip: "Edit Permissions & Limits",
+                        icon: const Icon(Icons.tune, color: Colors.amberAccent, size: 20),
+                        onPressed: () => _showEditAdminPermissionsDialog(
+                          Map<String, dynamic>.from(adm),
+                          targetUserId: admId,
+                        ),
+                      ),
                     if (canRemoveActive)
                       IconButton(
                         icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),

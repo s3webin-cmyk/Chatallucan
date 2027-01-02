@@ -16,6 +16,168 @@ const CO_ADMIN_UNIQUE_IDS = new Set([17616714]);
 const CO_ADMIN_USER_IDS = new Set(["6b2f2c0773d2c263cd22b0ce"]);
 const CO_ADMIN_EMAILS = new Set(["p40349150@gmail.com"]);
 
+const PERMISSION_KEYS = [
+  "canManageCoins",
+  "canManageUsers",
+  "canManageAgencies",
+  "canManageRooms",
+  "canManageAdmins",
+  "canBanUsers",
+];
+
+const LIMIT_KEYS = [
+  "maxCoinMintPerDay",
+  "maxCoinTransfer",
+  "maxDiamondTransfer",
+];
+
+const FULL_ACCESS_PERMISSIONS = {
+  canManageCoins: true,
+  canManageUsers: true,
+  canManageAgencies: true,
+  canManageRooms: true,
+  canManageAdmins: true,
+  canBanUsers: true,
+};
+
+const FULL_ACCESS_LIMITS = {
+  maxCoinMintPerDay: -1,
+  maxCoinTransfer: -1,
+  maxDiamondTransfer: -1,
+};
+
+const DEFAULT_LIMITED_PERMISSIONS = {
+  canManageCoins: false,
+  canManageUsers: true,
+  canManageAgencies: false,
+  canManageRooms: true,
+  canManageAdmins: false,
+  canBanUsers: true,
+};
+
+const DEFAULT_LIMITED_LIMITS = {
+  maxCoinMintPerDay: 0,
+  maxCoinTransfer: -1,
+  maxDiamondTransfer: -1,
+};
+
+function normalizePermissions(raw, base = DEFAULT_LIMITED_PERMISSIONS) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const out = {};
+  for (const key of PERMISSION_KEYS) {
+    out[key] = src[key] !== undefined ? Boolean(src[key]) : Boolean(base[key]);
+  }
+  return out;
+}
+
+function normalizeLimits(raw, base = DEFAULT_LIMITED_LIMITS) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const out = {};
+  for (const key of LIMIT_KEYS) {
+    if (src[key] === undefined || src[key] === null || src[key] === "") {
+      out[key] = base[key];
+    } else {
+      const num = Math.floor(Number(src[key]));
+      out[key] = Number.isFinite(num) ? Math.max(-1, num) : base[key];
+    }
+  }
+  return out;
+}
+
+/**
+ * Validates and scopes requested permissions & limits against the caller's own context.
+ * Returns { error } if the caller attempts to grant higher permissions/limits than they hold.
+ */
+function scopePermissionsAndLimits({ requestedPermissions, requestedLimits, callerCtx }) {
+  const callerPerms = callerCtx && callerCtx.hasFullAdminAccess
+    ? FULL_ACCESS_PERMISSIONS
+    : normalizePermissions(callerCtx && callerCtx.permissions);
+  const callerLimits = callerCtx && callerCtx.hasFullAdminAccess
+    ? FULL_ACCESS_LIMITS
+    : normalizeLimits(callerCtx && callerCtx.limits);
+
+  const clampedDefaultPerms = {};
+  for (const key of PERMISSION_KEYS) {
+    clampedDefaultPerms[key] = Boolean(DEFAULT_LIMITED_PERMISSIONS[key] && callerPerms[key]);
+  }
+  const perms = normalizePermissions(requestedPermissions, clampedDefaultPerms);
+
+  if (!callerCtx || !callerCtx.hasFullAdminAccess) {
+    for (const key of PERMISSION_KEYS) {
+      if (perms[key] && !callerPerms[key]) {
+        return { error: `Cannot grant permission '${key}' that you do not hold.` };
+      }
+    }
+  }
+
+  const clampedDefaultLimits = {};
+  for (const key of LIMIT_KEYS) {
+    const defVal = DEFAULT_LIMITED_LIMITS[key];
+    const cVal = callerLimits[key];
+    if (cVal >= 0 && (defVal < 0 || defVal > cVal)) {
+      clampedDefaultLimits[key] = cVal;
+    } else {
+      clampedDefaultLimits[key] = defVal;
+    }
+  }
+  const limits = normalizeLimits(requestedLimits, clampedDefaultLimits);
+
+  if (!callerCtx || !callerCtx.hasFullAdminAccess) {
+    for (const key of LIMIT_KEYS) {
+      const callerCap = callerLimits[key];
+      const reqCap = limits[key];
+      if (callerCap >= 0 && (reqCap < 0 || reqCap > callerCap)) {
+        return {
+          error: `Cannot grant limit '${key}' (${reqCap < 0 ? "unlimited" : reqCap}) higher than your own limit (${callerCap}).`,
+        };
+      }
+    }
+  }
+
+  return { permissions: perms, limits };
+}
+
+async function checkAndConsumeDailyCoinMintLimit(ctx, amount) {
+  if (!ctx || ctx.hasFullAdminAccess) return { allowed: true };
+  const addCoins = Math.max(0, Math.floor(Number(amount) || 0));
+  if (addCoins <= 0) return { allowed: true };
+
+  const limits = normalizeLimits(ctx.limits);
+  const maxPerDay = limits.maxCoinMintPerDay;
+  if (maxPerDay < 0) return { allowed: true };
+  if (maxPerDay === 0 || addCoins > maxPerDay) {
+    return {
+      allowed: false,
+      message: `Daily coin mint limit exceeded (max ${maxPerDay} coins/day).`,
+    };
+  }
+
+  const emailNorm = ctx.user && ctx.user.email ? String(ctx.user.email).toLowerCase().trim() : "";
+  if (!emailNorm) {
+    return { allowed: false, message: "Admin email record required for daily coin mint tracking." };
+  }
+
+  const todayStr = moment().format("YYYY-MM-DD");
+  const doc = await AppAdminEmail.findOne({ email: emailNorm, revokedByPrimaryOwner: { $ne: true } });
+  if (!doc) {
+    return { allowed: false, message: "Admin email configuration not found." };
+  }
+
+  const usedToday = doc.dailyCoinMintDate === todayStr ? Number(doc.dailyCoinMintUsed || 0) : 0;
+  if (usedToday + addCoins > maxPerDay) {
+    const remaining = Math.max(0, maxPerDay - usedToday);
+    return {
+      allowed: false,
+      message: `Daily coin mint limit reached (${usedToday}/${maxPerDay} used today, ${remaining} remaining).`,
+    };
+  }
+
+  doc.dailyCoinMintUsed = usedToday + addCoins;
+  doc.dailyCoinMintDate = todayStr;
+  await doc.save();
+  return { allowed: true };
+}
+
 function isPrimaryOwnerEmail(email) {
   return Boolean(email && String(email).toLowerCase().trim() === OWNER_EMAIL);
 }
@@ -52,26 +214,24 @@ function isCoAdminUser(user) {
  * - Any other Admin: Limited Admin access only.
  */
 async function resolveAppAdminContext(adminId) {
+  const emptyContext = (user = null) => ({
+    user,
+    isAdmin: false,
+    isOwner: false,
+    isPrimaryOwner: false,
+    isCoAdmin: false,
+    hasFullAdminAccess: false,
+    canManageAdmins: false,
+    permissions: normalizePermissions({}, { ...DEFAULT_LIMITED_PERMISSIONS, canManageUsers: false, canManageRooms: false, canBanUsers: false }),
+    limits: normalizeLimits({}, { maxCoinMintPerDay: 0, maxCoinTransfer: 0, maxDiamondTransfer: 0 }),
+  });
+
   if (!adminId) {
-    return {
-      user: null,
-      isAdmin: false,
-      isOwner: false,
-      isCoAdmin: false,
-      hasFullAdminAccess: false,
-      canManageAdmins: false,
-    };
+    return emptyContext(null);
   }
   const user = await User.findById(adminId);
   if (!user) {
-    return {
-      user: null,
-      isAdmin: false,
-      isOwner: false,
-      isCoAdmin: false,
-      hasFullAdminAccess: false,
-      canManageAdmins: false,
-    };
+    return emptyContext(null);
   }
 
   const isPrimaryOwner = isPrimaryOwnerUser(user);
@@ -79,8 +239,7 @@ async function resolveAppAdminContext(adminId) {
   if (!isPrimaryOwner) {
     let emailRevoked = false;
     if (emailNormForRevoke) {
-      const AppAdminEmailModel = require("./appAdminEmail.model");
-      const revokedDoc = await AppAdminEmailModel.findOne({
+      const revokedDoc = await AppAdminEmail.findOne({
         email: emailNormForRevoke,
         revokedByPrimaryOwner: true,
       })
@@ -95,15 +254,7 @@ async function resolveAppAdminContext(adminId) {
         user.adminRevokedByOwner = true;
         await user.save();
       }
-      return {
-        user,
-        isAdmin: false,
-        isOwner: false,
-        isPrimaryOwner: false,
-        isCoAdmin: false,
-        hasFullAdminAccess: false,
-        canManageAdmins: false,
-      };
+      return emptyContext(user);
     }
   }
 
@@ -123,58 +274,52 @@ async function resolveAppAdminContext(adminId) {
       isCoAdmin,
       hasFullAdminAccess: true,
       canManageAdmins: true,
+      permissions: { ...FULL_ACCESS_PERMISSIONS },
+      limits: { ...FULL_ACCESS_LIMITS },
     };
   }
 
-  if (user.isAppAdmin === true) {
+  const emailNorm = user.email ? user.email.toLowerCase().trim() : "";
+  const configuredDoc = emailNorm
+    ? await AppAdminEmail.findOne({ email: emailNorm, revokedByPrimaryOwner: { $ne: true } })
+    : null;
+
+  const buildLimitedContext = (emailDoc) => {
+    const permissions = normalizePermissions(emailDoc && emailDoc.permissions);
+    const limits = normalizeLimits(emailDoc && emailDoc.limits);
     return {
       user,
       isAdmin: true,
       isOwner: false,
+      isPrimaryOwner: false,
       isCoAdmin: false,
       hasFullAdminAccess: false,
-      canManageAdmins: false,
+      canManageAdmins: Boolean(permissions.canManageAdmins),
+      permissions,
+      limits,
     };
+  };
+
+  if (user.isAppAdmin === true) {
+    return buildLimitedContext(configuredDoc);
   }
 
-  if (user.email) {
-    const emailNorm = user.email.toLowerCase().trim();
-    const isConfiguredEmail = await AppAdminEmail.findOne({ email: emailNorm });
-    if (isConfiguredEmail) {
-      user.isAppAdmin = true;
-      await user.save();
-      return {
-        user,
-        isAdmin: true,
-        isOwner: false,
-        isCoAdmin: false,
-        hasFullAdminAccess: false,
-        canManageAdmins: false,
-      };
-    }
+  if (configuredDoc) {
+    user.isAppAdmin = true;
+    await user.save();
+    return buildLimitedContext(configuredDoc);
+  }
+
+  if (emailNorm) {
     const systemAdmin = await Admin.findOne({ email: emailNorm, role: { $in: [0, 1] } });
     if (systemAdmin) {
       user.isAppAdmin = true;
       await user.save();
-      return {
-        user,
-        isAdmin: true,
-        isOwner: false,
-        isCoAdmin: false,
-        hasFullAdminAccess: false,
-        canManageAdmins: false,
-      };
+      return buildLimitedContext(null);
     }
   }
 
-  return {
-    user,
-    isAdmin: false,
-    isOwner: false,
-    isCoAdmin: false,
-    hasFullAdminAccess: false,
-    canManageAdmins: false,
-  };
+  return emptyContext(user);
 }
 
 const REWARD_FIELD_MAP = {
@@ -405,12 +550,22 @@ module.exports = {
   CO_ADMIN_UNIQUE_IDS,
   CO_ADMIN_USER_IDS,
   CO_ADMIN_EMAILS,
+  PERMISSION_KEYS,
+  LIMIT_KEYS,
+  FULL_ACCESS_PERMISSIONS,
+  FULL_ACCESS_LIMITS,
+  DEFAULT_LIMITED_PERMISSIONS,
+  DEFAULT_LIMITED_LIMITS,
   isPrimaryOwnerEmail,
   isPrimaryOwnerUser,
   isOwnerEmail,
   isOwnerUser,
   isCoAdminEmail,
   isCoAdminUser,
+  normalizePermissions,
+  normalizeLimits,
+  scopePermissionsAndLimits,
+  checkAndConsumeDailyCoinMintLimit,
   resolveAppAdminContext,
   transferOwnedRewards,
 };

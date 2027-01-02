@@ -15,18 +15,32 @@ const {
   CO_ADMIN_UNIQUE_IDS,
   CO_ADMIN_USER_IDS,
   CO_ADMIN_EMAILS,
+  FULL_ACCESS_PERMISSIONS,
+  FULL_ACCESS_LIMITS,
+  DEFAULT_LIMITED_PERMISSIONS,
+  DEFAULT_LIMITED_LIMITS,
   isPrimaryOwnerEmail,
   isPrimaryOwnerUser,
   isOwnerEmail,
   isOwnerUser,
   isCoAdminEmail,
   isCoAdminUser,
+  normalizePermissions,
+  normalizeLimits,
+  scopePermissionsAndLimits,
+  checkAndConsumeDailyCoinMintLimit,
   resolveAppAdminContext,
   transferOwnedRewards,
 } = require("./roleAccess.helper");
 
-const ownerDeniedResponse = (res, message = "Only Primary Owner or Co-Admin has permission for this action.") =>
+const ownerDeniedResponse = (res, message = "You do not have permission for this action.") =>
   res.status(403).json({ status: false, message });
+
+function hasPermission(ctx, permKey) {
+  if (!ctx || !ctx.isAdmin) return false;
+  if (ctx.hasFullAdminAccess) return true;
+  return Boolean(ctx.permissions && ctx.permissions[permKey]);
+}
 
 function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -44,6 +58,8 @@ async function resolveRequestAdmin(req, fallbackAdminId) {
         isCoAdmin: false,
         hasFullAdminAccess: false,
         canManageAdmins: false,
+        permissions: normalizePermissions({}, { ...DEFAULT_LIMITED_PERMISSIONS, canManageUsers: false, canManageRooms: false, canBanUsers: false }),
+        limits: normalizeLimits({}, { maxCoinMintPerDay: 0, maxCoinTransfer: 0, maxDiamondTransfer: 0 }),
       };
     }
     const roleNum = Number(req.admin.role);
@@ -58,6 +74,8 @@ async function resolveRequestAdmin(req, fallbackAdminId) {
       isCoAdmin: false,
       hasFullAdminAccess: isSuper,
       canManageAdmins: isSuper,
+      permissions: isSuper ? { ...FULL_ACCESS_PERMISSIONS } : normalizePermissions({}),
+      limits: isSuper ? { ...FULL_ACCESS_LIMITS } : normalizeLimits({}),
     };
   }
   const actorId = req && req.user && req.user._id ? req.user._id : fallbackAdminId;
@@ -84,6 +102,8 @@ exports.checkAdminStatus = async (req, res) => {
     let isCoAdmin = false;
     let hasFullAccess = false;
     let canManageAdmins = false;
+    let permissions = { ...DEFAULT_LIMITED_PERMISSIONS };
+    let limits = { ...DEFAULT_LIMITED_LIMITS };
     let user = null;
 
     if (actorUserId || req.admin) {
@@ -95,6 +115,8 @@ exports.checkAdminStatus = async (req, res) => {
       isCoAdmin = ctx.isCoAdmin;
       hasFullAccess = ctx.hasFullAdminAccess;
       canManageAdmins = ctx.canManageAdmins;
+      permissions = ctx.permissions || permissions;
+      limits = ctx.limits || limits;
     }
 
     if (!user && email) {
@@ -109,6 +131,8 @@ exports.checkAdminStatus = async (req, res) => {
         isCoAdmin = ctx.isCoAdmin;
         hasFullAccess = ctx.hasFullAdminAccess;
         canManageAdmins = ctx.canManageAdmins;
+        permissions = ctx.permissions || permissions;
+        limits = ctx.limits || limits;
       } else {
         isPrimaryOwner = isPrimaryOwnerEmail(emailNorm);
         const revokedDoc = !isPrimaryOwner
@@ -118,10 +142,20 @@ exports.checkAdminStatus = async (req, res) => {
           isOwner = isOwnerEmail(emailNorm);
           isCoAdmin = !isOwner && isCoAdminEmail(emailNorm);
           hasFullAccess = isOwner || isCoAdmin;
-          canManageAdmins = hasFullAccess;
           const emailExists = await AppAdminEmail.findOne({ email: emailNorm, revokedByPrimaryOwner: { $ne: true } });
           const sysAdmin = await Admin.findOne({ email: emailNorm, role: { $in: [0, 1] } });
           isAdmin = Boolean(isOwner || isCoAdmin || emailExists || sysAdmin);
+          if (hasFullAccess) {
+            permissions = { ...FULL_ACCESS_PERMISSIONS };
+            limits = { ...FULL_ACCESS_LIMITS };
+            canManageAdmins = true;
+          } else if (emailExists) {
+            permissions = normalizePermissions(emailExists.permissions);
+            limits = normalizeLimits(emailExists.limits);
+            canManageAdmins = Boolean(permissions.canManageAdmins);
+          } else {
+            canManageAdmins = false;
+          }
         }
       }
     }
@@ -134,6 +168,8 @@ exports.checkAdminStatus = async (req, res) => {
       isCoAdmin,
       hasFullAccess,
       canManageAdmins,
+      permissions,
+      limits,
       ownerEmail: OWNER_EMAIL,
       ownerEmails: Array.from(FULL_OWNER_EMAILS),
       coAdminEmails: Array.from(CO_ADMIN_EMAILS),
@@ -164,6 +200,9 @@ exports.getMyInventory = async (req, res) => {
       isOwner: ctx.isOwner,
       isCoAdmin: ctx.isCoAdmin,
       hasFullAccess: ctx.hasFullAdminAccess,
+      canManageAdmins: ctx.canManageAdmins,
+      permissions: ctx.permissions,
+      limits: ctx.limits,
       balance: {
         diamond: ctx.user.diamond || 0,
         coin: ctx.user.coin || 0,
@@ -238,6 +277,9 @@ exports.toggleBlockUser = async (req, res) => {
     if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
+    if (!hasPermission(ctx, "canBanUsers")) {
+      return ownerDeniedResponse(res, "You do not have permission to ban or block users.");
+    }
 
     const user = await User.findById(targetUserId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
@@ -271,6 +313,9 @@ exports.deleteUser = async (req, res) => {
     if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
+    if (!hasPermission(ctx, "canBanUsers")) {
+      return ownerDeniedResponse(res, "You do not have permission to delete users.");
+    }
 
     const user = await User.findById(targetUserId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
@@ -300,6 +345,9 @@ exports.recoverUser = async (req, res) => {
     const adminId = ctx.adminId;
     if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
+    }
+    if (!hasPermission(ctx, "canBanUsers")) {
+      return ownerDeniedResponse(res, "You do not have permission to recover users.");
     }
 
     const user = await User.findById(targetUserId);
@@ -346,15 +394,55 @@ exports.updateUser = async (req, res) => {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
 
-    // Strict check: Limited Admins CANNOT alter coins, diamonds, or VIP status
-    if (!ctx.hasFullAdminAccess && (coin !== undefined || diamond !== undefined || req.body.isVip !== undefined || req.body.vipLevel !== undefined)) {
-      return ownerDeniedResponse(res, "Limited Admins cannot modify Coins, Diamonds, or VIP status.");
+    // Enforce granular permissions for user, room, and coin/diamond edits
+    const touchingCoins = coin !== undefined || diamond !== undefined;
+    const touchingVip = req.body.isVip !== undefined || req.body.vipLevel !== undefined;
+    const touchingRoom = roomLevel !== undefined || roomName !== undefined || roomNumber !== undefined;
+    const touchingUserProfile =
+      name !== undefined ||
+      idName !== undefined ||
+      uniqueId !== undefined ||
+      mobileNumber !== undefined ||
+      email !== undefined ||
+      bio !== undefined ||
+      level !== undefined ||
+      wealthLevel !== undefined ||
+      charmLevel !== undefined ||
+      guardianLevel !== undefined;
+
+    if (touchingCoins && !hasPermission(ctx, "canManageCoins")) {
+      return ownerDeniedResponse(res, "You do not have permission to modify Coins or Diamonds.");
+    }
+    if (touchingVip && !ctx.hasFullAdminAccess) {
+      return ownerDeniedResponse(res, "Limited Admins cannot modify VIP status.");
+    }
+    if (touchingRoom && !hasPermission(ctx, "canManageRooms")) {
+      return ownerDeniedResponse(res, "You do not have permission to manage Rooms.");
+    }
+    if (touchingUserProfile && !hasPermission(ctx, "canManageUsers")) {
+      return ownerDeniedResponse(res, "You do not have permission to edit User details.");
     }
 
     const user = await User.findById(targetUserId);
     if (!user) return res.status(200).json({ status: false, message: "User not found" });
     if (isProtectedUserTarget(ctx, user)) {
       return ownerDeniedResponse(res, "Cannot modify a protected super admin account.");
+    }
+
+    if (touchingCoins && !ctx.hasFullAdminAccess) {
+      const limits = normalizeLimits(ctx.limits);
+      if (coin !== undefined && limits.maxCoinTransfer >= 0) {
+        const delta = Math.abs(Number(coin) - Number(user.coin || 0));
+        if (delta > limits.maxCoinTransfer) {
+          return ownerDeniedResponse(res, `Coin change (${delta}) exceeds your maxCoinTransfer limit (${limits.maxCoinTransfer}).`);
+        }
+      }
+      if (diamond !== undefined && limits.maxDiamondTransfer >= 0) {
+        const delta = Math.abs(Number(diamond) - Number(user.diamond || 0));
+        if (delta > limits.maxDiamondTransfer) {
+          return ownerDeniedResponse(res, `Diamond change (${delta}) exceeds your maxDiamondTransfer limit (${limits.maxDiamondTransfer}).`);
+        }
+      }
     }
 
     if (uniqueId !== undefined && String(uniqueId).trim() !== "") {
@@ -387,7 +475,7 @@ exports.updateUser = async (req, res) => {
       if (!isNaN(parsedRoomNo) && parsedRoomNo > 0) user.roomNumber = parsedRoomNo;
     }
 
-    if (ctx.hasFullAdminAccess) {
+    if (hasPermission(ctx, "canManageCoins")) {
       if (coin !== undefined) user.coin = Number(coin);
       if (diamond !== undefined) user.diamond = Number(diamond);
     }
@@ -421,7 +509,7 @@ exports.updateUser = async (req, res) => {
       details: `Updated Name:${user.name}, UID:${user.uniqueId}, Level:${user.level}, RoomLv:${user.roomLevel}`,
     });
 
-    if (global.io && ctx.hasFullAdminAccess && (coin !== undefined || diamond !== undefined)) {
+    if (global.io && hasPermission(ctx, "canManageCoins") && (coin !== undefined || diamond !== undefined)) {
       const userRoom = user._id.toString();
       global.io.to(userRoom).emit("balanceUpdated", {
         userId: userRoom,
@@ -447,8 +535,8 @@ exports.getUserInbox = async (req, res) => {
   try {
     const { targetUserId, topicId } = req.query;
     const ctx = await resolveRequestAdmin(req, req.query.adminId);
-    if (!ctx.isAdmin) {
-      return res.status(403).json({ status: false, message: "Unauthorized access" });
+    if (!ctx.isAdmin || !hasPermission(ctx, "canManageUsers")) {
+      return ownerDeniedResponse(res, "You do not have permission to inspect user inboxes.");
     }
     if (!targetUserId) {
       return res.status(400).json({ status: false, message: "targetUserId is required" });
@@ -513,6 +601,17 @@ exports.transferOwnBalance = async (req, res) => {
     if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
     }
+    if (!ctx.hasFullAdminAccess) {
+      const limits = normalizeLimits(ctx.limits);
+      const dAmt = Math.max(0, Math.floor(Number(diamondAmount) || 0));
+      const cAmt = Math.max(0, Math.floor(Number(coinAmount) || 0));
+      if (limits.maxCoinTransfer >= 0 && cAmt > limits.maxCoinTransfer) {
+        return ownerDeniedResponse(res, `Coin transfer (${cAmt}) exceeds your maxCoinTransfer limit (${limits.maxCoinTransfer}).`);
+      }
+      if (limits.maxDiamondTransfer >= 0 && dAmt > limits.maxDiamondTransfer) {
+        return ownerDeniedResponse(res, `Diamond transfer (${dAmt}) exceeds your maxDiamondTransfer limit (${limits.maxDiamondTransfer}).`);
+      }
+    }
     const result = await transferOwnedRewards({
       senderId: adminId,
       targetUserId,
@@ -535,8 +634,8 @@ exports.assignFrame = async (req, res) => {
     const { targetUserId, frameId } = req.body;
     const ctx = await resolveRequestAdmin(req, req.body.adminId);
     const adminId = ctx.adminId;
-    if (!ctx.hasFullAdminAccess) {
-      return ownerDeniedResponse(res, "Limited Admins cannot create/grant free frames. Use Transfer From Own Balance instead.");
+    if (!hasPermission(ctx, "canManageUsers")) {
+      return ownerDeniedResponse(res, "You do not have permission to assign frames.");
     }
 
     const user = await User.findById(targetUserId);
@@ -567,8 +666,8 @@ exports.assignSkin = async (req, res) => {
     const { targetUserId, skinId } = req.body;
     const ctx = await resolveRequestAdmin(req, req.body.adminId);
     const adminId = ctx.adminId;
-    if (!ctx.hasFullAdminAccess) {
-      return ownerDeniedResponse(res, "Limited Admins cannot grant room skins.");
+    if (!hasPermission(ctx, "canManageRooms")) {
+      return ownerDeniedResponse(res, "You do not have permission to grant room skins.");
     }
 
     const user = await User.findById(targetUserId);
@@ -598,11 +697,11 @@ exports.assignSkin = async (req, res) => {
 // Added admins always get Limited Admin access only; Co-Admin cannot replace/remove Owner or self Co-Admin role.
 exports.addAdminEmail = async (req, res) => {
   try {
-    const { email } = req.body;
+    const { email, permissions: rawPermissions, limits: rawLimits, label } = req.body;
     const ctx = await resolveRequestAdmin(req, req.body.adminId);
     const adminId = ctx.adminId;
     if (!ctx.canManageAdmins) {
-      return ownerDeniedResponse(res, "Limited Admins cannot assign Admin access.");
+      return ownerDeniedResponse(res, "You do not have permission to assign Admin access.");
     }
     if (!email || !email.includes("@")) {
       return res.status(400).json({ status: false, message: "Valid email is required" });
@@ -619,20 +718,40 @@ exports.addAdminEmail = async (req, res) => {
       return res.status(403).json({ status: false, message: "Restricted: You cannot modify or replace your Co-Admin tier." });
     }
 
+    const scoped = scopePermissionsAndLimits({
+      requestedPermissions: rawPermissions,
+      requestedLimits: rawLimits,
+      callerCtx: ctx,
+    });
+    if (scoped.error) {
+      return res.status(403).json({ status: false, message: scoped.error });
+    }
+
     const assignedLabel =
       callerIsPrimaryOwner && FULL_OWNER_EMAILS.has(emailNorm)
         ? "Owner / Full Access"
         : callerIsPrimaryOwner && CO_ADMIN_EMAILS.has(emailNorm)
           ? "Co-Admin"
-          : "Limited Admin";
+          : (label && String(label).trim()) || "Limited Admin";
 
-    await AppAdminEmail.findOneAndUpdate(
+    const finalPermissions =
+      assignedLabel === "Owner / Full Access" || assignedLabel === "Co-Admin"
+        ? { ...FULL_ACCESS_PERMISSIONS }
+        : scoped.permissions;
+    const finalLimits =
+      assignedLabel === "Owner / Full Access" || assignedLabel === "Co-Admin"
+        ? { ...FULL_ACCESS_LIMITS }
+        : scoped.limits;
+
+    const doc = await AppAdminEmail.findOneAndUpdate(
       { email: emailNorm },
       {
         $set: {
           email: emailNorm,
           label: assignedLabel,
           addedBy: adminId,
+          permissions: finalPermissions,
+          limits: finalLimits,
           revokedByPrimaryOwner: false,
           revokedAt: null,
         },
@@ -641,14 +760,98 @@ exports.addAdminEmail = async (req, res) => {
     );
 
     const userSet = { isAppAdmin: true, adminRevokedByOwner: false };
-    if (assignedLabel !== "Limited Admin") {
+    if (assignedLabel === "Owner / Full Access" || assignedLabel === "Co-Admin") {
       userSet.isAdmin = true;
     }
     await User.updateMany(
       { email: { $regex: new RegExp(`^${escapeRegExp(emailNorm)}$`, "i") } },
       { $set: userSet }
     );
-    return res.status(200).json({ status: true, message: `${assignedLabel} access granted to ${emailNorm}!` });
+    return res.status(200).json({
+      status: true,
+      message: `${assignedLabel} access granted to ${emailNorm}!`,
+      adminEmail: doc,
+    });
+  } catch (error) {
+    return res.status(500).json({ status: false, error: error.message });
+  }
+};
+
+exports.updateAdminPermissions = async (req, res) => {
+  try {
+    const { email, targetUserId, permissions: rawPermissions, limits: rawLimits, label } = req.body;
+    const ctx = await resolveRequestAdmin(req, req.body.adminId);
+    const adminId = ctx.adminId;
+    if (!ctx.canManageAdmins) {
+      return ownerDeniedResponse(res, "You do not have permission to update Admin permissions.");
+    }
+
+    let targetUser = null;
+    if (targetUserId) {
+      targetUser = await User.findById(targetUserId).select("_id email uniqueId name");
+    }
+    const emailNorm = email
+      ? String(email).toLowerCase().trim()
+      : targetUser && targetUser.email
+        ? String(targetUser.email).toLowerCase().trim()
+        : "";
+
+    if (!emailNorm || !emailNorm.includes("@")) {
+      return res.status(400).json({ status: false, message: "Valid admin email is required." });
+    }
+
+    const callerIsPrimaryOwner = isPrimaryOwnerUser(ctx.user);
+    if (isPrimaryOwnerEmail(emailNorm) || isPrimaryOwnerUser(targetUser)) {
+      return res.status(403).json({ status: false, message: "Cannot modify Primary Owner permissions." });
+    }
+    if (!callerIsPrimaryOwner && (isOwnerEmail(emailNorm) || isOwnerUser(targetUser))) {
+      return res.status(403).json({ status: false, message: "Only Primary Owner can modify Full Owner permissions." });
+    }
+    if (!ctx.isOwner && (isCoAdminEmail(emailNorm) || isCoAdminUser(targetUser))) {
+      return res.status(403).json({ status: false, message: "Restricted: You cannot modify Co-Admin permissions." });
+    }
+    if (ctx.user && ctx.user.email && ctx.user.email.toLowerCase().trim() === emailNorm && !ctx.isOwner) {
+      return res.status(403).json({ status: false, message: "You cannot modify your own permissions." });
+    }
+
+    const scoped = scopePermissionsAndLimits({
+      requestedPermissions: rawPermissions,
+      requestedLimits: rawLimits,
+      callerCtx: ctx,
+    });
+    if (scoped.error) {
+      return res.status(403).json({ status: false, message: scoped.error });
+    }
+
+    const setFields = {
+      email: emailNorm,
+      permissions: scoped.permissions,
+      limits: scoped.limits,
+      revokedByPrimaryOwner: false,
+      revokedAt: null,
+    };
+    if (label !== undefined && String(label).trim()) {
+      setFields.label = String(label).trim();
+    }
+
+    const updatedDoc = await AppAdminEmail.findOneAndUpdate(
+      { email: emailNorm },
+      { $set: setFields, $setOnInsert: { addedBy: adminId } },
+      { upsert: true, new: true }
+    );
+
+    await AppAdminLog.create({
+      adminId,
+      action: "UPDATE_ADMIN_PERMISSIONS",
+      targetUserId: targetUser ? targetUser._id : undefined,
+      details: `Updated permissions/limits for ${emailNorm}`,
+    });
+
+    return res.status(200).json({
+      status: true,
+      message: `Permissions updated for ${emailNorm}!`,
+      adminEmail: updatedDoc,
+    });
   } catch (error) {
     return res.status(500).json({ status: false, error: error.message });
   }
@@ -768,16 +971,46 @@ exports.listAdmins = async (req, res) => {
     if (!ctx.canManageAdmins) {
       return ownerDeniedResponse(res, "Limited Admins cannot view or manage the Admin directory.");
     }
-    const configuredEmails = await AppAdminEmail.find({ revokedByPrimaryOwner: { $ne: true } }).sort({ createdAt: -1 });
-    const appAdmins = await User.find({
+    const configuredDocs = await AppAdminEmail.find({ revokedByPrimaryOwner: { $ne: true } }).sort({ createdAt: -1 }).lean();
+    const byEmail = new Map();
+    const configuredEmails = configuredDocs.map((doc) => {
+      const em = String(doc.email || "").toLowerCase().trim();
+      const isProtected = isOwnerEmail(em) || isCoAdminEmail(em);
+      const perms = isProtected ? { ...FULL_ACCESS_PERMISSIONS } : normalizePermissions(doc.permissions);
+      const lims = isProtected ? { ...FULL_ACCESS_LIMITS } : normalizeLimits(doc.limits);
+      const enriched = { ...doc, permissions: perms, limits: lims };
+      if (em) byEmail.set(em, enriched);
+      return enriched;
+    });
+
+    const rawAdmins = await User.find({
       isAppAdmin: true,
       adminRevokedByOwner: { $ne: true },
-    }).select("name email uniqueId profileImage isAppAdmin");
+    })
+      .select("name email uniqueId profileImage isAppAdmin")
+      .lean();
+    const appAdmins = rawAdmins.map((adm) => {
+      const em = String(adm.email || "").toLowerCase().trim();
+      const isProtected = isOwnerEmail(em) || isCoAdminUser(adm);
+      const emailCfg = em ? byEmail.get(em) : null;
+      return {
+        ...adm,
+        permissions: isProtected
+          ? { ...FULL_ACCESS_PERMISSIONS }
+          : normalizePermissions(emailCfg && emailCfg.permissions),
+        limits: isProtected
+          ? { ...FULL_ACCESS_LIMITS }
+          : normalizeLimits(emailCfg && emailCfg.limits),
+      };
+    });
+
     return res.status(200).json({
       status: true,
       configuredEmails,
       appAdmins,
       isPrimaryOwner: isPrimaryOwnerUser(ctx.user),
+      callerPermissions: ctx.permissions,
+      callerLimits: ctx.limits,
       ownerEmail: OWNER_EMAIL,
       ownerEmails: Array.from(FULL_OWNER_EMAILS),
       coAdminEmails: Array.from(CO_ADMIN_EMAILS),
@@ -793,8 +1026,8 @@ exports.listAdminEmails = exports.listAdmins;
 exports.getAgents = async (req, res) => {
   try {
     const ctx = await resolveRequestAdmin(req, req.query.adminId);
-    if (!ctx.hasFullAdminAccess) {
-      return ownerDeniedResponse(res, "Limited Admins cannot manage Agencies.");
+    if (!hasPermission(ctx, "canManageAgencies")) {
+      return ownerDeniedResponse(res, "You do not have permission to manage Agencies.");
     }
 
     const agents = await User.find({ isAgent: true })
@@ -821,8 +1054,8 @@ exports.createAgent = async (req, res) => {
     const { targetUserId, uniqueId, email } = req.body;
     const ctx = await resolveRequestAdmin(req, req.body.adminId);
     const adminId = ctx.adminId;
-    if (!ctx.hasFullAdminAccess) {
-      return ownerDeniedResponse(res, "Limited Admins cannot designate Agencies.");
+    if (!hasPermission(ctx, "canManageAgencies")) {
+      return ownerDeniedResponse(res, "You do not have permission to designate Agencies.");
     }
 
     let user = null;
@@ -861,8 +1094,8 @@ exports.removeAgent = async (req, res) => {
     const { targetUserId } = req.body;
     const ctx = await resolveRequestAdmin(req, req.body.adminId);
     const adminId = ctx.adminId;
-    if (!ctx.hasFullAdminAccess) {
-      return ownerDeniedResponse(res, "Limited Admins cannot remove Agencies.");
+    if (!hasPermission(ctx, "canManageAgencies")) {
+      return ownerDeniedResponse(res, "You do not have permission to remove Agencies.");
     }
 
     const user = await User.findById(targetUserId);
@@ -891,8 +1124,8 @@ exports.assignUserToAgent = async (req, res) => {
     const { targetUserId, agentId } = req.body;
     const ctx = await resolveRequestAdmin(req, req.body.adminId);
     const adminId = ctx.adminId;
-    if (!ctx.hasFullAdminAccess) {
-      return ownerDeniedResponse(res, "Limited Admins cannot assign users to Agencies.");
+    if (!hasPermission(ctx, "canManageAgencies")) {
+      return ownerDeniedResponse(res, "You do not have permission to assign users to Agencies.");
     }
 
     const user = await User.findById(targetUserId);
@@ -930,8 +1163,8 @@ exports.assignVipFrame = async (req, res) => {
     const { targetUserId, frameId, vipLevel, days } = req.body;
     const ctx = await resolveRequestAdmin(req, req.body.adminId);
     const adminId = ctx.adminId;
-    if (!ctx.hasFullAdminAccess) {
-      return ownerDeniedResponse(res, "Limited Admins cannot transfer or grant VIP.");
+    if (!hasPermission(ctx, "canManageUsers")) {
+      return ownerDeniedResponse(res, "You do not have permission to transfer or grant VIP.");
     }
 
     const user = await User.findById(targetUserId);
@@ -998,8 +1231,8 @@ exports.approveCoins = async (req, res) => {
     const { targetUserId, coinAmount, diamondAmount, reason } = req.body;
     const ctx = await resolveRequestAdmin(req, req.body.adminId);
     const adminId = ctx.adminId;
-    if (!ctx.hasFullAdminAccess) {
-      return ownerDeniedResponse(res, "Limited Admins cannot create/mint Coins or Diamonds. You can only transfer from your own ID balance.");
+    if (!hasPermission(ctx, "canManageCoins")) {
+      return ownerDeniedResponse(res, "You do not have permission to create/mint Coins or Diamonds. You can only transfer from your own ID balance.");
     }
 
     const addCoins = Number(coinAmount) || 0;
@@ -1007,6 +1240,22 @@ exports.approveCoins = async (req, res) => {
 
     if (addCoins <= 0 && addDiamonds <= 0) {
       return res.status(200).json({ status: false, message: "Please specify coins or diamonds to credit." });
+    }
+
+    if (!ctx.hasFullAdminAccess) {
+      const limits = normalizeLimits(ctx.limits);
+      if (limits.maxCoinTransfer >= 0 && addCoins > limits.maxCoinTransfer) {
+        return ownerDeniedResponse(res, `Coin credit (${addCoins}) exceeds your maxCoinTransfer limit (${limits.maxCoinTransfer}).`);
+      }
+      if (limits.maxDiamondTransfer >= 0 && addDiamonds > limits.maxDiamondTransfer) {
+        return ownerDeniedResponse(res, `Diamond credit (${addDiamonds}) exceeds your maxDiamondTransfer limit (${limits.maxDiamondTransfer}).`);
+      }
+      if (addCoins > 0) {
+        const mintCheck = await checkAndConsumeDailyCoinMintLimit(ctx, addCoins);
+        if (!mintCheck.allowed) {
+          return ownerDeniedResponse(res, mintCheck.message);
+        }
+      }
     }
 
     const updateQuery = {};
@@ -1114,8 +1363,8 @@ exports.toggleOfficialBadge = async (req, res) => {
     const { targetUserId, isOfficial, officialBadgeTitle, officialBadgeType, squadName, squadLevel } = req.body;
     const ctx = await resolveRequestAdmin(req, req.body.adminId);
     const adminId = ctx.adminId;
-    if (!ctx.hasFullAdminAccess) {
-      return ownerDeniedResponse(res, "Limited Admins cannot assign Official Badges.");
+    if (!hasPermission(ctx, "canManageUsers")) {
+      return ownerDeniedResponse(res, "You do not have permission to assign Official Badges.");
     }
 
     const user = await User.findById(targetUserId);
@@ -1164,8 +1413,8 @@ exports.updateSquad = async (req, res) => {
   try {
     const { targetUserId, squadName, squadLevel } = req.body;
     const ctx = await resolveRequestAdmin(req, req.body.adminId);
-    if (!ctx.hasFullAdminAccess) {
-      return ownerDeniedResponse(res, "Limited Admins cannot update Official Squads.");
+    if (!hasPermission(ctx, "canManageUsers")) {
+      return ownerDeniedResponse(res, "You do not have permission to update Official Squads.");
     }
 
     const user = await User.findById(targetUserId);
@@ -1191,8 +1440,8 @@ exports.assignDressup = async (req, res) => {
     const { targetUserId, dressupId } = req.body;
     const ctx = await resolveRequestAdmin(req, req.body.adminId);
     const adminId = ctx.adminId;
-    if (!ctx.hasFullAdminAccess) {
-      return ownerDeniedResponse(res, "Limited Admins cannot create/grant free Dressups.");
+    if (!hasPermission(ctx, "canManageUsers")) {
+      return ownerDeniedResponse(res, "You do not have permission to grant Dressups.");
     }
 
     const user = await User.findById(targetUserId);
@@ -1239,6 +1488,19 @@ exports.updateLevels = async (req, res) => {
     const adminId = ctx.adminId;
     if (!ctx.isAdmin) {
       return res.status(403).json({ status: false, message: "Unauthorized access" });
+    }
+    const touchingUserLevels =
+      level !== undefined ||
+      wealthLevel !== undefined ||
+      guardianLevel !== undefined ||
+      charmLevel !== undefined ||
+      honorLevel !== undefined ||
+      honorPoints !== undefined;
+    if (roomLevel !== undefined && !hasPermission(ctx, "canManageRooms")) {
+      return ownerDeniedResponse(res, "You do not have permission to update Room Levels.");
+    }
+    if (touchingUserLevels && !hasPermission(ctx, "canManageUsers")) {
+      return ownerDeniedResponse(res, "You do not have permission to update User Levels.");
     }
 
     const user = await User.findById(targetUserId);
