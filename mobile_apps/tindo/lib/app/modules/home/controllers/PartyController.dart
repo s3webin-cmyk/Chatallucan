@@ -57,8 +57,16 @@ class PartyController extends GetxController {
       log("[PartyController] Error attaching socket listeners: $e");
     }
     try {
-      ever(globalRoomManager.isMinimized, (_) => fetchPartyData());
-      ever(globalRoomManager.activeRoom, (_) => fetchPartyData());
+      ever(globalRoomManager.isMinimized, (_) {
+        Future.microtask(() {
+          if (!isClosed) fetchPartyData();
+        });
+      });
+      ever(globalRoomManager.activeRoom, (_) {
+        Future.microtask(() {
+          if (!isClosed) fetchPartyData();
+        });
+      });
     } catch (e) {
       log("[PartyController] Error attaching globalRoomManager listeners: $e");
     }
