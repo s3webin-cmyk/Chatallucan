@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:chat_all_u_can/app/API_Services/app_url.dart';
+import 'package:chat_all_u_can/app/API_Services/auth_headers.dart';
 
 class YouTubeSearchBottomSheet extends StatefulWidget {
   final Function(String videoUrl, String? youtubeVideoId, String title, String? thumbnail) onVideoSelected;
@@ -64,60 +65,75 @@ class _YouTubeSearchBottomSheetState extends State<YouTubeSearchBottomSheet> {
     super.dispose();
   }
 
-  Future<void> _fetchYouTubeResults(String query) async {
-    if (query.trim().isEmpty || !mounted) return;
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      final url = Uri.parse("${Constant.BASE_URL}youtube/search?q=${Uri.encodeComponent(query.trim())}");
-      final res = await http.get(url, headers: {
-        "Content-Type": "application/json",
-      }).timeout(const Duration(seconds: 12));
-
-      if (!mounted) return;
-      if (res.statusCode == 200) {
-        final data = json.decode(res.body);
-        if (data["status"] == true && data["results"] != null) {
-          setState(() {
-            _searchResults = data["results"];
-            _isLoading = false;
-          });
-          return;
-        }
-      }
-    } catch (e) {
-      // Fallback: search via public Invidious or YouTube fallback
+  Future<List<dynamic>> _fetchInvidiousFallback(String query) async {
+    const instances = [
+      "https://invidious.jing.rocks",
+      "https://invidious.nerdvpn.de",
+    ];
+    for (final host in instances) {
       try {
-        final fallbackUrl = Uri.parse("https://invidious.jing.rocks/api/v1/search?q=${Uri.encodeComponent(query)}&type=video");
-        final fbRes = await http.get(fallbackUrl).timeout(const Duration(seconds: 8));
-        if (!mounted) return;
+        final fallbackUrl = Uri.parse(
+          "$host/api/v1/search?q=${Uri.encodeComponent(query)}&type=video",
+        );
+        final fbRes = await http.get(fallbackUrl).timeout(const Duration(seconds: 7));
         if (fbRes.statusCode == 200) {
           final List fbData = json.decode(fbRes.body);
-          final parsed = fbData.map((item) {
-            final vId = item['videoId'] ?? '';
+          final parsed = fbData
+              .where((item) => (item['videoId'] ?? '').toString().isNotEmpty)
+              .map((item) {
+            final vId = item['videoId'].toString();
+            final secs = (item['lengthSeconds'] is int)
+                ? item['lengthSeconds'] as int
+                : int.tryParse('${item['lengthSeconds'] ?? 0}') ?? 0;
             return {
               "videoId": vId,
               "title": item['title'] ?? 'YouTube Video',
               "channelTitle": item['author'] ?? 'Channel',
-              "duration": "${(item['lengthSeconds'] ?? 0) ~/ 60}:${((item['lengthSeconds'] ?? 0) % 60).toString().padLeft(2, '0')}",
+              "duration": "${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}",
               "views": "${item['viewCount'] ?? ''} views",
               "thumbnail": "https://i.ytimg.com/vi/$vId/hqdefault.jpg",
               "videoUrl": "https://www.youtube.com/watch?v=$vId",
             };
           }).toList();
-          setState(() {
-            _searchResults = parsed;
-            _isLoading = false;
-          });
-          return;
+          if (parsed.isNotEmpty) return parsed;
         }
       } catch (_) {}
+    }
+    return [];
+  }
+
+  Future<void> _fetchYouTubeResults(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty || !mounted) return;
+    setState(() {
+      _isLoading = true;
+    });
+
+    List<dynamic> results = [];
+
+    try {
+      final url = Uri.parse(
+        "${Constant.BASE_URL}youtube/search?q=${Uri.encodeComponent(trimmed)}",
+      );
+      final res = await http
+          .get(url, headers: AuthHeaders.headers(json: true))
+          .timeout(const Duration(seconds: 12));
+
+      if (res.statusCode == 200) {
+        final data = json.decode(res.body);
+        if (data["status"] == true && data["results"] is List) {
+          results = List<dynamic>.from(data["results"]);
+        }
+      }
+    } catch (_) {}
+
+    if (results.isEmpty && mounted) {
+      results = await _fetchInvidiousFallback(trimmed);
     }
 
     if (!mounted) return;
     setState(() {
+      _searchResults = results;
       _isLoading = false;
     });
   }
@@ -260,6 +276,7 @@ class _YouTubeSearchBottomSheetState extends State<YouTubeSearchBottomSheet> {
                 controller: _searchController,
                 style: const TextStyle(color: Colors.white, fontSize: 14),
                 textInputAction: TextInputAction.search,
+                onChanged: (_) => setState(() {}),
                 onSubmitted: _handleDirectUrlOrSearch,
                 decoration: InputDecoration(
                   hintText: "Search songs, videos or paste YouTube link...",
@@ -399,7 +416,10 @@ class _YouTubeSearchBottomSheetState extends State<YouTubeSearchBottomSheet> {
                           final channel = item['channelTitle']?.toString() ?? '';
                           final duration = item['duration']?.toString() ?? '';
                           final views = item['views']?.toString() ?? '';
-                          final thumb = item['thumbnail']?.toString() ?? 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg';
+                          final rawThumb = item['thumbnail']?.toString() ?? '';
+                          final thumb = rawThumb.isEmpty
+                              ? 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg'
+                              : (rawThumb.startsWith('//') ? 'https:$rawThumb' : rawThumb);
                           final vUrl = item['videoUrl']?.toString() ?? 'https://www.youtube.com/watch?v=$videoId';
 
                           return Container(
