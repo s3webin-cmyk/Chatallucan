@@ -36,7 +36,14 @@ class _MessagesViewState extends State<MessagesView> {
   MessagesController messagesController = Get.put(MessagesController());
   PartyController partyController = Get.put(PartyController());
 
+  @override
+  void initState() {
+    super.initState();
+    messagesController.bindLiveChatSocket();
+  }
+
   Future<void> onRefresh() async {
+    messagesController.bindLiveChatSocket();
     messagesController.chatThumbList();
     partyController.fetchPartyData();
   }
@@ -334,13 +341,14 @@ class _MessagesViewState extends State<MessagesView> {
           return;
         }
 
-        Get.to(() => MessageShow(
+        await Get.to(() => MessageShow(
           images: "${chatItem.profileImage}",
           name: "${chatItem.name}",
           userId2: userId2,
           senderId: userID,
           chatRoomId: room!,
         ));
+        messagesController.chatThumbList(silent: true);
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),

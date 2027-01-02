@@ -144,6 +144,8 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
     messageShowController.onFileUploaded = null;
     try {
       _chatSocket?.off("chat");
+      _chatSocket?.off("chatSeen");
+      _chatSocket?.off("chatRoomJoined");
       _chatSocket?.disconnect();
       _chatSocket?.dispose();
       _chatSocket = null;
@@ -188,7 +190,10 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
     final builder = io.OptionBuilder()
         .setTransports(['websocket'])
         .enableForceNew()
-        .setQuery({"chatRoom": widget.chatRoomId});
+        .setQuery({
+          "chatRoom": widget.chatRoomId,
+          if (widget.senderId.isNotEmpty) "globalRoom": widget.senderId,
+        });
     if (token.isNotEmpty) {
       builder
           .setAuth({'token': token})
@@ -196,6 +201,16 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
     }
     _chatSocket = io.io(Constant.BASE_URL, builder.build());
     _chatSocket!.off("chat");
+    _chatSocket!.off("chatSeen");
+    _chatSocket!.on("chatSeen", (data) {
+      if (data is! Map) return;
+      final topicId = (data["topicId"] ?? "").toString().trim();
+      final seenBy = (data["seenBy"] ?? "").toString().trim();
+      if (topicId == widget.chatRoomId && seenBy != widget.senderId) {
+        messageShowController.markAllOutgoingAsSeen();
+        if (mounted) setState(() {});
+      }
+    });
     _chatSocket!.on("chat", (msg) {
       log("Socket Message Received: $msg");
       if (msg is! Map) {
@@ -260,13 +275,29 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
           senderId: senderId,
           coin: msg["coin"]?.toString(),
           chatBubble: msg["chatBubble"]?.toString(),
+          isRead: msg["isRead"] == true,
         );
+        if (senderId.isNotEmpty && senderId != widget.senderId) {
+          _chatSocket?.emit("markChatRead", {
+            "topicId": widget.chatRoomId,
+            "userId": widget.senderId,
+            if (msgId.isNotEmpty) "messageId": msgId,
+          });
+        }
       } catch (e) {
         log("Error parsing message: $e");
       }
     });
     _chatSocket!.onConnect((data) {
       log("Socket Connected successfully for room: ${widget.chatRoomId}");
+      _chatSocket?.emit("joinChatRoom", {
+        "topicId": widget.chatRoomId,
+        "userId": widget.senderId,
+      });
+      _chatSocket?.emit("markChatRead", {
+        "topicId": widget.chatRoomId,
+        "userId": widget.senderId,
+      });
     });
     _chatSocket!.connect();
   }
@@ -313,6 +344,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
     required String senderId,
     String? coin,
     String? chatBubble,
+    bool isRead = false,
   }) {
     if (!mounted) return;
     ChatShowModel messageModel = ChatShowModel(
@@ -324,6 +356,7 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
         coin: coin,
         chatBubble: chatBubble);
     setState(() {
+      messageShowController.isReadList.add(isRead);
       messageShowController.oldChatList.add(messageModel);
       log("===${messageShowController.oldChatList.last.senderID}");
     });
@@ -569,6 +602,9 @@ class _MessageShowState extends State<MessageShow> with SingleTickerProviderStat
                                 index: reversedIndex,
                                 coin: messageShowController.oldChatList[reversedIndex].coin,
                                 chatBubble: msgBubble,
+                                isRead: (reversedIndex < messageShowController.isReadList.length)
+                                    ? messageShowController.isReadList[reversedIndex]
+                                    : false,
                               ),
                             ],
                           );

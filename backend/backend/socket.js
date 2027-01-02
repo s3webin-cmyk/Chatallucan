@@ -2862,6 +2862,22 @@ global.io.on("connect", (socket) => {
         chat.audio = data.message;
       }
 
+      // Check if receiver is currently active inside this chatRoom
+      let receiverInRoom = false;
+      if (receiverId) {
+        try {
+          const roomSockets = await global.io.in(topicId.toString()).fetchSockets();
+          const recStr = receiverId.toString();
+          receiverInRoom = roomSockets.some(
+            (s) => s.id !== socket.id && getSocketActorId(s) === recStr
+          );
+        } catch (_) {}
+      }
+      if (receiverInRoom) {
+        chat.isRead = true;
+        chat.seenAt = new Date();
+      }
+
       // 2. Save Chat and Update Topic
       chatTopic.chat = chat._id;
       console.log(`[CHAT] Attempting to save message type ${messageType} to topic ${topicId}...`);
@@ -2880,7 +2896,13 @@ global.io.on("connect", (socket) => {
       const emitPayload = chat.toObject ? chat.toObject() : Object.assign({}, chat);
       if (clientMsgId) emitPayload.clientMsgId = clientMsgId;
       if (dmIntimacyGain > 0) emitPayload.intimacyLevel = chatTopic.intimacyLevel;
-      global.io.in(topicId.toString()).emit("chat", emitPayload);
+      const roomIdStr = topicId.toString();
+      global.io.in(roomIdStr).emit("chat", emitPayload);
+      // Also notify sender & receiver globalRooms (excluding sockets already in chatRoom) so Chatlist updates live
+      const userRooms = [receiverId, senderId].filter(Boolean).map((id) => id.toString());
+      for (const uid of [...new Set(userRooms)]) {
+        global.io.to(uid).except(roomIdStr).emit("chat", emitPayload);
+      }
       console.log("[CHAT] Emission complete");
 
       // 4. Send FCM Notification to Receiver
@@ -2918,6 +2940,64 @@ global.io.on("connect", (socket) => {
       console.log(`[CHAT LOG] Message sent successfully to topic: ${topicId}`);
     } catch (error) {
       console.error("CRITICAL ERROR IN CHAT SOCKET HANDLER:", error);
+    }
+  });
+
+  // Explicit chatRoom join (avoids handshake async race and supports room switching)
+  socket.on("joinChatRoom", async (data) => {
+    try {
+      const topicId = (data?.topicId || data?.chatRoom || "").toString().trim();
+      if (!topicId || !mongoose.Types.ObjectId.isValid(topicId)) return;
+      const actorId = getSocketActorId(socket) || (!strictClientAuth ? (data?.userId || "").toString().trim() : "");
+      if (!actorId && socket.data?.isAdmin !== true) return;
+      const topic = await ChatTopic.findById(topicId).select("senderId receiverId").lean();
+      if (!topic) return;
+      const isParticipant =
+        socket.data?.isAdmin === true ||
+        String(topic.senderId) === actorId ||
+        String(topic.receiverId) === actorId;
+      if (!isParticipant) return;
+      socket.join(topicId);
+      socket.emit("chatRoomJoined", { topicId });
+    } catch (err) {
+      console.error("joinChatRoom error:", err.message);
+    }
+  });
+
+  // WhatsApp-style Seen Receipts
+  socket.on("markChatRead", async (data) => {
+    try {
+      const topicId = (data?.topicId || data?.chatRoom || "").toString().trim();
+      if (!topicId || !mongoose.Types.ObjectId.isValid(topicId)) return;
+      const actorId = getSocketActorId(socket) || (!strictClientAuth ? (data?.userId || "").toString().trim() : "");
+      if (!actorId || !mongoose.Types.ObjectId.isValid(actorId)) return;
+
+      const topic = await ChatTopic.findById(topicId).select("senderId receiverId").lean();
+      if (!topic) return;
+      const topicSenderId = String(topic.senderId || "");
+      const topicReceiverId = String(topic.receiverId || "");
+      if (actorId !== topicSenderId && actorId !== topicReceiverId) return;
+
+      const seenAt = new Date();
+      const updateRes = await Chat.updateMany(
+        { topicId, senderId: { $ne: actorId }, isRead: false },
+        { $set: { isRead: true, seenAt } }
+      );
+
+      if (updateRes?.modifiedCount > 0) {
+        const peerId = actorId === topicSenderId ? topicReceiverId : topicSenderId;
+        const seenPayload = {
+          topicId,
+          seenBy: actorId,
+          seenAt: seenAt.toISOString(),
+        };
+        global.io.in(topicId).emit("chatSeen", seenPayload);
+        if (peerId) {
+          global.io.to(peerId).except(topicId).emit("chatSeen", seenPayload);
+        }
+      }
+    } catch (err) {
+      console.error("markChatRead error:", err.message);
     }
   });
 
